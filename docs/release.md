@@ -6,23 +6,32 @@ Run **Release → Run workflow** in GitHub Actions to do a dry run. Pull
 requests that change the release workflow, dist configuration, Dockerfile,
 or `.dockerignore` also run it, building the four Linux binary targets and
 both container platforms without a macOS runner. Manual runs include both
-macOS targets by default; turn off **Include both macOS targets** for a
+macOS targets and the unsigned Apple Silicon desktop app by default.
+Turn off **Include macOS binaries and the unsigned desktop app** for a
 Linux-only run. Run the full dry run manually after changing the workspace
 release profile in `Cargo.toml` or the Rust toolchain, and before tagging.
-A tag always builds all six binary targets. Neither dry-run trigger can
-publish a release, push to GHCR, or request a signing identity.
+A tag always builds all six binary targets and the desktop bundle.
+Neither dry-run trigger can publish a release, push to GHCR, or request a
+signing identity.
+
+CI on `master` and pull requests uses only Linux runners. When desktop or
+worker paths change, it runs the desktop crate's clippy and mock-runtime
+tests against Linux. This does not check the macOS build, macOS-specific
+code, or the `.app` bundle; the macOS release job runs the same checks on
+Apple Silicon and packages the app. It does not launch the real UI.
 
 The run summary inventories `release-bundle` (the archives, checksums, SBOMs,
 and planned image digest) and `image-multiarch` (the OCI archive). The
-per-target Linux `binaries-*`, combined `binaries-macos` (when enabled), and
-intermediate `image-*` artifacts are available for diagnostics. Assembly
-requires both archives for every target selected by the trigger. Both
-macOS architectures build in one job on Apple Silicon: arm64 runs natively
-and the Intel binary runs under Rosetta for its `--help` check. The Linux
-jobs also execute both binaries with `--help` and start the built amd64
-image against Postgres 17 to check that `/healthz` returns HTTP 200. To
-inspect the binary release plan without compiling, put dist 0.34.0 on your
-PATH and run `just release-plan`.
+per-target Linux `binaries-*`, intermediate `image-*`, and, when enabled,
+combined `binaries-macos` and `desktop-macos` artifacts are available for
+diagnostics. Assembly requires both archives for every target selected by
+the trigger and the desktop ZIP when macOS is enabled. Both macOS binary
+architectures build in one job on Apple Silicon: arm64 runs natively and
+Intel runs under Rosetta for its `--help` check. The Linux jobs also execute
+both binaries with `--help` and start the built amd64 image against
+Postgres 17 to check that `/healthz` returns HTTP 200. To inspect the binary
+release plan without compiling, put dist 0.34.0 on your PATH and run
+`just release-plan`.
 
 ## Cut a release
 
@@ -41,7 +50,10 @@ PATH and run `just release-plan`.
    is separate from repository visibility; set it deliberately before
    announcing the image. Restrict creation, updates, and deletions of
    `v*` tags to release maintainers.
-3. After a green dry run on the intended commit and approval to publish,
+3. Run **Release → Run workflow** for the intended commit with macOS
+   enabled. Check that both macOS binary archives for each architecture
+   and the desktop ZIP are present in `release-bundle`. Only a release
+   maintainer with the owner's approval may cut the tag. After a green run,
    create an annotated `vMAJOR.MINOR.PATCH` tag on that commit and push
    only that tag. For the first release, after the version bump:
 
@@ -54,8 +66,12 @@ The tag creates GitHub Release `v0.0.1` with 12 `.tar.gz` archives: one for
 `gremlet-server` and one for `gremlet` (the `gremlet-cli` package) on each of
 Linux x86-64 and arm64 with glibc or static musl, and macOS Intel and Apple
 Silicon. Use the GNU builds on Linux with glibc 2.39 or newer or the musl
-builds when glibc is unavailable. The release also contains `SHA256SUMS`,
-Sigstore bundles for every archive and the checksum manifest, SPDX SBOMs
+builds when glibc is unavailable. It also includes
+`Gremlet-aarch64-unsigned.app.zip`, an Apple Silicon desktop app stamped
+with the workspace version. Its checksum is covered by the signed
+`SHA256SUMS` manifest; the app itself has no Developer ID signature or
+notarization. The release also contains Sigstore bundles for the binary
+archives and checksum manifest, SPDX SBOMs
 for the two container platforms, and `gremlet-server.image.txt` with the
 image's immutable digest reference. The image is pushed to
 `ghcr.io/tmwh/gremlet/gremlet-server:v0.0.1` with one signed OCI index for
@@ -86,7 +102,7 @@ cosign verify-blob --bundle "$archive.sigstore.json" \
   --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" "$archive"
 ```
 
-To authenticate the SBOMs and image reference as well, verify `SHA256SUMS`
+To authenticate the desktop ZIP, SBOMs, and image reference, verify `SHA256SUMS`
 with `SHA256SUMS.sigstore.json` in place of the archive and bundle above.
 Then check the downloaded files against that authenticated manifest. With
 `gremlet-server.image.txt` verified, check and pull the image by digest:

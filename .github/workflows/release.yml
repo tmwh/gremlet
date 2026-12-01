@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       macos:
-        description: Include both macOS targets
+        description: Include macOS binaries and the unsigned desktop app
         type: boolean
         default: true
   pull_request:
@@ -142,6 +142,33 @@ jobs:
           path: artifacts/*.tar.gz
           if-no-files-found: error
           compression-level: 0
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+        if: matrix.target == 'macos'
+        with:
+          tool: just,cargo-nextest
+      - name: Check the desktop crate on macOS
+        if: matrix.target == 'macos'
+        run: just desktop-check
+      - name: Build and archive the unsigned Apple Silicon desktop app
+        if: matrix.target == 'macos'
+        run: |
+          version="$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "gremlet-desktop") | .version')"
+          config="$(jq -nc --arg version "$version" '{version: $version}')"
+          pnpm --filter @gremlet/desktop tauri build --bundles app --config "$config"
+          app=target/release/bundle/macos/Gremlet.app
+          plist="$app/Contents/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "$version"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/$executable"
+          ditto -c -k --keepParent "$app" Gremlet-aarch64-unsigned.app.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'macos'
+        with:
+          name: desktop-macos
+          path: Gremlet-aarch64-unsigned.app.zip
+          if-no-files-found: error
+          compression-level: 0
 
   image:
     name: Container (linux/${{ matrix.arch }})
@@ -212,11 +239,18 @@ jobs:
     needs: [binaries, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      INCLUDE_MACOS: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.macos) }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: binaries-*
           merge-multiple: true
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: env.INCLUDE_MACOS == 'true'
+        with:
+          name: desktop-macos
           path: release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -263,16 +297,15 @@ jobs:
           test "$(cat "$RUNNER_TEMP/verified-digest")" = "$(cut -d @ -f 2 release/gremlet-server.image.txt)"
       - name: Check and inventory the bundle
         working-directory: release
-        env:
-          INCLUDE_MACOS: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.macos) }}
         run: |
           shopt -s nullglob
-          archives=(*.tar.gz)
+          archives=(*.tar.gz *.app.zip)
           targets=(x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl)
+          expected=()
           if [[ "$INCLUDE_MACOS" == true ]]; then
             targets+=(aarch64-apple-darwin x86_64-apple-darwin)
+            expected+=(Gremlet-aarch64-unsigned.app.zip)
           fi
-          expected=()
           for target in "${targets[@]}"; do
             expected+=("gremlet-cli-$target.tar.gz" "gremlet-server-$target.tar.gz")
           done

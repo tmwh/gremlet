@@ -144,12 +144,17 @@ jobs:
               - 'crates/gremlet-worker/**'
 
   desktop:
-    name: Desktop (clippy, tests, unsigned macOS build)
+    name: Desktop (Linux clippy and tests)
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Install Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
@@ -161,10 +166,3 @@ jobs:
           cache: pnpm
       - run: just install
       - run: just desktop-check
-      - run: just desktop-build
-      - run: ditto -c -k --keepParent target/release/bundle/macos/Gremlet.app Gremlet-aarch64-unsigned.app.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gremlet-desktop-macos-aarch64-unsigned
-          path: Gremlet-aarch64-unsigned.app.zip
-          if-no-files-found: error
