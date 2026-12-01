@@ -2,17 +2,19 @@
 //! sections 11.3 and 11.5). The event types here are the stream's contract: the
 //! API layer serializes them, and the OpenAPI document describes them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use gremlet_core::id::{IssueId, RunId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::ChangeRow;
+use gremlet_db::{ChangeRow, Sight, Tenant};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
+use uuid::Uuid;
 
 use crate::ops::TranscriptEvent;
+use crate::platform::internal;
 
 /// The organization's change feed: every entity change the member may see, the changes
 /// only they may see, such as their harness accounts, included.
@@ -156,6 +158,83 @@ pub struct FeedStart {
     pub position: i64,
     /// The requested cursor is not one this feed can continue from.
     pub reset: bool,
+}
+
+/// Takes out of each payload the reader may see what they could not read through the API: a
+/// related issue, the issue one is stuck on, or the issue a wait waits on, when hidden from
+/// them, and another member's unread counts, which become the reader's own.
+pub(crate) async fn for_reader(
+    tenant: &mut Tenant,
+    sight: &Sight,
+    member: Option<Uuid>,
+    rows: &mut [ChangeRow],
+) -> Result<()> {
+    let referenced: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.visible)
+        .flat_map(|row| match row.entity_type.as_str() {
+            "issue" => row.data["relations"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|relation| &relation["issue_id"])
+                .chain([&row.data["stuck"]["issue_id"]])
+                .collect::<Vec<_>>(),
+            "wait" => vec![&row.data["waited_issue_id"]],
+            _ => Vec::new(),
+        })
+        .filter_map(|id| id.as_str()?.parse::<IssueId>().ok())
+        .map(IssueId::uuid)
+        .collect();
+    let seen: HashSet<String> = tenant
+        .issue_keys(&referenced, sight)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(|(id, _)| IssueId::from_uuid(id).to_string())
+        .collect();
+    let sees = |id: &Value| id.as_str().is_some_and(|id| seen.contains(id));
+    for row in rows.iter_mut().filter(|row| row.visible) {
+        match row.entity_type.as_str() {
+            "issue" => {
+                if let Some(relations) = row.data["relations"].as_array_mut() {
+                    relations.retain(|relation| sees(&relation["issue_id"]));
+                }
+                let stuck = &mut row.data["stuck"];
+                if stuck.is_object() && !sees(&stuck["issue_id"]) {
+                    stuck["issue_id"] = Value::Null;
+                    stuck["issue_key"] = Value::Null;
+                }
+                let own = match member {
+                    Some(member) => tenant
+                        .get_issue(row.entity_id, member, sight)
+                        .await
+                        .map_err(internal)?,
+                    None => None,
+                };
+                let Some(fields) = row.data.as_object_mut() else {
+                    continue;
+                };
+                match own {
+                    Some(own) => {
+                        fields.insert("unread_comments".to_owned(), own.unread_comments.into());
+                        fields.insert("unread_mentions".to_owned(), own.unread_mentions.into());
+                    }
+                    None => {
+                        fields.remove("unread_comments");
+                        fields.remove("unread_mentions");
+                    }
+                }
+            }
+            "wait" if !sees(&row.data["waited_issue_id"]) => {
+                if let Some(fields) = row.data.as_object_mut() {
+                    fields.insert("waited_issue_id".to_owned(), Value::Null);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// One read of the feed for a reader: the changes the reader may see. A transaction whose last

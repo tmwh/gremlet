@@ -654,3 +654,105 @@ async fn every_kind_of_change_reaches_only_who_may_read_it() {
     );
     test.drop().await;
 }
+
+/// TMW-145: a payload carries only what its reader could read through the API. An issue the
+/// member sees is related to one in a private project and commented on with a mention of
+/// someone else; the member's feed carries the issue with the relations and unread counts the
+/// member's own `issue.get` shows, and the owner's carries the related issue.
+#[tokio::test]
+async fn a_payload_carries_only_what_its_reader_may_read() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    let owner = org.principal.clone();
+    let member = colleague(&test, &org, "dana", Role::Member).await;
+    let closed = call(
+        &test,
+        &owner,
+        "project.create",
+        json!({ "name": "Closed", "key": "SHUT", "visibility": "private" }),
+    )
+    .await;
+    let shared = call(
+        &test,
+        &owner,
+        "project.create",
+        json!({ "name": "Shared", "key": "SHRD" }),
+    )
+    .await;
+    let open = call(
+        &test,
+        &owner,
+        "issue.create",
+        json!({ "title": "Open work", "project_id": shared["id"] }),
+    )
+    .await;
+    let hidden = call(
+        &test,
+        &owner,
+        "issue.create",
+        json!({ "title": "Closed work", "project_id": closed["id"] }),
+    )
+    .await;
+    let start = test
+        .platform
+        .feed_start(&owner, None)
+        .await
+        .expect("a start")
+        .position;
+    call(
+        &test,
+        &owner,
+        "issue_relation.add",
+        json!({ "issue": open["key"], "related_issue": hidden["key"], "kind": "blocks" }),
+    )
+    .await;
+    call(
+        &test,
+        &owner,
+        "comment.add",
+        json!({ "issue": open["id"], "body": "Look at this" }),
+    )
+    .await;
+
+    let last_issue = |reader: &Principal| {
+        let reader = reader.clone();
+        let test = &test;
+        let open = id(&open);
+        async move {
+            test.platform
+                .feed(&reader, start)
+                .await
+                .expect("the feed")
+                .changes
+                .into_iter()
+                .rev()
+                .find(|change| {
+                    change.change.entity_type == "issue" && change.change.entity_id == open
+                })
+                .expect("the issue's change")
+                .change
+                .data
+        }
+    };
+    let owners = last_issue(&owner).await;
+    assert_eq!(
+        owners["relations"][0]["issue_id"], hidden["id"],
+        "the owner sees the related issue: {owners}"
+    );
+    let members = last_issue(&member).await;
+    let api = call(&test, &member, "issue.get", json!({ "issue": open["id"] })).await;
+    assert_eq!(members["relations"], api["relations"], "{members}");
+    assert_eq!(members["relations"], json!([]), "{members}");
+    assert!(
+        !members
+            .to_string()
+            .contains(hidden["key"].as_str().expect("a key")),
+        "{members}"
+    );
+    for count in ["unread_comments", "unread_mentions"] {
+        assert_eq!(members[count], api[count], "{count}: {members}");
+    }
+    test.drop().await;
+}

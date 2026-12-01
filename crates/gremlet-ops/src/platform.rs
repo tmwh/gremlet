@@ -778,15 +778,18 @@ impl Platform {
             Principal::Member { member_id, .. } => Some(member_id.uuid()),
             Principal::Team(_) => None,
         };
-        let rows = tenant
-            .released_changes(
-                position,
-                feed::TRANSACTIONS_PER_BATCH,
-                crate::ops::sees_every_private(principal.role()),
-                member,
-            )
+        let see_all = crate::ops::sees_every_private(principal.role());
+        let mut rows = tenant
+            .released_changes(position, feed::TRANSACTIONS_PER_BATCH, see_all, member)
             .await
             .map_err(internal)?;
+        feed::for_reader(
+            &mut tenant,
+            &gremlet_db::Sight::private(see_all),
+            member,
+            &mut rows,
+        )
+        .await?;
         tenant.commit().await.map_err(internal)?;
         Ok(feed::batch(rows, position))
     }
