@@ -1100,8 +1100,8 @@ A team template version can add `sparse_paths` (section 9.11), and a team's spar
 | - | - | - | - |
 | `worktree` | A worktree from the worker's mirror, as today. When `max_workspaces` or the disk budget is reached, the least recently used **waiting** issue is parked: a synchronous checkpoint, then the directory is removed and the row goes to `parked`. Its next run restores it from the mirror and its checkpoint (section 6.5). A running issue is never parked. | The default | P0 |
 | `clone` | In a container: a clone into the workspace volume that borrows objects from the worker's mirror, mounted read-only at `/opt/gremlet/objects` through alternates, so the volume holds a checkout and new objects only. A plain clone is used only when the pool requires full separation. | Containers | P0 |
-| `shared` | One checkout per project and worker (one directory per repository). An issue's workspace is its branch plus its parked state, not a directory. A run takes the checkout under a lease. | Repositories too large for more than one checkout per machine | P1 |
-| `existing` | `shared` with the root set to a checkout the member points the worker at on a personal worker (WRK-20), with no clone and no mirror. | A member's own large checkout | P1 |
+| `shared` | One checkout per project and worker (one directory per repository). An issue's workspace is its branch plus its parked state, not a directory. A run takes the checkout under a lease. | Repositories too large for more than one checkout per machine | P0 |
+| `existing` | `shared` with the root set to a checkout the member points the worker at on a personal worker (WRK-20), with no clone and no mirror. | A member's own large checkout | P0 |
 
 **The lease (`shared`, `existing`).** `checkout_lease` holds one row per (worker, project): the issue and run holding it, and since when.
 
@@ -1122,7 +1122,7 @@ A team template version can add `sparse_paths` (section 9.11), and a team's spar
 
 The mirror itself follows the most complete shape any workspace on the worker needs.
 
-**One object store, and copy-on-write.** The mirror is the worker's one object store per repository, and every workspace and shadow repository borrows from it. `git maintenance` keeps it fast (commit graph, multi-pack index, scheduled prefetch), and large worktrees get `feature.manyFiles`, the untracked cache, and the filesystem monitor where available. Where the filesystem supports copy-on-write (APFS `clonefile`, reflink on Btrfs and XFS), the worker keeps one warm checkout of the default branch per repository. A new workspace is a reflink copy of it followed by a switch to the issue's branch, which takes seconds instead of a full checkout. This is P1; the plain checkout is the fallback.
+**One object store, and copy-on-write.** The mirror is the worker's one object store per repository, and every workspace and shadow repository borrows from it. `git maintenance` keeps it fast (commit graph, multi-pack index, scheduled prefetch), and large worktrees get `feature.manyFiles`, the untracked cache, and the filesystem monitor where available. Where the filesystem supports copy-on-write (APFS `clonefile`, reflink on Btrfs and XFS), the worker keeps one warm checkout of the default branch per repository. A new workspace is a reflink copy of it followed by a switch to the issue's branch, which takes seconds instead of a full checkout. This is P1, with one exception: if spike test S13 shows that a harness cannot confine writes on macOS, readers there get private copies, and APFS copies become P0 so that a private copy of a large tree costs seconds and no disk. The plain checkout is the fallback.
 
 **Limits, lifecycle, and disk pressure.** The worker accounts disk per project: the mirror, its workspaces, warm checkouts, and parked checkpoints not yet uploaded. When a new workspace would exceed `disk_budget_bytes` or the free-disk threshold, the worker frees space in this order:
 
@@ -1146,7 +1146,7 @@ Recorded clone durations give the interface an honest estimate when a cold place
 
 The parking checkpoint is always synchronous and complete. The size limit and the skipped-file list are unchanged.
 
-**Moving a large repository.** Before a move (section 6.6), preflight reports what the target holds. When the target lacks the repository, the move starts `repo.prefetch` on the target and leaves the issue running on the source. It cuts over (final checkpoint, restore) only once the target's mirror is current, so the pause is the checkpoint transfer, not the clone (P1). Moving off a dead worker cannot prefetch first: the restore waits for the clone, and the issue shows its progress.
+**Moving a large repository.** Before a move (section 6.6), preflight reports what the target holds. When the target lacks the repository, the move starts `repo.prefetch` on the target and leaves the issue running on the source. It cuts over (final checkpoint, restore) only once the target's mirror is current, so the pause is the checkpoint transfer, not the clone (P0: without it a move of a large repository stops the issue for as long as the clone takes). Moving off a dead worker cannot prefetch first: the restore waits for the clone, and the issue shows its progress.
 
 **Repository access and reader copies (TEAM-20, WRK-27).** `team.repo_access` is `write`, `read`, or `none`, with per-repository overrides in `team.settings.repo_access`. It is copied from the template at hire, and only a person changes it (section 9.5, rule 3). A roster entry may narrow its team's access, never widen it (`agent.repo_access`, null meaning the team's). That narrowing holds only as far as the harness can attribute a subagent's file writes (D39).
 
@@ -1155,8 +1155,8 @@ The parking checkpoint is always synchronous and complete. The size limit and th
 - **`read`** means the team cannot change the repository. It may still write files: builds and tests go to scratch space at `/scratch` (outside the tree, per workspace) or to a private overlay on the copy. The worker enforces it as follows:
   - The git broker never issues a push credential to a run of a `read` team (section 14.2), and the registry refuses `pull_request.*` writes and the `pull_requests` grant for such a team.
   - In a container, the reader copy and its `.git` are mounted read-only. An overlay (`overlayfs`, upper layer in the workspace volume) gives the team a private writable view where the project's policy asks for one, and commits are refused because the object store is read-only.
-  - On a personal computer (`HostDir`), the adapter starts the harness with its own sandbox and only `/scratch` writable, where the harness can confine writes (section 3.8). Where it cannot, or the confinement is unverified, the reader gets a private copy-on-write copy instead of a shared one. Sharing a copy requires enforcement. Without an overlay the tree stays read-only.
-  - A refused write reaches the agent as an ordinary tool error ("read-only file system", or the harness's sandbox refusal). The lead's standing instructions name the scratch path and say the team cannot change the repository. The adapter's contract tests record each harness's behaviour on a refused write **(unverified)**.
+  - On a personal computer (`HostDir`), the adapter starts the harness with its own sandbox and only `/scratch` writable, where the harness can confine writes (section 3.8). Where it cannot, or the confinement is unverified (open risk R-W2 below), the reader gets a private copy-on-write copy instead of a shared one. Sharing a copy requires enforcement. Without an overlay the tree stays read-only.
+  - A refused write reaches the agent as an ordinary tool error ("read-only file system", or the harness's sandbox refusal). The lead's standing instructions name the scratch path and say the team cannot change the repository. The adapter's contract tests record each harness's behaviour on a refused write. This is unverified and is open risk R-W1 below.
 
 **Which revision readers see.** A reader never attaches to a writer's checkout, which holds half-done edits and changes branch. Readers use **reader copies**: `reader_copy` rows per (worker, repository, commit), materialized from the worker's mirror at a detached commit, read-only, and sparse to the union of their readers' paths. A run pins its revision when it starts: the commit of the branch or pull request it reviews, or the default branch head. Unpushed commits of a writer on the same worker are in the mirror's object store, so a reviewer can pin to them without a push.
 
@@ -1167,6 +1167,23 @@ The parking checkpoint is always synchronous and complete. The size limit and th
 A worker therefore holds the writers' copies (one per writing issue, or the one shared checkout) plus one copy per revision being read, not one copy per team.
 
 **Slots.** In `shared` and `existing` modes a copy has one writer slot, the lease. A reader copy has unlimited reader slots, bounded only by the worker's concurrency (section 7.4).
+
+**What can wait, by one test: can a first release serve a very large repository without it?**
+
+- **Fetching before a move: no, so it is P0.** Without it, moving an issue to a worker that lacks the repository stops the issue for as long as the clone takes, possibly hours.
+- **Checkpoints that ask git for changed paths: no, so they are P0.** A full scan of a huge tree every 30 seconds would cost more than the work itself.
+- **Copy-on-write: yes, so it is P1.** Parking keeps directories near the number of active teams, the shared checkout keeps writers to one copy, and sparse paths shrink each copy, so it is a speed-up rather than a condition. It is also unavailable on common Linux filesystems (ext4), so the design cannot depend on it. The one exception is macOS readers, under S13 above.
+- **Shallow fetch: yes, so it is P1.** A blobless fetch already avoids file contents in history, which is what makes most large repositories large. Shallow would matter only if commits and trees alone are too big, which the owner's answers about his repositories will show. If they are, this is the one item to raise.
+
+**Open risks for the P0 above.** Both need proof before M1 builds on read access. They are spike tests S12 and S13 in section 17.1, per harness (Claude Code, Codex CLI, oh-my-pi) and per platform (in a container on Linux; without a container on macOS).
+
+- **R-W1, a refused write.** When the tree is read-only (a read-only mount in the container, the harness's sandbox on macOS), the agent is asked to edit a file, to run a build that writes into the tree, and to `git commit`.
+  - *To record:* the exact error each tool call returns to the model; whether the harness turns the refusal into a permission prompt (which Gremlet would map to an approval, AGT-11) or hangs; whether the turn and the session continue; whether the lead, told the scratch path, then writes there; and whether a subagent behaves the same.
+  - *Passes when* no write lands in the tree, no run hangs on a prompt, and the session continues.
+- **R-W2, confining writes to a scratch path without a container.** On macOS, each harness's own sandbox is set so that only `/scratch` (and the harness's own home) is writable. A file-edit tool, a shell command, a child process of a build tool, and a subagent each try to write inside the tree and in `/scratch`.
+  - *To record:* which of these are refused, and whether the harness itself needs to write into the working directory to run. In the Linux container the same test checks the read-only bind and the overlay under rootless Docker and Podman: writes land in the overlay, `git commit` fails, and the harness home stays writable.
+  - *Passes when* every write into the tree is refused for every path a process can take, and nothing the harness needs breaks.
+  - *Failing on macOS* for a harness means readers on that harness get private copies there, and APFS copies become P0.
 
 Section 6 is not edited by this change. Sections 6.5 and 6.6 hold as written, and this section adds how they behave under the new modes. The decision and its alternatives are in ADR-0035.
 
@@ -2362,8 +2379,10 @@ Throwaway code in `spikes/harness`: one small Rust binary per harness built on a
 | S7 | **Account and limits.** Read the signed-in identity and the limit state without spending a turn; run with an API key instead of the subscription. | The adapter reports account presence and limits; the API-key run works with the same adapter. |
 | S8 | **Permission prompt.** Run with a mode that prompts; answer one prompt allow and one deny from the test. | The harness proceeds and stops accordingly. |
 | S9 | **oh-my-pi with an Anthropic and with a Google subscription login (D41).** The owner signs in to each themselves, on the owner's main account, in the account home the spike creates, after reading the warning of section 10.4. S1 to S7 are then repeated on oh-my-pi under each login. **Risk, accepted by the owner: the provider may restrict or ban that account, including the owner's use of it outside Gremlet.** | Sign-in completes inside an account home; identity and limit state are readable without reading the login; a session resumes after a move. The spike's code never reads, copies, prints, or logs the login: it starts oh-my-pi with the account home and nothing else. If a provider refuses or restricts the login, that is recorded as the result and the test stops there. |
+| S12 | **A refused write (D61, risk R-W1 of section 7.7).** Per harness, in a Linux container with the tree mounted read-only and on macOS with the harness's sandbox set read-only for the tree: ask for a file edit, a build that writes into the tree, and a commit; repeat from a subagent; then tell the lead the scratch path. | No write lands in the tree; each refusal reaches the model as a tool error and never as a hanging prompt; the session continues; the lead then writes to the scratch path. The exact error per harness is recorded for the standing instructions. |
+| S13 | **Write confinement without a container (D61, risk R-W2).** On macOS, each harness's own sandbox with only the scratch path and the harness home writable; a file-edit tool, a shell command, a build tool's child process, and a subagent try to write inside the tree and in the scratch path. In the Linux container, the same with a read-only bind plus an overlay, under rootless Docker and Podman. | Every write into the tree is refused on every path; scratch and the harness home stay writable; the harness runs normally. A harness that fails on macOS gets private reader copies there (section 7.7). |
 
-S1 to S8 are run on Claude Code, Codex CLI, and oh-my-pi at the versions the research used; S9 on oh-my-pi only. The spike's output is a filled matrix (harness by test: pass, pass with a workaround, fail), the list of workarounds, the pinned versions, and a pull request that updates section 3, section 6, and the affected ADRs of this document. **S6 is the one that can invalidate the design**: if a harness cannot resume a moved session even with path rebasing, AGT-8 and WRK-12 for that harness fall back to "new session seeded from the transcript" which the owner accepted as a way to continue (D32). The spike's result then decides how often the interface has to say so, not whether a move is possible.
+S1 to S8 are run on Claude Code, Codex CLI, and oh-my-pi at the versions the research used; S9 on oh-my-pi only; S12 and S13, added for D61, on all three before M1 builds read access. The spike's output is a filled matrix (harness by test: pass, pass with a workaround, fail), the list of workarounds, the pinned versions, and a pull request that updates section 3, section 6, and the affected ADRs of this document. **S6 is the one that can invalidate the design**: if a harness cannot resume a moved session even with path rebasing, AGT-8 and WRK-12 for that harness fall back to "new session seeded from the transcript" which the owner accepted as a way to continue (D32). The spike's result then decides how often the interface has to say so, not whether a move is possible.
 
 S6 needs a second machine and a signed-in account on it. That is a person's step: the owner pairs a Linux machine or container and signs the three harnesses in there.
 
@@ -2402,6 +2421,43 @@ flowchart LR
 ```
 
 Track A is about one week for one engineer or agent per harness, working in parallel, plus the second-machine tests. Track B is about two to three weeks and parallelizes along the arrows above. M0 ends with the owner's approval of the revised document.
+
+### 17.4 What D61 adds to M1: large repositories in the first release
+
+The workspace manager is M1 work, and D61 makes it larger. In build order, after B6 (the worker connection) and B7 (the adapter contract):
+
+1. **W1. Workspace policy and the worktree mode with parking.** The policy tables, worktrees from the one mirror per repository, blobless fetch and sparse paths, limits and disk accounting, parking and restore, disk pressure as a blocked reason, and placement on workers that already hold the repository.
+2. **W2. Checkpoints on a large tree.** Changed paths from git's index, the untracked cache, and the filesystem monitor; the adaptive interval; a synchronous parking checkpoint.
+3. **W3. Clone in a container.** The workspace volume borrows from the mirror mounted read-only.
+4. **W4. Shared and existing checkouts.** The lease at dispatch, park and clean on release, background commands holding the lease, and the refusal over a member's own uncommitted work.
+5. **W5. Repository access and reader copies.** Access on team and agent; no push credential for readers; reader copies per pinned revision with their limit and queue; read-only mounts and overlays in containers, sandbox settings per harness on macOS from S12 and S13, and the private-copy fallback.
+6. **W6. Fetching before a move.** Prefetch on the target from the move's preflight, and the cut-over when the target is current.
+7. **W7. A large-repository fixture in CI.** A generated repository sized from the owner's answers, at least a million files and ten gigabytes of packed history. W1 to W6 are measured against it: time to a ready workspace, checkpoint cost, a lease hand-over, and a move.
+
+```mermaid
+flowchart LR
+  S12[S12, S13 spike] --> W5
+  B6[B6 worker connection] --> W1 --> W2
+  W1 --> W3
+  W1 --> W4 --> W5
+  W2 --> W6
+  W7[W7 fixture] --> W1
+```
+
+The author's estimate is that D61's P0 adds about six engineer-weeks to M1:
+
+| Item | Estimate |
+| - | - |
+| S12 and S13 | Three to four days per harness, in parallel |
+| W1 | Two weeks |
+| W2 | Half a week |
+| W3 | Half a week |
+| W4 | One and a half weeks |
+| W5 | Two weeks |
+| W6 | One week |
+| W7 | Half a week |
+
+With three to four agents working in parallel along the arrows, it is about two to three weeks of calendar time.
 
 ## 18. PRD notes: conflicts, gaps, and readings
 
