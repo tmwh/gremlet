@@ -463,7 +463,6 @@ function ReadToggle({ notification }: { notification: Notification }) {
       size="icon"
       aria-label={label}
       title={label}
-      aria-keyshortcuts="E"
       disabled={mark.isPending}
       onClick={() =>
         mark.mutate(
