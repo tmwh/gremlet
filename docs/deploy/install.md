@@ -135,11 +135,11 @@ The app is built for Apple Silicon; there is no Intel build yet.
 
 Skip this unless teams will clone and push through GitHub. It needs the address people open the instance at, set on the server:
 
-1. In `~/gremlet/.env` add `GREMLET_PUBLIC_URL=https://gremlet.example.com` (your address, with `https://` when you set up TLS in step 2). In `~/gremlet/compose.yaml`, under the `server` service's `environment`, add `GREMLET_PUBLIC_URL: ${GREMLET_PUBLIC_URL}`. Compose passes the server only the settings its file lists, so the `.env` line alone does nothing.
+1. In `~/gremlet/.env` add `GREMLET_PUBLIC_URL=https://gremlet.example.com` (your address, with `https://` when you set up TLS in step 2). The compose file passes it to the server.
 2. Run `docker compose up --detach` in `~/gremlet` to restart the server.
 3. Sign in as an administrator and open Settings → GitHub to create the App and install it.
 
-Leave `GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` unset for github.com. For GitHub Enterprise Server set both, the same way, to its web address and its API (usually `https://<host>/api/v3`); the server refuses to start when only one is set. What each setting does is in [GitHub App](../../deploy/README.md#github-app).
+Leave `GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` unset for github.com. For GitHub Enterprise Server set both in `.env`, to its web address and its API (usually `https://<host>/api/v3`); the server refuses to start when only one is set. What each setting does is in [GitHub App](../../deploy/README.md#github-app).
 
 ## Where things are
 

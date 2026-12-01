@@ -284,8 +284,12 @@ impl Config {
             }
             Ok(url)
         };
+        // Compose passes an unset variable as an empty one, which means "not set".
+        fn set(value: &Option<String>) -> Option<&str> {
+            value.as_deref().filter(|value| !value.trim().is_empty())
+        }
         let mut urls = GitHubUrls::default();
-        match (&self.github_url, &self.github_api_url) {
+        match (set(&self.github_url), set(&self.github_api_url)) {
             (None, None) => {}
             (Some(web), Some(api)) => {
                 urls.web = parse("github_url", web)?;
@@ -295,9 +299,7 @@ impl Config {
         }
         Ok(GitHubSettings {
             urls,
-            public_url: self
-                .public_url
-                .as_deref()
+            public_url: set(&self.public_url)
                 .map(|url| parse("public_url", url))
                 .transpose()?,
         })
@@ -500,6 +502,21 @@ mod tests {
             jail.set_env("GREMLET_GITHUB_API_URL", "ftp://git.example.com");
             let error = load_in(jail, None, None).err().expect("refused");
             assert!(format!("{error:#}").contains("github_api_url"), "{error:#}");
+
+            for name in [
+                "GREMLET_PUBLIC_URL",
+                "GREMLET_GITHUB_URL",
+                "GREMLET_GITHUB_API_URL",
+            ] {
+                jail.set_env(name, "");
+            }
+            let settings = load_in(jail, None, None)
+                .expect("loads")
+                .github_settings()
+                .expect("empty values read as not set");
+            assert_eq!(settings.urls.web.as_str(), "https://github.com/");
+            assert_eq!(settings.urls.api.as_str(), "https://api.github.com/");
+            assert_eq!(settings.public_url, None);
             Ok(())
         });
     }
