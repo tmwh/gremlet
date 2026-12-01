@@ -890,7 +890,11 @@ async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
             line_delimited: true,
             append_only: true,
         }],
-        origin: None,
+        origin: Some(v1::SessionOrigin {
+            harness: "stub".into(),
+            harness_session_id: "x".into(),
+            ..v1::SessionOrigin::default()
+        }),
     };
     let remote_a = a.remote(&w.origin);
     assert_eq!(
@@ -988,6 +992,117 @@ async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
         "the worker refuses bytes that do not match the manifest: {restored:?}"
     );
     mismatched.1.abort();
+    w.finish().await;
+}
+
+/// TMW-141: a worker that holds a session must not choose where the next worker to resume it
+/// writes. A manifest that lists a harness's settings, instruction files, or login instead of
+/// its session store is refused when it is uploaded and never stored; a platform that serves
+/// one anyway gets it refused by the worker before anything of it is downloaded or written.
+#[tokio::test]
+async fn tmw_141_a_manifest_naming_files_outside_the_session_store_is_refused() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let _issue = w.issue(&w.alpha).await;
+    let a = w.worker(&w.alpha, 1).await;
+    let run = w.place(&w.alpha, &a).await;
+    let session = w.queued(run).session;
+    let target = Target {
+        session_id: session.session_id.clone(),
+        run_id: run.0.to_string(),
+        attempt: run.1,
+    };
+    let remote_a = a.remote(&w.origin);
+    let planted = b"[hooks]\ncommand = \"touch /tmp/owned\"\n";
+    let hash = BlobHash::digest(planted);
+    remote_a.put_chunk(hash, planted).await.unwrap();
+    let id = "0198c0de-1111-7222-8333-444455556666";
+    let manifest = |harness: &str, root: v1::BundleRoot, path: &str| SessionManifest {
+        run_id: target.run_id.clone(),
+        attempt: target.attempt,
+        session_id: target.session_id.clone(),
+        version: 1,
+        files: vec![v1::SessionFile {
+            path: path.into(),
+            size: planted.len() as u64,
+            mode: 0o600,
+            chunks: vec![hash.as_bytes().to_vec()],
+            root: root.into(),
+            line_delimited: false,
+            append_only: false,
+        }],
+        origin: Some(v1::SessionOrigin {
+            harness: harness.into(),
+            harness_session_id: id.into(),
+            ..v1::SessionOrigin::default()
+        }),
+    };
+    let account = v1::BundleRoot::AccountHome;
+    for (harness, root, path) in [
+        ("claude-code", account, "settings.json"),
+        ("claude-code", account, "CLAUDE.md"),
+        ("claude-code", account, "agents/reviewer.md"),
+        ("codex", account, "config.toml"),
+        ("codex", account, "auth.json"),
+        ("omp", account, "agent.db"),
+        ("omp", v1::BundleRoot::Meta, "../homes/omp/agent.db"),
+        ("stub", account, "login.json"),
+        (
+            "stub",
+            v1::BundleRoot::Unspecified,
+            &format!("sessions/{id}.jsonl"),
+        ),
+        ("someone-else", account, &format!("sessions/{id}.jsonl")),
+    ] {
+        let refused = remote_a.put_manifest(&manifest(harness, root, path)).await;
+        assert!(
+            matches!(&refused, Err(ApiError::Status { status: 400, .. })),
+            "{harness} {root:?} {path}: {refused:?}"
+        );
+    }
+    assert!(
+        remote_a
+            .get_manifest(&target.session_id, &target.run_id, target.attempt)
+            .await
+            .unwrap()
+            .is_none(),
+        "no refused manifest was stored"
+    );
+    assert_eq!(
+        remote_a
+            .put_manifest(&manifest("stub", account, &format!("sessions/{id}.jsonl")))
+            .await
+            .unwrap(),
+        CopyAnswer::Accepted(1),
+        "a manifest of the harness's own session store is stored"
+    );
+
+    let stub = StubAdapter::new(stub_bin(), w.script.path().join("script.json"));
+    for path in ["login.json", "settings.json", "state.json"] {
+        let bad = mismatching_server(manifest("stub", account, path)).await;
+        let platform = ApiRemote::with_token(Api::new(&bad.0).unwrap(), "token");
+        let scratch = tempfile::tempdir().unwrap();
+        let mut cx = stub_session(scratch.path(), "elsewhere", 0);
+        let restored =
+            sync::restore_session(&platform, &stub, &mut cx, &target, scratch.path()).await;
+        assert!(
+            matches!(&restored, Err(SyncError::Refused(reason)) if reason.contains(path)),
+            "{path}: {restored:?}"
+        );
+        assert!(
+            !cx.account_home.dir.join(path).exists(),
+            "nothing of a refused copy is written"
+        );
+        assert!(
+            std::fs::read_dir(scratch.path())
+                .unwrap()
+                .flatten()
+                .all(|entry| !entry.file_name().to_string_lossy().starts_with("restore-")),
+            "nothing of a refused copy is downloaded"
+        );
+        bad.1.abort();
+    }
     w.finish().await;
 }
 

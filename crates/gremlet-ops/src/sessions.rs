@@ -8,6 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::id::{CheckpointId, IssueId, OrganizationId, RunId, TeamSessionId, WorkerId};
+use gremlet_core::session_shape::{self, SessionRoot};
 use gremlet_core::worker::WorkerCredential;
 use gremlet_core::{Error, Result};
 use gremlet_db::{Db, NewCheckpoint, NewManifest, Tenant};
@@ -36,6 +37,9 @@ pub enum SyncError {
     Missing(Vec<BlobHash>),
     #[error("{0}")]
     Invalid(&'static str),
+    /// A manifest lists a file outside its harness's session store; nothing was stored.
+    #[error("{0}")]
+    Refused(String),
     #[error(transparent)]
     Internal(#[from] Error),
 }
@@ -57,9 +61,13 @@ pub struct ManifestUpload {
     pub chunks: Vec<BlobHash>,
     /// The sum of the files' sizes.
     pub size: u64,
+    /// The adapter that wrote it, as the manifest's origin names it.
+    pub harness: String,
     pub harness_version: String,
     pub harness_session_id: String,
     pub recorded_root: String,
+    /// Every file the manifest lists, by root and path.
+    pub files: Vec<(SessionRoot, String)>,
     /// The manifest as encoded on the wire; stored and returned unchanged.
     pub encoded: Vec<u8>,
 }
@@ -192,6 +200,10 @@ impl SessionService {
     ) -> Result<u64, SyncError> {
         if upload.chunks.len() > MAX_CHUNKS || upload.encoded.len() > MAX_MANIFEST_BYTES {
             return Err(SyncError::Invalid("the manifest is too large"));
+        }
+        for (root, path) in &upload.files {
+            session_shape::check(&upload.harness, *root, path, &upload.harness_session_id)
+                .map_err(SyncError::Refused)?;
         }
         let attempt = i32::try_from(upload.attempt).map_err(|_| SyncError::Invalid("attempt"))?;
         let version = i64::try_from(upload.version).map_err(|_| SyncError::Invalid("version"))?;

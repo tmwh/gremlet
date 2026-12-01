@@ -197,21 +197,19 @@ impl HarnessAdapter for StubAdapter {
     }
 
     async fn import_session(&self, cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
-        for file in &bundle.files {
-            let root = match file.root {
-                BundleRoot::AccountHome => &cx.account_home.dir,
-                BundleRoot::Meta => &cx.meta_dir,
-            };
-            let target = root.join(&file.rel);
-            if let Some(dir) = target.parent() {
-                tokio::fs::create_dir_all(dir)
-                    .await
-                    .context(|| format!("create {}", dir.display()))?;
-            }
-            tokio::fs::copy(bundle.path_of(file), &target)
-                .await
-                .context(|| format!("place {}", target.display()))?;
-        }
+        bundle.check_shape("stub")?;
+        let items: Vec<_> = bundle
+            .files
+            .iter()
+            .map(|file| {
+                let root = match file.root {
+                    BundleRoot::AccountHome => &cx.account_home.dir,
+                    BundleRoot::Meta => &cx.meta_dir,
+                };
+                (root.clone(), file.rel.clone(), bundle.path_of(file))
+            })
+            .collect();
+        crate::session::place(&items)?;
         Ok(ImportReport {
             harness_session_id: bundle.origin.harness_session_id.clone(),
             rewritten: Vec::new(),

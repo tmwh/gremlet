@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use gremlet_harness::{
     AgentRef, Bundle, BundleFile, BundleRoot, EmittedIndex, Error, Event, ImportReport,
-    ProcessSpec, Result, SessionCx, SessionLayout,
+    ProcessSpec, Result, SessionCx, SessionLayout, place,
 };
 use serde_json::Value;
 
@@ -167,24 +167,23 @@ pub(crate) async fn import(
     cx: &SessionCx,
     bundle: &Bundle,
 ) -> Result<ImportReport> {
+    bundle.check_shape(crate::NAME)?;
     let staging = cx.meta_dir.join("import-staging");
     let _ = std::fs::remove_dir_all(&staging);
     let mut staged_journal = None;
+    let mut items = Vec::new();
     for file in &bundle.files {
-        let target = match file.root {
-            BundleRoot::AccountHome => cx.account_home.dir.join(&file.rel),
-            BundleRoot::Meta => staging.join(&file.rel),
+        let root = match file.root {
+            BundleRoot::AccountHome => &cx.account_home.dir,
+            BundleRoot::Meta => &staging,
         };
-        if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir).map_err(io(format!("create {}", dir.display())))?;
-        }
-        std::fs::copy(bundle.path_of(file), &target)
-            .map_err(io(format!("place {}", target.display())))?;
         let journal_name = format!("_{}.jsonl", bundle.origin.harness_session_id);
         if file.root == BundleRoot::Meta && file.rel.to_string_lossy().ends_with(&journal_name) {
-            staged_journal = Some(target);
+            staged_journal = Some(root.join(&file.rel));
         }
+        items.push((root.clone(), file.rel.clone(), bundle.path_of(file)));
     }
+    place(&items)?;
     let staged_journal =
         staged_journal.ok_or_else(|| Error::Invalid("the bundle has no session journal".into()))?;
     let tar = cx.meta_dir.join("import.tar");
@@ -421,6 +420,86 @@ mod tests {
         assert!(layout.files.iter().all(|f| !f.append_only));
         assert_eq!(layout.files[3].root, BundleRoot::AccountHome);
         assert!(!layout.files[2].line_delimited);
+    }
+
+    /// TMW-141: a bundle names only the journal, its artifacts, and the blobs; oh-my-pi's login
+    /// database and anything outside the session directory refuse the whole bundle before
+    /// anything is placed or oh-my-pi runs, and a blob directory that is a symbolic link is
+    /// never written through.
+    #[tokio::test]
+    async fn tmw_141_an_import_refuses_files_outside_the_session_store_and_symlinked_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = session(dir.path());
+        let files = layout(&source).unwrap().files;
+        let bundle_dir = dir.path().join("bundle");
+        let bundle = |files: Vec<BundleFile>| Bundle {
+            dir: bundle_dir.clone(),
+            origin: gremlet_harness::Origin {
+                harness_session_id: "01a2".into(),
+                ..Default::default()
+            },
+            files,
+        };
+        let program = dir.path().join("no-omp-here");
+        for (root, rel) in [
+            (BundleRoot::AccountHome, "agent.db"),
+            (BundleRoot::AccountHome, "config.yml"),
+            (
+                BundleRoot::Meta,
+                "omp-sessions/2026-12-01T05-00-00-000Z_other.jsonl",
+            ),
+            (BundleRoot::Meta, "home/.bashrc"),
+        ] {
+            let planted = BundleFile {
+                root,
+                rel: rel.into(),
+                line_delimited: false,
+                append_only: false,
+            };
+            let mut all = files.clone();
+            all.push(planted);
+            let all = bundle(all);
+            for file in &all.files {
+                write(&all.path_of(file), "planted");
+            }
+            let to = tempfile::tempdir().unwrap();
+            let target = cx(to.path(), None);
+            let refused = import(&program, &target, &all).await;
+            assert!(
+                matches!(refused, Err(Error::Invalid(_))),
+                "{rel}: {refused:?}"
+            );
+            assert!(
+                !target.account_home.dir.join(rel).exists(),
+                "{rel} was placed"
+            );
+            assert!(
+                !target.account_home.dir.join("blobs").exists(),
+                "no part of a refused bundle is placed"
+            );
+            assert!(
+                !target.meta_dir.join("import-staging").exists(),
+                "no part of a refused bundle is staged"
+            );
+        }
+
+        let to = tempfile::tempdir().unwrap();
+        let target = cx(to.path(), None);
+        let elsewhere = to.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::create_dir_all(&target.account_home.dir).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, target.account_home.dir.join("blobs")).unwrap();
+        let all = bundle(files);
+        for file in &all.files {
+            write(&all.path_of(file), "x");
+        }
+        let refused = import(&program, &target, &all).await;
+        assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
+        assert_eq!(
+            std::fs::read_dir(&elsewhere).unwrap().count(),
+            0,
+            "nothing was written through the link"
+        );
     }
 
     #[test]

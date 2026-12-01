@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use gremlet_harness::{
     AgentRef, Bundle, BundleFile, BundleRoot, EmittedIndex, Error, Event, ImportReport, Result,
-    SessionCx, SessionLayout,
+    SessionCx, SessionLayout, place,
 };
 use serde_json::Value;
 
@@ -81,8 +81,10 @@ pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
 /// session by id from any working directory, and the adapter launches with
 /// `--system-prompt-snapshot off`, so nothing inside a file is rewritten.
 pub(crate) fn import(cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
+    bundle.check_shape(crate::NAME)?;
     let old = Path::new("projects").join(&bundle.origin.session_key);
     let new = Path::new("projects").join(&cx.session_key);
+    let mut items = Vec::new();
     for file in &bundle.files {
         let (root, rel) = match file.root {
             BundleRoot::AccountHome => (
@@ -94,13 +96,9 @@ pub(crate) fn import(cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
             ),
             BundleRoot::Meta => (&cx.meta_dir, file.rel.clone()),
         };
-        let target = root.join(rel);
-        if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir).map_err(io(format!("create {}", dir.display())))?;
-        }
-        std::fs::copy(bundle.path_of(file), &target)
-            .map_err(io(format!("place {}", target.display())))?;
+        items.push((root.clone(), rel, bundle.path_of(file)));
     }
+    place(&items)?;
     let mut rewritten = Vec::new();
     if old != new {
         rewritten.push(format!(
@@ -299,6 +297,100 @@ mod tests {
         assert!(placed.join("s-1.jsonl").exists());
         assert!(placed.join("s-1/subagents/agent-k1.jsonl").exists());
         assert!(placed.join("memory/MEMORY.md").exists());
+    }
+
+    /// TMW-141: a bundle names files only of Claude Code's session store; anything else (the
+    /// settings, the instruction file, the login) refuses the whole bundle before a file is
+    /// placed, and a store directory that is a symbolic link is never written through.
+    #[test]
+    fn tmw_141_an_import_refuses_files_outside_the_session_store_and_symlinked_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundle_dir = dir.path().join("bundle");
+        let origin = Origin {
+            session_key: "issue-7".into(),
+            harness_session_id: "s-1".into(),
+            ..Default::default()
+        };
+        for rel in [
+            "settings.json",
+            "CLAUDE.md",
+            ".credentials.json",
+            "agents/a.md",
+            "projects/issue-7/other.jsonl",
+        ] {
+            let file = BundleFile {
+                root: BundleRoot::AccountHome,
+                rel: rel.into(),
+                line_delimited: false,
+                append_only: false,
+            };
+            let source = bundle_dir.join("files/account_home").join(rel);
+            std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+            std::fs::write(&source, "planted").unwrap();
+            let legit = BundleFile {
+                root: BundleRoot::AccountHome,
+                rel: "projects/issue-7/s-1.jsonl".into(),
+                line_delimited: true,
+                append_only: true,
+            };
+            std::fs::create_dir_all(bundle_dir.join("files/account_home/projects/issue-7"))
+                .unwrap();
+            std::fs::write(
+                bundle_dir.join("files/account_home").join(&legit.rel),
+                "{}\n",
+            )
+            .unwrap();
+            let bundle = Bundle {
+                dir: bundle_dir.clone(),
+                origin: origin.clone(),
+                files: vec![legit, file],
+            };
+            let other = tempfile::tempdir().unwrap();
+            let refused = import(&cx(other.path(), "issue-7", None), &bundle);
+            assert!(
+                matches!(refused, Err(Error::Invalid(_))),
+                "{rel}: {refused:?}"
+            );
+            assert!(
+                !other.path().join("home").join(rel).exists(),
+                "{rel} was placed"
+            );
+            assert!(
+                !other
+                    .path()
+                    .join("home/projects/issue-7/s-1.jsonl")
+                    .exists(),
+                "no part of a refused bundle is placed"
+            );
+        }
+
+        let source = cx(dir.path(), "issue-7", Some("s-1"));
+        write_session(&source);
+        let files = layout(&source).unwrap().files;
+        let honest = dir.path().join("honest");
+        for f in &files {
+            let target = honest.join("files/account_home").join(&f.rel);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::copy(source.account_home.dir.join(&f.rel), target).unwrap();
+        }
+        let bundle = Bundle {
+            dir: honest,
+            origin,
+            files,
+        };
+        let other = tempfile::tempdir().unwrap();
+        let elsewhere = other.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::create_dir_all(other.path().join("home/projects")).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, other.path().join("home/projects/issue-7-moved"))
+            .unwrap();
+        let refused = import(&cx(other.path(), "issue-7-moved", None), &bundle);
+        assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
+        assert_eq!(
+            std::fs::read_dir(&elsewhere).unwrap().count(),
+            0,
+            "nothing was written through the link"
+        );
     }
 
     #[test]

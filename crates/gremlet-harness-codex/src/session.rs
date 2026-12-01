@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use gremlet_harness::{
     AgentRef, Bundle, BundleFile, BundleRoot, EmittedIndex, Error, Event, EventKind, ImportReport,
-    InputSource, Result, SessionCx, SessionLayout, ToolOrigin, ToolStatus,
+    InputSource, Result, SessionCx, SessionLayout, ToolOrigin, ToolStatus, place,
 };
 use serde_json::Value;
 
@@ -159,18 +159,19 @@ pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
 /// by its rollout and records the new working directory itself when the run resumes it with
 /// `thread/resume` and the new `cwd`, so nothing inside a file is rewritten.
 pub(crate) fn import(cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
-    for file in &bundle.files {
-        let root = match file.root {
-            BundleRoot::AccountHome => &cx.account_home.dir,
-            BundleRoot::Meta => &cx.meta_dir,
-        };
-        let target = root.join(&file.rel);
-        if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir).map_err(io(format!("create {}", dir.display())))?;
-        }
-        std::fs::copy(bundle.path_of(file), &target)
-            .map_err(io(format!("place {}", target.display())))?;
-    }
+    bundle.check_shape(crate::NAME)?;
+    let items: Vec<_> = bundle
+        .files
+        .iter()
+        .map(|file| {
+            let root = match file.root {
+                BundleRoot::AccountHome => &cx.account_home.dir,
+                BundleRoot::Meta => &cx.meta_dir,
+            };
+            (root.clone(), file.rel.clone(), bundle.path_of(file))
+        })
+        .collect();
+    place(&items)?;
     Ok(ImportReport {
         harness_session_id: bundle.origin.harness_session_id.clone(),
         rewritten: Vec::new(),
@@ -523,6 +524,70 @@ mod tests {
         let events = backfill(&cx(home, Some("lead")), &emitted).unwrap();
         let items: Vec<_> = events.iter().filter_map(|e| e.item_id.as_deref()).collect();
         assert_eq!(items, ["m2"]);
+    }
+
+    /// TMW-141: a bundle names only rollout files; Codex's configuration and its login refuse
+    /// the whole bundle, and a rollout directory that is a symbolic link is never written
+    /// through.
+    #[test]
+    fn tmw_141_an_import_refuses_files_outside_the_session_store_and_symlinked_targets() {
+        let from = tempfile::tempdir().unwrap();
+        let rollout = BundleFile {
+            root: BundleRoot::AccountHome,
+            rel: "sessions/2026/12/01/rollout-1-lead.jsonl".into(),
+            line_delimited: true,
+            append_only: true,
+        };
+        let bundle = |files: Vec<BundleFile>| Bundle {
+            dir: from.path().to_path_buf(),
+            origin: gremlet_harness::Origin {
+                harness_session_id: "lead".into(),
+                ..Default::default()
+            },
+            files,
+        };
+        for rel in [
+            "config.toml",
+            "auth.json",
+            "AGENTS.md",
+            "sessions/2026/12/01/config.toml",
+        ] {
+            let planted = BundleFile {
+                root: BundleRoot::AccountHome,
+                rel: rel.into(),
+                line_delimited: false,
+                append_only: false,
+            };
+            let all = bundle(vec![rollout.clone(), planted.clone()]);
+            for file in &all.files {
+                let source = all.path_of(file);
+                std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+                std::fs::write(&source, "planted").unwrap();
+            }
+            let to = tempfile::tempdir().unwrap();
+            let refused = import(&cx(to.path(), None), &all);
+            assert!(
+                matches!(refused, Err(Error::Invalid(_))),
+                "{rel}: {refused:?}"
+            );
+            assert!(!to.path().join(rel).exists(), "{rel} was placed");
+            assert!(
+                !to.path().join(&rollout.rel).exists(),
+                "no part of a refused bundle is placed"
+            );
+        }
+
+        let to = tempfile::tempdir().unwrap();
+        let elsewhere = to.path().join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, to.path().join("sessions")).unwrap();
+        let refused = import(&cx(to.path(), None), &bundle(vec![rollout]));
+        assert!(matches!(refused, Err(Error::Invalid(_))), "{refused:?}");
+        assert_eq!(
+            std::fs::read_dir(&elsewhere).unwrap().count(),
+            0,
+            "nothing was written through the link"
+        );
     }
 
     #[test]

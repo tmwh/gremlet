@@ -10,6 +10,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use ed25519_dalek::SigningKey;
 use gremlet_core::blob::BlobHash;
+use gremlet_core::session_shape::{self, SessionRoot};
 use gremlet_harness::{
     Bundle, BundleFile, BundleRoot, HarnessAdapter, ImportReport, Origin, SessionCx,
 };
@@ -50,6 +51,9 @@ pub enum SyncError {
     Corrupt(String),
     #[error("the platform did not store every chunk the copy lists")]
     Incomplete,
+    /// The copy lists a file outside its harness's session store; nothing of it was written.
+    #[error("the platform's copy was refused: {0}")]
+    Refused(String),
     /// A checkpoint cannot be restored on this worker; nothing was changed.
     #[error("the checkpoint cannot be restored: {0}")]
     Unrestorable(String),
@@ -538,6 +542,26 @@ pub(crate) async fn download(
     Ok(())
 }
 
+/// Refuses a manifest unless every file it lists belongs to the session store of `harness`,
+/// before anything of it is downloaded or written (TMW-141).
+fn check_shape(
+    harness: &str,
+    manifest: &v1::SessionManifest,
+    session_id: &str,
+) -> Result<(), SyncError> {
+    for file in &manifest.files {
+        let root = match file.root() {
+            v1::BundleRoot::AccountHome => SessionRoot::AccountHome,
+            v1::BundleRoot::Meta => SessionRoot::Meta,
+            v1::BundleRoot::Unspecified => {
+                return Err(SyncError::Refused(format!("{:?} names no root", file.path)));
+            }
+        };
+        session_shape::check(harness, root, &file.path, session_id).map_err(SyncError::Refused)?;
+    }
+    Ok(())
+}
+
 /// Restore the platform's current copy through the adapter's import, into `cx`. Returns the
 /// version restored and what the import did, or `None` when the platform has no copy this
 /// worker may read.
@@ -555,6 +579,11 @@ pub async fn restore_session(
         return Ok(None);
     };
     let origin = manifest.origin.clone().unwrap_or_default();
+    check_shape(
+        &adapter.descriptor().name,
+        &manifest,
+        &origin.harness_session_id,
+    )?;
     start_in(cx, &safe_relative(&origin.start_dir).unwrap_or_default())?;
     let dir = scratch.join(format!(
         "restore-{}-{}",

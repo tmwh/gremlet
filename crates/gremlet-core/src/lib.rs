@@ -6,6 +6,7 @@ pub mod error;
 pub mod id;
 pub mod model;
 pub mod principal;
+pub mod session_shape;
 pub mod timestamp;
 pub mod worker;
 

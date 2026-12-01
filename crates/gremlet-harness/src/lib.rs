@@ -54,4 +54,5 @@ pub use runtime::{
 };
 pub use session::{
     Bundle, BundleFile, BundleRoot, EmittedIndex, ImportReport, Origin, SessionCx, SessionLayout,
+    place,
 };
