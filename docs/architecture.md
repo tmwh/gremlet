@@ -2,9 +2,9 @@
 
 | | |
 | - | - |
-| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60). v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
-| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D60 |
-| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0034 |
+| Status | Proposed v0.5 (2026-12-01), for the owner's approval. v0.5 places teams inside projects (D58): the data model of section 8 (`team.project_id`, an issue's project taken from its team, issue keys per project), visibility in section 10.2, and the toolset, budget, and context text that assumed teams at organization level; and it adds sections 9.7 to 9.10, the toolset by capability group, the worker-side tools, the floor across harnesses, and scripted calls (D57, ADR-0034); and section 9.11, the org chart and templates as trees, and staffing within limits (D59), with the hiring policy, carved budgets, hire requests, the import preview, and the subtree authority rule (D60); and section 7.7, a workspace policy for large repositories and repository access per team (D61, ADR-0035). v0.4 adds section 21, plugins as Agent Plugins 1.0.0 packages (D56). v0.2 took in the owner's decisions D28 to D39 on all nine questions v0.1 raised, and D40 to D43 (shadcn/ui on Base UI primitives, the spike test of oh-my-pi's subscription logins, the organization switch for unofficial clients). v0.3 adds section 20, the context compiler, for the context model of D44 to D51, and section 12.5, the worker's two variants, desktop app and CLI, both complete clients (D54). Sections 3 and 6 are revised after the M0 spike. |
+| Implements | [Product requirements](product-requirements.md) v1.4, decisions D1 to D61 |
+| Decisions | [Architecture decision records](adr/README.md), ADR-0001 to ADR-0035 |
 | Evidence | [Harness capabilities research](research/harness-capabilities.md) |
 | Audience | Engineers and agents who will build Gremlet from this document |
 
@@ -964,7 +964,7 @@ A fixed path on personal computers was considered and rejected: there is no dire
 
 ## 7. Workspaces and isolation
 
-Requirements: WRK-6, WRK-7, WRK-9, WRK-13, WRK-18, WRK-20, RUN-7, NCW-1, and the isolation line of PRD section 10. Decision: ADR-0021.
+Requirements: WRK-6, WRK-7, WRK-9, WRK-13, WRK-18, WRK-20, WRK-22 to WRK-26, RUN-7, NCW-1, and the isolation line of PRD section 10. Decisions: ADR-0021, ADR-0035 (workspace policy).
 
 ### 7.1 The workspace runtime interface
 
@@ -1038,11 +1038,11 @@ The harness process is started with the Engine API's exec, attached to the worke
 
 ### 7.4 Concurrency and limits on one worker (WRK-7)
 
-The worker has a configured maximum number of concurrent attempts and reports free capacity in every heartbeat. The scheduler never assigns beyond it. Because a team runs one issue at a time, the number of concurrent runs on a worker equals the number of teams currently active on it. A worker also enforces a minimum free disk threshold: below it, it reports zero capacity and refuses assignments rather than fail mid-run.
+The worker has a configured maximum number of concurrent attempts and reports free capacity in every heartbeat. The scheduler never assigns beyond it. Because a team runs one issue at a time, the number of concurrent runs on a worker equals the number of teams currently active on it. A worker also enforces a minimum free disk threshold: below it, it reports zero capacity and refuses assignments rather than fail mid-run. A project's workspace policy adds a maximum number of workspaces and a disk budget per worker, and the parking and disk-pressure rules of section 7.7.
 
 ### 7.5 Pools, placement, and the capacity provider interface
 
-A **pool** is a named label selector over workers plus settings: isolation level, replaceable or not, grace period, idle time, resource limits (WRK-9). A team targets a worker or a pool; a project sets a default pool. Placement for the MVP is deliberately simple: among online workers that match the team's target, have the harness at a supported version, have a usable account for the responsible member (section 10.4), and have free capacity, prefer the worker that already holds the issue's workspace and session, then the least loaded. Scoring by labels and load beyond that is WRK-8 (P1).
+A **pool** is a named label selector over workers plus settings: isolation level, replaceable or not, grace period, idle time, resource limits (WRK-9). A team targets a worker or a pool; a project sets a default pool. Placement for the MVP is deliberately simple: among online workers that match the team's target, have the harness at a supported version, have a usable account for the responsible member (section 10.4), and have free capacity, prefer the worker that already holds the issue's workspace and session, then one that holds the project's repositories (section 7.7), then the least loaded. In the shared-checkout modes of section 7.7 the checkout is one slot for its project on its worker. Scoring by labels and load beyond that is WRK-8 (P1).
 
 Autoscaling (WRK-18, P1) is a platform-side interface. It creates machines; it never talks to agents:
 
@@ -1066,6 +1066,109 @@ Providers planned: `docker` (worker containers on a Docker host), `kubernetes` (
 ### 7.6 Environment and secrets in a workspace
 
 A run's environment is assembled by the worker from the `Assign` frame: a minimal base (`PATH`, `HOME` pointing at a per-workspace home, locale), the project's variables, and the secrets in scope (organization, project, member, issue; SEC-1) fetched for this attempt and held in the worker's memory only. They are passed to the harness process's environment and to background commands, never written to disk, and kept out of the transcript: the worker replaces exact occurrences of every injected secret value in outgoing events with a placeholder before upload. Session bundles are not rewritten, because they must restore byte for byte; they are encrypted and are only ever sent back to a worker, never to a client. Section 15 discusses what this does and does not protect against.
+
+### 7.7 Workspace strategy for large repositories (D61)
+
+A project can choose how its repositories reach a worker: how workspaces share a checkout, how much of the repository is fetched, and how much disk they may use (PRD WRK-22 to WRK-26). This section says what the design above already gives, what it assumed, and what changes.
+
+**What sections 6 and 7 already give.** Each worker keeps one bare mirror per repository, and every host workspace is a worktree that borrows the mirror's objects (section 7.2). Shadow checkpoint repositories borrow objects through alternates, so a checkpoint stores only new content (section 6.5). A worker below its free-disk threshold reports no capacity (section 7.4). Placement prefers the worker that already holds the issue's workspace (section 7.5).
+
+**What they assumed.** Four assumptions do not hold for very large repositories:
+
+- One directory per open issue, kept until the issue closes (RUN-7), so disk grows with open issues rather than with active teams.
+- A full checkout.
+- A clone fast enough to make any worker a reasonable target.
+- A checkpoint scan (`git add -A`) cheap enough to run every 30 seconds.
+
+Container workspaces are a named volume whose contents section 7.3 does not specify.
+
+**The policy.** `workspace_policy` rows exist at project scope, and a worker or a team can override fields (most specific wins). The fields:
+
+- `mode`: `worktree`, `shared`, `existing`, or `clone`;
+- `fetch` per repository: `full`, `blobless`, or `shallow` with a depth;
+- `sparse_paths` per repository;
+- `max_workspaces` (per project, per worker);
+- `disk_budget_bytes` (per project, per worker);
+- `after_issue`: `remove`, or `keep_warm` with a count;
+- `ignored_files` in `shared` mode: `keep` or `clean`.
+
+A team template version can add `sparse_paths` (section 9.11), and a team's sparse set is the project's paths plus its own. The worker receives the resolved policy in `Assign`, and the workspace row records the policy it was created with.
+
+**Modes.** The unit is still the issue's workspace (RUN-7). What changes is whether that workspace owns a directory.
+
+| Mode | What an issue's workspace is | Where it fits | Priority |
+| - | - | - | - |
+| `worktree` | A worktree from the worker's mirror, as today. When `max_workspaces` or the disk budget is reached, the least recently used **waiting** issue is parked: a synchronous checkpoint, then the directory is removed and the row goes to `parked`. Its next run restores it from the mirror and its checkpoint (section 6.5). A running issue is never parked. | The default | P0 |
+| `clone` | In a container: a clone into the workspace volume that borrows objects from the worker's mirror, mounted read-only at `/opt/gremlet/objects` through alternates, so the volume holds a checkout and new objects only. A plain clone is used only when the pool requires full separation. | Containers | P0 |
+| `shared` | One checkout per project and worker (one directory per repository). An issue's workspace is its branch plus its parked state, not a directory. A run takes the checkout under a lease. | Repositories too large for more than one checkout per machine | P1 |
+| `existing` | `shared` with the root set to a checkout the member points the worker at on a personal worker (WRK-20), with no clone and no mirror. | A member's own large checkout | P1 |
+
+**The lease (`shared`, `existing`).** `checkout_lease` holds one row per (worker, project): the issue and run holding it, and since when.
+
+- **Taking it.** Dispatch takes the lease in the same transaction that inserts the run (section 5.3). If another issue holds it, the run stays `queued` with `blocked_reason = 'checkout_busy'`, naming that issue.
+- **Holding it.** The holder keeps the lease while its run is active and while any of its background commands is alive (RUN-9), because a parked tree cannot keep a process running in it. A wait on a timer, a person, CI, or another team releases it.
+- **Releasing it.** Release parks the issue: a synchronous checkpoint of tracked and untracked files, then `git reset --hard` and `git clean` of non-ignored untracked files. Ignored files follow `ignored_files`: `keep` leaves build output for the next lessee's incremental build, and the next run's first note lists what was left.
+- **Handing it over.** The next lessee's run starts with `git switch` to its branch and a restore of its parked checkpoint.
+- **`existing`.** The lease is refused with an ask when the member's checkout has uncommitted changes that belong to no parked issue, so Gremlet never resets the member's own work.
+
+**What "one team, one issue at a time" already guarantees.** A team has at most one active run (TEAM-7), so it never needs two directories at once, and in `shared` mode it never waits for itself. A lease only queues *different teams* of one project on one worker. That is also why `worktree` with parking already caps directories near the number of teams active on the worker, which is what most large repositories need. `shared` is for repositories where even that is too many.
+
+**Fetch shape.**
+
+- **`blobless`** is a partial clone (`--filter=blob:none`) of the mirror: full history for log, blame, and merge bases, with file contents fetched on demand.
+- **`shallow`** keeps only recent history. It breaks merge bases and rebases on long-lived branches, so it is offered and never a default.
+- **`sparse_paths`** uses cone-mode sparse checkout in every workspace of the issue, and the checkpoint scan covers only those paths.
+- **Large files.** Large-file pointers are fetched only for paths in the sparse set.
+
+The mirror itself follows the most complete shape any workspace on the worker needs.
+
+**One object store, and copy-on-write.** The mirror is the worker's one object store per repository, and every workspace and shadow repository borrows from it. `git maintenance` keeps it fast (commit graph, multi-pack index, scheduled prefetch), and large worktrees get `feature.manyFiles`, the untracked cache, and the filesystem monitor where available. Where the filesystem supports copy-on-write (APFS `clonefile`, reflink on Btrfs and XFS), the worker keeps one warm checkout of the default branch per repository. A new workspace is a reflink copy of it followed by a switch to the issue's branch, which takes seconds instead of a full checkout. This is P1; the plain checkout is the fallback.
+
+**Limits, lifecycle, and disk pressure.** The worker accounts disk per project: the mirror, its workspaces, warm checkouts, and parked checkpoints not yet uploaded. When a new workspace would exceed `disk_budget_bytes` or the free-disk threshold, the worker frees space in this order:
+
+1. leftovers of closed issues;
+2. warm checkouts beyond `keep_warm`;
+3. parked waiting issues, after their checkpoint is acknowledged.
+
+It never touches a running workspace. If space cannot be found, the run stays queued with `blocked_reason = 'disk_pressure'`, and the issue and the worker page show what holds the space. `after_issue = remove` deletes a closed issue's directory at once; `keep_warm` keeps the last few as seeds for copy-on-write.
+
+**Placement.** The worker reports, per repository, whether it holds a mirror, its size, the time of its last fetch, and whether a warm checkout exists (`worker_repository`, refreshed in heartbeats). Placement adds two rules to section 7.5:
+
+- in `shared` and `existing` modes the checkout is one slot for that project on that worker;
+- among eligible workers, one that holds the repository is preferred to one that would have to clone it, and a cold worker is used only when no warm one is free within the project's `max_cold_wait` (default 10 minutes).
+
+Recorded clone durations give the interface an honest estimate when a cold placement happens.
+
+**Checkpoints on a huge tree.** The checkpointer of section 6.5 is unchanged in what it captures. On a large tree it does two things differently:
+
+- It asks git for the changed paths through the index, the untracked cache, and the filesystem monitor, instead of scanning the whole tree.
+- It adapts its interval so checkpointing takes at most a set share of wall time (5% by default), never more often than every 30 seconds.
+
+The parking checkpoint is always synchronous and complete. The size limit and the skipped-file list are unchanged.
+
+**Moving a large repository.** Before a move (section 6.6), preflight reports what the target holds. When the target lacks the repository, the move starts `repo.prefetch` on the target and leaves the issue running on the source. It cuts over (final checkpoint, restore) only once the target's mirror is current, so the pause is the checkpoint transfer, not the clone (P1). Moving off a dead worker cannot prefetch first: the restore waits for the clone, and the issue shows its progress.
+
+**Repository access and reader copies (TEAM-20, WRK-27).** `team.repo_access` is `write`, `read`, or `none`, with per-repository overrides in `team.settings.repo_access`. It is copied from the template at hire, and only a person changes it (section 9.5, rule 3). A roster entry may narrow its team's access, never widen it (`agent.repo_access`, null meaning the team's). That narrowing holds only as far as the harness can attribute a subagent's file writes (D39).
+
+- **`none`** is the case section 20.8 already describes: no checkout, and code is read through `repo_*`.
+- **`write`** is every mode above. A writer has exclusive use of the copy it writes: its own worktree or clone, or the shared checkout under the lease.
+- **`read`** means the team cannot change the repository. It may still write files: builds and tests go to scratch space at `/scratch` (outside the tree, per workspace) or to a private overlay on the copy. The worker enforces it as follows:
+  - The git broker never issues a push credential to a run of a `read` team (section 14.2), and the registry refuses `pull_request.*` writes and the `pull_requests` grant for such a team.
+  - In a container, the reader copy and its `.git` are mounted read-only. An overlay (`overlayfs`, upper layer in the workspace volume) gives the team a private writable view where the project's policy asks for one, and commits are refused because the object store is read-only.
+  - On a personal computer (`HostDir`), the adapter starts the harness with its own sandbox and only `/scratch` writable, where the harness can confine writes (section 3.8). Where it cannot, or the confinement is unverified, the reader gets a private copy-on-write copy instead of a shared one. Sharing a copy requires enforcement. Without an overlay the tree stays read-only.
+  - A refused write reaches the agent as an ordinary tool error ("read-only file system", or the harness's sandbox refusal). The lead's standing instructions name the scratch path and say the team cannot change the repository. The adapter's contract tests record each harness's behaviour on a refused write **(unverified)**.
+
+**Which revision readers see.** A reader never attaches to a writer's checkout, which holds half-done edits and changes branch. Readers use **reader copies**: `reader_copy` rows per (worker, repository, commit), materialized from the worker's mirror at a detached commit, read-only, and sparse to the union of their readers' paths. A run pins its revision when it starts: the commit of the branch or pull request it reviews, or the default branch head. Unpushed commits of a writer on the same worker are in the mirror's object store, so a reviewer can pin to them without a push.
+
+- Readers of one commit share a copy, and each holds a reference while its run lives.
+- A reader of another commit gets another copy. Where copy-on-write exists, that copy is a reflink of the nearest existing copy followed by a checkout of the difference.
+- The policy's `max_reader_copies` bounds how many exist. At the limit, the run queues with `blocked_reason = 'reader_copy_busy'` until an unreferenced copy can be evicted, least recently used first.
+
+A worker therefore holds the writers' copies (one per writing issue, or the one shared checkout) plus one copy per revision being read, not one copy per team.
+
+**Slots.** In `shared` and `existing` modes a copy has one writer slot, the lease. A reader copy has unlimited reader slots, bounded only by the worker's concurrency (section 7.4).
+
+Section 6 is not edited by this change. Sections 6.5 and 6.6 hold as written, and this section adds how they behave under the new modes. The decision and its alternatives are in ADR-0035.
 
 ## 8. Data model
 
@@ -1193,8 +1296,8 @@ erDiagram
 
 | Table | Key columns | Notes |
 | - | - | - |
-| `team` | `project_id` (not null, set at hiring and never changed), `parent_team_id` (nullable; the org chart, any project) or, for a team at the top, `reports_to_member_id`, `name`, `slug`, `purpose`, `harness`, `harness_version_pin`, `instructions`, `template_version_id` (nullable) and `template_child_id` (the child entry of the parent's template it fills, nullable), `origin` (`standing` or `on_demand`, D59), `target_worker_id` or `target_pool_id`, `responsible_member_id`, `visibility`, `config_revision`, `dismissed_at`, `archived_at`; unique (`project_id`, `slug`); unique (`id`, `project_id`) for the issue's foreign key | TEAM-1, TEAM-6, D58, D59. One harness per team (D17). A team lives in exactly one project; the same team in another project is another hire of its template (ORG-1). Where a team is named outside its project, it is `<project key>/<slug>`. The tree is acyclic: a trigger on insert and on every change of `parent_team_id` walks the ancestors, refuses a cycle, and refuses a depth beyond the hiring policy's `max_depth` and never more than 16; the operation that changes a parent locks the team and its new ancestors in id order. |
-| `agent` | `team_id`, `kind` (`lead`, `subagent`), `name`, `handle` (unique in the team; the native subagent name), `avatar_seed`, `role_description`, `instructions`, `model`, `effort`, `tools`, `position`, `archived_at`; unique (`team_id`) where `kind = 'lead'` | The lead and the roster in one table (TEAM-2, TEAM-3, ORG-4). This is the common roster schema the adapters translate (section 3.5). |
+| `team` | `project_id` (not null, set at hiring and never changed), `parent_team_id` (nullable; the org chart, any project) or, for a team at the top, `reports_to_member_id`, `name`, `slug`, `purpose`, `harness`, `harness_version_pin`, `instructions`, `template_version_id` (nullable) and `template_child_id` (the child entry of the parent's template it fills, nullable), `repo_access` (`write`, `read`, `none`; per-repository overrides in `settings`, TEAM-20), `origin` (`standing` or `on_demand`, D59), `target_worker_id` or `target_pool_id`, `responsible_member_id`, `visibility`, `config_revision`, `dismissed_at`, `archived_at`; unique (`project_id`, `slug`); unique (`id`, `project_id`) for the issue's foreign key | TEAM-1, TEAM-6, D58, D59. One harness per team (D17). A team lives in exactly one project; the same team in another project is another hire of its template (ORG-1). Where a team is named outside its project, it is `<project key>/<slug>`. The tree is acyclic: a trigger on insert and on every change of `parent_team_id` walks the ancestors, refuses a cycle, and refuses a depth beyond the hiring policy's `max_depth` and never more than 16; the operation that changes a parent locks the team and its new ancestors in id order. |
+| `agent` | `team_id`, `kind` (`lead`, `subagent`), `name`, `handle` (unique in the team; the native subagent name), `avatar_seed`, `role_description`, `instructions`, `model`, `effort`, `tools`, `repo_access` (null: the team's; may only narrow it, TEAM-20), `position`, `archived_at`; unique (`team_id`) where `kind = 'lead'` | The lead and the roster in one table (TEAM-2, TEAM-3, ORG-4). This is the common roster schema the adapters translate (section 3.5). |
 | `team_grant` | `team_id`, `capability`, `scope` | Which toolset capability groups the team has beyond the issue tools (MCP-2). |
 | `team_revision` | `team_id`, `revision`, `snapshot`, `author` | Written on every change from the start, so ORG-6 (P1) is a view over existing data. A run records the revision it used. |
 | `project` | `key` (the issue prefix), `next_issue_number`, `name`, `instructions`, `default_pool_id`, `visibility`, `settings` (branch naming, commit authorship, merge policy, autonomy level, `hiring_mode`: `off`, `propose`, or `automatic`), `archived_at` | A project needs no repository (NCW-1). It contains its teams (D58). `hiring_mode` applies to every hire that lands in the project (section 9.11, D59). |
@@ -1234,7 +1337,11 @@ erDiagram
 | `session_agent` | `session_id`, `agent_id` (nullable), `kind` (`lead`, `subagent`), `native_ref`, `parent_id`, `label`, `first_run_id` | One row for the lead and one for each subagent instance the harness started. This is what makes "which subagent did what" (AGT-18) and the per-agent filter (RUN-14) queries rather than parsing. |
 | `session_manifest` | `session_id`, `version`, `attempt`, `files` (path, size, mode, ordered chunk hashes), `harness_version`, `created_at` | Section 6.2. The last few versions are kept. |
 | `transcript_event` | `issue_id`, `seq` (primary key together), `run_id`, `attempt`, `attempt_seq`, `session_agent_id`, `kind`, `item_id`, `payload`, `payload_blob_hash`, `occurred_at` | Section 11. Hash-partitioned by `issue_id` from the first migration. |
-| `workspace` | `issue_id`, `worker_id`, `kind`, `state` (`absent`, `ready`, `suspended`, `moving`, `destroyed`), `path_inside`, `branch`, `base_ref`, `last_checkpoint_id`, `released_at` | One live workspace per issue. |
+| `workspace` | `issue_id`, `worker_id`, `kind`, `mode` (`worktree`, `clone`, `shared`, `existing`), `state` (`absent`, `ready`, `suspended`, `parked`, `moving`, `destroyed`), `path_inside`, `branch`, `base_ref`, `last_checkpoint_id`, `policy` (the resolved workspace policy it was created with), `released_at` | One live workspace per issue. `parked`: its files are a checkpoint and its directory is gone or belongs to another lessee (section 7.7). |
+| `workspace_policy` | `scope_type` (`project`, `worker`, `team`), `scope_id`, `mode`, `fetch` (per repository: `full`, `blobless`, `shallow` with depth), `sparse_paths` (per repository), `max_workspaces`, `disk_budget_bytes`, `after_issue`, `keep_warm`, `ignored_files`, `max_cold_wait_seconds`, `max_reader_copies`, `reader_overlay`; unique (`scope_type`, `scope_id`) | WRK-22 to WRK-25, WRK-27, D61. The most specific scope wins per field (section 7.7). |
+| `checkout_lease` | `worker_id`, `project_id`, `issue_id`, `run_id`, `acquired_at`; unique (`worker_id`, `project_id`) | WRK-26. Taken at dispatch in the run's transaction; held while the run or a background command of the issue lives. |
+| `reader_copy` | `worker_id`, `project_repository_id`, `commit`, `sparse_paths`, `path`, `references`, `last_used_at` | WRK-27. A read-only copy at one commit, shared by the runs of read-access teams that pinned it (section 7.7). |
+| `worker_repository` | `worker_id`, `project_repository_id`, `mirror_bytes`, `fetch_shape`, `last_fetched_at`, `warm_checkout`, `median_clone_seconds` | Reported in heartbeats; used by placement (section 7.7). |
 | `workspace_checkpoint` | `workspace_id`, `seq`, `kind` (`auto`, `run_end`, `move`, `manual`), `base`, `tree_id`, `bundle_blob_hash`, `size`, `skipped` | Section 6.5. |
 
 ### 8.7 Fleet, accounts, secrets, usage
@@ -1345,7 +1452,7 @@ A team's grants are **capability groups**, not individual operations, so that gr
 | - | - | - |
 | `issues` | Read and write issues and comments the team can see, read other issues' sessions within its visibility, list members, submit deliverables, ask, wait, read and write the Drives in scope | Every team |
 | `delegation` | Create issues and sub-issues for other teams, within the reporting lines (TEAM-6) and the visibility of the responsible member, in the team's own project or another one; an issue belongs to the project of the team it is assigned to (TEAM-5, D58) | Every team |
-| `pull_requests` | Open, edit, and read pull requests on the team's project's repositories, their checks, failed job logs, comments, and review threads (MCP-9) | Teams in projects with repositories |
+| `pull_requests` | Open, edit, and read pull requests on the team's project's repositories, their checks, failed job logs, comments, and review threads (MCP-9) | Teams with write access (TEAM-20) in projects with repositories; a read-access team gets the reading operations only |
 | `projects.manage` | Create and edit projects and repositories | Granted, for example to the management team |
 | `teams.manage` | Hire teams into projects the principal can see, from scratch or from a template; edit rosters and instructions | Granted |
 | `staffing` | Hire, under itself, the child templates its own template version lists, up to each one's `max_total`, within its subtree ceiling and the hiring mode of the project the hire lands in; assign issues to them; dismiss on-demand teams below it (section 9.11, D59). A hired team gets it only for its own subtree, and only when its template lists children | Granted, for example to a managing team |
@@ -1421,7 +1528,7 @@ A member sees the tools their role allows. The same tool called by a member and 
 
 1. **Guarded operations are deferred, not refused.** An operation whose effect is `Guarded(gate)` (hire a team, spend above a limit, delete, change permissions, merge, publish, send an external message, run a deploy command) and whose gate is active for the principal returns `{status: "approval_required", approval_id}`. The exact call is stored in `approval`. The agent is told to end its run. When a person approves, the system executes the stored call unchanged, records the result, and inserts an `approval_decided` trigger; when they reject, only the trigger. The person approves precisely what will run, not a description of it.
 2. **Gates are policy rows**, set at organization, project, and team scope, most specific first. Defaults follow GOV-10: everything inside the workspace is free; every gate above is on for teams. Members with the admin role are not gated by default.
-3. **Self-escalation is denied, not gated.** No approval can be requested for it. A team cannot change its own grants, permission policy, autonomy level, budget, responsible member, worker target, or harness, nor the hiring mode, the hiring policy, the template maximums, the subtree ceiling, or the budgets carved for it that bound its staffing; nor the budget or policy of any scope that contains it: its project and its organization (D58). The check is one shared function called by every operation that touches those fields, and it has its own test suite.
+3. **Self-escalation is denied, not gated.** No approval can be requested for it. A team cannot change its own grants, permission policy, autonomy level, budget, responsible member, worker target, or harness, nor its repository access (TEAM-20), nor the hiring mode, the hiring policy, the template maximums, the subtree ceiling, or the budgets carved for it that bound its staffing; nor the budget or policy of any scope that contains it: its project and its organization (D58). The check is one shared function called by every operation that touches those fields, and it has its own test suite.
 4. **No escalation by proxy.** A team that may hire can give the new team at most its own capabilities, and the new team's responsible member is the managing team's responsible member; its runs are still paid by each issue's responsible member (section 10.3, D29). The new team is hired into a project that this member can see. Hiring is also gated (ORG-1), so a person sees the grants before the team exists, except a hire under the `staffing` grant within its limits in a project whose hiring mode is automatic, where the template fixed the grants in advance (section 9.11). A hired team gets the `staffing` grant only when its template lists children, and only for its own subtree.
 5. **Write rate limits per run** (for example 50 issues, 200 comments) bound a runaway loop independently of budgets.
 6. **Provenance in tool results.** Text that came from outside the team (another team's comment, a web page stored in Drive, a pull request comment from an outside contributor) is returned in a field that names its source, so the lead's instructions can tell it to treat such text as information, never as instructions (section 15).
