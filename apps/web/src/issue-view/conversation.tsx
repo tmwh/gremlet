@@ -260,7 +260,7 @@ function AgentMessage({
           </span>
         </div>
         <p
-          className="mt-1 text-sm leading-6 break-words whitespace-pre-wrap"
+          className="mt-1 text-sm leading-6 wrap-anywhere whitespace-pre-wrap"
           aria-busy={entry.streaming || undefined}
         >
           {entry.text}
@@ -382,7 +382,7 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
         <summary className="flex cursor-pointer list-none items-start gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {body}
         </summary>
-        <pre className="mt-1 ms-6 max-h-64 overflow-auto rounded-md bg-background p-2 font-mono text-xs whitespace-pre-wrap break-words">
+        <pre className="mt-1 ms-6 max-h-64 overflow-auto rounded-md bg-background p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
           {step.text}
         </pre>
       </details>
@@ -435,7 +435,7 @@ export function PersonMessage({
           )}
         </div>
         {comment.body && (
-          <p className="mt-1 w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2 text-sm leading-6 break-words whitespace-pre-wrap">
+          <p className="mt-1 w-fit max-w-full rounded-2xl rounded-tl-sm bg-muted px-3.5 py-2 text-sm leading-6 wrap-anywhere whitespace-pre-wrap">
             {comment.body}
           </p>
         )}
@@ -488,7 +488,7 @@ function Notice({ entry }: { entry: Extract<Entry, { type: "notice" }> }) {
         aria-hidden
         className={`mt-0.5 size-4 shrink-0 ${entry.level === "error" ? "text-status-failed" : entry.level === "warning" ? "text-status-needs-you" : "text-muted-foreground"}`}
       />
-      <span className="min-w-0 flex-1 break-words">
+      <span className="min-w-0 flex-1 wrap-anywhere">
         {entry.text || entry.code}
         <span className="ms-2 text-xs text-muted-foreground">
           <Time at={entry.at} />

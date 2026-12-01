@@ -2,6 +2,7 @@ import { msg } from "@lingui/core/macro";
 import {
   ChartNoAxesColumn,
   CircleDot,
+  Ellipsis,
   FolderKanban,
   Inbox,
   Server,
@@ -57,6 +58,14 @@ export const surfaces = {
     description: msg`Review activity and spending across your teams.`,
     emptyTitle: msg`No usage recorded`,
     emptyBody: msg`Activity and costs will appear here after your teams run their first issues.`,
+  },
+  more: {
+    path: "/more",
+    label: msg`More`,
+    icon: Ellipsis,
+    description: msg`Everything else in the workspace, and this device.`,
+    emptyTitle: msg`Nothing more here`,
+    emptyBody: msg`Usage, notifications, accounts, and settings appear here on a phone.`,
   },
   settings: {
     path: "/settings",

@@ -1,5 +1,5 @@
 import { productName } from "@gremlet/domain";
-import { Button } from "@gremlet/ui/components/button";
+import { Button, buttonVariants } from "@gremlet/ui/components/button";
 import {
   Sidebar,
   SidebarContent,
@@ -18,6 +18,7 @@ import {
 } from "@gremlet/ui/components/sidebar";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Link,
   Outlet,
@@ -27,6 +28,7 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronRight,
   Component,
@@ -35,17 +37,19 @@ import {
   Laptop,
   LogIn,
   LogOut,
+  Pause,
   Plus,
   Search,
   Users,
 } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ApiSessionContext } from "./api-session";
-import { type Team, useProjects, useTeams } from "./company/queries";
+import { result, type Team, useCompany, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
 import { hostBridge } from "./host-bridge";
 import { CommandPalette } from "./issues/command-palette";
 import { NewIssueDialog, type NewIssueDraft } from "./issues/new-issue-dialog";
+import { BottomBar } from "./phone/bottom-bar";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
 import { useWebAuth } from "./web-auth";
@@ -316,11 +320,16 @@ export function Workspace() {
   return (
     <SidebarProvider>
       <WorkspaceNavigation />
-      <SidebarInset id="main-content" tabIndex={-1} className="min-w-0">
-        <header className="flex h-15 items-center justify-between gap-4 border-b bg-card/55 px-4 sm:px-7">
+      <SidebarInset
+        id="main-content"
+        tabIndex={-1}
+        className="min-w-0 max-[760px]:pb-[calc(3.5rem+env(safe-area-inset-bottom))]"
+      >
+        <header className="flex h-13 items-center justify-between gap-4 border-b bg-card/55 px-4 min-[760px]:h-15 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            <SidebarTrigger />
-            <div className="h-4 w-px bg-border" aria-hidden />
+            <PhoneBack />
+            <SidebarTrigger className="max-[760px]:hidden" />
+            <div className="h-4 w-px bg-border max-[760px]:hidden" aria-hidden />
             <span className="truncate text-sm font-medium">
               {organization?.name ?? <Trans>Workspace</Trans>}
             </span>
@@ -331,6 +340,7 @@ export function Workspace() {
                 <Button
                   variant="outline"
                   size="icon-sm"
+                  className="max-[760px]:size-11"
                   aria-label={t`Command palette`}
                   aria-keyshortcuts="Meta+K Control+K"
                   title={t`Command palette`}
@@ -338,19 +348,26 @@ export function Workspace() {
                 >
                   <Search aria-hidden />
                 </Button>
-                <Button size="sm" aria-keyshortcuts="C" onClick={() => show("new-issue")}>
+                <Button
+                  size="sm"
+                  className="max-[760px]:size-11 max-[760px]:px-0"
+                  aria-keyshortcuts="C"
+                  onClick={() => show("new-issue")}
+                >
                   <Plus aria-hidden />
-                  <span>
+                  <span className="max-[760px]:sr-only">
                     <Trans>New issue</Trans>
                   </span>
                 </Button>
               </>
             )}
-            <ThemeMenu />
+            <ThemeMenu phoneIconOnly />
           </div>
         </header>
+        {session && <PausedBanner />}
         <Outlet />
       </SidebarInset>
+      <BottomBar />
       {session && dialog === "palette" && (
         <CommandPalette
           onClose={closeDialog}
@@ -366,6 +383,104 @@ export function Workspace() {
         />
       )}
     </SidebarProvider>
+  );
+}
+
+function backTarget(pathname: string, issue: unknown) {
+  if (pathname === "/issues") return issue ? "/issues" : undefined;
+  if (pathname.startsWith("/teams/")) return "/teams";
+  if (pathname.startsWith("/workers/")) return "/workers";
+  if (pathname.startsWith("/projects/")) return "/projects";
+  if (["/projects", "/usage", "/settings", "/design"].includes(pathname)) return "/more";
+  return undefined;
+}
+
+function PhoneBack() {
+  const { t } = useLingui();
+  const target = useRouterState({
+    select: ({ location }) =>
+      backTarget(location.pathname, (location.search as { issue?: unknown }).issue),
+  });
+  if (!target) return null;
+  return (
+    <Link
+      to={target}
+      aria-label={t`Back`}
+      className={buttonVariants({
+        variant: "ghost",
+        size: "icon",
+        className: "size-11 min-[760px]:hidden",
+      })}
+    >
+      <ArrowLeft aria-hidden />
+    </Link>
+  );
+}
+
+function PausedBanner() {
+  const { t, i18n } = useLingui();
+  const company = useCompany();
+  const session = useContext(ApiSessionContext);
+  const cache = useQueryClient();
+  const holds = useQuery({
+    queryKey: company.key("orchestration", "holds", "organization", "banner"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    refetchInterval: 30_000,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const { items } = result(
+        await client.GET("/v1/holds", { params: { header, query: { limit: 100 } }, signal }),
+      );
+      return items.filter((hold) => hold.scope_type === "organization" && !hold.released_at);
+    },
+  });
+  const resume = useMutation({
+    mutationFn: async (id: string) => {
+      const { client, header } = company.request();
+      return result(
+        await client.POST("/v1/holds/{hold_id}/release", {
+          params: { header, path: { hold_id: id } },
+          body: {},
+        }),
+      );
+    },
+    onSettled: () => cache.invalidateQueries({ queryKey: company.key("orchestration") }),
+  });
+  const hold = holds.data?.[0];
+  if (!hold) return null;
+  const by = hold.set_by_member_id;
+  const who = !by ? t`Someone` : by === session?.memberId ? t`You` : `mem_…${by.slice(-4)}`;
+  const when = i18n.date(new Date(hold.created_at), { dateStyle: "medium", timeStyle: "short" });
+  const admin = company.role === "owner" || company.role === "admin";
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-muted px-4 py-2.5 text-sm sm:px-7"
+    >
+      <Pause aria-hidden className="size-4 shrink-0" />
+      <p className="min-w-0 flex-1">
+        <Trans>
+          All teams are paused. {who} paused them on {when}. Nothing new starts until someone
+          resumes them.
+        </Trans>
+      </p>
+      {admin && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={resume.isPending}
+          onClick={() => resume.mutate(hold.id)}
+        >
+          <Trans>Resume all teams</Trans>
+        </Button>
+      )}
+      {resume.isError && (
+        <p role="alert" className="w-full text-destructive">
+          <Trans>Could not resume the teams. Try again.</Trans>
+        </p>
+      )}
+    </div>
   );
 }
 

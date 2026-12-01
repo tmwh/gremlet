@@ -29,7 +29,7 @@ export function IssueListPage({ reference }: { reference?: string }) {
   const instance = getInstanceUrl();
 
   return (
-    <SurfacePage surface={surfaces.issues}>
+    <SurfacePage surface={surfaces.issues} detail={Boolean(reference)}>
       {instance && session?.origin === instance.origin ? (
         <IssueResults
           key={JSON.stringify([instance.origin, session.organizationId, session.memberId])}
@@ -189,7 +189,7 @@ function IssueResults({
   return (
     <>
       {reference ? (
-        <div className="mb-4 space-y-3">
+        <div className="mb-4 space-y-3 max-[760px]:hidden">
           <Link
             ref={backLink}
             to="/issues"

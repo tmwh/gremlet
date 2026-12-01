@@ -282,11 +282,11 @@ export function CommandPalette({
             aria-controls={listId}
             aria-activedescendant={active && optionId(active)}
             autoComplete="off"
-            placeholder={inputLabel}
+            placeholder={appearance ? inputLabel : t`Search or type a command`}
             value={query}
             onChange={(event) => reset(event.target.value)}
             onKeyDown={handleKeys}
-            className="h-10 w-full rounded-md bg-transparent pr-2 pl-8 text-base placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:text-sm"
+            className="h-10 w-full rounded-md bg-transparent pr-2 pl-8 text-base text-ellipsis placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:text-sm"
             data-testid="command-palette-input"
           />
         </div>

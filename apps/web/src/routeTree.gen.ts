@@ -18,6 +18,7 @@ import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as WorkspaceDesignRouteImport } from "./routes/_workspace.design";
 import { Route as WorkspaceInboxRouteImport } from "./routes/_workspace.inbox";
 import { Route as WorkspaceIssuesRouteImport } from "./routes/_workspace.issues";
+import { Route as WorkspaceMoreRouteImport } from "./routes/_workspace.more";
 import { Route as WorkspaceProjectsRouteImport } from "./routes/_workspace.projects";
 import { Route as WorkspaceSettingsRouteImport } from "./routes/_workspace.settings";
 import { Route as WorkspaceTeamsRouteImport } from "./routes/_workspace.teams";
@@ -65,6 +66,11 @@ const WorkspaceInboxRoute = WorkspaceInboxRouteImport.update({
 const WorkspaceIssuesRoute = WorkspaceIssuesRouteImport.update({
   id: "/issues",
   path: "/issues",
+  getParentRoute: () => WorkspaceRoute,
+} as any);
+const WorkspaceMoreRoute = WorkspaceMoreRouteImport.update({
+  id: "/more",
+  path: "/more",
   getParentRoute: () => WorkspaceRoute,
 } as any);
 const WorkspaceProjectsRoute = WorkspaceProjectsRouteImport.update({
@@ -147,6 +153,7 @@ export interface FileRoutesByFullPath {
   "/design": typeof WorkspaceDesignRoute;
   "/inbox": typeof WorkspaceInboxRoute;
   "/issues": typeof WorkspaceIssuesRoute;
+  "/more": typeof WorkspaceMoreRoute;
   "/projects": typeof WorkspaceProjectsRouteWithChildren;
   "/settings": typeof WorkspaceSettingsRoute;
   "/teams": typeof WorkspaceTeamsRouteWithChildren;
@@ -169,6 +176,7 @@ export interface FileRoutesByTo {
   "/design": typeof WorkspaceDesignRoute;
   "/inbox": typeof WorkspaceInboxRoute;
   "/issues": typeof WorkspaceIssuesRoute;
+  "/more": typeof WorkspaceMoreRoute;
   "/settings": typeof WorkspaceSettingsRoute;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   "/_workspace/design": typeof WorkspaceDesignRoute;
   "/_workspace/inbox": typeof WorkspaceInboxRoute;
   "/_workspace/issues": typeof WorkspaceIssuesRoute;
+  "/_workspace/more": typeof WorkspaceMoreRoute;
   "/_workspace/projects": typeof WorkspaceProjectsRouteWithChildren;
   "/_workspace/settings": typeof WorkspaceSettingsRoute;
   "/_workspace/teams": typeof WorkspaceTeamsRouteWithChildren;
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
     | "/design"
     | "/inbox"
     | "/issues"
+    | "/more"
     | "/projects"
     | "/settings"
     | "/teams"
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | "/design"
     | "/inbox"
     | "/issues"
+    | "/more"
     | "/settings"
     | "/this-computer"
     | "/usage"
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
     | "/_workspace/design"
     | "/_workspace/inbox"
     | "/_workspace/issues"
+    | "/_workspace/more"
     | "/_workspace/projects"
     | "/_workspace/settings"
     | "/_workspace/teams"
@@ -330,6 +342,13 @@ declare module "@tanstack/react-router" {
       path: "/issues";
       fullPath: "/issues";
       preLoaderRoute: typeof WorkspaceIssuesRouteImport;
+      parentRoute: typeof WorkspaceRoute;
+    };
+    "/_workspace/more": {
+      id: "/_workspace/more";
+      path: "/more";
+      fullPath: "/more";
+      preLoaderRoute: typeof WorkspaceMoreRouteImport;
       parentRoute: typeof WorkspaceRoute;
     };
     "/_workspace/projects": {
@@ -477,6 +496,7 @@ interface WorkspaceRouteChildren {
   WorkspaceDesignRoute: typeof WorkspaceDesignRoute;
   WorkspaceInboxRoute: typeof WorkspaceInboxRoute;
   WorkspaceIssuesRoute: typeof WorkspaceIssuesRoute;
+  WorkspaceMoreRoute: typeof WorkspaceMoreRoute;
   WorkspaceProjectsRoute: typeof WorkspaceProjectsRouteWithChildren;
   WorkspaceSettingsRoute: typeof WorkspaceSettingsRoute;
   WorkspaceTeamsRoute: typeof WorkspaceTeamsRouteWithChildren;
@@ -489,6 +509,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceDesignRoute: WorkspaceDesignRoute,
   WorkspaceInboxRoute: WorkspaceInboxRoute,
   WorkspaceIssuesRoute: WorkspaceIssuesRoute,
+  WorkspaceMoreRoute: WorkspaceMoreRoute,
   WorkspaceProjectsRoute: WorkspaceProjectsRouteWithChildren,
   WorkspaceSettingsRoute: WorkspaceSettingsRoute,
   WorkspaceTeamsRoute: WorkspaceTeamsRouteWithChildren,

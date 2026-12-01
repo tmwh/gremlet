@@ -37,7 +37,41 @@ export function WorkersPage() {
 
       {workers.data?.length ? (
         <>
-          <div className="rounded-xl border bg-card">
+          <ul aria-label={t`Workers`} className="grid gap-2 min-[760px]:hidden">
+            {workers.data.map((worker) => (
+              <li key={worker.id}>
+                <Link
+                  to="/workers/$workerId"
+                  params={{ workerId: worker.id }}
+                  className="flex items-start gap-3 rounded-xl border bg-card p-4 outline-none hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <WorkerIcon worker={worker} />
+                  <span className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
+                    <span className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold">{worker.hostname}</span>
+                      <WorkerStatus worker={worker} />
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      <WorkerOwnership worker={worker} />
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {worker.os} · {worker.arch}
+                      {worker.worker_version && (
+                        <>
+                          {" · "}
+                          <Trans>Worker {worker.worker_version}</Trans>
+                        </>
+                      )}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {worker.pool ? <Trans>Pool {worker.pool}</Trans> : <Trans>No pool</Trans>}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="rounded-xl border bg-card max-[760px]:hidden">
             <Table aria-label={t`Workers`}>
               <TableHeader>
                 <TableRow>

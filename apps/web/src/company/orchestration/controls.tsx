@@ -19,7 +19,7 @@ import type { Issue } from "../../use-issue-list";
 import { result, useCompany } from "../queries";
 
 type Schemas = components["schemas"];
-type Scope = "issue" | "team" | "project";
+type Scope = "issue" | "team" | "project" | "organization";
 type Run = Schemas["Run"];
 type Action = { type: "pause" } | { type: "stop"; id: string } | { type: "resume"; id: string };
 
@@ -38,6 +38,11 @@ const scopeLabels = {
     pause: msg`Pause project`,
     resume: msg`Resume project`,
     description: msg`Active runs across this project are asked to stop. Queues stay in order and replies to waiting issues are kept. No team in this project starts new work until someone resumes the project.`,
+  },
+  organization: {
+    pause: msg`Pause all teams`,
+    resume: msg`Resume all teams`,
+    description: msg`Every active run in the organization is asked to stop. Queues stay in order and replies to waiting issues are kept. No team starts new work until someone resumes all teams.`,
   },
 };
 
@@ -153,7 +158,13 @@ export function PauseControls({
   const cancelButton = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<Action>();
   const params =
-    kind === "issue" ? { issue: id } : kind === "team" ? { team_id: id } : { project_id: id };
+    kind === "organization"
+      ? { organization: true }
+      : kind === "issue"
+        ? { issue: id }
+        : kind === "team"
+          ? { team_id: id }
+          : { project_id: id };
   const holds = useQuery({
     queryKey: company.key("orchestration", "holds", kind, id),
     enabled: Boolean(company.scope),
@@ -161,10 +172,16 @@ export function PauseControls({
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
       const listing = result(
-        await client.GET("/v1/holds", { params: { header, query: params }, signal }),
+        await client.GET("/v1/holds", {
+          params: { header, query: kind === "organization" ? { limit: 100 } : params },
+          signal,
+        }),
       );
       return listing.items.filter(
-        (hold) => hold.scope_type === kind && hold.scope_id === id && !hold.released_at,
+        (hold) =>
+          hold.scope_type === kind &&
+          (kind === "organization" || hold.scope_id === id) &&
+          !hold.released_at,
       );
     },
   });
@@ -203,7 +220,12 @@ export function PauseControls({
   const resumable = holds.data?.find(({ reason }) => reason !== "budget");
   const labels = scopeLabels[kind];
   const stop = dialog?.type === "stop";
-  const title = stop ? t`Stop run on ${name}?` : t`Pause ${name}?`;
+  const everything = kind === "organization";
+  const title = stop
+    ? t`Stop run on ${name}?`
+    : everything
+      ? t`Pause all teams?`
+      : t`Pause ${name}?`;
 
   function apply(action: Action) {
     if (change.isPending) return;
@@ -212,7 +234,7 @@ export function PauseControls({
         setDialog(undefined);
         if (undoToast.current !== undefined) toast.dismiss(undoToast.current);
         if (action.type === "pause") {
-          undoToast.current = toast.success(t`${name} paused`, {
+          undoToast.current = toast.success(everything ? t`All teams paused` : t`${name} paused`, {
             action: {
               label: t`Undo`,
               onClick: () => apply({ type: "resume", id: hold.id }),
@@ -322,7 +344,7 @@ export function PauseControls({
               <Trans>Cancel</Trans>
             </DialogClose>
             <Button
-              variant={stop ? "destructive" : "default"}
+              variant={stop || everything ? "destructive" : "default"}
               disabled={change.isPending}
               onClick={() => {
                 if (dialog) void apply(dialog);

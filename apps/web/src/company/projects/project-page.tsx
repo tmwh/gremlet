@@ -64,14 +64,27 @@ export function ProjectPage({
             className="gap-5"
           >
             <div className="border-b">
-              <TabsList variant="line" aria-label={t`Project sections`}>
-                <TabsTrigger value="teams" className="px-3">
+              <TabsList
+                variant="line"
+                aria-label={t`Project sections`}
+                className="max-w-full max-[430px]:w-full"
+              >
+                <TabsTrigger
+                  value="teams"
+                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
+                >
                   <Trans>Teams</Trans>
                 </TabsTrigger>
-                <TabsTrigger value="workspace" className="px-3">
+                <TabsTrigger
+                  value="workspace"
+                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
+                >
                   <Trans>Workspace</Trans>
                 </TabsTrigger>
-                <TabsTrigger value="settings" className="px-3">
+                <TabsTrigger
+                  value="settings"
+                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
+                >
                   <Trans>Settings</Trans>
                 </TabsTrigger>
               </TabsList>

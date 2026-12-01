@@ -21,16 +21,27 @@ const choices = [
   { value: "dark", icon: Moon, label: msg`Dark` },
 ] as const;
 
-export function ThemeMenu() {
+export function ThemeMenu({ phoneIconOnly }: { phoneIconOnly?: boolean }) {
   const { i18n, t } = useLingui();
   const { preference, setPreference, themeId, setThemeId } = useTheme();
   const choice = choices.find(({ value }) => value === preference) ?? choices[0];
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className={phoneIconOnly ? "max-[760px]:size-11 max-[760px]:px-0" : undefined}
+          />
+        }
+      >
         <choice.icon aria-hidden />
-        <span>{t`Theme`}</span>
-        <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
+        <span className={phoneIconOnly ? "max-[760px]:sr-only" : undefined}>{t`Theme`}</span>
+        <ChevronDown
+          className={`size-3 text-muted-foreground${phoneIconOnly ? " max-[760px]:hidden" : ""}`}
+          aria-hidden
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

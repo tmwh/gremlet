@@ -28,22 +28,25 @@ async function expectNoValue(page, values) {
 }
 
 function secretBrowser(page, origin, organizationId, values) {
+  // The body is read as the response arrives: the browser may discard it once the page moves on.
+  const bodies = new WeakMap();
   function responseFor(method, path, query = {}) {
-    return page.waitForResponse((response) => {
+    return page.waitForResponse(async (response) => {
       const url = new URL(response.url());
-      return (
+      const matches =
         response.request().method() === method &&
         url.origin === origin &&
         url.pathname === path &&
-        url.searchParams.toString() === new URLSearchParams(query).toString()
-      );
+        url.searchParams.toString() === new URLSearchParams(query).toString();
+      if (matches) bodies.set(response, await response.text());
+      return matches;
     });
   }
 
   async function readReply(response) {
     expect(response.status()).toBe(200);
     expect(await response.request().headerValue("Gremlet-Organization")).toBe(organizationId);
-    const text = await response.text();
+    const text = bodies.get(response);
     for (const value of values) expect(text).not.toContain(value);
     return JSON.parse(text);
   }

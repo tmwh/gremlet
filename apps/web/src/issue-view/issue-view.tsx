@@ -75,12 +75,15 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
         : isLead
           ? lead
           : roster.find((agent) => `subagent:${agent.handle}` === id);
+      const named = known || id?.startsWith("subagent:");
       const fallback = isLead
         ? t`Team lead`
-        : (known?.label ?? id?.replace(/^subagent:/, "") ?? "");
+        : named
+          ? (known?.label ?? id?.replace(/^subagent:/, "") ?? "")
+          : t`Agent`;
       return {
         name: member?.name ?? fallback,
-        role: member?.role_description ?? (isLead ? t`Lead` : t`Subagent`),
+        role: member?.role_description ?? (isLead ? t`Lead` : named ? t`Subagent` : ""),
         seed: member?.avatar_seed ?? member?.id ?? id ?? issue.id,
         lead: isLead,
       };
@@ -144,12 +147,14 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
           <Link
             to="/issues"
             search={{ issue: issue.key }}
-            className="min-w-0 flex-1 font-semibold break-words hover:underline"
+            className="min-w-0 flex-1 font-semibold wrap-anywhere hover:underline max-sm:order-last max-sm:basis-full"
           >
             {issue.title}
           </Link>
         ) : (
-          <h2 className="min-w-0 flex-1 font-semibold break-words">{issue.title}</h2>
+          <h2 className="min-w-0 flex-1 font-semibold wrap-anywhere max-sm:order-last max-sm:basis-full">
+            {issue.title}
+          </h2>
         )}
         <span className={`text-xs font-medium ${statusColors[issue.status]}`}>
           {i18n._(statusLabels[issue.status])}

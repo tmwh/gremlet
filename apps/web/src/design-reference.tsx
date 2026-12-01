@@ -454,13 +454,13 @@ export function DesignReference() {
                 </TableCaption>
                 <TableHeader>
                   <TableRow>
-                    <TableHead scope="col" className="w-1/2">
+                    <TableHead scope="col" className="w-[65%] sm:w-1/2">
                       <Trans>Issue</Trans>
                     </TableHead>
-                    <TableHead scope="col" className="w-1/4">
+                    <TableHead scope="col" className="w-1/4 max-sm:hidden">
                       <Trans>Team</Trans>
                     </TableHead>
-                    <TableHead scope="col" className="w-1/4">
+                    <TableHead scope="col" className="w-[35%] sm:w-1/4">
                       <Trans>Status</Trans>
                     </TableHead>
                   </TableRow>
@@ -473,8 +473,11 @@ export function DesignReference() {
                           {issue.id}
                         </span>
                         {issue.title}
+                        <span className="block text-xs text-muted-foreground sm:hidden">
+                          {issue.team}
+                        </span>
                       </TableCell>
-                      <TableCell className="wrap-break-word whitespace-normal">
+                      <TableCell className="wrap-break-word whitespace-normal max-sm:hidden">
                         {issue.team}
                       </TableCell>
                       <TableCell className="whitespace-normal">

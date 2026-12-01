@@ -1,4 +1,5 @@
 import { Card, CardContent } from "@gremlet/ui/components/card";
+import { cn } from "@gremlet/ui/lib/utils";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Shapes } from "lucide-react";
 import type { ReactNode } from "react";
@@ -6,15 +7,26 @@ import type { surfaces } from "./surfaces";
 
 type Surface = (typeof surfaces)[keyof typeof surfaces];
 
-export function SurfacePage({ surface, children }: { surface: Surface; children?: ReactNode }) {
+export function SurfacePage({
+  surface,
+  detail,
+  children,
+}: {
+  surface: Surface;
+  detail?: boolean;
+  children?: ReactNode;
+}) {
   const { i18n } = useLingui();
 
   return (
     <section
       aria-labelledby="surface-title"
-      className="mx-auto w-full max-w-6xl px-5 pt-9 pb-12 sm:px-9 sm:pt-12 lg:px-12"
+      className={cn(
+        "mx-auto w-full max-w-6xl px-5 pt-9 pb-12 sm:px-9 sm:pt-12 lg:px-12",
+        detail && "max-[760px]:px-3 max-[760px]:pt-3",
+      )}
     >
-      <header className="mb-8 sm:mb-10">
+      <header className={cn("mb-8 sm:mb-10", detail && "max-[760px]:sr-only")}>
         <div className="mb-4 flex items-center gap-2.5 font-mono text-xs font-medium text-link section-label">
           <span className="h-px w-5 bg-link" aria-hidden />
           <Trans>Workspace</Trans>
