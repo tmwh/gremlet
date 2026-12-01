@@ -490,6 +490,10 @@ button.lrow:hover, a.lrow:hover { background: var(--muted); }
 /* ---------- phone ---------- */
 @media (max-width: 760px) {
   body { font-size: 15px; }
+  .rundiv { flex-wrap: wrap; column-gap: 12px; row-gap: 2px; }
+  .rundiv > * { white-space: nowrap; }
+  .rundiv > .sep { display: none; }
+  .rundiv::after { min-width: 24px; }
   .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .sidebar, .tabstrip, .only-desk { display: none !important; }
   .only-phone { display: revert !important; }
