@@ -20,11 +20,16 @@ pub(crate) fn standard_root() -> Option<PathBuf> {
 /// The environment of every Claude Code process the adapter starts with this config root. The
 /// default root is passed by leaving `CLAUDE_CONFIG_DIR` unset: on macOS the login's Keychain
 /// item is named after the variable's value, so the user's own login is found only without it.
+/// Auto-memory is off, so that a run keeps no notes of its own in the shared root.
 pub(crate) fn home_env(cx_home: &Path, credential: &Credential) -> BTreeMap<String, String> {
     let mut env = BTreeMap::from([
         ("DISABLE_AUTOUPDATER".to_string(), "1".to_string()),
         (
             "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS".to_string(),
+            "1".to_string(),
+        ),
+        (
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY".to_string(),
             "1".to_string(),
         ),
     ]);
@@ -426,6 +431,7 @@ mod tests {
         let env = home_env(&default, &subscription);
         assert!(!env.contains_key(CONFIG_DIR_ENV), "{env:?}");
         assert_eq!(env["DISABLE_AUTOUPDATER"], "1");
+        assert_eq!(env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"], "1");
         let other = default.with_file_name(".claude-other");
         assert_eq!(
             home_env(&other, &subscription)[CONFIG_DIR_ENV],
