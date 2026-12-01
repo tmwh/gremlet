@@ -128,7 +128,7 @@ async fn run_of(
     let issue_id: gremlet_core::id::IssueId =
         serde_json::from_value(issue["id"].clone()).expect("id");
     let team_id: gremlet_core::id::TeamId = serde_json::from_value(team["id"].clone()).expect("id");
-    let Principal::Member { member_id, .. } = org.principal;
+    let member_id = org.principal.member_id();
     let run = RunId::new();
     let mut tenant = test
         .database()
@@ -530,6 +530,16 @@ async fn us_11_6_the_effective_context_explains_every_rule_and_is_a_toolset_oper
         def.exposure.mcp_injected,
         "the view is in the injected toolset"
     );
+    for name in ["rule.upsert", "rule.archive", "rule.rollback"] {
+        let def = registry
+            .definitions()
+            .find(|def| def.name == name)
+            .expect("registered");
+        assert!(
+            !def.exposure.mcp_injected,
+            "{name}: a team proposes a rule change instead of making it (D49)"
+        );
+    }
     test.drop().await;
 }
 

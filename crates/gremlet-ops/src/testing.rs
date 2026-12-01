@@ -425,7 +425,7 @@ impl TestPlatform {
     pub async fn context_fixtures(&self, org: &TestOrganization) {
         use gremlet_core::id::{RuleId, TeamId};
         use gremlet_db::{NewRuleVersion, RuleOwner};
-        let Principal::Member { member_id, .. } = org.principal;
+        let member_id = org.principal.member_id();
         let mut tenant = self
             .platform
             .db()

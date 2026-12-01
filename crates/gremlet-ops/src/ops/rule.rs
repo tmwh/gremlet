@@ -7,7 +7,6 @@ use gremlet_core::context::{
 };
 use gremlet_core::id::{IssueId, MemberId, ProjectId, RuleId, TeamId};
 use gremlet_core::model::{ContextKind, LoadMode, OwnerType, Role, RuleSource};
-use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer, unique_violation};
@@ -28,6 +27,14 @@ use crate::operation::{
 use crate::platform::internal;
 
 const RULE: &str = "rule";
+
+/// Every surface but the agents' own toolset: a team proposes a rule change instead (D49).
+const PEOPLE: Exposure = Exposure {
+    api: true,
+    mcp_remote: true,
+    mcp_injected: false,
+    cli: true,
+};
 
 /// One version of a rule. Versions never change; an edit or a rollback adds one.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -173,9 +180,12 @@ fn allow_if(allowed: bool, reason: &str) -> Decision {
 
 /// Who may edit a rule follows its owner (CTX-2). An owner the caller cannot see is not found.
 async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
-    let Principal::Member {
-        role, member_id, ..
-    } = *cx.principal();
+    if cx.principal().team().is_some() {
+        return Ok(Decision::Deny(
+            "a team changes rules only through a proposal a person approves".to_owned(),
+        ));
+    }
+    let (role, member_id) = (cx.principal().role(), cx.principal().member_id());
     let manager = matches!(role, Role::Owner | Role::Admin);
     let see_private = sees_private(cx);
     Ok(match owner.owner_type {
@@ -474,7 +484,7 @@ impl Operation for RuleUpsert {
         http: HttpBinding::post("/v1/rules"),
         capability: Capability::Teams,
         effect: Effect::Write,
-        exposure: Exposure::ALL,
+        exposure: PEOPLE,
         example: r#"{"owner_type": "team", "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "key": "error-handling", "description": "How errors are typed in the Rust crates", "selector": {"disciplines": ["engineering"]}, "load_mode": "always", "body": "Errors are thiserror enums per crate."}"#,
     };
 
@@ -576,7 +586,7 @@ impl Operation for RuleArchive {
         http: HttpBinding::post("/v1/rules/{rule_id}/archive"),
         capability: Capability::Teams,
         effect: Effect::Write,
-        exposure: Exposure::ALL,
+        exposure: PEOPLE,
         example: r#"{"rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
     };
 
@@ -620,7 +630,7 @@ impl Operation for RuleRollback {
         http: HttpBinding::post("/v1/rules/{rule_id}/rollback"),
         capability: Capability::Teams,
         effect: Effect::Write,
-        exposure: Exposure::ALL,
+        exposure: PEOPLE,
         example: r#"{"rule_id": "rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "version": 1}"#,
     };
 
