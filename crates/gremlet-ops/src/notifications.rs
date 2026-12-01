@@ -89,7 +89,7 @@ impl NotificationKind {
     ];
 
     /// What goes to an issue's responsible member, and moves to the next one when it changes.
-    pub const RESPONSIBLE: [Self; 7] = [
+    pub const RESPONSIBLE: [Self; 8] = [
         Self::Ask,
         Self::Approval,
         Self::ReviewRequested,
@@ -97,6 +97,7 @@ impl NotificationKind {
         Self::RunNeedsYou,
         Self::AssignmentRefused,
         Self::Hold,
+        Self::Stuck,
     ];
 
     pub fn as_str(self) -> &'static str {
