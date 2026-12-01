@@ -32,6 +32,7 @@ use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
+use crate::runs::release_workspace;
 
 /// How long an organization stays claimed by one orchestrator before another may take it.
 const LEASE: Duration = Duration::seconds(30);
@@ -505,8 +506,9 @@ pub(crate) async fn comment_changed(
     commented(tenant, issue_id, team, comment_id, delivery, author).await
 }
 
-/// An issue's status changed: closing it stops its run and cancels its waits, and an issue
-/// that finished or became blocked wakes the issues waiting on it.
+/// An issue's status changed: closing it stops its run, cancels its waits, and releases its
+/// workspace once no run is live, and an issue that finished or became blocked wakes the issues
+/// waiting on it.
 pub(crate) async fn status_changed(
     tenant: &mut Tenant,
     changes: &mut Vec<Change>,
@@ -520,6 +522,8 @@ pub(crate) async fn status_changed(
             .map_err(internal)?
         {
             stop_run(tenant, changes, run.id, StopReason::Closed, None).await?;
+        } else {
+            release_workspace(tenant, issue_id).await?;
         }
         tenant.cancel_open_waits(issue_id).await.map_err(internal)?;
     }
@@ -628,6 +632,9 @@ pub(crate) async fn end_run(
         .ok_or_else(|| Error::internal("a run's issue is gone"))?
         .parse()
         .map_err(internal)?;
+    if status.status_type() == StatusType::Closed {
+        release_workspace(tenant, run.issue_id).await?;
+    }
     let next = match outcome {
         RunOutcome::Failed => Some(IssueStatus::Blocked),
         RunOutcome::NeedsYou => Some(IssueStatus::NeedsYou),

@@ -126,7 +126,11 @@
     "id": "US-15.4",
     "tag": "stub",
     "waitsFor": [],
-    "needs": "the platform releasing the issue's workspace when the issue closes"
+    "rustTests": [
+      "gremlet-worker::supervisor us_15_4_every_run_resumes_the_same_session_and_workspace",
+      "gremlet-gateway::runs us_15_4_a_closed_issue_s_workspace_is_released_on_its_worker",
+      "gremlet-gateway::runs us_15_4_a_workspace_is_released_after_the_closed_issue_s_run_ends"
+    ]
   },
   { "id": "US-15.5", "tag": "stub", "waitsFor": [] },
   { "id": "US-15.6", "tag": "stub", "waitsFor": ["WP-20", "WP-27"] },

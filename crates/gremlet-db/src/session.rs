@@ -367,6 +367,26 @@ impl Tenant {
         .await
     }
 
+    /// The issue's workspace is no longer held by a worker. Returns the worker that held it.
+    pub async fn release_workspace(&mut self, issue_id: Uuid) -> Result<Option<Uuid>, Error> {
+        let held = sqlx::query_scalar!(
+            r#"
+            WITH held AS (
+                SELECT id, worker_id FROM workspace
+                WHERE issue_id = $1 AND worker_id IS NOT NULL
+                FOR UPDATE
+            )
+            UPDATE workspace w SET worker_id = NULL, updated_at = now()
+            FROM held WHERE w.id = held.id
+            RETURNING held.worker_id AS "worker_id!"
+            "#,
+            issue_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(held)
+    }
+
     /// A workspace, locked until the transaction ends.
     pub async fn lock_workspace(&mut self, id: Uuid) -> Result<Option<WorkspaceRow>, Error> {
         sqlx::query_as!(

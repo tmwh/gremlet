@@ -74,6 +74,7 @@ pub enum Command {
     Cancel(CancelCommand),
     PermissionDecision(PermissionDecisionCommand),
     ToolResult(ToolResultCommand),
+    DestroyWorkspace(DestroyWorkspaceCommand),
 }
 
 impl Command {
@@ -84,6 +85,7 @@ impl Command {
             Self::Cancel(_) => "cancel",
             Self::PermissionDecision(_) => "permission_decision",
             Self::ToolResult(_) => "tool_result",
+            Self::DestroyWorkspace(_) => "workspace_command",
         }
     }
 }
@@ -234,6 +236,13 @@ pub struct CancelCommand {
     pub attempt: u32,
     pub reason: CancelReason,
     pub grace_ms: u64,
+}
+
+/// Releases a workspace the worker holds (section 7): its uncommitted work is copied first, then
+/// the workspace is removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DestroyWorkspaceCommand {
+    pub workspace_id: String,
 }
 
 /// Why an attempt is stopped.
@@ -2198,6 +2207,27 @@ async fn assignment_key(
     };
     let id: OrganizationKeyId = account.account_id.parse().map_err(internal)?;
     open_harness_key(keys, tenant, id.uuid()).await
+}
+
+/// A closed issue's workspace is released on the worker that holds it, and the checkout it
+/// leases is freed. Called once no run of the issue is live.
+pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Result<()> {
+    if let Some(worker_id) = tenant.release_workspace(issue_id).await.map_err(internal)? {
+        queue(
+            tenant,
+            worker_id,
+            None,
+            None,
+            &Command::DestroyWorkspace(DestroyWorkspaceCommand {
+                workspace_id: IssueId::from_uuid(issue_id).to_string(),
+            }),
+        )
+        .await?;
+    }
+    tenant
+        .release_checkout_lease(issue_id)
+        .await
+        .map_err(internal)
 }
 
 async fn queue(

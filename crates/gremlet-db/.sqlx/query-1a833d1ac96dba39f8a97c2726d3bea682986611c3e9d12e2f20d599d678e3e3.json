@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH held AS (\n                SELECT id, worker_id FROM workspace\n                WHERE issue_id = $1 AND worker_id IS NOT NULL\n                FOR UPDATE\n            )\n            UPDATE workspace w SET worker_id = NULL, updated_at = now()\n            FROM held WHERE w.id = held.id\n            RETURNING held.worker_id AS \"worker_id!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "worker_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace",
+            "name": "worker_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1a833d1ac96dba39f8a97c2726d3bea682986611c3e9d12e2f20d599d678e3e3"
+}

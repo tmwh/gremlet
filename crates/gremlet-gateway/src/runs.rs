@@ -498,6 +498,14 @@ fn encode(
                 approval_id: decision.approval_id,
             })
         }
+        Command::DestroyWorkspace(destroy) => {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: destroy.workspace_id,
+                action: v1::WorkspaceAction::Destroy.into(),
+                spec: None,
+                checkpoint_id: String::new(),
+            })
+        }
         Command::ToolResult(result) => platform_frame::Frame::ToolResult(v1::ToolResult {
             run_id: result.run_id,
             attempt: result.attempt,

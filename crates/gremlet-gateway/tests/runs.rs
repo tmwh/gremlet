@@ -31,7 +31,7 @@ use gremlet_core::id::{IssueId, RunId, TeamId, WorkerId};
 use gremlet_core::model::{Via, WaitKind};
 use gremlet_gateway::{Gateway, GatewayConfig};
 use gremlet_harness::stub::StubAdapter;
-use gremlet_ops::runs::CancelReason;
+use gremlet_ops::runs::{CancelReason, EndReport, ReportedPhase, StatusReport};
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{
     AnyOnlineWorker, Keyring, Placement, PlacementRequest, Platform, Registry, WaitSpec,
@@ -2135,4 +2135,136 @@ async fn us_06_3_a_run_on_a_shared_worker_runs_in_a_container_and_finishes() {
         worker.dir.path().join("runs").join("shared").exists(),
         "the worker remembers it is shared"
     );
+}
+
+/// US-15.4, the release: once its issue closes, the issue's workspace is released on the worker
+/// that holds it, through the real orchestrator, gateway, and worker.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_15_4_a_closed_issue_s_workspace_is_released_on_its_worker() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "echo", "ECH", "Do the work").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    ended(&platform, &company).await;
+    let workspace = worker
+        .dir
+        .path()
+        .join("runs")
+        .join("ws")
+        .join(company.issue.to_string());
+    assert!(
+        workspace.exists(),
+        "the run's workspace stays while the issue is open"
+    );
+
+    call(
+        &platform,
+        &company.org,
+        "issue.update",
+        json!({ "issue": company.issue.to_string(), "status": "done" }),
+    )
+    .await;
+    eventually("the workspace to be released", || async {
+        (!workspace.exists()).then_some(())
+    })
+    .await;
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-15.4, the release while a run is live: closing the issue stops the run, and the workspace
+/// is released only once the run has ended, never under it.
+#[tokio::test]
+async fn us_15_4_a_workspace_is_released_after_the_closed_issue_s_run_ends() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "foxtrot", "FOX", "Keep working").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let hand = HandWorker::enroll(&platform, &company.org, addr, 7).await;
+    let (mut socket, _) = hand.connect(Vec::new()).await;
+    connected(&test, &company, hand.id).await;
+    let run_id = start(&platform, &company, &AnyOnlineWorker)
+        .await
+        .to_string();
+    expect(&mut socket, "the assignment", |f| {
+        matches!(f, platform_frame::Frame::Assign(_))
+    })
+    .await;
+
+    call(
+        &platform,
+        &company.org,
+        "issue.update",
+        json!({ "issue": company.issue.to_string(), "status": "canceled" }),
+    )
+    .await;
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    let (_, cancel) = expect(&mut socket, "the cancel", |f| {
+        matches!(
+            f,
+            platform_frame::Frame::Cancel(_) | platform_frame::Frame::WorkspaceCommand(_)
+        )
+    })
+    .await;
+    assert!(
+        matches!(cancel, platform_frame::Frame::Cancel(_)),
+        "the run is stopped before its workspace is released: {cancel:?}"
+    );
+
+    let credential = platform
+        .worker_store()
+        .credential(hand.id)
+        .await
+        .unwrap()
+        .unwrap();
+    platform
+        .worker_status(
+            &credential,
+            &StatusReport {
+                run_id,
+                attempt: 1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: "interrupted".to_owned(),
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    let (_, release) = expect(&mut socket, "the release", |f| {
+        matches!(f, platform_frame::Frame::WorkspaceCommand(_))
+    })
+    .await;
+    let platform_frame::Frame::WorkspaceCommand(release) = release else {
+        unreachable!()
+    };
+    assert_eq!(release.workspace_id, company.issue.to_string());
+    assert_eq!(release.action(), v1::WorkspaceAction::Destroy);
+    let _ = socket.close(None).await;
+    served.stop().await;
+    test.drop().await;
 }
