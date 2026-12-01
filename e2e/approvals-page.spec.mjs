@@ -46,22 +46,33 @@ test("smoke/Approvals: pending approvals are decided from Settings and move to t
   await expect(waiting.locator('[data-request="approval"]')).toHaveCount(2);
   await expect(page.getByText("Nothing has been decided yet.")).toBeVisible();
 
+  const pending = (await api("/v1/approvals?state=pending")).items;
+  const planId = pending.find((entry) => entry.summary === "Post the plan on the issue").id;
+  const notesId = pending.find((entry) => entry.summary === "Post the notes on the issue").id;
+
   const planCard = waiting.locator('[data-request="approval"]', { hasText: "Post the plan" });
   await planCard.getByRole("button", { name: "Approve" }).click();
-  await expect(planCard).toHaveCount(0);
+  await expect
+    .poll(async () => (await api("/v1/approvals?state=pending")).items.map((entry) => entry.id))
+    .not.toContain(planId);
   const notesCard = waiting.locator('[data-request="approval"]', { hasText: "Post the notes" });
   await notesCard.getByPlaceholder("Add a note for the team (optional)").fill("Not today");
   await notesCard.getByRole("button", { name: "Deny" }).click();
 
-  await expect(waiting.locator('[data-request="approval"]')).toHaveCount(0);
-  await expect(page.locator("[data-approvals-none]")).toBeVisible();
+  // The woken run may ask again, so the page is not expected to empty: the two decided
+  // approvals are followed by id.
   const decided = page.getByRole("region", { name: "Decided" });
-  const rows = decided.locator("[data-approval]");
-  await expect(rows).toHaveCount(2);
-  await expect(decided.locator("[data-approval-state=rejected]")).toContainText("Not today");
-  await expect(decided.locator("[data-approval-state=rejected]")).toContainText("You decided on");
-  await expect(decided.locator("[data-approval-state=rejected]")).toContainText(notes.key);
-  await expect(decided.locator("[data-approval-state=executed]")).toContainText(plan.key);
+  const planRow = decided.locator(`[data-approval="${planId}"]`);
+  const notesRow = decided.locator(`[data-approval="${notesId}"]`);
+  await expect(planRow).toHaveAttribute("data-approval-state", "executed");
+  await expect(planRow).toContainText(plan.key);
+  await expect(notesRow).toHaveAttribute("data-approval-state", "rejected");
+  await expect(notesRow).toContainText("Not today");
+  await expect(notesRow).toContainText("You decided on");
+  await expect(notesRow).toContainText(notes.key);
+  await expect(
+    waiting.locator(`[data-approval="${planId}"], [data-approval="${notesId}"]`),
+  ).toHaveCount(0);
   await expect
     .poll(async () => (await api(`/v1/issues/${plan.id}/comments`)).items.map((c) => c.body))
     .toContain("plan-mark");
