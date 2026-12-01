@@ -7,6 +7,7 @@ mod auth;
 mod blobs;
 mod budgets;
 pub mod context;
+pub mod credentials;
 pub mod feed;
 pub mod github;
 mod guardrails;

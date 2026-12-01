@@ -137,6 +137,9 @@ async fn the_generated_routes_serve_the_operations() {
     // The token whose id enrollment_token.revoke's example revokes.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
+    // The token whose id api_token.revoke's example revokes.
+    test.api_token_fixture(&alpha, "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
     // The projects, teams, and agents the structure operations' examples name.
     test.structure_fixtures(&alpha).await;
     test.context_fixtures(&alpha).await;

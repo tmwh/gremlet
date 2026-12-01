@@ -16,13 +16,14 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{RawPathParams, RawQuery, State};
-use axum::http::{HeaderMap, Method, StatusCode};
+use axum::http::{Extensions, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, get, on, post};
 use gremlet_core::build_info;
 use gremlet_core::id::OrganizationId;
 use gremlet_core::model::Via;
 use gremlet_core::{Error, Result};
+use gremlet_ops::credentials::{self, Audience};
 use gremlet_ops::schema::ORGANIZATION_HEADER;
 use gremlet_ops::{HttpMethod, OperationDef, Platform};
 use serde_json::json;
@@ -53,6 +54,7 @@ pub fn router(platform: Arc<Platform>) -> Router {
         };
         let handler = move |State(platform): State<Arc<Platform>>,
                             headers: HeaderMap,
+                            extensions: Extensions,
                             path: RawPathParams,
                             RawQuery(query): RawQuery,
                             body: Bytes| async move {
@@ -64,6 +66,7 @@ pub fn router(platform: Arc<Platform>) -> Router {
                 &platform,
                 def,
                 &headers,
+                &extensions,
                 &path,
                 query.as_deref().unwrap_or_default(),
                 &body,
@@ -106,6 +109,7 @@ async fn handle(
     platform: &Platform,
     def: OperationDef,
     headers: &HeaderMap,
+    extensions: &Extensions,
     path: &[(String, String)],
     query: &str,
     body: &[u8],
@@ -115,19 +119,26 @@ async fn handle(
         HttpMethod::Post => Method::POST,
     };
     let token = session::session_token(headers, &method)?;
-    let org_id: OrganizationId = headers
+    let org_id: Option<OrganizationId> = headers
         .get(ORGANIZATION_HEADER)
         .and_then(|value| value.to_str().ok())
-        .ok_or_else(|| {
-            Error::invalid_input(format!("the {ORGANIZATION_HEADER} header is required"))
-        })?
-        .parse()
-        .map_err(|error| Error::invalid_input(format!("{ORGANIZATION_HEADER}: {error}")))?;
-    let principal = platform.authenticate(&token, org_id).await?;
+        .map(|value| {
+            value
+                .parse()
+                .map_err(|error| Error::invalid_input(format!("{ORGANIZATION_HEADER}: {error}")))
+        })
+        .transpose()?;
+    if org_id.is_none() && !credentials::is_token(&token) {
+        return Err(Error::invalid_input(format!(
+            "the {ORGANIZATION_HEADER} header is required"
+        )));
+    }
+    let caller =
+        session::authenticate(platform, headers, extensions, &token, org_id, Audience::Api).await?;
     let input = platform
         .registry()
         .decode_http(def.name, path, query, body)?;
-    platform.call(principal, Via::Api, def.name, input).await
+    platform.call_as(&caller, Via::Api, def.name, input).await
 }
 
 async fn api_not_found() -> Response {

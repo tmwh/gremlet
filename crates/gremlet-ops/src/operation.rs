@@ -142,6 +142,19 @@ pub enum Capability {
 }
 
 impl Capability {
+    pub const ALL: [Self; 10] = [
+        Self::Issues,
+        Self::Workers,
+        Self::Projects,
+        Self::Teams,
+        Self::Secrets,
+        Self::Accounts,
+        Self::Budgets,
+        Self::Usage,
+        Self::PullRequests,
+        Self::Staffing,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Issues => "issues",

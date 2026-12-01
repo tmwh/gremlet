@@ -28,6 +28,7 @@ clap.workspace = true
 gremlet-cli = { path = "../gremlet-cli" }
 gremlet-ops = { workspace = true, features = ["testing"] }
 http-body-util.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 tower.workspace = true

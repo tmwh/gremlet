@@ -12,6 +12,7 @@ use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
 use gremlet_db::Db;
 use gremlet_ops::Registry;
+use gremlet_ops::credentials::Audience;
 use gremlet_ops::testing::TestPlatform;
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
@@ -134,8 +135,20 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo creates an enrollment token");
+    platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "api_token.create",
+            json!({ "name": "bravo's CLI", "audiences": ["api"], "scopes": ["read"] }),
+        )
+        .await
+        .expect("bravo creates a personal access token");
     // The token in enrollment_token.revoke's example, for alpha to revoke.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
+    // The token whose id api_token.revoke's example revokes.
+    test.api_token_fixture(&alpha, "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
     // The projects, teams, and agents in the structure operations' examples.
     test.structure_fixtures(&alpha).await;
@@ -589,17 +602,17 @@ async fn no_operation_reads_or_changes_another_organization() {
     );
 
     let switched = platform
-        .authenticate(&alpha.token, bravo.id)
+        .authenticate(&alpha.token, Some(bravo.id), Audience::Api)
         .await
         .expect_err("alpha's token in bravo");
     assert_eq!(switched.code, ErrorCode::NotFound);
     let own = platform
-        .authenticate(&alpha.token, alpha.id)
+        .authenticate(&alpha.token, Some(alpha.id), Audience::Api)
         .await
         .expect("alpha's token in alpha");
-    assert_eq!(own, alpha.principal);
+    assert_eq!(own.principal, alpha.principal);
     let unknown = platform
-        .authenticate("not-a-token", alpha.id)
+        .authenticate("not-a-token", Some(alpha.id), Audience::Api)
         .await
         .expect_err("unknown token");
     assert_eq!(unknown.code, ErrorCode::Unauthenticated);

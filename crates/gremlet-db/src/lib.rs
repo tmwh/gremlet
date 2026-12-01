@@ -7,6 +7,7 @@
 //! module for work that is not a request.
 
 mod account;
+mod api_token;
 mod attachment;
 mod blob;
 mod change;
@@ -54,6 +55,7 @@ pub use account::{
     NewAcknowledgement, NewHarnessKey, NewLogin, NewSignInTerminal, OpenedSignInTerminal,
     ReportedLogins, SignInWorkerRow,
 };
+pub use api_token::{ApiTokenRow, LiveApiTokenRow, NewApiToken};
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
 pub use change::{CHANGE_REPORTS_KEPT, NewChangeDiff, NewWorkspaceChange, WorkspaceChangeRow};

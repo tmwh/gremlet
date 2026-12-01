@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::sync::Arc;
 
-use gremlet_core::id::{ApprovalId, MemberId, OrganizationId, SessionId, UserId};
+use gremlet_core::id::{ApiTokenId, ApprovalId, MemberId, OrganizationId, SessionId, UserId};
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
@@ -17,6 +17,7 @@ use crate::auth::{
     self, RateLimiter, SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
 };
 use crate::blobs::BlobService;
+use crate::credentials::{self, Audience, BearerFailures, Caller, Grant, TokenView};
 use crate::feed::{self, FeedBatch, FeedStart};
 use crate::github::{GitHubService, GitHubSettings};
 use crate::guardrails;
@@ -90,6 +91,7 @@ pub struct Platform {
     push: PushService,
     drive_quota: Option<i64>,
     sign_in_failures: RateLimiter,
+    bearer_failures: BearerFailures,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     changes: watch::Sender<u64>,
 }
@@ -117,6 +119,7 @@ impl Platform {
             push,
             drive_quota: None,
             sign_in_failures: RateLimiter::default(),
+            bearer_failures: BearerFailures::default(),
             pairing_lookups: std::sync::Arc::default(),
             changes,
         }
@@ -393,7 +396,9 @@ impl Platform {
         let bearer = kind != ClientKind::Web;
         Ok(SessionGrant {
             signed_in: SignedIn {
-                session: info.session,
+                session: info
+                    .session
+                    .ok_or_else(|| Error::internal("a new session read back as a token"))?,
                 user: info.user,
                 organizations: info.organizations,
                 token: bearer.then(|| token.token.clone()),
@@ -410,15 +415,61 @@ impl Platform {
             .ok_or_else(|| Error::unauthenticated("the session is missing, expired, or revoked"))
     }
 
-    /// The session a token belongs to, its person, and their organizations.
+    /// The session a credential belongs to, its person, and their organizations. For a personal
+    /// access token: the token, and only the organization it is bound to.
     pub async fn current_session(&self, token: &str) -> Result<SessionInfo> {
+        if credentials::is_token(token) {
+            return self.current_token(token).await;
+        }
         let (session, user) = self.live_session(token).await?;
         let memberships = self.db.memberships(user.id).await.map_err(internal)?;
         auth::session_info(session, user, memberships)
     }
 
+    async fn current_token(&self, token: &str) -> Result<SessionInfo> {
+        let (caller, live) = self.live_token(token, None, Audience::Api).await?;
+        let Grant::Token {
+            id,
+            audiences,
+            scopes,
+            expires_at,
+        } = caller.grant
+        else {
+            return Err(Error::internal("a token authenticated as a session"));
+        };
+        let org_id = caller.principal.org_id().uuid();
+        let memberships = self
+            .db
+            .memberships(live.user_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|membership| membership.org_id == org_id)
+            .collect();
+        auth::token_info(
+            TokenView {
+                id,
+                audiences,
+                scopes,
+                expires_at,
+            },
+            UserRow {
+                id: live.user_id,
+                email: live.email,
+                name: live.name,
+                is_instance_admin: live.is_instance_admin,
+            },
+            memberships,
+        )
+    }
+
     /// Revokes the session a token belongs to; the next request with it fails.
     pub async fn sign_out(&self, token: &str) -> Result<()> {
+        if credentials::is_token(token) {
+            return Err(Error::forbidden(
+                "a personal access token is not a session: revoke it with api_token.revoke",
+            ));
+        }
         let revoked = self
             .db
             .revoke_session(&auth::token_hash(token))
@@ -490,10 +541,122 @@ impl Platform {
         self.changes.subscribe()
     }
 
+    /// The member behind a credential, and what the credential lets them call: the one check of
+    /// every surface (section 10.1). A session names the organization with `org`; a personal
+    /// access token is bound to one and may leave it out. The member's role is read now, so a
+    /// revoked, expired, or demoted credential counts from the next request. A credential that is
+    /// not live, or a token without the surface's audience, is `unauthenticated`; an organization
+    /// the user is not a member of is `not_found`, so its existence is not revealed.
+    pub async fn authenticate(
+        &self,
+        token: &str,
+        org: Option<OrganizationId>,
+        audience: Audience,
+    ) -> Result<Caller> {
+        if credentials::is_token(token) {
+            return Ok(self.live_token(token, org, audience).await?.0);
+        }
+        let org_id = org.ok_or_else(|| {
+            Error::invalid_input("a session names the organization the request is for")
+        })?;
+        Ok(Caller {
+            principal: self.session_member(token, org_id).await?,
+            grant: Grant::Session,
+        })
+    }
+
+    /// Refuses an address that sent too many credentials that were not valid.
+    pub fn check_bearer_failures(&self, address: &str) -> Result<()> {
+        self.bearer_failures.check(address)
+    }
+
+    /// Counts a credential from this address that was not valid.
+    pub fn bearer_failed(&self, address: &str) {
+        self.bearer_failures.failed(address);
+    }
+
+    async fn live_token(
+        &self,
+        token: &str,
+        org: Option<OrganizationId>,
+        audience: Audience,
+    ) -> Result<(Caller, gremlet_db::LiveApiTokenRow)> {
+        let dead = || Error::unauthenticated("the token is missing, expired, or revoked");
+        let bound = credentials::personal_token_organization(token).ok_or_else(dead)?;
+        if org.is_some_and(|org| org != bound) {
+            return Err(Error::forbidden(
+                "this token belongs to another organization than the one the request names",
+            ));
+        }
+        let mut tenant = self.db.begin_tenant(bound.uuid()).await.map_err(internal)?;
+        let live = tenant
+            .live_api_token(&auth::token_hash(token))
+            .await
+            .map_err(internal)?
+            .ok_or_else(dead)?;
+        let audiences = credentials::audiences(&live.audiences)?;
+        if !audiences.contains(&audience) {
+            return Err(Error::unauthenticated(match audience {
+                Audience::Api => "this token is for MCP clients, not for the CLI and the REST API",
+                Audience::Mcp => "this token is for the CLI and the REST API, not for MCP clients",
+            }));
+        }
+        tenant.touch_api_token(live.id).await.map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        let caller = Caller {
+            principal: Principal::Member {
+                org_id: bound,
+                member_id: MemberId::from_uuid(live.member_id),
+                user_id: UserId::from_uuid(live.user_id),
+                role: live.role.parse::<Role>().map_err(internal)?,
+            },
+            grant: Grant::Token {
+                id: ApiTokenId::from_uuid(live.id),
+                audiences,
+                scopes: live.scopes.clone(),
+                expires_at: live.expires_at.into(),
+            },
+        };
+        Ok((caller, live))
+    }
+
+    /// A call held to what the caller's credential allows: a token calls only what its scopes
+    /// name, never a session-only operation, and approves a stored call only when its scopes
+    /// cover the call that approval runs.
+    pub async fn call_as(
+        &self,
+        caller: &Caller,
+        via: Via,
+        name: &str,
+        input: Value,
+    ) -> Result<Value> {
+        if let Some(def) = self.registry.definition(name) {
+            caller.grant.allows(&def)?;
+        }
+        if name == ApprovalDecide::DEF.name
+            && matches!(caller.grant, Grant::Token { .. })
+            && let Some(id) = input.get("id").cloned()
+        {
+            let approval = self
+                .call(
+                    caller.principal.clone(),
+                    via,
+                    ApprovalGet::DEF.name,
+                    serde_json::json!({ "id": id }),
+                )
+                .await?;
+            if let Some(def) = approval["operation"]
+                .as_str()
+                .and_then(|operation| self.registry.definition(operation))
+            {
+                caller.grant.allows(&def)?;
+            }
+        }
+        self.call(caller.principal.clone(), via, name, input).await
+    }
+
     /// The member behind a session token, in the organization the request names.
-    /// A token that is not live is `unauthenticated`; an organization the user is
-    /// not a member of is `not_found`, so its existence is not revealed.
-    pub async fn authenticate(&self, token: &str, org_id: OrganizationId) -> Result<Principal> {
+    async fn session_member(&self, token: &str, org_id: OrganizationId) -> Result<Principal> {
         let (_, user) = self.live_session(token).await?;
         let user_id = user.id;
         let mut tenant = self

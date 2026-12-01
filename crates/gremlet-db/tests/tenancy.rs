@@ -9,14 +9,15 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk,
-    NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
-    NewDriveVersion, NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant,
-    NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice,
-    NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRelocation,
-    NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild,
-    NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation,
-    ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
+    Db, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApiToken, NewApproval,
+    NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand,
+    NewComment, NewDriveVersion, NewEnrollmentToken, NewEvent, NewGatePolicy,
+    NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue, NewLogin,
+    NewManifest, NewModelPrice, NewOrganizationKey, NewProject, NewProjectRepository,
+    NewPullRequest, NewRelocation, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
+    NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait,
+    NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
+    WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -178,6 +179,19 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("enrollment token");
+    tenant
+        .create_api_token(&NewApiToken {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            token_hash: &[prefix.as_bytes()[0] + 1; 32],
+            name: "seed",
+            last4: "seed",
+            audiences: &["api".to_owned()],
+            scopes: &["read".to_owned()],
+            expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+        })
+        .await
+        .expect("personal access token");
     let project = Uuid::now_v7();
     tenant
         .insert_project(&NewProject {

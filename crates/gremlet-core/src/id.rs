@@ -137,6 +137,12 @@ id_type!(
     "An enrollment token's identifier."
 );
 id_type!(
+    /// A member's personal access token (section 10.1).
+    ApiTokenId,
+    "tok",
+    "A personal access token's identifier. Not the token."
+);
+id_type!(
     /// A named value given to runs as an environment variable (section 10.5).
     SecretId,
     "sec",

@@ -298,6 +298,32 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// A personal access token of `org`'s owner with this id, which api_token.revoke's example
+    /// names.
+    pub async fn api_token_fixture(&self, org: &TestOrganization, id: &str) {
+        let id: gremlet_core::id::ApiTokenId = id.parse().expect("a personal access token id");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .create_api_token(&gremlet_db::NewApiToken {
+                id: id.uuid(),
+                member_id: org.principal.member_id().uuid(),
+                token_hash: id.uuid().as_bytes().repeat(2).as_slice(),
+                name: "fixture",
+                last4: "abcd",
+                audiences: &["api".to_owned()],
+                scopes: &["read".to_owned()],
+                expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+            })
+            .await
+            .expect("a personal access token is stored");
+        tenant.commit().await.expect("commit");
+    }
+
     /// The template that template.publish, template.archive, and template.restore's examples
     /// name, and the member template.instantiate's example names, so its preview, and so its
     /// hash, is the same in every run.

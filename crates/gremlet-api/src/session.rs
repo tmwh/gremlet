@@ -9,8 +9,10 @@ use axum::body::Bytes;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use gremlet_core::id::OrganizationId;
 use gremlet_core::model::ClientKind;
-use gremlet_core::{Error, Result};
+use gremlet_core::{Error, ErrorCode, Result};
+use gremlet_ops::credentials::{Audience, Caller};
 use gremlet_ops::schema::{CLIENT_HEADER, SESSION_COOKIE};
 use gremlet_ops::{Platform, SessionGrant};
 use serde::de::DeserializeOwned;
@@ -39,6 +41,29 @@ pub(crate) fn credential(headers: &HeaderMap) -> Option<Credential> {
         .filter_map(|pair| pair.trim().split_once('='))
         .find(|(name, _)| *name == SESSION_COOKIE)
         .map(|(_, token)| Credential::Cookie(token.to_owned()))
+}
+
+/// The member behind a request's credential on the surface it reached, and what the credential
+/// lets them call. An address that sent too many credentials that were not valid is refused
+/// before the check, and a credential that fails it counts against its address.
+pub(crate) async fn authenticate(
+    platform: &Platform,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+    token: &str,
+    org: Option<OrganizationId>,
+    audience: Audience,
+) -> Result<Caller> {
+    let address = client_address(headers, extensions);
+    platform.check_bearer_failures(&address)?;
+    let caller = platform.authenticate(token, org, audience).await;
+    if caller
+        .as_ref()
+        .is_err_and(|error| error.code == ErrorCode::Unauthenticated)
+    {
+        platform.bearer_failed(&address);
+    }
+    caller
 }
 
 /// The session token of a request that must be signed in. A state-changing
@@ -205,11 +230,24 @@ pub(crate) async fn sign_in(
     )
 }
 
-pub(crate) async fn current(State(platform): State<Arc<Platform>>, headers: HeaderMap) -> Response {
+pub(crate) async fn current(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+) -> Response {
     respond(
         async {
             let token = session_token(&headers, &Method::GET)?;
-            Ok(axum::Json(platform.current_session(&token).await?).into_response())
+            let address = client_address(&headers, &extensions);
+            platform.check_bearer_failures(&address)?;
+            let info = platform.current_session(&token).await;
+            if info
+                .as_ref()
+                .is_err_and(|error| error.code == ErrorCode::Unauthenticated)
+            {
+                platform.bearer_failed(&address);
+            }
+            Ok(axum::Json(info?).into_response())
         }
         .await,
     )

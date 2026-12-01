@@ -7,13 +7,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::{Query, State};
-use axum::http::{HeaderMap, HeaderValue, Method, Uri, header};
+use axum::http::{Extensions, HeaderMap, HeaderValue, Method, Uri, header};
 use axum::response::sse::{Event, Sse};
 use axum::response::{IntoResponse, Response};
 use gremlet_core::id::{IssueId, OrganizationId};
 use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
+use gremlet_ops::credentials::{self, Audience};
 use gremlet_ops::feed::{
     ORG_TOPIC, StreamDelta, StreamHeartbeat, StreamReady, StreamReset, StreamTranscript,
     format_cursor, format_issue_cursor, issue_topic, parse_cursor, parse_issue_cursor,
@@ -25,7 +26,7 @@ use tokio::sync::{broadcast, mpsc};
 use tokio::time::{Instant, MissedTickBehavior, interval, interval_at};
 
 use crate::problem::problem;
-use crate::session::session_token;
+use crate::session::{authenticate, session_token};
 
 /// How often a stream reads the feed when no write on this replica woke it: the
 /// latency for writes made on other replicas and for transactions that finished
@@ -40,9 +41,10 @@ const TRANSCRIPT_PAGE: u32 = 500;
 pub(crate) async fn open(
     State(platform): State<Arc<Platform>>,
     headers: HeaderMap,
+    extensions: Extensions,
     uri: Uri,
 ) -> Response {
-    match start(platform, &headers, &uri).await {
+    match start(platform, &headers, &extensions, &uri).await {
         Ok(response) => response,
         Err(error) => problem(&error),
     }
@@ -82,11 +84,16 @@ impl Topics {
     }
 }
 
-async fn start(platform: Arc<Platform>, headers: &HeaderMap, uri: &Uri) -> Result<Response> {
+async fn start(
+    platform: Arc<Platform>,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+    uri: &Uri,
+) -> Result<Response> {
     let token = session_token(headers, &Method::GET)?;
     let Query(query) = Query::<HashMap<String, String>>::try_from_uri(uri)
         .map_err(|error| Error::invalid_input(error.body_text()))?;
-    let org_id: OrganizationId = query
+    let org_id: Option<OrganizationId> = query
         .get("organization")
         .map(String::as_str)
         .or_else(|| {
@@ -94,13 +101,16 @@ async fn start(platform: Arc<Platform>, headers: &HeaderMap, uri: &Uri) -> Resul
                 .get(ORGANIZATION_HEADER)
                 .and_then(|value| value.to_str().ok())
         })
-        .ok_or_else(|| {
-            Error::invalid_input(format!(
-                "name the organization with ?organization= or the {ORGANIZATION_HEADER} header"
-            ))
-        })?
-        .parse()
-        .map_err(|error| Error::invalid_input(format!("organization: {error}")))?;
+        .map(|org| {
+            org.parse()
+                .map_err(|error| Error::invalid_input(format!("organization: {error}")))
+        })
+        .transpose()?;
+    if org_id.is_none() && !credentials::is_token(&token) {
+        return Err(Error::invalid_input(format!(
+            "name the organization with ?organization= or the {ORGANIZATION_HEADER} header"
+        )));
+    }
     let mut org = false;
     let mut issues: Vec<IssueId> = Vec::new();
     for topic in query
@@ -153,7 +163,21 @@ async fn start(platform: Arc<Platform>, headers: &HeaderMap, uri: &Uri) -> Resul
         }
     }
 
-    let principal = platform.authenticate(&token, org_id).await?;
+    let caller = authenticate(
+        &platform,
+        headers,
+        extensions,
+        &token,
+        org_id,
+        Audience::Api,
+    )
+    .await?;
+    if !caller.grant.reads() {
+        return Err(Error::forbidden(
+            "the stream carries what you read: this token's scopes include neither read nor issues",
+        ));
+    }
+    let principal = caller.principal;
     let mut topics = Topics {
         org: None,
         issues: Vec::with_capacity(issues.len()),
@@ -383,7 +407,11 @@ async fn run(
                 }
                 _ = poll.tick() => {}
                 _ = heartbeat.tick() => {
-                    if platform.authenticate(&token, principal.org_id()).await.is_err() {
+                    if platform
+                        .authenticate(&token, Some(principal.org_id()), Audience::Api)
+                        .await
+                        .is_err()
+                    {
                         return;
                     }
                     if events.send(event("heartbeat", &StreamHeartbeat::default())).await.is_err() {
