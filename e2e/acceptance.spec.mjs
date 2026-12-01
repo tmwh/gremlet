@@ -1405,6 +1405,125 @@ acceptance(
   },
 );
 
+acceptance(
+  "US-17.1",
+  "each kind of ask moves the issue to Needs you, names who may answer and what each answer does, is disabled for everyone else, and the answer starts a run",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    const organization = await api("/v1/organization");
+    const member = await platform.addMember(organization.id);
+    const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+      { when: "Read the answers", steps: [{ do: "say", text: "answers-read-mark" }] },
+      {
+        when: "Pick the cache",
+        steps: [
+          gremlet("ask_question", {
+            prompt: "Which cache should the service use?",
+            options: [
+              { label: "Redis", effect: "Adds a Redis service to the deploy" },
+              { label: "In memory", effect: "Keeps the cache inside the process" },
+            ],
+            note: "Read the answers",
+          }),
+          gremlet("ask_secret", { prompt: "The cache password", name: "CACHE_PASSWORD" }),
+          gremlet("ask_manual_step", {
+            prompt: "Sign in to the cache console",
+            command: "cachectl login",
+          }),
+          gremlet("ask_approval", {
+            summary: "Post the cache plan on the issue",
+            tool: "comment_add",
+            input: { issue: "SHOP-1", body: "cache-plan-mark" },
+          }),
+          { do: "tool", name: "shell", input: { command: "cachectl status" }, ask: true },
+          { do: "say", text: "asked-mark" },
+        ],
+      },
+      { when: "", steps: [{ do: "say", text: "woken-mark" }] },
+    ]);
+    const issue = await createIssue(api, { title: "Pick the cache", assignee_team_id: team.id });
+    await expect
+      .poll(async () => (await runs(api, issue)).at(-1)?.state, { timeout: 30_000 })
+      .toBe("ended");
+    await api(`/v1/issues/${issue.id}/update`, {
+      method: "POST",
+      data: { responsible_member_id: member.memberId },
+    });
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+    const cards = page.locator("[data-request]");
+    await expect(cards).toHaveCount(5, { timeout: 30_000 });
+    const card = (kind) => page.locator(`[data-request="${kind}"]`);
+    const status = page.getByRole("status").and(page.locator("[data-status]"));
+    await expect(status).toHaveAttribute("data-status", "needs");
+    await expect(status).toContainText("Needs you");
+    await expect(status).toContainText("Which cache should the service use?");
+
+    const question = card("question");
+    await expect(question).toContainText("Core team asks a question");
+    await expect(question.getByRole("button", { name: /Redis/ })).toHaveAccessibleDescription(
+      "Adds a Redis service to the deploy",
+    );
+    await expect(question).toContainText("Keeps the cache inside the process");
+    await expect(card("secret")).toContainText("It is never shown again.");
+    await expect(card("manual_step")).toContainText("cachectl login");
+    await expect(card("approval")).toContainText("comment.add");
+    await expect(card("approval").locator("[data-arguments]")).toContainText("cache-plan-mark");
+    await expect(card("permission")).toContainText("Rivet tried to use shell");
+    await expect(card("permission").locator("[data-target]")).toHaveText("cachectl status");
+    for (const kind of ["question", "secret", "manual_step", "approval", "permission"]) {
+      await expect(card(kind).locator("[data-reason]")).toContainText(
+        /^Only .+ can (answer|decide): they are responsible for this issue\./,
+      );
+    }
+    await expect(question.getByRole("button", { name: /Redis/ })).toBeDisabled();
+    await expect(card("approval").getByRole("button", { name: "Approve" })).toBeDisabled();
+    await expect(card("secret").getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await card("question").getByRole("button", { name: "Take over this issue" }).click();
+    await expect(page.locator("[data-reason]")).toHaveCount(0);
+    expect((await api(`/v1/issues/${issue.id}`)).responsible_member_id).not.toBe(member.memberId);
+
+    await card("secret").getByPlaceholder("CACHE_PASSWORD").fill("e2e-cache-secret");
+    await card("secret").getByRole("button", { name: "Save" }).click();
+    await expect(card("secret")).toHaveCount(0);
+    await card("manual_step").getByPlaceholder("Add a note (optional)").fill("Signed in");
+    await card("manual_step").getByRole("button", { name: "Done" }).click();
+    await expect(card("manual_step")).toHaveCount(0);
+    await card("approval").getByRole("button", { name: "Approve" }).click();
+    await expect(card("approval")).toHaveCount(0);
+    await card("permission").getByRole("button", { name: "Deny" }).click();
+    await expect(card("permission")).toHaveCount(0);
+    await question.focus();
+    await page.keyboard.press("1");
+    await expect(cards).toHaveCount(0);
+
+    const asks = (await api(`/v1/asks?issue=${issue.id}`)).items;
+    expect(Object.fromEntries(asks.map((ask) => [ask.kind, ask.answer]))).toMatchObject({
+      question: { choice: "Redis", effect: "Adds a Redis service to the deploy" },
+      secret: { secret_name: "CACHE_PASSWORD", stored: true },
+      manual_step: { done: true, text: "Signed in" },
+    });
+    expect(JSON.stringify(asks)).not.toContain("e2e-cache-secret");
+    const approvals = (await api(`/v1/approvals?issue=${issue.id}`)).items;
+    expect(
+      Object.fromEntries(approvals.map(({ gate, state }) => [gate ?? "asked", state])),
+    ).toEqual({
+      asked: "executed",
+      harness_permission: "rejected",
+    });
+    await expect
+      .poll(async () => (await api(`/v1/issues/${issue.id}/comments`)).items.map((c) => c.body))
+      .toContain("cache-plan-mark");
+    await expect
+      .poll(async () => (await runs(api, issue)).length, { timeout: 30_000 })
+      .toBeGreaterThan(1);
+    await expect(status).not.toHaveAttribute("data-status", "needs");
+  },
+);
+
 assert.deepEqual(
   [...implemented].sort(),
   registry

@@ -22,6 +22,8 @@ import {
   useTranscript,
   useWorkers,
 } from "./queries";
+import { Requests, requestElementId } from "./request-cards";
+import { requestId, requestNote, useOpenRequests } from "./requests";
 import { runStatus } from "./status";
 
 export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?: boolean }) {
@@ -51,6 +53,8 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
   const waits = useIssueWaits(issue.id).data ?? [];
   const holds = useActiveHolds().data ?? [];
   const workers = useWorkers().data ?? [];
+  const open = useOpenRequests(issue.id);
+  const firstRequest = open.requests.at(0);
   const [editing, setEditing] = useState<Comment>();
   const [draft, setDraft] = useState({ text: "", version: 0 });
   const [notice, setNotice] = useState<string>();
@@ -131,6 +135,7 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
       (entry): entry is Extract<(typeof entries)[number], { type: "notice" }> =>
         entry.type === "notice" && entry.code === "account_limited",
     ),
+    request: firstRequest && requestNote(firstRequest),
   });
   const attempt = issueSession?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
   const workerId = attempt?.worker_id ?? team.data?.target_worker_id;
@@ -221,6 +226,18 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
           live={running}
         />
       )}
+      <Requests
+        issueId={issue.id}
+        requests={open.requests}
+        teamName={team.data?.name ?? t`The team`}
+        agentName={(id) => names.agent(id).name}
+        memberName={names.member}
+      />
+      {open.isError && (
+        <p role="alert" className="px-5 pb-2 text-sm text-muted-foreground">
+          <Trans>Could not load what this issue is waiting for.</Trans>
+        </p>
+      )}
       {comments.isError && (
         <p role="alert" className="px-5 pb-2 text-sm text-muted-foreground">
           <Trans>Could not load comments.</Trans>
@@ -232,6 +249,15 @@ export function IssueView({ issue, embedded = false }: { issue: Issue; embedded?
           issue={issue}
           run={run}
           agentName={(id) => names.agent(id).name}
+          onShow={
+            firstRequest
+              ? () => {
+                  const card = document.getElementById(requestElementId(requestId(firstRequest)));
+                  card?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  card?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
         />
         <PendingStrip
           comments={unread}

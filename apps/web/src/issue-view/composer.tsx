@@ -106,11 +106,13 @@ export function StatusLine({
   issue,
   run,
   agentName,
+  onShow,
 }: {
   status: RunStatus;
   issue: Issue;
   run?: Schemas["Run"] | null;
   agentName: (id: string | null) => string;
+  onShow?: () => void;
 }) {
   const { i18n, t } = useLingui();
   const tone = toneOf(status);
@@ -224,7 +226,7 @@ export function StatusLine({
     >
       <p
         role="status"
-        className="flex min-w-0 flex-1 items-start gap-2 text-sm"
+        className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-sm"
         data-status={status.kind}
       >
         {status.kind === "none" ? (
@@ -246,6 +248,11 @@ export function StatusLine({
           </>
         )}
       </p>
+      {status.kind === "needs" && onShow && (
+        <Button variant="outline" size="sm" onClick={onShow}>
+          <Trans>Show</Trans>
+        </Button>
+      )}
       {!issue.archived_at && !issue.closed_at && (
         <PauseControls kind="issue" id={issue.id} name={issue.key} run={active ? run : undefined} />
       )}

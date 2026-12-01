@@ -56,6 +56,7 @@ export function runStatus({
   steps,
   streaming,
   limitNotice,
+  request,
 }: {
   issue: Pick<Schemas["Issue"], "id" | "assignee_team_id" | "project_id">;
   run?: Schemas["Run"] | null;
@@ -66,6 +67,7 @@ export function runStatus({
   steps: Step[];
   streaming?: string | null;
   limitNotice?: { text: string; at: string };
+  request?: string;
 }): RunStatus {
   const workerName = (id?: string) =>
     workers.find((worker) => worker.id === id)?.hostname ?? id ?? "";
@@ -110,6 +112,7 @@ export function runStatus({
     }
     return { kind: "queued", reason: run.blocked_reason, blockedBy: run.blocked_by_issue_id };
   }
+  if (request) return { kind: "needs", note: request };
   if (run?.outcome === "stopped")
     return { kind: "stopped", detail: run.outcome_detail, held: Boolean(hold) };
   if (hold) return { kind: "held", hold };

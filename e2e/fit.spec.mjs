@@ -76,6 +76,68 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
   const api = await platform.setup();
   const { project, team } = await startRunWorker({ platform, api, stub, scratch }, [
     {
+      when: "Ask check",
+      steps: [
+        {
+          do: "tool",
+          server: "gremlet",
+          name: "ask_question",
+          input: {
+            prompt: "Which retry limit should webhook delivery use for the slow partner endpoints?",
+            options: [
+              { label: "Three attempts", effect: "Keeps the limit at three and adds a setting" },
+              {
+                label: "Exponential-backoff-with-jitter-and-a-dead-letter-queue",
+                effect: "Retries for up to a day, then parks the delivery for a person to look at",
+              },
+              { label: "No limit", effect: "Retries until the endpoint answers" },
+            ],
+          },
+        },
+        {
+          do: "tool",
+          server: "gremlet",
+          name: "ask_secret",
+          input: {
+            prompt: "The partner's webhook signing key",
+            name: "PARTNER_WEBHOOK_SIGNING_KEY",
+          },
+        },
+        {
+          do: "tool",
+          server: "gremlet",
+          name: "ask_manual_step",
+          input: {
+            prompt: "Sign in to the partner console",
+            command:
+              "partnerctl login --profile production --region eu-west-1 --scopes webhooks:write,deliveries:read",
+          },
+        },
+        {
+          do: "tool",
+          server: "gremlet",
+          name: "ask_approval",
+          input: {
+            summary: "Post the retry plan on the issue",
+            tool: "comment_add",
+            input: {
+              issue: "SHOP-2",
+              body: "Retry plan: three attempts, then a dead-letter queue.",
+            },
+          },
+        },
+        {
+          do: "tool",
+          name: "shell",
+          input: {
+            command:
+              "curl -sS https://partner.example.com/api/v2/webhooks/deliveries?status=failed&limit=100",
+          },
+          ask: true,
+        },
+      ],
+    },
+    {
       when: "Fit check",
       steps: [
         {
@@ -122,6 +184,24 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
       client_key: "fit-1",
     },
   });
+  const asking = [];
+  for (const title of ["Ask check", "Ask check for someone else"]) {
+    const asked = await createIssue(api, {
+      title,
+      project_id: project.id,
+      assignee_team_id: team.id,
+    });
+    await expect
+      .poll(async () => (await runs(api, asked))[0]?.state, { timeout: 30_000 })
+      .toBe("ended");
+    asking.push(asked);
+  }
+  const organization = await api("/v1/organization");
+  const member = await platform.addMember(organization.id);
+  await api(`/v1/issues/${asking[1].id}/update`, {
+    method: "POST",
+    data: { responsible_member_id: member.memberId },
+  });
   const [worker] = (await api("/v1/workers")).items;
   await signIn(page, platform);
 
@@ -129,6 +209,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     "/inbox",
     "/issues",
     `/issues?issue=${issue.key}`,
+    ...asking.map((asked) => `/issues?issue=${asked.key}`),
     "/issues?dialog=new-issue",
     "/issues?dialog=palette",
     "/teams",
@@ -147,6 +228,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     "/more",
     "/design",
   ];
+  const askRoutes = new Set(asking.map((asked) => `/issues?issue=${asked.key}`));
   const harnessButton = (page, name) =>
     page.getByRole("list", { name: "Harnesses" }).getByRole("button", { name }).first();
   const dialogs = [
@@ -188,6 +270,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
           await expect(page.locator("[data-slot='skeleton']")).toHaveCount(0);
           await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
         }
+        if (askRoutes.has(route)) await expect(page.locator("[data-request]")).toHaveCount(5);
         await page.evaluate(() => document.fonts.ready);
         for (const problem of await page.evaluate(misfits))
           problems.push(`${theme} ${width} px ${route}: ${problem}`);
