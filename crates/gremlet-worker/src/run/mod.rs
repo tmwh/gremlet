@@ -271,6 +271,9 @@ struct Attempt {
     delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
 }
 
+/// The key of the MCP server the worker creates for a run's injected toolset.
+const TOOLSET_SERVER: &str = "gremlet";
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
@@ -1487,8 +1490,6 @@ async fn run(
     };
     workspace.attach(attempt.clone());
     attempt.set_phase(v1::RunPhase::Launching, None);
-    let rules =
-        permissions::Rules::new(&team.harness, &runtime.paths(&handle), runtime.isolation());
 
     let session_ref = assign.session.clone().unwrap_or_default();
     let mut session = SessionCx {
@@ -1591,7 +1592,7 @@ async fn run(
             .join(format!("{}.{}", assign.run_id, assign.attempt)),
         team: team_cx,
         mcp_servers: vec![McpServer {
-            key: "gremlet".into(),
+            key: TOOLSET_SERVER.into(),
             command: inner.config.shim_program.clone(),
             args: vec![
                 "mcp-shim".into(),
@@ -1603,6 +1604,12 @@ async fn run(
         context: ContextSpec::default(),
         confinement: None,
     };
+    let rules = permissions::Rules::new(
+        &team.harness,
+        &runtime.paths(&handle),
+        runtime.isolation(),
+        TOOLSET_SERVER,
+    );
     let mut emitted = EmittedIndex::default();
     if session.harness_session_id.is_some() {
         match adapter.backfill(&session, &EmittedIndex::default()).await {

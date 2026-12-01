@@ -29,23 +29,56 @@ pub(crate) struct Rules {
     /// rule applies.
     root: Option<PathBuf>,
     isolation: IsolationLevel,
+    /// The key of the MCP server the worker itself creates for the run's injected toolset. Any
+    /// other server, configured by a team, a project, or the harness, is not it.
+    toolset: String,
 }
 
 impl Rules {
-    pub(crate) fn new(harness: &str, paths: &WorkspacePaths, isolation: IsolationLevel) -> Self {
+    pub(crate) fn new(
+        harness: &str,
+        paths: &WorkspacePaths,
+        isolation: IsolationLevel,
+        toolset: &str,
+    ) -> Self {
         Self {
             harness: harness.to_owned(),
             inside: paths.inside.clone(),
             outside: paths.outside.clone(),
             root: paths.outside.canonicalize().ok(),
             isolation,
+            toolset: toolset.to_owned(),
         }
+    }
+
+    fn is_toolset(&self, server: &str) -> bool {
+        server == self.toolset
     }
 
     /// The ruling on a prompt, or `None` when no rule covers it.
     pub(crate) fn decide(&self, tool: &str, input: &Value) -> Option<Ruling> {
         self.root.as_ref()?;
+        let toolset = Some(Ruling {
+            rule: "toolset_server",
+            decision: PermissionDecision::Allow,
+        });
         match (self.harness.as_str(), tool) {
+            ("codex", tool)
+                if tool
+                    .strip_prefix("mcp:")
+                    .is_some_and(|s| self.is_toolset(s))
+                    && input["_meta"]["codex_approval_kind"] == "mcp_tool_call" =>
+            {
+                toolset
+            }
+            ("claude-code", tool)
+                if tool
+                    .strip_prefix("mcp__")
+                    .and_then(|rest| rest.split_once("__"))
+                    .is_some_and(|(server, _)| self.is_toolset(server)) =>
+            {
+                toolset
+            }
             ("codex", "shell") => {
                 if !input["networkApprovalContext"].is_null()
                     || !matches!(
@@ -196,6 +229,7 @@ mod tests {
                 outside: f.root.clone(),
             },
             IsolationLevel::HostDir,
+            "gremlet",
         )
     }
 
@@ -207,6 +241,7 @@ mod tests {
                 outside: f.root.clone(),
             },
             IsolationLevel::Container,
+            "gremlet",
         )
     }
 
@@ -379,6 +414,36 @@ mod tests {
     }
 
     #[test]
+    fn only_the_toolset_server_the_worker_creates_is_allowed() {
+        let f = fixture();
+        let codex = host("codex", &f);
+        let call = |server: &str, kind: &str| json!({"serverName": server, "_meta": {"codex_approval_kind": kind}});
+        assert_eq!(
+            rule(codex.decide("mcp:gremlet", &call("gremlet", "mcp_tool_call"))),
+            Some("toolset_server")
+        );
+        assert_eq!(
+            codex.decide("mcp:connector", &call("connector", "mcp_tool_call")),
+            None
+        );
+        assert_eq!(codex.decide("mcp:gremlet", &call("gremlet", "form")), None);
+        assert_eq!(codex.decide("mcp:gremlet", &json!({})), None);
+        let claude = host("claude-code", &f);
+        assert_eq!(
+            rule(claude.decide("mcp__gremlet__comment_add", &json!({}))),
+            Some("toolset_server")
+        );
+        for other in [
+            "mcp__gremlet2__comment_add",
+            "mcp__connector__send",
+            "mcp__gremlet",
+            "gremlet",
+        ] {
+            assert_eq!(claude.decide(other, &json!({})), None, "{other}");
+        }
+    }
+
+    #[test]
     fn prompts_no_rule_covers_go_to_the_platform() {
         let f = fixture();
         assert_eq!(
@@ -400,6 +465,7 @@ mod tests {
                 outside: gone,
             },
             IsolationLevel::HostDir,
+            "gremlet",
         );
         assert_eq!(missing.decide("Bash", &json!({"command": "ls"})), None);
     }
