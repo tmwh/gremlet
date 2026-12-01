@@ -54,7 +54,7 @@ function PolicyTable(scope) {
 }
 function NewIssueSay(pk, pick, say) {
   var c = pick === "core" ? coreCause() : null, free = pk === "GRM" && pick !== "mgmt" ? ' <button class="link"' + act("new-team", "mgmt") + ">Management is free.</button>" : "";
-  if (c && c.team) return '<div class="callout cant' + (c.person ? " warn" : "") + '" style="margin-left:0">' + icon(c.person ? "alert" : "clock") + "<span><b>Core team cannot start this" + (c.person ? "." : " yet.") + "</b> " + c.say + (c.person ? "" : " It starts by itself then.") + free + "</span>" + causeBtn(c) + "</div>";
+  if (c && c.team) return '<div class="callout cant' + (c.person ? " warn" : "") + '" style="margin-left:0">' + icon(c.person ? "alert" : "clock") + "<span><b>Core team cannot start this" + (c.person ? "." : " yet.") + "</b> " + c.say + (c.person ? (mayClear(c) ? "" : " " + c.who + " can clear it.") : " It starts by itself then.") + free + "</span>" + causeBtn(c) + "</div>";
   return '<div class="callout">' + statusIcon(pick === "core" || pick === "core2" ? "working" : pick === "web" ? "waiting" : "idle") + "<span><b>" + say[0] + "</b> " + say[1] + free + "</span></div>";
 }
 function HiringPolicySettings() {

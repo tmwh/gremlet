@@ -164,7 +164,7 @@ function PaneChanges() {
     }).join("") + "</div>" +
     '<div class="sec"><div class="diff"><div class="fh"><span class="trunc">crates/gremlet-server/src/pairing.rs</span></div>' +
     '<div class="ln"> pub async fn confirm(&amp;self, code: &amp;str) -&gt; Result&lt;Worker&gt; {</div><div class="ln x">-    let pairing = self.find(code).await?;</div><div class="ln a">+    let pairing = self.find(&amp;code.to_uppercase()).await?;</div><div class="ln a">+    if pairing.used_at.is_some() {</div><div class="ln a">+        return Err(PairingError::AlreadyUsed);</div><div class="ln a">+    }</div><div class="ln a">+    if pairing.created_at + CODE_TTL &lt; now {</div><div class="ln a">+        return Err(PairingError::Expired);</div><div class="ln a">+    }</div></div>' +
-    '<p class="faint" style="font-size:12px;margin-top:8px">Uncommitted work in the issue\'s workspace on mira-mbp, checkpointed at 14:06. Comments on lines reach Rivet as comments on this issue.</p></div>' +
+    '<p class="faint" style="font-size:12px;margin-top:8px">Uncommitted work in the issue\'s workspace on ' + runWorker() + ', checkpointed at 14:06. Comments on lines reach Rivet as comments on this issue.</p></div>' +
     '<div class="sec"><div class="sec-h">Pull request</div><div class="lrow">' + icon("pr") + '<span class="col"><span style="font-weight:500">gremlet#31 · Draft</span><span class="t2">5 of 5 checks passed at 9c41e7a</span></span>' + icon("external", "sm") + "</div></div>";
 }
 function PaneContext() {

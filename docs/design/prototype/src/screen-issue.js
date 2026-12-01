@@ -154,7 +154,7 @@ function Dock() {
   var t = team("core");
   var bar = "";
   var rs = RUNSTATE[state.run];
-  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + (rs.btn[2] ? ' data-arg2="' + rs.btn[2] + '"' : "") + ">" + rs.btn[0] + "</button>" : "") + "</div>";
+  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn && (!coreCause() || mayClear(coreCause())) ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + (rs.btn[2] ? ' data-arg2="' + rs.btn[2] + '"' : "") + ">" + rs.btn[0] + "</button>" : "") + "</div>";
   if (state.run === "live") {
     bar = '<div class="runbar">' + status("working", "Working") + '<span class="num muted">4m 12s</span><span class="sep"></span><span class="what trunc grow">Fizz is running <span class="mono">cargo nextest</span></span>' +
       '<button class="btn btn-ghost btn-sm"' + act("stop-run") + ">" + icon("stop", "sm") + "Stop</button></div>";
@@ -173,7 +173,7 @@ function Dock() {
     '<div class="comp-f"><button class="btn btn-ghost btn-sm btn-icon" title="Attach a file">' + icon("attach") + '<span class="sr">Attach a file</span></button><div class="ctx">' +
     '<button class="chip line"' + act("menu", "to") + ">" + (state.note ? icon("user", "sm") + "Note for people" : gremlinAv(t.lead, 16) + "Core team") + "</button>" +
     '<button class="chip line only-desk"' + act("menu", "model") + ">" + esc(t.harness) + ' <span class="sep"></span> Opus 5.5 <span class="sep"></span> high</button>' +
-    '<button class="chip line only-desk"' + act("menu", "worker") + '><span class="dot" style="color:var(--status-done)"></span>mira-mbp</button></div>' +
+    '<button class="chip line only-desk"' + act("menu", "worker") + '><span class="dot" style="color:var(--status-done)"></span>' + runWorker() + "</button></div>" +
     '<span class="split"><button class="btn btn-primary btn-sm"' + act("send") + ">" + (mode === "interrupt" && !state.note ? icon("bolt", "sm") : "") + m[0] + ' <span class="only-desk" style="opacity:.6;font-weight:400">⏎</span></button>' +
     (state.run === "live" && !state.note ? '<button class="btn btn-primary btn-sm" aria-haspopup="menu" title="How this message is delivered"' + act("menu", "delivery") + ">" + icon("down", "sm") + '<span class="sr">Delivery</span></button>' : "") + "</span></div></div>" +
     '<div class="hint only-desk">' + m[1] + (state.run === "live" && !state.note && mode === "steer" ? " " + kbd("⌘") + kbd("⇧") + kbd("⏎") + " interrupts instead." : "") + "</div></div></div>";
@@ -182,6 +182,11 @@ function Dock() {
 function PaneOverview() {
   var checks = [["Rust (fmt, clippy, tests)", "4m 12s"], ["Dependencies", "38s"], ["Protocol (buf)", "21s"], ["Generated files", "44s"], ["Web (biome, tsc, vitest, build)", "2m 03s"]];
   var acct = team("core").account;
+  // "This run" follows the run: the worker it is on now, and what pays for it there.
+  var rw = runWorker(), rk = keyFor("oh-my-pi", "Anthropic"), onKey = rw === "atlas" && keySet(rk);
+  var paid = rw === "atlas" ? (onKey ? "<span>Organization · Anthropic API key</span>" : "<span>None · oh-my-pi needs an organization key in a container</span>") :
+    state.run === "provider" ? "<span>None · mira-mbp’s oh-my-pi login is xAI, and this team’s models are Anthropic’s</span>" :
+    "<span>" + acct.worker + " · " + acct.label + '</span><span class="badge warn" title="oh-my-pi is not Anthropic\'s official client">At own risk</span>';
   return '<div class="sec"><dl class="props">' +
     "<dt>Status</dt><dd><button class=\"prop-btn\">" + (state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress")) + "</button></dd>" +
     '<dt>Team</dt><dd><span class="col how-col"><a class="prop-btn" href="' + href("team/core") + '">' + teamAv("core", 18) + '<span class="trunc">Core team</span></a><span class="faint how">' + "Assigned by Management" + "</span></span></dd>" +
@@ -200,9 +205,10 @@ function PaneOverview() {
     '<a class="lrow" href="#run-2"' + act("scroll-run", "2") + ">" + statusIcon("done") + '<span class="col"><span>Run 2 <span class="muted">· CI result</span></span></span><span class="t2 num">2m 10s · 31k</span></a>' +
     '<a class="lrow" href="#run-1"' + act("scroll-run", "1") + ">" + statusIcon("waiting") + '<span class="col"><span>Run 1 <span class="muted">· assignment</span></span>' + (compactSeen() ? '<span class="t2">1 compaction</span>' : "") + '</span><span class="t2 num">6m 02s · 88k</span></a></div>' +
     '<div class="sec"><div class="sec-h">This run</div><dl class="props">' +
-    '<dt>Worker</dt><dd><a class="prop-btn" href="' + href("worker/mira-mbp") + '">' + icon("laptop", "sm") + 'mira-mbp<span class="dot" style="color:var(--status-done)"></span></a></dd>' +
-    '<dt>Account</dt><dd class="wrap"><span>' + acct.worker + " · " + acct.label + '</span><span class="badge warn" title="oh-my-pi is not Anthropic\'s official client">At own risk</span></dd>' +
-    '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>" +
+    '<dt>Worker</dt><dd><a class="prop-btn" href="' + href("worker/" + rw) + '">' + icon(rw === "atlas" ? "server" : "laptop", "sm") + rw + '<span class="dot" style="color:var(--status-done)"></span></a></dd>' +
+    '<dt>Account</dt><dd class="wrap">' + paid + "</dd>" +
+    (rw === "atlas" ? (onKey ? '<dt>Limit</dt><dd class="wrap"><span class="t2 faint" style="font-size:12px">' + rk.limit + "</span></dd>" : "") : state.run === "provider" ? "" :
+    '<dt>Limit</dt><dd><span class="col grow" style="gap:4px"><span class="meter"><i style="width:' + acct.used + '%"></i></span><span class="t2 faint" style="font-size:12px">' + acct.used + "% of the " + acct.window + " · resets " + acct.resets + "</span></span></dd>") +
     "</dl></div>";
 }
 
