@@ -334,6 +334,16 @@ async fn no_operation_reads_or_changes_another_organization() {
         "bravo's worker keeps its credential"
     );
 
+    let alpha_members = platform
+        .call(alpha.principal.clone(), Via::Api, "member.list", json!({}))
+        .await
+        .expect("member.list");
+    assert_eq!(
+        alpha_members["items"],
+        json!([{ "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner" }]),
+        "alpha lists its own member and not bravo's"
+    );
+
     let switched = platform
         .authenticate(&alpha.token, bravo.id)
         .await
