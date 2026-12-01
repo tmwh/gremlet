@@ -453,3 +453,62 @@ test("aborting the connection ignores late events and auth failures", async () =
   expect(options.cursors.write).not.toHaveBeenCalled();
   expect(options.onUnauthorized).not.toHaveBeenCalled();
 });
+
+test("a removed project leaves the caches with its teams, issues, and their views, and nothing else", async () => {
+  const options = setup();
+  const scope = companyKey(instance, session);
+  const project = "prj_00000000000000000000000000000009";
+  const team = { id: "team-1", project_id: project, name: "Quiet" };
+  const hidden = { id: "iss-1", key: "SHUT-1", project_id: project, assignee_team_id: null };
+  const assigned = {
+    id: "iss-2",
+    key: "OPEN-1",
+    project_id: "prj-open",
+    assignee_team_id: "team-1",
+  };
+  const open = { id: "iss-3", key: "OPEN-2", project_id: "prj-open", assignee_team_id: null };
+  const projects = [...scope, "projects"];
+  const teams = [...scope, "teams"];
+  const view = [...scope, "orchestration", "issue-view", "SHUT-1", "comments"];
+  const roster = [...scope, "roster", "team-1"];
+  const otherView = [...scope, "orchestration", "issue-view", "OPEN-2", "comments"];
+  const elsewhere = [...companyKey(instance, { ...session, memberId: "mem_other" }), "projects"];
+  options.queryClient.setQueryData(key, {
+    pages: [{ items: [hidden, assigned, open] }],
+    pageParams: [null],
+  });
+  options.queryClient.setQueryData(projects, [{ id: project }, { id: "prj-open" }]);
+  options.queryClient.setQueryData(teams, [team]);
+  options.queryClient.setQueryData(view, [{ id: "cmt-1", issue_id: "iss-1" }]);
+  options.queryClient.setQueryData(roster, [{ id: "agent-1", team_id: "team-1" }]);
+  options.queryClient.setQueryData(otherView, [{ id: "cmt-2", issue_id: "iss-3" }]);
+  options.queryClient.setQueryData(elsewhere, [{ id: project }]);
+  const opened: EventSourceFactory = async (_request, { onEvent }) => {
+    await onEvent({
+      type: "change",
+      data: JSON.stringify({
+        topic: "org",
+        entity_type: "project",
+        entity_id: project,
+        operation: "removed",
+        occurred_at: "2026-12-01T23:00:00Z",
+        data: { id: project },
+      }),
+    });
+    await vi.waitFor(() =>
+      expect(options.queryClient.getQueryState(key)?.isInvalidated).toBe(true),
+    );
+    return "stopped";
+  };
+  await runIssueStream({ ...options, open: opened });
+  expect(options.queryClient.getQueryData(key)).toEqual({
+    pages: [{ items: [open] }],
+    pageParams: [null],
+  });
+  expect(options.queryClient.getQueryData(projects)).toEqual([{ id: "prj-open" }]);
+  expect(options.queryClient.getQueryData(teams)).toEqual([]);
+  expect(options.queryClient.getQueryData(view)).toBeUndefined();
+  expect(options.queryClient.getQueryData(roster)).toBeUndefined();
+  expect(options.queryClient.getQueryData(otherView)).toEqual([{ id: "cmt-2", issue_id: "iss-3" }]);
+  expect(options.queryClient.getQueryData(elsewhere)).toEqual([{ id: project }]);
+});
