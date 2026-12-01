@@ -49,8 +49,8 @@ import { result, type Team, useCompany, useProjects, useTeams } from "./company/
 import { reportingOrder } from "./company/tree";
 import { hostBridge } from "./host-bridge";
 import { NeedsCount } from "./inbox/needs-count";
+import { useNotificationCount } from "./inbox/notifications-api";
 import { useMembers } from "./issue-view/queries";
-import { useMyRequests } from "./issue-view/requests";
 import { CommandPalette } from "./issues/command-palette";
 import { NewIssueDialog, type NewIssueDraft } from "./issues/new-issue-dialog";
 import { BottomBar } from "./phone/bottom-bar";
@@ -83,7 +83,7 @@ function WorkspaceNavigation() {
   const { setOpenMobile } = useSidebar();
   const { i18n, t } = useLingui();
   const closeMobile = () => setOpenMobile(false);
-  const needs = useMyRequests().requests.length;
+  const needs = useNotificationCount().data?.action_required ?? 0;
   const checklist = useChecklist();
   const showGetStarted = checklist.applies && checklist.loaded && !checklist.complete;
 

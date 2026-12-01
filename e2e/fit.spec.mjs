@@ -228,6 +228,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
 
   const routes = [
     "/inbox",
+    "/inbox?tab=updates",
     "/issues",
     `/issues?issue=${issue.key}`,
     ...asking.map((asked) => `/issues?issue=${asked.key}`),
@@ -248,6 +249,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/workers/${worker.id}`,
     "/usage",
     "/settings",
+    "/settings/notifications",
     "/settings/api-keys",
     "/settings/security",
     "/more",

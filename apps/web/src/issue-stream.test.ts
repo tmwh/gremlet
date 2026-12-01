@@ -287,6 +287,72 @@ test("comments and the caller's read state invalidate filtered issue views", asy
   expect(options.queryClient.getQueryState(other)?.isInvalidated).toBe(false);
 });
 
+test("the feed writes the member's counts in, patches a changed card in every list, and refreshes on a new card", async () => {
+  const options = setup();
+  const scope = companyKey(instance, session);
+  const count = [...scope, "notifications", "count"];
+  const needs = [...scope, "notifications", "list", "action_required"];
+  const all = [...scope, "notifications", "list", "all"];
+  const card = {
+    id: "ntf_00000000000000000000000000000001",
+    kind: "ask",
+    title: "Answer: which cache?",
+    action_required: true,
+    created_at: "2026-12-01T10:00:00Z",
+    url: "/issues?issue=SHOP-1",
+    read_at: null,
+    resolved_at: null,
+  };
+  const other = { ...card, id: "ntf_00000000000000000000000000000002" };
+  const page = (items: unknown[]) => ({
+    pages: [{ items, next_cursor: null }],
+    pageParams: [null],
+  });
+  options.queryClient.setQueryData(count, { unread: 1, action_required: 1 });
+  options.queryClient.setQueryData(needs, page([card, other]));
+  options.queryClient.setQueryData(all, page([other, card]));
+  options.queryClient.setQueryData(key, []);
+  const change = (entity_type: string, operation: string, data: unknown, entity_id = card.id) => ({
+    type: "change",
+    data: JSON.stringify({ topic: "org", entity_type, entity_id, operation, data }),
+  });
+  const settled = { ...card, resolved_at: "2026-12-01T10:05:00Z", read_at: "2026-12-01T10:05:00Z" };
+  const open: EventSourceFactory = async (_request, { onEvent }) => {
+    await onEvent(
+      change("notification_count", "updated", { unread: 0, action_required: 3 }, "mem"),
+    );
+    expect(options.queryClient.getQueryData(count)).toEqual({ unread: 0, action_required: 3 });
+    expect(options.queryClient.getQueryState(count)?.isInvalidated).toBe(false);
+
+    await onEvent(change("notification_count", "updated", { unread: "x" }, "mem"));
+    expect(options.queryClient.getQueryData(count)).toEqual({ unread: 0, action_required: 3 });
+
+    await onEvent(change("notification", "updated", settled));
+    for (const list of [needs, all]) {
+      const items = (
+        options.queryClient.getQueryData(list) as { pages: { items: { id: string }[] }[] }
+      ).pages[0]?.items;
+      expect(items?.find((item) => item.id === card.id)).toEqual(settled);
+      expect(items?.find((item) => item.id === other.id)).toEqual(other);
+      expect(options.queryClient.getQueryState(list)?.isInvalidated).toBe(false);
+    }
+    await vi.waitFor(() =>
+      expect(options.queryClient.getQueryState(count)?.isInvalidated).toBe(true),
+    );
+
+    options.queryClient.setQueryData(count, { unread: 0, action_required: 3 });
+    await onEvent(change("notification", "created", { ...card, id: "ntf_new" }, "ntf_new"));
+    await vi.waitFor(() => {
+      for (const list of [needs, all, count]) {
+        expect(options.queryClient.getQueryState(list)?.isInvalidated).toBe(true);
+      }
+    });
+    return "stopped";
+  };
+  await runIssueStream({ ...options, open });
+  expect(options.queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
 test("repeated failures back off to a bounded interval and cancellation stops retrying", async () => {
   vi.useFakeTimers();
   const options = setup();

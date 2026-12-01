@@ -245,6 +245,11 @@ msgstr "{0} of {1}. Over the limit, the narrowest owner’s largest rules become
 msgid "{0} of {MEMORY_LIMIT} entries"
 msgstr "{0} of {MEMORY_LIMIT} entries"
 
+#. placeholder {0}: item.failed_count
+#: src/inbox/push-settings.tsx:236
+msgid "{0} pushes in a row did not reach it. Gremlet waits longer before each try, and removes the device if its push service says it is gone."
+msgstr "{0} pushes in a row did not reach it. Gremlet waits longer before each try, and removes the device if its push service says it is gone."
+
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:109
 msgid "{0} reports to"
@@ -339,7 +344,7 @@ msgstr "{0} was removed. Nothing runs on it."
 
 #. placeholder {0}: who(newer.version.written_by)
 #. placeholder {1}: newer.version.version
-#: src/drive/drive-file.tsx:467
+#: src/drive/drive-file.tsx:463
 msgid "{0} wrote version {1} just now."
 msgstr "{0} wrote version {1} just now."
 
@@ -367,6 +372,10 @@ msgstr "{agent} asks for approval"
 #: src/issue-view/request-cards.tsx:509
 msgid "{agent} tried to use {0}"
 msgstr "{agent} tried to use {0}"
+
+#: src/inbox/inbox-page.tsx:113
+msgid "{announce} new in Needs you"
+msgstr "{announce} new in Needs you"
 
 #: src/issue-view/conversation.tsx:560
 msgid "{asked} allowed {by}"
@@ -567,6 +576,10 @@ msgstr "{teamName} asks you to do a step"
 msgid "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 msgstr "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 
+#: src/inbox/inbox-page.tsx:154
+msgid "{updated} marked as read."
+msgstr "{updated} marked as read."
+
 #. placeholder {0}: formatSize(usage.quota_bytes)
 #: src/drive/drive-folder.tsx:39
 msgid "{used} of {0} used by every Drive of the organization"
@@ -662,6 +675,14 @@ msgstr "A binary file. Only its status is shown."
 msgid "A budget holds this work."
 msgstr "A budget holds this work."
 
+#: src/inbox/notifications-api.ts:42
+msgid "A budget is used up"
+msgstr "A budget is used up"
+
+#: src/inbox/notifications-api.ts:51
+msgid "A budget reached a threshold"
+msgstr "A budget reached a threshold"
+
 #: src/company/templates/templates-page.tsx:266
 msgid "A built-in template cannot be changed: save a team hired from it as a template of your own to change it."
 msgstr "A built-in template cannot be changed: save a team hired from it as a template of your own to change it."
@@ -691,6 +712,14 @@ msgstr "a day"
 #: src/company/staffing/hiring-policy.tsx:169
 msgid "A day · the default"
 msgstr "A day · the default"
+
+#: src/inbox/notifications-api.ts:38
+msgid "A deliverable to review"
+msgstr "A deliverable to review"
+
+#: src/inbox/push-settings.tsx:209
+msgid "A device"
+msgstr "A device"
 
 #: src/company/staffing/hire-card.tsx:219
 msgid "a dismissed team"
@@ -742,7 +771,7 @@ msgstr "a member"
 #: src/company/teams/team-context.tsx:453
 #: src/company/teams/team-settings.tsx:412
 #: src/drive/drive-people.tsx:19
-#: src/inbox/inbox-page.tsx:85
+#: src/inbox/inbox-page.tsx:505
 #: src/issue-view/issue-view.tsx:148
 #: src/workspace.tsx:483
 msgid "A member"
@@ -806,6 +835,14 @@ msgstr "A person denied it, or nobody answered in time. Nothing was hired. {mana
 msgid "A project"
 msgstr "A project"
 
+#: src/inbox/push-settings.tsx:354
+msgid "A push shows the title and the issue. The text of a question, an error or a comment stays on your instance until you open it."
+msgstr "A push shows the title and the issue. The text of a question, an error or a comment stays on your instance until you open it."
+
+#: src/inbox/notifications-api.ts:36
+msgid "A question, a secret or a step by hand"
+msgstr "A question, a secret or a step by hand"
+
 #: src/issue-view/conversation.tsx:49
 msgid "a resume"
 msgstr "a resume"
@@ -822,6 +859,14 @@ msgstr "A rule lists at most 20 labels."
 #: src/company/teams/context-editors.tsx:141
 msgid "A rule with the same key as a broader one replaces it for this team."
 msgstr "A rule with the same key as a broader one replaces it for this team."
+
+#: src/inbox/notifications-api.ts:40
+msgid "A run ended needing you"
+msgstr "A run ended needing you"
+
+#: src/inbox/notifications-api.ts:39
+msgid "A run failed"
+msgstr "A run failed"
 
 #: src/company/orchestration/controls.tsx:338
 msgid "A run without a worker ends immediately. Otherwise, the worker is asked to stop. The team can take other work once this run ends, but this issue can’t start again until someone resumes it."
@@ -919,6 +964,10 @@ msgstr "a week"
 #: src/welcome/welcome-page.tsx:17
 msgid "A worker is a machine that runs your agents. Pair this computer or another one with a code."
 msgstr "A worker is a machine that runs your agents. Pair this computer or another one with a code."
+
+#: src/inbox/notifications-api.ts:41
+msgid "A worker refused to start a run"
+msgstr "A worker refused to start a run"
 
 #: src/workers/organization-keys.tsx:120
 msgid "A worker that is not signed in to a harness uses the organization's key for it. Workers created on demand use only these. oh-my-pi takes a key per provider, and a run uses the one for the provider of its team lead's model."
@@ -1061,6 +1110,11 @@ msgstr "Add worker"
 #: src/issue-view/document-view.tsx:263
 msgid "added"
 msgstr "added"
+
+#. placeholder {0}: day(item.created_at)
+#: src/inbox/push-settings.tsx:226
+msgid "Added {0}"
+msgstr "Added {0}"
 
 #. placeholder {0}: added.map((entry) => `${entry.name} version ${entry.current_version}`).join(", ")
 #: src/company/templates/import-dialog.tsx:279
@@ -1240,6 +1294,10 @@ msgstr "an answer"
 msgid "an approval"
 msgstr "an approval"
 
+#: src/inbox/notifications-api.ts:37
+msgid "An approval"
+msgstr "An approval"
+
 #: src/company/teams/team-settings.tsx:449
 msgid "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 msgstr "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
@@ -1247,6 +1305,10 @@ msgstr "An archived team takes no new work and leaves the sidebar and the tree. 
 #: src/company/projects/project-intake.tsx:226
 msgid "An issue in the backlog is routed when it leaves it. An issue created with a team is not touched."
 msgstr "An issue in the backlog is routed when it leaves it. An issue created with a team is not touched."
+
+#: src/inbox/notifications-api.ts:43
+msgid "An issue is held"
+msgstr "An issue is held"
 
 #: src/issue-view/request-cards.tsx:239
 msgid "An owner or admin can take the issue over."
@@ -1289,6 +1351,14 @@ msgstr "Another organization of this instance already connected this installatio
 msgid "Answer"
 msgstr "Answer"
 
+#: src/inbox/push-settings.tsx:25
+msgid "Answer the browser's question."
+msgstr "Answer the browser's question."
+
+#: src/inbox/push-settings.tsx:350
+msgid "Answer: Which cache should the service use?"
+msgstr "Answer: Which cache should the service use?"
+
 #: src/issue-view/request-cards.tsx:451
 msgid "Answering starts a run so the team can continue."
 msgstr "Answering starts a run so the team can continue."
@@ -1313,7 +1383,7 @@ msgstr "Any worker"
 msgid "Any worker pool"
 msgstr "Any worker pool"
 
-#: src/inbox/inbox-page.tsx:45
+#: src/inbox/inbox-page.tsx:126
 msgid "Anything that needs a decision shows up here and on your phone."
 msgstr "Anything that needs a decision shows up here and on your phone."
 
@@ -1357,6 +1427,7 @@ msgid "Apply filters"
 msgstr "Apply filters"
 
 #: src/company/teams/team-queue.tsx:85
+#: src/inbox/notifications-api.ts:19
 msgid "Approval"
 msgstr "Approval"
 
@@ -1523,6 +1594,10 @@ msgstr "asks to send a message outside the organization"
 msgid "asks to spend"
 msgstr "asks to spend"
 
+#: src/inbox/notifications-api.ts:34
+msgid "Asks you to act"
+msgstr "Asks you to act"
+
 #: src/welcome/welcome-page.tsx:40
 msgid "Assign an issue"
 msgstr "Assign an issue"
@@ -1621,11 +1696,15 @@ msgstr "Back to search"
 msgid "Back to the changes"
 msgstr "Back to the changes"
 
-#: src/drive/drive-file.tsx:456
+#: src/drive/drive-file.tsx:452
 msgid "Back to the current version"
 msgstr "Back to the current version"
 
-#: src/drive/drive-file.tsx:316
+#: src/inbox/push-settings.tsx:336
+msgid "Back to the defaults"
+msgstr "Back to the defaults"
+
+#: src/drive/drive-file.tsx:312
 msgid "Back to the folder"
 msgstr "Back to the folder"
 
@@ -1693,12 +1772,17 @@ msgstr "Browser sign-in is not available inside the desktop app."
 
 #: src/company/staffing/hire-card.tsx:225
 #: src/company/teams/team-queue.tsx:71
+#: src/inbox/notifications-api.ts:28
 msgid "Budget"
 msgstr "Budget"
 
 #: src/company/teams/team-queue.tsx:77
 msgid "Budget limit reached"
 msgstr "Budget limit reached"
+
+#: src/inbox/notifications-api.ts:24
+msgid "Budget used up"
+msgstr "Budget used up"
 
 #: src/usage/budgets-block.tsx:254
 #: src/usage/budgets-block.tsx:256
@@ -1913,6 +1997,10 @@ msgstr "Check the worker build"
 #: src/desktop/this-computer.tsx:65
 msgid "Check these details, then confirm. This computer becomes your personal worker."
 msgstr "Check these details, then confirm. This computer becomes your personal worker."
+
+#: src/inbox/push-settings.tsx:21
+msgid "Checking this browser…"
+msgstr "Checking this browser…"
 
 #: src/welcome/welcome-page.tsx:81
 msgid "Checking what is set up…"
@@ -2297,6 +2385,10 @@ msgstr "Could not change the hold. Check the current state and try again."
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
+#: src/inbox/inbox-page.tsx:471
+msgid "Could not change the read mark. Try again."
+msgstr "Could not change the read mark. Try again."
+
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:67
 msgid "Could not change who {0} reports to. Try again."
@@ -2331,7 +2423,7 @@ msgstr "Could not create the issue. Try again."
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
-#: src/drive/drive-file.tsx:497
+#: src/drive/drive-file.tsx:493
 msgid "Could not delete it."
 msgstr "Could not delete it."
 
@@ -2430,6 +2522,10 @@ msgstr "Could not load the hire requests."
 msgid "Could not load the hiring policy."
 msgstr "Could not load the hiring policy."
 
+#: src/inbox/inbox-page.tsx:280
+msgid "Could not load the inbox. What needs you is still waiting on each issue."
+msgstr "Could not load the inbox. What needs you is still waiting on each issue."
+
 #: src/workers/organization-keys.tsx:430
 msgid "Could not load the organization policy."
 msgstr "Could not load the organization policy."
@@ -2503,10 +2599,6 @@ msgstr "Could not load this worker's logins."
 msgid "Could not load this."
 msgstr "Could not load this."
 
-#: src/inbox/inbox-page.tsx:36
-msgid "Could not load what needs you. It is still waiting on each issue."
-msgstr "Could not load what needs you. It is still waiting on each issue."
-
 #: src/issue-view/issue-view.tsx:388
 msgid "Could not load what this issue changed."
 msgstr "Could not load what this issue changed."
@@ -2536,6 +2628,14 @@ msgstr "Could not load workers."
 msgid "Could not load workspace policy."
 msgstr "Could not load workspace policy."
 
+#: src/inbox/push-settings.tsx:200
+msgid "Could not load your devices."
+msgstr "Could not load your devices."
+
+#: src/inbox/push-settings.tsx:284
+msgid "Could not load your push rules."
+msgstr "Could not load your push rules."
+
 #: src/workers/add-worker-dialog.tsx:467
 #: src/workers/add-worker-dialog.tsx:473
 msgid "Could not look up the code. Check it and try again."
@@ -2545,6 +2645,10 @@ msgstr "Could not look up the code. Check it and try again."
 #: src/issue-list-page.tsx:264
 msgid "Could not mark {0} as read."
 msgstr "Could not mark {0} as read."
+
+#: src/inbox/inbox-page.tsx:156
+msgid "Could not mark them as read. Try again."
+msgstr "Could not mark them as read. Try again."
 
 #: src/issue-view/composer.tsx:612
 msgid "Could not open a new issue. Your message is still here."
@@ -2582,6 +2686,10 @@ msgstr "Could not read the template."
 msgid "Could not read what this file adds. Try again."
 msgstr "Could not read what this file adds. Try again."
 
+#: src/inbox/push-settings.tsx:186
+msgid "Could not remove {name}. Try again."
+msgstr "Could not remove {name}. Try again."
+
 #: src/workers/organization-keys.tsx:279
 msgid "Could not remove the key."
 msgstr "Could not remove the key."
@@ -2598,8 +2706,8 @@ msgstr "Could not remove this worker. Try again."
 msgid "Could not resolve workspace policy."
 msgstr "Could not resolve workspace policy."
 
-#: src/drive/drive-file.tsx:372
-#: src/drive/drive-file.tsx:503
+#: src/drive/drive-file.tsx:368
+#: src/drive/drive-file.tsx:499
 msgid "Could not restore it."
 msgstr "Could not restore it."
 
@@ -2610,6 +2718,10 @@ msgstr "Could not resume the teams. Try again."
 #: src/workers/add-worker-dialog.tsx:303
 msgid "Could not revoke the token. Try again."
 msgstr "Could not revoke the token. Try again."
+
+#: src/inbox/push-settings.tsx:324
+msgid "Could not save that change; the switch is back as it was. Try again."
+msgstr "Could not save that change; the switch is back as it was. Try again."
 
 #: src/company/staffing/hiring-policy.tsx:290
 msgid "Could not save the hiring policy. Try again."
@@ -2639,6 +2751,10 @@ msgstr "Could not save the workspace policy. Try again."
 #: src/workspace.tsx:543
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
+
+#: src/inbox/notifications-api.ts:23
+msgid "Could not start"
+msgstr "Could not start"
 
 #: src/workers/worker-logins.tsx:579
 msgid "Could not stop using this login. Try again."
@@ -2775,7 +2891,7 @@ msgstr "Creating token…"
 
 #: src/company/teams/context-editors.tsx:347
 #: src/company/templates/templates-page.tsx:388
-#: src/drive/drive-file.tsx:202
+#: src/drive/drive-file.tsx:198
 #: src/issues/command-palette.tsx:116
 #: src/issues/command-palette.tsx:131
 msgid "Current"
@@ -2831,7 +2947,7 @@ msgid "Default worker pool"
 msgstr "Default worker pool"
 
 #: src/company/teams/context-editors.tsx:586
-#: src/drive/drive-file.tsx:434
+#: src/drive/drive-file.tsx:430
 #: src/secrets/secret-settings.tsx:254
 msgid "Delete"
 msgstr "Delete"
@@ -2864,12 +2980,12 @@ msgid "Deleted ({0})"
 msgstr "Deleted ({0})"
 
 #. placeholder {0}: fileName(file.path)
-#: src/drive/drive-file.tsx:426
+#: src/drive/drive-file.tsx:422
 msgid "Deleted {0}."
 msgstr "Deleted {0}."
 
 #. placeholder {0}: file.deleted_at ? when(file.deleted_at) : ""
-#: src/drive/drive-file.tsx:364
+#: src/drive/drive-file.tsx:360
 msgid "Deleted {0}. Its versions are kept; restore one to bring the file back."
 msgstr "Deleted {0}. Its versions are kept; restore one to bring the file back."
 
@@ -3000,7 +3116,7 @@ msgstr "Dismisses {0} teams: {1}"
 msgid "Dismissing…"
 msgstr "Dismissing…"
 
-#: src/drive/drive-file.tsx:79
+#: src/drive/drive-file.tsx:75
 #: src/issue-view/deliverables-view.tsx:154
 #: src/issue-view/document-view.tsx:86
 msgid "Document"
@@ -3014,9 +3130,9 @@ msgstr "Document"
 msgid "Done"
 msgstr "Done"
 
-#: src/drive/drive-file.tsx:50
-#: src/drive/drive-file.tsx:62
-#: src/drive/drive-file.tsx:411
+#: src/drive/drive-file.tsx:46
+#: src/drive/drive-file.tsx:58
+#: src/drive/drive-file.tsx:407
 msgid "Download"
 msgstr "Download"
 
@@ -3051,6 +3167,10 @@ msgstr "Drives"
 msgid "Dropdown menu"
 msgstr "Dropdown menu"
 
+#: src/inbox/push-settings.tsx:125
+msgid "E-mail comes later."
+msgstr "E-mail comes later."
+
 #: src/company/workspace/policy-editor.tsx:47
 msgid "Each issue gets its own clone inside a container."
 msgstr "Each issue gets its own clone inside a container."
@@ -3062,7 +3182,7 @@ msgstr "Each issue gets its own directory using one copy of the repository on th
 #: src/company/guards/run-guards.tsx:180
 #: src/company/projects/project-intake.tsx:201
 #: src/company/workspace/project-workspace.tsx:175
-#: src/drive/drive-file.tsx:415
+#: src/drive/drive-file.tsx:411
 #: src/issue-view/composer.tsx:394
 msgid "Edit"
 msgstr "Edit"
@@ -3252,6 +3372,10 @@ msgstr "Everything in the file was already here. Nothing was changed."
 msgid "Everything is committed."
 msgstr "Everything is committed."
 
+#: src/inbox/push-settings.tsx:274
+msgid "Everything is in your inbox either way. These choose what also reaches your devices."
+msgstr "Everything is in your inbox either way. These choose what also reaches your devices."
+
 #: src/company/templates/template-hire.tsx:162
 msgid "Everything this creates"
 msgstr "Everything this creates"
@@ -3403,6 +3527,10 @@ msgstr "Full name"
 msgid "Get started"
 msgstr "Get started"
 
+#: src/inbox/push-settings.tsx:92
+msgid "Get what needs you on this device."
+msgstr "Get what needs you on this device."
+
 #: src/github/github-settings.tsx:153
 #: src/routes/_workspace.settings.tsx:35
 msgid "GitHub"
@@ -3551,6 +3679,10 @@ msgstr "Has a label"
 msgid "Has work waiting"
 msgstr "Has work waiting"
 
+#: src/inbox/notifications-api.ts:25
+msgid "Held"
+msgstr "Held"
+
 #: src/company/orchestration/controls.tsx:53
 msgid "Held because runs made no progress"
 msgstr "Held because runs made no progress"
@@ -3572,7 +3704,7 @@ msgstr "Held: no progress"
 msgid "Hide deleted files"
 msgstr "Hide deleted files"
 
-#: src/drive/drive-file.tsx:408
+#: src/drive/drive-file.tsx:404
 msgid "Hide history"
 msgstr "Hide history"
 
@@ -3708,9 +3840,9 @@ msgstr "Hiring this kind of team again brings {0} back with its memory and its e
 msgid "Hiring…"
 msgstr "Hiring…"
 
-#: src/drive/drive-file.tsx:178
-#: src/drive/drive-file.tsx:180
-#: src/drive/drive-file.tsx:408
+#: src/drive/drive-file.tsx:174
+#: src/drive/drive-file.tsx:176
+#: src/drive/drive-file.tsx:404
 msgid "History"
 msgstr "History"
 
@@ -3831,6 +3963,10 @@ msgstr "In use"
 #: src/surfaces.ts:17
 msgid "Inbox"
 msgstr "Inbox"
+
+#: src/inbox/inbox-page.tsx:50
+msgid "Inbox lists"
+msgstr "Inbox lists"
 
 #: src/issues/list-filters.tsx:226
 msgid "Include archived"
@@ -4159,7 +4295,7 @@ msgstr "Labels {labels}"
 msgid "labels: {0}"
 msgstr "labels: {0}"
 
-#: src/drive/drive-file.tsx:57
+#: src/drive/drive-file.tsx:53
 msgid "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace."
 msgstr "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace."
 
@@ -4181,6 +4317,11 @@ msgstr "Largest budget one hire may carve"
 #: src/workers/worker-repositories.tsx:126
 msgid "Last fetch"
 msgstr "Last fetch"
+
+#. placeholder {0}: time(item.last_success_at)
+#: src/inbox/push-settings.tsx:229
+msgid "Last push reached it at {0}"
+msgstr "Last push reached it at {0}"
 
 #: src/workers/worker-page.tsx:90
 msgid "Last seen"
@@ -4376,6 +4517,10 @@ msgstr "Loading the document…"
 msgid "Loading the hiring policy…"
 msgstr "Loading the hiring policy…"
 
+#: src/inbox/inbox-page.tsx:267
+msgid "Loading the inbox"
+msgstr "Loading the inbox"
+
 #: src/company/guards/run-guards.tsx:238
 msgid "Loading the run guards…"
 msgstr "Loading the run guards…"
@@ -4387,10 +4532,6 @@ msgstr "Loading the team queue…"
 #: src/company/templates/templates-page.tsx:157
 msgid "Loading the template…"
 msgstr "Loading the template…"
-
-#: src/inbox/inbox-page.tsx:32
-msgid "Loading what needs you…"
-msgstr "Loading what needs you…"
 
 #: src/design-reference.tsx:531
 msgid "Loading worker details"
@@ -4413,6 +4554,14 @@ msgstr "Loading workers…"
 #: src/company/workspace/team-policy.tsx:77
 msgid "Loading workspace policy…"
 msgstr "Loading workspace policy…"
+
+#: src/inbox/push-settings.tsx:196
+msgid "Loading your devices…"
+msgstr "Loading your devices…"
+
+#: src/inbox/push-settings.tsx:280
+msgid "Loading your push rules…"
+msgstr "Loading your push rules…"
 
 #: src/auth-page.tsx:62
 #: src/desktop/this-computer.tsx:172
@@ -4490,6 +4639,18 @@ msgstr "Managing teams may hire into this project"
 msgid "Mark {key} as read"
 msgstr "Mark {key} as read"
 
+#: src/inbox/inbox-page.tsx:189
+msgid "Mark all as read"
+msgstr "Mark all as read"
+
+#: src/inbox/inbox-page.tsx:459
+msgid "Mark as read"
+msgstr "Mark as read"
+
+#: src/inbox/inbox-page.tsx:459
+msgid "Mark as unread"
+msgstr "Mark as unread"
+
 #: src/issues/list-rows.tsx:242
 msgid "Mark read (E)"
 msgstr "Mark read (E)"
@@ -4540,6 +4701,10 @@ msgstr "Memory entries"
 #: src/company/teams/context-editors.tsx:418
 msgid "Memory entry"
 msgstr "Memory entry"
+
+#: src/inbox/notifications-api.ts:27
+msgid "Mention"
+msgstr "Mention"
 
 #: src/issue-view/changes-view.tsx:402
 msgid "Merged. The change is in the base branch."
@@ -4641,6 +4806,10 @@ msgstr "My secrets"
 msgid "Name"
 msgstr "Name"
 
+#: src/inbox/push-settings.tsx:154
+msgid "Name of this device"
+msgstr "Name of this device"
+
 #: src/company/workspace/policy-editor.tsx:200
 msgid "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 msgstr "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
@@ -4663,8 +4832,10 @@ msgid "Navigation"
 msgstr "Navigation"
 
 #: src/company/projects/team-tree.tsx:369
-#: src/inbox/inbox-page.tsx:23
-#: src/inbox/inbox-page.tsx:50
+#: src/inbox/inbox-page.tsx:60
+#: src/inbox/inbox-page.tsx:110
+#: src/inbox/inbox-page.tsx:131
+#: src/inbox/notifications-api.ts:22
 #: src/issue-view/composer.tsx:223
 #: src/issue-view/conversation.tsx:55
 #: src/issues/list-status.ts:22
@@ -4785,6 +4956,10 @@ msgstr "No commit changes a file yet."
 msgid "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 msgstr "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 
+#: src/inbox/push-settings.tsx:204
+msgid "No device gets pushes yet."
+msgstr "No device gets pushes yet."
+
 #: src/company/teams/team-queue.tsx:35
 msgid "No eligible account"
 msgstr "No eligible account"
@@ -4794,7 +4969,7 @@ msgstr "No eligible account"
 msgid "No eligible worker"
 msgstr "No eligible worker"
 
-#: src/drive/drive-file.tsx:351
+#: src/drive/drive-file.tsx:347
 msgid "No file at {path} in {driveName}’s Drive."
 msgstr "No file at {path} in {driveName}’s Drive."
 
@@ -4879,6 +5054,10 @@ msgstr "No project or managing team narrows anything."
 #: src/surfaces.ts:52
 msgid "No projects yet"
 msgstr "No projects yet"
+
+#: src/inbox/push-settings.tsx:231
+msgid "No push has reached it yet"
+msgstr "No push has reached it yet"
 
 #: src/company/teams/team-queue.tsx:214
 msgid "No queued issues to show."
@@ -5084,7 +5263,7 @@ msgstr "Not a text file, so it is not shown here."
 
 #. placeholder {0}: file.media_type
 #. placeholder {1}: formatSize(file.size)
-#: src/drive/drive-file.tsx:46
+#: src/drive/drive-file.tsx:42
 msgid "Not a text file: {0}, {1}."
 msgstr "Not a text file: {0}, {1}."
 
@@ -5127,6 +5306,7 @@ msgid "Not holding the team"
 msgstr "Not holding the team"
 
 #: src/company/projects/add-project-dialog.tsx:141
+#: src/inbox/push-settings.tsx:110
 msgid "Not now"
 msgstr "Not now"
 
@@ -5223,6 +5403,10 @@ msgstr "Nothing has been used in this period."
 msgid "Nothing has changed here yet."
 msgstr "Nothing has changed here yet."
 
+#: src/inbox/inbox-page.tsx:215
+msgid "Nothing has happened that you have not seen."
+msgstr "Nothing has happened that you have not seen."
+
 #: src/drive/drive-folder.tsx:117
 msgid "Nothing in {driveName}’s Drive here yet."
 msgstr "Nothing in {driveName}’s Drive here yet."
@@ -5239,13 +5423,17 @@ msgstr "Nothing is running on this issue."
 msgid "Nothing more here"
 msgstr "Nothing more here"
 
-#: src/inbox/inbox-page.tsx:42
+#: src/inbox/inbox-page.tsx:123
 msgid "Nothing needs you. The gremlins have it."
 msgstr "Nothing needs you. The gremlins have it."
 
 #: src/issue-view/composer.tsx:197
 msgid "Nothing runs until someone resumes it."
 msgstr "Nothing runs until someone resumes it."
+
+#: src/inbox/inbox-page.tsx:203
+msgid "Nothing unread."
+msgstr "Nothing unread."
 
 #: src/company/approvals/approvals-page.tsx:104
 msgid "Nothing waits for a decision."
@@ -5277,6 +5465,7 @@ msgstr "Notice read"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
 #: src/phone/more-page.tsx:58
+#: src/routes/_workspace.settings.tsx:65
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -5292,6 +5481,10 @@ msgstr "of run time"
 #: src/company/staffing/hiring-policy.tsx:751
 msgid "Off: only people hire here. A managing team that tries is refused and told why."
 msgstr "Off: only people hire here. A managing team that tries is refused and told why."
+
+#: src/inbox/push-settings.tsx:23
+msgid "Off. What needs you waits in the inbox."
+msgstr "Off. What needs you waits in the inbox."
 
 #: src/desktop/this-computer.tsx:25
 #: src/workers/worker-presentation.tsx:18
@@ -5320,6 +5513,10 @@ msgstr "oh-my-pi needs an organization key in a container"
 msgid "Oldest trigger: {age}"
 msgstr "Oldest trigger: {age}"
 
+#: src/inbox/push-settings.tsx:66
+msgid "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
+msgstr "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
+
 #: src/company/teams/team-context.tsx:189
 msgid "On an issue labelled"
 msgstr "On an issue labelled"
@@ -5329,6 +5526,15 @@ msgstr "On an issue labelled"
 #: src/company/teams/teams-page.tsx:173
 msgid "On demand"
 msgstr "On demand"
+
+#: src/inbox/push-settings.tsx:33
+msgid "On since {since}."
+msgstr "On since {since}."
+
+#. placeholder {0}: state.device
+#: src/inbox/push-settings.tsx:29
+msgid "On since {since}. This device is \"{0}\"."
+msgstr "On since {since}. This device is \"{0}\"."
 
 #: src/company/workspace/worker-repositories.tsx:32
 msgid "On the workers now"
@@ -5479,6 +5685,10 @@ msgstr "Open Projects"
 #: src/welcome/welcome-page.tsx:36
 msgid "Open Teams"
 msgstr "Open Teams"
+
+#: src/inbox/inbox-page.tsx:385
+msgid "Open the issue"
+msgstr "Open the issue"
 
 #: src/issue-view/document-view.tsx:243
 msgid "Open the newer one"
@@ -5946,13 +6156,39 @@ msgstr "Pull request #{0}"
 msgid "Purpose"
 msgstr "Purpose"
 
+#. placeholder {0}: state.reason
+#: src/inbox/push-settings.tsx:38
+msgid "Push could not be turned on: {0}"
+msgstr "Push could not be turned on: {0}"
+
+#: src/inbox/push-settings.tsx:40
+msgid "Push could not be turned on: the browser's push service did not answer."
+msgstr "Push could not be turned on: the browser's push service did not answer."
+
+#: src/inbox/push-settings.tsx:50
+msgid "Push needs a secure address. This page was opened over http, and browsers offer push only over https: open {host} over https to turn it on."
+msgstr "Push needs a secure address. This page was opened over http, and browsers offer push only over https: open {host} over https to turn it on."
+
 #: src/phone/more-page.tsx:88
 msgid "Push notifications"
 msgstr "Push notifications"
 
+#: src/inbox/push-settings.tsx:86
+#: src/inbox/push-settings.tsx:139
+msgid "Push on this device"
+msgstr "Push on this device"
+
+#: src/inbox/push-settings.tsx:44
+msgid "Push stopped on this device: the browser ended its subscription. Turn it on again."
+msgstr "Push stopped on this device: the browser ended its subscription. Turn it on again."
+
 #: src/issue-view/changes-view.tsx:247
 msgid "Pushed"
 msgstr "Pushed"
+
+#: src/inbox/notifications-api.ts:18
+msgid "Question"
+msgstr "Question"
 
 #: src/company/teams/team-queue.tsx:56
 msgid "Question answered"
@@ -5980,6 +6216,10 @@ msgstr "Raise"
 #: src/usage/budgets-block.tsx:84
 msgid "Raise and resume"
 msgstr "Raise and resume"
+
+#: src/inbox/inbox-page.tsx:375
+msgid "Raise the limit"
+msgstr "Raise the limit"
 
 #. placeholder {0}: formatMetric(budget.metric, limitFromInput(budget.metric, next))
 #: src/usage/budgets-block.tsx:83
@@ -6094,6 +6334,7 @@ msgstr "Release worker"
 
 #: src/company/projects/project-intake.tsx:210
 #: src/company/templates/child-entries.tsx:146
+#: src/inbox/push-settings.tsx:244
 msgid "Remove"
 msgstr "Remove"
 
@@ -6140,6 +6381,10 @@ msgstr "Remove this worker"
 #: src/workers/worker-page.tsx:267
 msgid "Remove worker"
 msgstr "Remove worker"
+
+#: src/inbox/push-settings.tsx:184
+msgid "Removed. {name} stops getting pushes."
+msgstr "Removed. {name} stops getting pushes."
 
 #: src/issue-view/changes-view.tsx:150
 #: src/issue-view/document-view.tsx:266
@@ -6192,11 +6437,11 @@ msgid "Replaced version {0}"
 msgstr "Replaced version {0}"
 
 #. placeholder {0}: version.replaced_version
-#: src/drive/drive-file.tsx:219
+#: src/drive/drive-file.tsx:215
 msgid "Replaced version {0}."
 msgstr "Replaced version {0}."
 
-#: src/drive/drive-file.tsx:127
+#: src/drive/drive-file.tsx:123
 msgid "Replaced version {replaced}."
 msgstr "Replaced version {replaced}."
 
@@ -6288,12 +6533,12 @@ msgid "Responsible member ID"
 msgstr "Responsible member ID"
 
 #: src/company/teams/team-context.tsx:792
-#: src/drive/drive-file.tsx:246
+#: src/drive/drive-file.tsx:242
 msgid "Restore"
 msgstr "Restore"
 
 #. placeholder {0}: file.version + 1
-#: src/drive/drive-file.tsx:452
+#: src/drive/drive-file.tsx:448
 msgid "Restore as version {0}"
 msgstr "Restore as version {0}"
 
@@ -6301,12 +6546,12 @@ msgstr "Restore as version {0}"
 msgid "Restore v{number}"
 msgstr "Restore v{number}"
 
-#: src/drive/drive-file.tsx:151
+#: src/drive/drive-file.tsx:147
 msgid "Restore version {replaced}"
 msgstr "Restore version {replaced}"
 
 #. placeholder {0}: file.version
-#: src/drive/drive-file.tsx:323
+#: src/drive/drive-file.tsx:319
 msgid "Restored as version {0}."
 msgstr "Restored as version {0}."
 
@@ -6316,7 +6561,7 @@ msgid "Restored from v{0}"
 msgstr "Restored from v{0}"
 
 #. placeholder {0}: version.restored_from_version
-#: src/drive/drive-file.tsx:213
+#: src/drive/drive-file.tsx:209
 msgid "Restored from version {0}"
 msgstr "Restored from version {0}"
 
@@ -6352,6 +6597,7 @@ msgid "Retry loading names"
 msgstr "Retry loading names"
 
 #: src/company/templates/template-hire.tsx:110
+#: src/inbox/notifications-api.ts:20
 msgid "Review"
 msgstr "Review"
 
@@ -6366,6 +6612,10 @@ msgstr "Review decided"
 #: src/design-reference.tsx:109
 msgid "Review the release checklist"
 msgstr "Review the release checklist"
+
+#: src/inbox/notifications-api.ts:26
+msgid "Reviewed"
+msgstr "Reviewed"
 
 #: src/workers/add-worker-dialog.tsx:416
 msgid "Revoke token"
@@ -6472,6 +6722,10 @@ msgstr "Run ended"
 #: src/company/teams/team-queue.tsx:28
 msgid "Run ending"
 msgstr "Run ending"
+
+#: src/inbox/notifications-api.ts:21
+msgid "Run failed"
+msgstr "Run failed"
 
 #: src/routes/_workspace.settings.tsx:55
 msgid "Run guards"
@@ -6721,7 +6975,7 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:65
+#: src/routes/_workspace.settings.tsx:70
 msgid "Security"
 msgstr "Security"
 
@@ -6737,7 +6991,7 @@ msgstr "See the hire request"
 msgid "See the machines your teams can run on."
 msgstr "See the machines your teams can run on."
 
-#: src/drive/drive-file.tsx:147
+#: src/drive/drive-file.tsx:143
 msgid "See version {replaced}"
 msgstr "See version {replaced}"
 
@@ -6866,6 +7120,16 @@ msgstr "Settings saved."
 msgid "Settings sections"
 msgstr "Settings sections"
 
+#. placeholder {0}: time(notification.resolved_at ?? notification.created_at)
+#: src/inbox/inbox-page.tsx:369
+msgid "Settled at {0}."
+msgstr "Settled at {0}."
+
+#. placeholder {0}: time(notification.resolved_at)
+#: src/inbox/inbox-page.tsx:339
+msgid "Settled at {0}. It no longer needs you."
+msgstr "Settled at {0}. It no longer needs you."
+
 #: src/routes/setup.tsx:71
 msgid "Setup code"
 msgstr "Setup code"
@@ -6906,6 +7170,10 @@ msgstr "Show"
 msgid "Show {0} earlier entries"
 msgstr "Show {0} earlier entries"
 
+#: src/inbox/inbox-page.tsx:210
+msgid "Show all"
+msgstr "Show all"
+
 #: src/issue-view/diff-view.tsx:149
 msgid "Show all {total} lines"
 msgstr "Show all {total} lines"
@@ -6913,6 +7181,10 @@ msgstr "Show all {total} lines"
 #: src/drive/drive-folder.tsx:98
 msgid "Show deleted files"
 msgstr "Show deleted files"
+
+#: src/inbox/inbox-page.tsx:258
+msgid "Show earlier"
+msgstr "Show earlier"
 
 #: src/issue-view/diff-view.tsx:149
 msgid "Show fewer lines"
@@ -6930,7 +7202,7 @@ msgstr "Show loaded state"
 msgid "Show loading state"
 msgstr "Show loading state"
 
-#: src/drive/drive-file.tsx:265
+#: src/drive/drive-file.tsx:261
 msgid "Show older versions"
 msgstr "Show older versions"
 
@@ -6943,7 +7215,7 @@ msgid "Show toast"
 msgstr "Show toast"
 
 #. placeholder {0}: newer.version.version
-#: src/drive/drive-file.tsx:472
+#: src/drive/drive-file.tsx:468
 msgid "Show version {0}"
 msgstr "Show version {0}"
 
@@ -7078,6 +7350,14 @@ msgstr "Some results could not be loaded."
 msgid "Someone"
 msgstr "Someone"
 
+#: src/inbox/notifications-api.ts:49
+msgid "Someone mentioned you"
+msgstr "Someone mentioned you"
+
+#: src/inbox/notifications-api.ts:50
+msgid "Someone reviewed a deliverable on your issue"
+msgstr "Someone reviewed a deliverable on your issue"
+
 #: src/drive/drive-write.tsx:87
 msgid "Someone saved a newer version while you were editing. Close this, read it, and make your change again."
 msgstr "Someone saved a newer version while you were editing. Close this, read it, and make your change again."
@@ -7098,7 +7378,7 @@ msgstr "Something went wrong."
 msgid "Sonner"
 msgstr "Sonner"
 
-#: src/drive/drive-file.tsx:80
+#: src/drive/drive-file.tsx:76
 #: src/issue-view/document-view.tsx:88
 msgid "Source"
 msgstr "Source"
@@ -7320,7 +7600,7 @@ msgstr "Team instructions"
 #: src/company/teams/team-context.tsx:80
 #: src/company/templates/template-hire.tsx:250
 #: src/company/templates/templates-page.tsx:436
-#: src/inbox/inbox-page.tsx:78
+#: src/inbox/inbox-page.tsx:498
 #: src/issue-view/issue-view.tsx:134
 msgid "Team lead"
 msgstr "Team lead"
@@ -7381,6 +7661,10 @@ msgstr "Teams hired on demand under one managing team"
 #: src/company/teams/team-line-dialogs.tsx:215
 msgid "Teams still report to {0}:"
 msgstr "Teams still report to {0}:"
+
+#: src/inbox/notifications-api.ts:47
+msgid "Tells you something"
+msgstr "Tells you something"
 
 #: src/company/templates/import-dialog.tsx:143
 msgid "Template file"
@@ -7466,6 +7750,10 @@ msgstr "The agent sees the description and opens the text when it is relevant"
 msgid "The branch has commits, but they change no file against {0}."
 msgstr "The branch has commits, but they change no file against {0}."
 
+#: src/inbox/push-settings.tsx:57
+msgid "The browser blocks notifications for {host}. Allow them in the browser's settings for this site, then turn push on here."
+msgstr "The browser blocks notifications for {host}. Allow them in the browser's settings for this site, then turn push on here."
+
 #: src/company/staffing/hire-card.tsx:107
 msgid "The budget asked for is above the largest one hire may carve."
 msgstr "The budget asked for is above the largest one hire may carve."
@@ -7530,7 +7818,7 @@ msgstr "The Drive could not be read."
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
 
-#: src/drive/drive-file.tsx:332
+#: src/drive/drive-file.tsx:328
 msgid "The file could not be loaded."
 msgstr "The file could not be loaded."
 
@@ -7597,7 +7885,7 @@ msgstr "The harness’s own"
 msgid "The harness’s own. Nothing is set for this team."
 msgstr "The harness’s own. Nothing is set for this team."
 
-#: src/drive/drive-file.tsx:184
+#: src/drive/drive-file.tsx:180
 msgid "The history could not be loaded."
 msgstr "The history could not be loaded."
 
@@ -7803,11 +8091,11 @@ msgstr "The run is finishing its last step."
 
 #. placeholder {0}: version.started_from_version
 #. placeholder {1}: version.replaced_version
-#: src/drive/drive-file.tsx:222
+#: src/drive/drive-file.tsx:218
 msgid "The run started from version {0}; version {1} was written while it was going, and the run’s file took its place when the run ended."
 msgstr "The run started from version {0}; version {1} was written while it was going, and the run’s file took its place when the run ended."
 
-#: src/drive/drive-file.tsx:130
+#: src/drive/drive-file.tsx:126
 msgid "The run started from version {started}. Version {replaced} was written while it was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
 msgstr "The run started from version {started}. Version {replaced} was written while it was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
 
@@ -7842,7 +8130,7 @@ msgstr "the team"
 
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
-#: src/inbox/inbox-page.tsx:75
+#: src/inbox/inbox-page.tsx:495
 #: src/issue-view/issue-view.tsx:151
 #: src/issue-view/issue-view.tsx:433
 msgid "The team"
@@ -7983,6 +8271,10 @@ msgstr "This approval expired; the call will not run."
 msgid "This brings back {0} with its memory. No new team is made."
 msgstr "This brings back {0} with its memory. No new team is made."
 
+#: src/inbox/push-settings.tsx:63
+msgid "This browser cannot receive push."
+msgstr "This browser cannot receive push."
+
 #: src/issue-view/request-cards.tsx:616
 msgid "This cannot be undone. Press the action again to approve it."
 msgstr "This cannot be undone. Press the action again to approve it."
@@ -7993,6 +8285,7 @@ msgstr "This cannot be undone. Press the action again to approve it."
 msgid "This computer"
 msgstr "This computer"
 
+#: src/inbox/push-settings.tsx:221
 #: src/phone/more-page.tsx:86
 msgid "This device"
 msgstr "This device"
@@ -8293,8 +8586,11 @@ msgstr "Trigger"
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
-#: src/drive/drive-file.tsx:334
+#: src/drive/drive-file.tsx:330
 #: src/drive/drive-folder.tsx:110
+#: src/inbox/inbox-page.tsx:283
+#: src/inbox/push-settings.tsx:99
+#: src/inbox/push-settings.tsx:163
 #: src/issue-list-page.tsx:276
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:212
@@ -8316,6 +8612,18 @@ msgstr "Try the building blocks of the Gremlet workspace. Changes affect only th
 #: src/company/teams/team-queue.tsx:50
 msgid "Trying again after a failed start"
 msgstr "Trying again after a failed start"
+
+#: src/inbox/push-settings.tsx:168
+msgid "Turn off"
+msgstr "Turn off"
+
+#: src/inbox/push-settings.tsx:163
+msgid "Turn on"
+msgstr "Turn on"
+
+#: src/inbox/push-settings.tsx:99
+msgid "Turn on push"
+msgstr "Turn on push"
 
 #. placeholder {0}: notice.confirmation ?? provider
 #: src/workers/worker-logins.tsx:759
@@ -8346,7 +8654,7 @@ msgid "Unavailable checkout modes"
 msgstr "Unavailable checkout modes"
 
 #: src/company/orchestration/controls.tsx:246
-#: src/drive/drive-file.tsx:427
+#: src/drive/drive-file.tsx:423
 msgid "Undo"
 msgstr "Undo"
 
@@ -8354,6 +8662,12 @@ msgstr "Undo"
 msgid "Unofficial clients"
 msgstr "Unofficial clients"
 
+#: src/inbox/inbox-page.tsx:80
+#: src/inbox/inbox-page.tsx:405
+msgid "Unread"
+msgstr "Unread"
+
+#: src/inbox/inbox-page.tsx:179
 #: src/issues/list-filters.tsx:223
 msgid "Unread only"
 msgstr "Unread only"
@@ -8389,6 +8703,12 @@ msgstr "Updated {0}"
 msgid "Updated:"
 msgstr "Updated:"
 
+#: src/inbox/inbox-page.tsx:76
+#: src/inbox/inbox-page.tsx:162
+#: src/inbox/inbox-page.tsx:221
+msgid "Updates"
+msgstr "Updates"
+
 #: src/company/teams/team-queue.tsx:17
 #: src/issues/list-filters.tsx:15
 #: src/issues/new-issue-dialog.tsx:25
@@ -8404,6 +8724,7 @@ msgstr "US dollars"
 msgid "Usage"
 msgstr "Usage"
 
+#: src/inbox/inbox-page.tsx:361
 #: src/usage/usage-page.tsx:179
 msgid "Usage and budgets"
 msgstr "Usage and budgets"
@@ -8486,13 +8807,13 @@ msgstr "version {0}"
 #. placeholder {0}: entry.version
 #. placeholder {0}: version.version
 #: src/company/templates/templates-page.tsx:384
-#: src/drive/drive-file.tsx:198
+#: src/drive/drive-file.tsx:194
 msgid "Version {0}"
 msgstr "Version {0}"
 
 #. placeholder {0}: shownVersion.version
 #. placeholder {1}: formatSize(shownVersion.size)
-#: src/drive/drive-file.tsx:387
+#: src/drive/drive-file.tsx:383
 msgid "Version {0} · {1} · <0/>"
 msgstr "Version {0} · {1} · <0/>"
 
@@ -8502,7 +8823,7 @@ msgid "version {0} exists"
 msgstr "version {0} exists"
 
 #. placeholder {0}: version.replaced_version
-#: src/drive/drive-file.tsx:228
+#: src/drive/drive-file.tsx:224
 msgid "Version {0} was written while the run was going, and the run’s file took its place when the run ended."
 msgstr "Version {0} was written while the run was going, and the run’s file took its place when the run ended."
 
@@ -8517,14 +8838,14 @@ msgstr "version {0}, the current one"
 msgid "version {0}; the current one is {1}"
 msgstr "version {0}; the current one is {1}"
 
-#: src/drive/drive-file.tsx:135
+#: src/drive/drive-file.tsx:131
 msgid "Version {replaced} was written while the run was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
 msgstr "Version {replaced} was written while the run was going, and the run’s file took its place when the run ended. Version {replaced} is kept."
 
 #. placeholder {0}: file.version
 #. placeholder {1}: who(shownVersion.written_by)
 #. placeholder {2}: when(shownVersion.created_at)
-#: src/drive/drive-file.tsx:445
+#: src/drive/drive-file.tsx:441
 msgid "Version {version} of {0}, written by {1} on {2}."
 msgstr "Version {version} of {0}, written by {1} on {2}."
 
@@ -8535,8 +8856,8 @@ msgid "Versions"
 msgstr "Versions"
 
 #: src/company/workspace/project-workspace.tsx:175
-#: src/drive/drive-file.tsx:77
-#: src/drive/drive-file.tsx:242
+#: src/drive/drive-file.tsx:73
+#: src/drive/drive-file.tsx:238
 #: src/issue-view/document-view.tsx:92
 msgid "View"
 msgstr "View"
@@ -8659,6 +8980,10 @@ msgstr "What {name} is told before a run, and why."
 msgid "What a managing team may hire by itself. A project and a managing team can only be narrower than this, and every hire must pass all three. The check is in the one place a hire is made, so the interface, the API and a team's own tools meet the same limits."
 msgstr "What a managing team may hire by itself. A project and a managing team can only be narrower than this, and every hire must pass all three. The check is in the one place a hire is made, so the interface, the API and a team's own tools meet the same limits."
 
+#: src/inbox/push-settings.tsx:344
+msgid "What a push shows"
+msgstr "What a push shows"
+
 #: src/company/workspace/project-workspace.tsx:250
 msgid "What applies to"
 msgstr "What applies to"
@@ -8699,6 +9024,10 @@ msgstr "What is fetched for {repository}"
 #: src/company/workspace/project-workspace.tsx:460
 msgid "What is fetched: {0}"
 msgstr "What is fetched: {0}"
+
+#: src/inbox/push-settings.tsx:271
+msgid "What is pushed"
+msgstr "What is pushed"
 
 #: src/company/templates/templates-page.tsx:283
 msgid "What it is for"
@@ -9010,7 +9339,7 @@ msgstr "you"
 #: src/company/rules/organization-rules.tsx:26
 #: src/company/teams/team-context.tsx:452
 #: src/drive/drive-people.tsx:18
-#: src/inbox/inbox-page.tsx:84
+#: src/inbox/inbox-page.tsx:504
 #: src/issue-view/issue-view.tsx:147
 #: src/workspace.tsx:482
 msgid "You"
@@ -9032,6 +9361,10 @@ msgstr "You can also set all of this up by asking: connect any MCP client to thi
 #: src/issue-view/document-view.tsx:229
 msgid "You can review it when the run ends and the text is here."
 msgstr "You can review it when the run ends and the text is here."
+
+#: src/inbox/push-settings.tsx:329
+msgid "You changed these."
+msgstr "You changed these."
 
 #: src/issue-view/terminal-panel.tsx:290
 msgid "You closed this terminal."
@@ -9065,6 +9398,11 @@ msgstr "You're all caught up"
 #: src/issue-view/request-cards.tsx:426
 msgid "Your answer"
 msgstr "Your answer"
+
+#: src/inbox/push-settings.tsx:192
+#: src/inbox/push-settings.tsx:207
+msgid "Your devices"
+msgstr "Your devices"
 
 #: src/github/github-settings.tsx:18
 msgid "Your GitHub account cannot see this installation of the App. Install it again from an account that can."
