@@ -39,6 +39,7 @@ import {
   LogOut,
   Pause,
   Plus,
+  Rocket,
   Search,
   Users,
 } from "lucide-react";
@@ -56,6 +57,9 @@ import { BottomBar } from "./phone/bottom-bar";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
 import { useWebAuth } from "./web-auth";
+import { useChecklist } from "./welcome/checklist-queries";
+
+const getStarted = { path: "/welcome", label: msg`Get started`, icon: Rocket };
 
 const groups = [
   { label: msg`Work`, items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects] },
@@ -77,6 +81,8 @@ function WorkspaceNavigation() {
   const { i18n, t } = useLingui();
   const closeMobile = () => setOpenMobile(false);
   const needs = useMyRequests().requests.length;
+  const checklist = useChecklist();
+  const showGetStarted = checklist.applies && checklist.loaded && !checklist.complete;
 
   return (
     <Sidebar className="border-sidebar-border">
@@ -107,21 +113,23 @@ function WorkspaceNavigation() {
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-1">
-                  {items.map(({ path, label, icon: Icon }) => (
-                    <SidebarMenuItem key={path}>
-                      <SidebarMenuButton
-                        className="h-9 gap-3 px-2.5"
-                        isActive={pathname === path || pathname.startsWith(`${path}/`)}
-                        render={<Link to={path} onClick={closeMobile} />}
-                      >
-                        <Icon aria-hidden />
-                        <span>{i18n._(label)}</span>
-                        {path === surfaces.inbox.path && needs > 0 && (
-                          <NeedsCount count={needs} className="ml-auto" />
-                        )}
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
+                  {(index === 0 && showGetStarted ? [getStarted, ...items] : items).map(
+                    ({ path, label, icon: Icon }) => (
+                      <SidebarMenuItem key={path}>
+                        <SidebarMenuButton
+                          className="h-9 gap-3 px-2.5"
+                          isActive={pathname === path || pathname.startsWith(`${path}/`)}
+                          render={<Link to={path} onClick={closeMobile} />}
+                        >
+                          <Icon aria-hidden />
+                          <span>{i18n._(label)}</span>
+                          {path === surfaces.inbox.path && needs > 0 && (
+                            <NeedsCount count={needs} className="ml-auto" />
+                          )}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ),
+                  )}
                 </SidebarMenu>
               </SidebarGroupContent>
               {index === 0 && <ProjectNavigation pathname={pathname} closeMobile={closeMobile} />}

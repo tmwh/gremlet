@@ -24,6 +24,7 @@ import { Route as WorkspaceSettingsRouteImport } from "./routes/_workspace.setti
 import { Route as WorkspaceTeamsRouteImport } from "./routes/_workspace.teams";
 import { Route as WorkspaceThisComputerRouteImport } from "./routes/_workspace.this-computer";
 import { Route as WorkspaceUsageRouteImport } from "./routes/_workspace.usage";
+import { Route as WorkspaceWelcomeRouteImport } from "./routes/_workspace.welcome";
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
 import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
 import { Route as DesktopSignInRouteImport } from "./routes/desktop.sign-in";
@@ -103,6 +104,11 @@ const WorkspaceThisComputerRoute = WorkspaceThisComputerRouteImport.update({
 const WorkspaceUsageRoute = WorkspaceUsageRouteImport.update({
   id: "/usage",
   path: "/usage",
+  getParentRoute: () => WorkspaceRoute,
+} as any);
+const WorkspaceWelcomeRoute = WorkspaceWelcomeRouteImport.update({
+  id: "/welcome",
+  path: "/welcome",
   getParentRoute: () => WorkspaceRoute,
 } as any);
 const WorkspaceWorkersRoute = WorkspaceWorkersRouteImport.update({
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   "/teams": typeof WorkspaceTeamsRouteWithChildren;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
+  "/welcome": typeof WorkspaceWelcomeRoute;
   "/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
@@ -231,6 +238,7 @@ export interface FileRoutesByTo {
   "/more": typeof WorkspaceMoreRoute;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
+  "/welcome": typeof WorkspaceWelcomeRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
@@ -262,6 +270,7 @@ export interface FileRoutesById {
   "/_workspace/teams": typeof WorkspaceTeamsRouteWithChildren;
   "/_workspace/this-computer": typeof WorkspaceThisComputerRoute;
   "/_workspace/usage": typeof WorkspaceUsageRoute;
+  "/_workspace/welcome": typeof WorkspaceWelcomeRoute;
   "/_workspace/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
@@ -294,6 +303,7 @@ export interface FileRouteTypes {
     | "/teams"
     | "/this-computer"
     | "/usage"
+    | "/welcome"
     | "/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
@@ -321,6 +331,7 @@ export interface FileRouteTypes {
     | "/more"
     | "/this-computer"
     | "/usage"
+    | "/welcome"
     | "/desktop/instance"
     | "/desktop/sign-in"
     | "/projects/$projectId"
@@ -351,6 +362,7 @@ export interface FileRouteTypes {
     | "/_workspace/teams"
     | "/_workspace/this-computer"
     | "/_workspace/usage"
+    | "/_workspace/welcome"
     | "/_workspace/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
@@ -469,6 +481,13 @@ declare module "@tanstack/react-router" {
       path: "/usage";
       fullPath: "/usage";
       preLoaderRoute: typeof WorkspaceUsageRouteImport;
+      parentRoute: typeof WorkspaceRoute;
+    };
+    "/_workspace/welcome": {
+      id: "/_workspace/welcome";
+      path: "/welcome";
+      fullPath: "/welcome";
+      preLoaderRoute: typeof WorkspaceWelcomeRouteImport;
       parentRoute: typeof WorkspaceRoute;
     };
     "/_workspace/workers": {
@@ -659,6 +678,7 @@ interface WorkspaceRouteChildren {
   WorkspaceTeamsRoute: typeof WorkspaceTeamsRouteWithChildren;
   WorkspaceThisComputerRoute: typeof WorkspaceThisComputerRoute;
   WorkspaceUsageRoute: typeof WorkspaceUsageRoute;
+  WorkspaceWelcomeRoute: typeof WorkspaceWelcomeRoute;
   WorkspaceWorkersRoute: typeof WorkspaceWorkersRouteWithChildren;
 }
 
@@ -672,6 +692,7 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceTeamsRoute: WorkspaceTeamsRouteWithChildren,
   WorkspaceThisComputerRoute: WorkspaceThisComputerRoute,
   WorkspaceUsageRoute: WorkspaceUsageRoute,
+  WorkspaceWelcomeRoute: WorkspaceWelcomeRoute,
   WorkspaceWorkersRoute: WorkspaceWorkersRouteWithChildren,
 };
 
