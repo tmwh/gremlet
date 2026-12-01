@@ -110,3 +110,51 @@ test("a login shows its share of the limit window, an unofficial client is at ow
     ),
   ).toBeTruthy();
 });
+
+test("on a container worker oh-my-pi's login is never used, so its row says what runs use and offers no sign-in", async () => {
+  vi.stubGlobal("fetch", async (input: Request) => {
+    const { pathname } = new URL(input.url);
+    if (pathname === "/v1/workers/logins")
+      return Response.json({
+        items: [login("oh_my_pi", { provider: "anthropic", official_client: false })],
+      });
+    if (pathname === "/v1/organization/keys") return Response.json({ items: [] });
+    return Response.json({ unofficial_client_logins: "allowed" });
+  });
+  const worker = {
+    id: "wkr_test",
+    hostname: "atlas",
+    status: "online",
+    owner_member_id: null,
+    revoked_at: null,
+    container_runtime: true,
+    harnesses: [{ harness: "oh_my_pi", versions: [] }],
+  } as never;
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => <WorkerLogins worker={worker} /> }),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+  await router.load();
+  render(
+    <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: {} } })}>
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiSessionContext.Provider value={session}>
+          <RouterProvider router={router} />
+        </ApiSessionContext.Provider>
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+  const pi = within(await screen.findByRole("listitem", { name: "oh-my-pi" }));
+  expect(
+    await pi.findByText("Login not used here · runs wait for an organization key"),
+  ).toBeTruthy();
+  expect(
+    pi.getByText(
+      "atlas runs attempts in containers, and oh-my-pi's login is never used in one. Its runs here wait until the organization has a key for it.",
+    ),
+  ).toBeTruthy();
+  expect(pi.queryByText("At own risk")).toBeNull();
+  expect(pi.queryByRole("button", { name: "Sign in" })).toBeNull();
+  expect(pi.queryByRole("button", { name: "Use this login" })).toBeNull();
+  expect(pi.getByRole("link", { name: "Set the organization's key for oh-my-pi" })).toBeTruthy();
+});

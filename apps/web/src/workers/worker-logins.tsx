@@ -76,6 +76,12 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   }
 
   function describe(harness: Harness, login?: WorkerLogin) {
+    if (harness === "oh_my_pi" && worker.container_runtime) {
+      const key = keys.data?.find((entry) => entry.harness === harness);
+      return key
+        ? t`Login not used here · runs use the organization's ${key.provider} API key`
+        : t`Login not used here · runs wait for an organization key`;
+    }
     const limited = login?.limited_until && Date.parse(login.limited_until) > Date.now();
     if (login && limited && login.limited_until)
       return t`Limited until ${time.format(new Date(login.limited_until))}`;
@@ -96,9 +102,15 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   }
 
   function explain(harness: Harness, login?: WorkerLogin) {
-    if (!login || login.state === "signed_out") return undefined;
     const name = harnessNames[harness];
     const key = keys.data?.find((entry) => entry.harness === harness);
+    if (harness === "oh_my_pi" && worker.container_runtime) {
+      const runs = key
+        ? t`Its runs here use the organization's ${key.provider} API key.`
+        : t`Its runs here wait until the organization has a key for it.`;
+      return `${t`${worker.hostname} runs attempts in containers, and ${name}'s login is never used in one.`} ${runs}`;
+    }
+    if (!login || login.state === "signed_out") return undefined;
     const until = key
       ? t`Until then runs use the organization's ${key.provider} API key.`
       : t`Until then nothing can run ${name} here.`;
@@ -172,6 +184,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
               login?.blocked === "unofficial_client_forbidden" ||
               (harness === "oh_my_pi" && policy.data === "forbidden");
             const usable = login?.state === "signed_in";
+            const containerOnly = harness === "oh_my_pi" && worker.container_runtime;
             const name = harnessNames[harness];
             return (
               <li
@@ -187,24 +200,31 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         {versions.join(", ")}
                       </span>
                     ) : null}
-                    {login && !login.official_client && login.state !== "signed_out" && (
-                      <Badge
-                        variant="outline"
-                        className="ms-2 border-status-needs-you/60 text-status-needs-you"
-                        title={t`${name} is not this provider's official client.`}
-                        data-own-risk
-                      >
-                        <Trans>At own risk</Trans>
-                      </Badge>
-                    )}
+                    {login &&
+                      !login.official_client &&
+                      login.state !== "signed_out" &&
+                      !containerOnly && (
+                        <Badge
+                          variant="outline"
+                          className="ms-2 border-status-needs-you/60 text-status-needs-you"
+                          title={t`${name} is not this provider's official client.`}
+                          data-own-risk
+                        >
+                          <Trans>At own risk</Trans>
+                        </Badge>
+                      )}
                   </p>
                   <p className="text-sm wrap-anywhere">{describe(harness, login)}</p>
                   {explain(harness, login) && (
-                    <p className="text-xs text-muted-foreground wrap-anywhere" data-login-detail>
+                    <p
+                      className="text-xs text-muted-foreground wrap-anywhere"
+                      data-login-detail
+                      data-container-only={containerOnly || undefined}
+                    >
                       {explain(harness, login)}
                     </p>
                   )}
-                  {(!login || login.state === "signed_out" || forbidden) &&
+                  {(!login || login.state === "signed_out" || forbidden || containerOnly) &&
                     keys.isSuccess &&
                     !keys.data.some((entry) => entry.harness === harness) && (
                       <Link
@@ -217,7 +237,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 </div>
                 {canManage && (
                   <div className="flex flex-wrap gap-1">
-                    {usable && !login.acknowledged && !forbidden && (
+                    {usable && !login.acknowledged && !forbidden && !containerOnly && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -227,7 +247,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         <Trans>Use this login</Trans>
                       </Button>
                     )}
-                    {!usable && !forbidden && (
+                    {!usable && !forbidden && !containerOnly && (
                       <Button
                         variant="outline"
                         size="sm"
