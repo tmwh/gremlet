@@ -6,8 +6,8 @@ use std::str::FromStr;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use gremlet_core::id::{MemberId, TeamId};
-use gremlet_core::model::{RepoAccess, Role, Visibility};
+use gremlet_core::id::TeamId;
+use gremlet_core::model::{Role, Visibility};
 use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
 use gremlet_db::Sight;
@@ -62,78 +62,26 @@ pub(crate) fn sight_of(principal: &Principal) -> Sight {
     }
 }
 
-/// What a team managing the company asks to give; people are not bound by it.
-#[derive(Default)]
-pub(super) struct Gives<'a> {
-    pub(super) grants: &'a [(String, String)],
-    pub(super) repo_access: Option<RepoAccess>,
-    pub(super) responsible: Option<MemberId>,
-    pub(super) visibility: Option<Visibility>,
-    pub(super) creating: bool,
-}
-
-/// Refuses what a team managing the company may not give: a grant it does not hold itself,
-/// repository access above its own, a responsible member other than the one it acts for, or a
-/// change of who can see a project or team. What it creates stays visible to it.
-pub(super) async fn team_gives(cx: &mut Cx, gives: Gives<'_>) -> Result<()> {
-    let Some(caller) = cx.principal().team() else {
+/// Refuses, for a team, a visibility it would set: a team creates only what it can see itself
+/// and changes no one's visibility. The grants, repository access, and responsible member it may
+/// give are the self-escalation check's (section 9.5, rule 3). People are not bound by it.
+pub(super) fn team_sets_visibility(
+    cx: &Cx,
+    visibility: Option<Visibility>,
+    creating: bool,
+) -> Result<()> {
+    if cx.principal().team().is_none() {
         return Ok(());
-    };
-    if let Some((grant, _)) = gives
-        .grants
-        .iter()
-        .find(|(grant, _)| !caller.groups.contains(grant))
-    {
-        return Err(Error::forbidden(format!(
-            "a team gives only grants it holds itself, and this one does not hold {grant}"
-        )));
     }
-    if gives
-        .responsible
-        .is_some_and(|member| member != caller.member_id)
-    {
-        return Err(Error::forbidden(
-            "a team makes no one but the member it acts for responsible for a team",
-        ));
+    match visibility {
+        Some(Visibility::Private) if creating => Err(Error::forbidden(
+            "a team creates only what it can see itself; leave visibility as organization",
+        )),
+        Some(_) if !creating => Err(Error::forbidden(
+            "a team does not change who can see a project or team",
+        )),
+        _ => Ok(()),
     }
-    match gives.visibility {
-        Some(Visibility::Private) if gives.creating => {
-            return Err(Error::forbidden(
-                "a team creates only what it can see itself; leave visibility as organization",
-            ));
-        }
-        Some(_) if !gives.creating => {
-            return Err(Error::forbidden(
-                "a team does not change who can see a project or team",
-            ));
-        }
-        _ => {}
-    }
-    let Some(access) = gives.repo_access else {
-        return Ok(());
-    };
-    let team = caller.team_id.uuid();
-    let own: RepoAccess = cx
-        .tenant()
-        .get_team(team, &Sight::all())
-        .await
-        .map_err(internal)?
-        .ok_or_else(|| Error::forbidden("this team does not exist"))?
-        .repo_access
-        .parse()
-        .map_err(internal)?;
-    let rank = |access: RepoAccess| match access {
-        RepoAccess::None => 0,
-        RepoAccess::Read => 1,
-        RepoAccess::Write => 2,
-    };
-    if rank(access) > rank(own) {
-        return Err(Error::forbidden(format!(
-            "a team gives repository access only up to its own, {}",
-            own.as_str()
-        )));
-    }
-    Ok(())
 }
 
 /// Refuses, for a team, a place below `parent` when a project or team above it is one the

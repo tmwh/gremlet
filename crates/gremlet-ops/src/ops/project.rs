@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::structure::{
-    Gives, decode_cursor, encode_cursor, managers_only, optional, patch, required, settings, sight,
-    team_gives,
+    decode_cursor, encode_cursor, managers_only, optional, patch, required, settings, sight,
+    team_sets_visibility,
 };
 use super::worker::{limit, pool};
 use crate::context::NATIVE_INSTRUCTIONS;
@@ -327,15 +327,7 @@ impl Operation for ProjectCreate {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        team_gives(
-            cx,
-            Gives {
-                visibility: input.visibility,
-                creating: true,
-                ..Gives::default()
-            },
-        )
-        .await?;
+        team_sets_visibility(cx, input.visibility, true)?;
         let name = required("name", &input.name, NAME_MAX_CHARS)?;
         let instructions = optional(
             "instructions",
@@ -581,14 +573,7 @@ impl Operation for ProjectUpdate {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let current = load_project(cx, input.project_id).await?;
-        team_gives(
-            cx,
-            Gives {
-                visibility: input.visibility,
-                ..Gives::default()
-            },
-        )
-        .await?;
+        team_sets_visibility(cx, input.visibility, false)?;
         let name = input
             .name
             .as_deref()

@@ -15,8 +15,8 @@ use super::agent::{Agent, AgentSpec, insert_agent, member_of};
 use super::issue::issue_view;
 use super::project::load_project;
 use super::structure::{
-    Gives, check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required,
-    settings, sight, slugify, team_gives, team_places,
+    check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required, settings,
+    sight, slugify, team_places, team_sets_visibility,
 };
 use super::worker::{limit, pool};
 use crate::guards;
@@ -469,18 +469,7 @@ impl Operation for TeamCreate {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let given = grants(input.grants.clone().unwrap_or_default())?;
-        team_gives(
-            cx,
-            Gives {
-                grants: &given,
-                repo_access: input.repo_access,
-                responsible: input.responsible_member_id,
-                visibility: input.visibility,
-                creating: true,
-            },
-        )
-        .await?;
+        team_sets_visibility(cx, input.visibility, true)?;
         if let Some(parent) = input.parent_team_id {
             require_parent(cx, parent).await?;
             team_places(cx, parent).await?;
@@ -807,18 +796,7 @@ impl Operation for TeamUpdate {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let current = load_team(cx, input.team_id).await?;
-        let given = input.grants.clone().map(grants).transpose()?;
-        team_gives(
-            cx,
-            Gives {
-                grants: given.as_deref().unwrap_or_default(),
-                repo_access: input.repo_access,
-                responsible: input.responsible_member_id,
-                visibility: input.visibility,
-                creating: false,
-            },
-        )
-        .await?;
+        team_sets_visibility(cx, input.visibility, false)?;
         let name = input
             .name
             .as_deref()
