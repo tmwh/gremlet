@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT coalesce(\n                (\n                    SELECT x\n                    FROM pg_snapshot_xip(s.snapshot) AS x\n                    WHERE NOT EXISTS (\n                        SELECT 1\n                        FROM pg_stat_activity a\n                        JOIN pg_database d ON d.oid = a.datid\n                        WHERE a.backend_xid = xid(x) AND d.datname <> current_database()\n                    )\n                    AND NOT EXISTS (\n                        SELECT 1\n                        FROM pg_prepared_xacts p\n                        WHERE p.transaction = xid(x) AND p.database <> current_database()\n                    )\n                    ORDER BY x\n                    LIMIT 1\n                ),\n                pg_snapshot_xmax(s.snapshot)\n            )::text AS \"horizon!\"\n            FROM (SELECT pg_current_snapshot() AS snapshot) s\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "horizon!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "247ab6391279addcfcd9ea95a1251fbfb14d06fb360ce9bf4fe10e7c1ad1f19b"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            WITH horizon AS (SELECT pg_snapshot_xmin(pg_current_snapshot()) AS xmin),\n            batch AS (\n                SELECT DISTINCT c.txid\n                FROM change_event c, horizon h\n                WHERE c.txid > $1::text::xid8 AND c.txid < h.xmin\n                ORDER BY c.txid\n                LIMIT $2\n            )\n            SELECT\n                c.txid::text AS \"txid!\", c.entity_type, c.entity_id, c.operation,\n                c.data, c.audience, c.occurred_at\n            FROM change_event c\n            JOIN batch b ON b.txid = c.txid\n            ORDER BY c.txid, c.id\n            ",
+  "query": "\n            WITH batch AS (\n                SELECT DISTINCT c.txid\n                FROM change_event c\n                WHERE c.txid > $1::text::xid8 AND c.txid < $3::text::xid8\n                ORDER BY c.txid\n                LIMIT $2\n            )\n            SELECT\n                c.txid::text AS \"txid!\", c.entity_type, c.entity_id, c.operation,\n                c.data, c.audience, c.occurred_at\n            FROM change_event c\n            JOIN batch b ON b.txid = c.txid\n            ORDER BY c.txid, c.id\n            ",
   "describe": {
     "columns": [
       {
@@ -79,7 +79,8 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -92,5 +93,5 @@
       false
     ]
   },
-  "hash": "92c2c3d99492e19aa1f78e0a72c39ad4c5d1950ce745928a1e862b57eaa19beb"
+  "hash": "1396724394544ff821ab53f78b2cd76f19b9d560b70f6ef30ccdff91598fc43f"
 }
