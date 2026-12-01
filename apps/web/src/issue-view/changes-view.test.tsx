@@ -212,3 +212,44 @@ test("one file and one commit read in the singular, several in the plural", () =
   expect(screen.getByText("2 files changed")).toBeTruthy();
   expect(screen.getByText("2 commits")).toBeTruthy();
 });
+
+test("the pull requests an issue owns head the changes, linked to GitHub, and also show before any run reported", () => {
+  const pull = {
+    id: "dlv_pr",
+    issue_id: "iss_1",
+    kind: "pull_request",
+    title: "Add retries",
+    state: "submitted",
+    created_at: "2026-12-01T10:00:00Z",
+    updated_at: "2026-12-01T10:00:00Z",
+    pull_request: {
+      id: "pr_1",
+      number: 12,
+      state: "merged",
+      head_sha: "abcdef1234567",
+      url: "https://github.com/acme/app/pull/12",
+    },
+  } as const;
+  const render_ = (value: ChangesReport) =>
+    render(
+      <I18nProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChangesView
+            report={value}
+            load={async ({ path }) => stored(path)}
+            pullRequests={[pull]}
+          />
+        </QueryClientProvider>
+      </I18nProvider>,
+    );
+  const first = render_(report());
+  const row = document.querySelector('[data-pull-request="12"]');
+  expect(row?.textContent).toContain("Pull request #12");
+  expect(row?.textContent).toContain("Merged. The change is in the base branch.");
+  expect(row?.textContent).toContain("abcdef1");
+  expect(row?.querySelector("a")?.getAttribute("href")).toBe("https://github.com/acme/app/pull/12");
+  first.unmount();
+  render_(report({ run_id: null, reports: [], repositories: [] }));
+  expect(document.querySelector('[data-pull-request="12"]')).toBeTruthy();
+  expect(screen.getByText(/No run has finished yet/)).toBeTruthy();
+});

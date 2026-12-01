@@ -13,8 +13,10 @@ import {
   repositoryName,
   sumLines,
 } from "./changes-model";
+import { safeUrl } from "./deliverables-view";
 import { FileDiff } from "./diff-view";
 import { type FileChange, unifiedHunks } from "./file-changes";
+import type { Deliverable } from "./queries";
 
 export type LoadDiff = (request: {
   repositoryId: string | null;
@@ -306,13 +308,82 @@ function Repository({
  * What an issue has changed, as the platform stored it at the end of a run. It reads the same
  * while the worker is offline, the workspace is parked, or it has been released.
  */
+function PullRequests({
+  items,
+  repositories,
+}: {
+  items: Deliverable[];
+  repositories: RepositoryChanges[];
+}) {
+  const { t } = useLingui();
+  const pulls = items.filter((item) => item.pull_request);
+  if (pulls.length === 0) return null;
+  const states = {
+    open: t`Open`,
+    merged: t`Merged. The change is in the base branch.`,
+    closed: t`Closed without merging.`,
+  } as Record<string, string>;
+  return (
+    <ul className="divide-y divide-border border-b border-border" data-pull-requests>
+      {pulls.map(({ id, pull_request, repository_id }) => {
+        if (!pull_request) return null;
+        const repository =
+          repositories.find((entry) => repository_id && entry.repository_id === repository_id) ??
+          (repositories.length === 1 ? repositories[0] : undefined);
+        const reported = repository?.head_sha;
+        const differs = Boolean(reported) && reported !== pull_request.head_sha;
+        const unpushed = repository ? pushState(repository) !== "pushed" : false;
+        return (
+          <li
+            key={id}
+            data-pull-request={pull_request.number}
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-sm sm:px-5"
+          >
+            <span className="font-medium">
+              <Trans>Pull request #{pull_request.number}</Trans>
+            </span>
+            <span
+              className="text-xs text-muted-foreground"
+              data-pull-request-state={pull_request.state}
+            >
+              {states[pull_request.state] ?? pull_request.state}
+            </span>
+            <code className="font-mono text-xs text-muted-foreground">
+              {pull_request.head_sha.slice(0, 7)}
+            </code>
+            {safeUrl(pull_request.url) && (
+              <a
+                href={safeUrl(pull_request.url)}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="text-xs text-link underline-offset-4 hover:underline"
+              >
+                <Trans>Open on GitHub</Trans>
+              </a>
+            )}
+            {differs && (
+              <p className="basis-full text-xs text-muted-foreground" data-pull-request-differs>
+                {unpushed
+                  ? t`The pull request is at ${pull_request.head_sha.slice(0, 7)}. This report is at ${(reported ?? "").slice(0, 7)}: the newer commits are not pushed.`
+                  : t`The pull request is at ${pull_request.head_sha.slice(0, 7)}. This report is at ${(reported ?? "").slice(0, 7)}: the pull request has newer commits than this report.`}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function ChangesView({
   report,
   load,
   workerName,
   workerOffline = false,
   onRun,
+  pullRequests = [],
 }: {
+  pullRequests?: Deliverable[];
   report: ChangesReport;
   load: LoadDiff;
   workerName?: string;
@@ -323,15 +394,18 @@ export function ChangesView({
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.locale);
   if (!report.run_id || !report.reported_at)
     return (
-      <p
-        role="status"
-        className="px-5 py-10 text-center text-sm text-muted-foreground"
-        data-changes-state="none"
-      >
-        <Trans>
-          No run has finished yet, so there is nothing to show. Changes appear after a run ends.
-        </Trans>
-      </p>
+      <>
+        <PullRequests items={pullRequests} repositories={[]} />
+        <p
+          role="status"
+          className="px-5 py-10 text-center text-sm text-muted-foreground"
+          data-changes-state="none"
+        >
+          <Trans>
+            No run has finished yet, so there is nothing to show. Changes appear after a run ends.
+          </Trans>
+        </p>
+      </>
     );
   const note =
     report.workspace === "released"
@@ -343,6 +417,7 @@ export function ChangesView({
           : undefined;
   return (
     <div data-changes-state="report" className="flex flex-col divide-y divide-border">
+      <PullRequests items={pullRequests} repositories={report.repositories} />
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-3 text-xs text-muted-foreground sm:px-5">
         <span>
           <Trans>As of the report at {when(report.reported_at ?? "")}</Trans>

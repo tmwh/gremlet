@@ -209,6 +209,72 @@ export function useIssueChanges(issueId: string, runId?: string) {
   });
 }
 
+export type Deliverable = Schemas["Deliverable"];
+
+export function useDeliverables(issueId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "deliverables"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const { items } = result(
+        await client.GET("/v1/issues/{issue}/deliverables", {
+          params: { header, path: { issue: issueId } },
+          signal,
+        }),
+      );
+      return items;
+    },
+  });
+}
+
+export type DeliverableDetail = Schemas["DeliverableDetail"];
+
+export function useDeliverable(issueId: string, id: string | undefined) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "deliverable", id),
+    enabled: Boolean(company.scope) && Boolean(id),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(
+        await client.GET("/v1/deliverables/{id}", {
+          params: { header, path: { id: id as string } },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
+/** Approves a deliverable or asks for changes; returns the platform's reason when it refuses. */
+export function useReviewDeliverable(issueId: string) {
+  const company = useCompany();
+  const cache = useQueryClient();
+  return async (
+    id: string,
+    decision: "approve" | "request_changes",
+    body: string,
+  ): Promise<string | undefined> => {
+    try {
+      const { client, header } = company.request();
+      const { response, error } = await client.POST("/v1/deliverables/{id}/reviews", {
+        params: { header, path: { id } },
+        body: { decision, body: body.trim() || null },
+      });
+      if (response.ok) return undefined;
+      return (error as Schemas["Problem"] | undefined)?.detail || "";
+    } catch {
+      return "";
+    } finally {
+      void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+    }
+  };
+}
+
 export function useChangeDiff(issueId: string) {
   const company = useCompany();
   return async ({

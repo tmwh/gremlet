@@ -15,10 +15,14 @@ import { ChangesView } from "./changes-view";
 import { Composer, PendingStrip, StatusLine } from "./composer";
 import { Conversation, type Names, PersonMessage } from "./conversation";
 import { buildConversation, type Comment, isUnread } from "./conversation-model";
+import { awaitingReview, DeliverablesView } from "./deliverables-view";
+import { DocumentView } from "./document-view";
 import {
   type Attachment,
   useActiveHolds,
   useChangeDiff,
+  useDeliverable,
+  useDeliverables,
   useIssueAttachments,
   useIssueChanges,
   useIssueComments,
@@ -26,6 +30,7 @@ import {
   useIssueWaits,
   useLatestRun,
   useMembers,
+  useReviewDeliverable,
   useTranscript,
   useWorkers,
 } from "./queries";
@@ -76,7 +81,12 @@ export function IssueView({
   const workers = useWorkers().data ?? [];
   const open = useOpenRequests(issue.id);
   const firstRequest = open.requests.at(0);
-  const [tab, setTab] = useState<"conversation" | "changes">("conversation");
+  const [tab, setTab] = useState<"conversation" | "changes" | "deliverables">("conversation");
+  const deliverables = useDeliverables(issue.id);
+  const [reading, setReading] = useState<string>();
+  const readDocument = useDeliverable(issue.id, reading);
+  const reviewDeliverable = useReviewDeliverable(issue.id);
+  const waitingForReview = awaitingReview(deliverables.data ?? []).length;
   const [changesRun, setChangesRun] = useState<string>();
   const changes = useIssueChanges(issue.id, changesRun);
   const loadDiff = useChangeDiff(issue.id);
@@ -260,7 +270,7 @@ export function IssueView({
           </Link>
         )}
         <div role="tablist" aria-label={t`Show`} className="flex gap-1">
-          {(["conversation", "changes"] as const).map((id) => (
+          {(["conversation", "changes", "deliverables"] as const).map((id) => (
             <Button
               key={id}
               role="tab"
@@ -269,9 +279,16 @@ export function IssueView({
               aria-selected={tab === id}
               onClick={() => setTab(id)}
             >
-              {id === "conversation" ? t`Conversation` : t`Changes`}
+              {id === "conversation"
+                ? t`Conversation`
+                : id === "changes"
+                  ? t`Changes`
+                  : t`Deliverables`}
               {id === "changes" && changeCount > 0 && (
                 <span className="ms-1 tabular-nums">{changeCount}</span>
+              )}
+              {id === "deliverables" && waitingForReview > 0 && (
+                <span className="ms-1 tabular-nums">{waitingForReview}</span>
               )}
             </Button>
           ))}
@@ -319,7 +336,48 @@ export function IssueView({
               : t`This issue’s live conversation is not available to you.`}
         </p>
       )}
-      {tab === "changes" ? (
+      {tab === "deliverables" ? (
+        deliverables.isError ? (
+          <p role="alert" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Could not load what was submitted for review.</Trans>
+          </p>
+        ) : reading ? (
+          readDocument.data ? (
+            <DocumentView
+              detail={readDocument.data}
+              items={deliverables.data ?? []}
+              review={reviewDeliverable}
+              onBack={() => setReading(undefined)}
+              onOpen={setReading}
+              memberName={names.member}
+              agentName={(id) => names.agent(id).name}
+            />
+          ) : (
+            <p
+              role={readDocument.isError ? "alert" : "status"}
+              className="px-5 py-10 text-center text-sm text-muted-foreground"
+            >
+              {readDocument.isError ? (
+                <Trans>Could not load this document.</Trans>
+              ) : (
+                <Trans>Loading the document…</Trans>
+              )}
+            </p>
+          )
+        ) : deliverables.data ? (
+          <DeliverablesView
+            onRead={setReading}
+            items={deliverables.data}
+            review={reviewDeliverable}
+            memberName={names.member}
+            agentName={(id) => names.agent(id).name}
+          />
+        ) : (
+          <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Loading the deliverables…</Trans>
+          </p>
+        )
+      ) : tab === "changes" ? (
         changes.isError ? (
           <p role="alert" className="px-5 py-10 text-center text-sm text-muted-foreground">
             <Trans>Could not load what this issue changed.</Trans>
@@ -334,6 +392,7 @@ export function IssueView({
               workers.find((worker) => worker.id === changes.data.worker_id)?.status !== "online"
             }
             onRun={setChangesRun}
+            pullRequests={deliverables.data ?? []}
           />
         ) : (
           <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
