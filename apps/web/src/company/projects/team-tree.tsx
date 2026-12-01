@@ -22,9 +22,9 @@ import {
   useTeam,
   useTeams,
 } from "../queries";
-import { AddTeamDialog, useCanAddTeam } from "../teams/add-team-dialog";
 import { accessLabels, harnessLabels } from "../teams/fields";
 import { Gremlin } from "../teams/gremlin";
+import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ArchiveTeamDialog, ReportsToDialog } from "../teams/team-line-dialogs";
 
 type Issue = NonNullable<ReturnType<typeof useOpenIssues>["data"]>[number];
@@ -224,7 +224,7 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
         </details>
       )}
       {action?.kind === "hire" && (
-        <AddTeamDialog
+        <HireDialog
           projectId={projectId}
           parent={action.team}
           open

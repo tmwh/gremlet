@@ -7,8 +7,8 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMembers } from "../../issue-view/queries";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
+import { SaveTeamAsTemplate } from "../templates/save-team";
 import { TeamPolicy } from "../workspace/team-policy";
-import { useCanAddTeam } from "./add-team-dialog";
 import {
   accessLabels,
   accessOptions,
@@ -17,6 +17,7 @@ import {
   harnessLabels,
   listItems,
 } from "./fields";
+import { useCanAddTeam } from "./hire-dialog";
 import { ArchiveTeamDialog, ReportsToDialog } from "./team-line-dialogs";
 
 type SettingsInput = Omit<components["schemas"]["TeamUpdateInput"], "team_id">;
@@ -53,6 +54,7 @@ export function TeamSettings(props: TeamSettingsProps) {
     <div className="grid gap-5">
       <TeamPolicy key={props.team.id} team={props.team} />
       <TeamSettingsForm {...props} />
+      <SaveBlock team={props.team} />
       <ArchiveBlock team={props.team} />
     </div>
   );
@@ -421,6 +423,12 @@ function ReportsTo({ team, readOnly }: { team: Team; readOnly: boolean }) {
       {open && <ReportsToDialog team={team} open onOpenChange={setOpen} />}
     </div>
   );
+}
+
+function SaveBlock({ team }: { team: Team }) {
+  const canManage = useCanAddTeam();
+  if (!canManage || team.archived_at || team.dismissed_at) return null;
+  return <SaveTeamAsTemplate team={team} />;
 }
 
 function ArchiveBlock({ team }: { team: Team }) {

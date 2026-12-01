@@ -505,8 +505,10 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
   await expect(main.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
   await expect(main.getByText(/^No teams yet\./)).toBeVisible();
 
-  await main.getByRole("button", { name: "Add a team", exact: true }).click();
-  const teamDialog = page.getByRole("dialog", { name: "Add a team", exact: true });
+  await main.getByRole("button", { name: "Hire a team", exact: true }).click();
+  const teamDialog = page.getByRole("dialog", { name: "Hire into Shop", exact: true });
+  await expect(teamDialog.getByRole("radio", { name: /^Blank team/ })).toBeChecked();
+  await teamDialog.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(teamDialog.getByLabel("Repository access")).toHaveValue("write");
   await teamDialog.getByLabel("Team name").fill("Core team");
   await teamDialog.getByLabel("Harness").selectOption({ label: "Codex CLI" });
@@ -516,7 +518,7 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
   );
   await teamDialog.getByLabel("Lead's model").fill("gpt-6-luna");
   await teamDialog.getByLabel("Effort").selectOption("low");
-  await teamDialog.getByRole("button", { name: "Add team", exact: true }).click();
+  await teamDialog.getByRole("button", { name: "Hire Core team", exact: true }).click();
   await expect(teamDialog).toBeHidden();
   await expect(main.getByRole("link", { name: "Core team", exact: true })).toBeVisible();
   const [team] = (await api("/v1/teams")).items;
@@ -664,10 +666,11 @@ test("smoke/TMW-124 shows a project's teams as a tree under the member they repo
     .getByRole("menu", { name: "Actions for Management" })
     .getByRole("menuitem", { name: "Hire a team under it" })
     .click();
-  const hire = page.getByRole("dialog", { name: "Add a team", exact: true });
-  await expect(hire).toContainText("It reports to Management.");
+  const hire = page.getByRole("dialog", { name: /^Hire into / });
+  await expect(hire).toContainText("The new team reports to Management.");
+  await hire.getByRole("button", { name: "Continue", exact: true }).click();
   await hire.getByLabel("Team name").fill("Docs");
-  await hire.getByRole("button", { name: "Add team", exact: true }).click();
+  await hire.getByRole("button", { name: "Hire Docs", exact: true }).click();
   await expect(hire).toBeHidden();
   await expect(branch.locator('[data-team-node="Docs"]')).toBeVisible();
   const docs = (await api(`/v1/teams?project_id=${project.id}`)).items.find(

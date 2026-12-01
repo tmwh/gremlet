@@ -33,6 +33,7 @@ import { Route as WorkspaceSettingsIndexRouteImport } from "./routes/_workspace.
 import { Route as WorkspaceSettingsApiKeysRouteImport } from "./routes/_workspace.settings.api-keys";
 import { Route as WorkspaceSettingsGithubRouteImport } from "./routes/_workspace.settings.github";
 import { Route as WorkspaceSettingsSecurityRouteImport } from "./routes/_workspace.settings.security";
+import { Route as WorkspaceSettingsTemplatesRouteImport } from "./routes/_workspace.settings.templates";
 import { Route as WorkspaceTeamsIndexRouteImport } from "./routes/_workspace.teams.index";
 import { Route as WorkspaceTeamsTeamIdRouteImport } from "./routes/_workspace.teams.$teamId";
 import { Route as WorkspaceWorkersIndexRouteImport } from "./routes/_workspace.workers.index";
@@ -151,6 +152,12 @@ const WorkspaceSettingsSecurityRoute =
     path: "/security",
     getParentRoute: () => WorkspaceSettingsRoute,
   } as any);
+const WorkspaceSettingsTemplatesRoute =
+  WorkspaceSettingsTemplatesRouteImport.update({
+    id: "/templates",
+    path: "/templates",
+    getParentRoute: () => WorkspaceSettingsRoute,
+  } as any);
 const WorkspaceTeamsIndexRoute = WorkspaceTeamsIndexRouteImport.update({
   id: "/",
   path: "/",
@@ -198,6 +205,7 @@ export interface FileRoutesByFullPath {
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
   "/settings/github": typeof WorkspaceSettingsGithubRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
+  "/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
@@ -222,6 +230,7 @@ export interface FileRoutesByTo {
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
   "/settings/github": typeof WorkspaceSettingsGithubRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
+  "/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
@@ -252,6 +261,7 @@ export interface FileRoutesById {
   "/_workspace/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
   "/_workspace/settings/github": typeof WorkspaceSettingsGithubRoute;
   "/_workspace/settings/security": typeof WorkspaceSettingsSecurityRoute;
+  "/_workspace/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
   "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/_workspace/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/_workspace/workers/pair": typeof WorkspaceWorkersPairRoute;
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | "/settings/api-keys"
     | "/settings/github"
     | "/settings/security"
+    | "/settings/templates"
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
@@ -306,6 +317,7 @@ export interface FileRouteTypes {
     | "/settings/api-keys"
     | "/settings/github"
     | "/settings/security"
+    | "/settings/templates"
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
@@ -335,6 +347,7 @@ export interface FileRouteTypes {
     | "/_workspace/settings/api-keys"
     | "/_workspace/settings/github"
     | "/_workspace/settings/security"
+    | "/_workspace/settings/templates"
     | "/_workspace/teams/$teamId"
     | "/_workspace/workers/$workerId"
     | "/_workspace/workers/pair"
@@ -509,6 +522,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceSettingsSecurityRouteImport;
       parentRoute: typeof WorkspaceSettingsRoute;
     };
+    "/_workspace/settings/templates": {
+      id: "/_workspace/settings/templates";
+      path: "/templates";
+      fullPath: "/settings/templates";
+      preLoaderRoute: typeof WorkspaceSettingsTemplatesRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
     "/_workspace/teams/": {
       id: "/_workspace/teams/";
       path: "/";
@@ -564,6 +584,7 @@ interface WorkspaceSettingsRouteChildren {
   WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute;
   WorkspaceSettingsGithubRoute: typeof WorkspaceSettingsGithubRoute;
   WorkspaceSettingsSecurityRoute: typeof WorkspaceSettingsSecurityRoute;
+  WorkspaceSettingsTemplatesRoute: typeof WorkspaceSettingsTemplatesRoute;
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute;
 }
 
@@ -571,6 +592,7 @@ const WorkspaceSettingsRouteChildren: WorkspaceSettingsRouteChildren = {
   WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
   WorkspaceSettingsGithubRoute: WorkspaceSettingsGithubRoute,
   WorkspaceSettingsSecurityRoute: WorkspaceSettingsSecurityRoute,
+  WorkspaceSettingsTemplatesRoute: WorkspaceSettingsTemplatesRoute,
   WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
 };
 

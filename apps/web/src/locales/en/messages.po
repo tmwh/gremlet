@@ -53,6 +53,20 @@ msgstr "{0} (this team)"
 msgid "{0} (under {1}: that would make a loop)"
 msgstr "{0} (under {1}: that would make a loop)"
 
+#. placeholder {0}: child.min_standing
+#. placeholder {0}: node.min_standing ?? 0
+#. placeholder {1}: child.max_total
+#. placeholder {1}: node.max_total
+#: src/company/templates/import-dialog.tsx:181
+#: src/company/templates/templates-page.tsx:238
+msgid "{0} at the start · up to {1}"
+msgstr "{0} at the start · up to {1}"
+
+#. placeholder {0}: nameOf(invalid.template)
+#: src/company/templates/child-entries.tsx:197
+msgid "{0} cannot start with more teams than it may have."
+msgstr "{0} cannot start with more teams than it may have."
+
 #. placeholder {0}: repository.commits.length
 #: src/issue-view/changes-view.tsx:277
 msgid "{0} commits"
@@ -102,6 +116,11 @@ msgstr "{0} key · set by {who} on {on}."
 #: src/workers/organization-keys.tsx:61
 msgid "{0} key · set on {on}."
 msgstr "{0} key · set on {on}."
+
+#. placeholder {0}: template.name
+#: src/company/templates/templates-page.tsx:490
+msgid "{0} leaves the list of templates to hire. Teams hired from it keep working. Trees that pin one of its versions keep hiring that version. You can bring it back."
+msgstr "{0} leaves the list of templates to hire. Teams hired from it keep working. Trees that pin one of its versions keep hiring that version. You can bring it back."
 
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:205
@@ -166,9 +185,26 @@ msgstr "{0} tokens"
 
 #. placeholder {0}: login.hostname
 #. placeholder {1}: login.provider
-#: src/company/teams/add-team-dialog.tsx:276
+#: src/company/teams/hire-dialog.tsx:460
 msgid "{0} uses <0>{1}</0>."
 msgstr "{0} uses <0>{1}</0>."
+
+#. placeholder {0}: nameOf(entry.template)
+#. placeholder {1}: entry.version
+#: src/company/templates/import-dialog.tsx:217
+msgid "{0} version {1}, already here and unchanged"
+msgstr "{0} version {1}, already here and unchanged"
+
+#. placeholder {0}: nameOf(entry.template)
+#. placeholder {1}: entry.version
+#: src/company/templates/import-dialog.tsx:210
+msgid "{0} version {1}, new here"
+msgstr "{0} version {1}, new here"
+
+#. placeholder {0}: kept .map((entry) => `${nameOf(entry.template)} version ${entry.version}`) .join(", ")
+#: src/company/templates/import-dialog.tsx:283
+msgid "{0} was already here and was not changed."
+msgstr "{0} was already here and was not changed."
 
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:97
@@ -196,6 +232,10 @@ msgstr "{asked} allowed {by}"
 #: src/issue-view/conversation.tsx:545
 msgid "{asked} denied {by}"
 msgstr "{asked} denied {by}"
+
+#: src/company/templates/child-entries.tsx:211
+msgid "{changes} changes not published"
+msgstr "{changes} changes not published"
 
 #: src/inbox/needs-count.tsx:15
 msgid "{count, plural, one {# needs you} other {# need you}}"
@@ -373,6 +413,10 @@ msgstr "<0>{0}</0> from <1>{1}</1>"
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
+#: src/company/templates/child-entries.tsx:211
+msgid "1 change not published"
+msgstr "1 change not published"
+
 #: src/issue-view/composer.tsx:87
 msgid "a background command"
 msgstr "a background command"
@@ -384,6 +428,10 @@ msgstr "A binary file. Only its status is shown."
 #: src/issue-view/composer.tsx:78
 msgid "A budget holds this work."
 msgstr "A budget holds this work."
+
+#: src/company/templates/templates-page.tsx:266
+msgid "A built-in template cannot be changed: save a team hired from it as a template of your own to change it."
+msgstr "A built-in template cannot be changed: save a team hired from it as a template of your own to change it."
 
 #: src/company/workspace/policy-values.tsx:12
 msgid "A clone per issue, in a container"
@@ -397,7 +445,7 @@ msgstr "a comment"
 msgid "a finished command"
 msgstr "a finished command"
 
-#: src/company/teams/team-settings.tsx:341
+#: src/company/teams/team-settings.tsx:343
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
 
@@ -412,7 +460,7 @@ msgstr "a member"
 
 #: src/company/projects/team-tree.tsx:161
 #: src/company/teams/team-context.tsx:453
-#: src/company/teams/team-settings.tsx:406
+#: src/company/teams/team-settings.tsx:408
 #: src/inbox/inbox-page.tsx:85
 #: src/issue-view/issue-view.tsx:130
 #: src/workspace.tsx:465
@@ -435,6 +483,16 @@ msgstr "A model’s provider is not the worker’s oh-my-pi login"
 #: src/company/teams/team-context.tsx:281
 msgid "a narrower owner"
 msgstr "a narrower owner"
+
+#. placeholder {0}: shown.project.name
+#. placeholder {1}: shown.project.key
+#: src/company/templates/templates-page.tsx:342
+msgid "A new project of its own, {0} ({1})"
+msgstr "A new project of its own, {0} ({1})"
+
+#: src/company/templates/save-team.tsx:91
+msgid "A new template"
+msgstr "A new template"
 
 #: src/company/teams/team-context.tsx:259
 msgid "a one-line description; the agent opens the full text when it needs it"
@@ -477,9 +535,13 @@ msgstr "a sub-issue"
 msgid "A team of another project"
 msgstr "A team of another project"
 
-#: src/company/teams/add-team-dialog.tsx:143
-msgid "A team picks up the project's issues. Its lead runs on a worker with the harness you choose."
-msgstr "A team picks up the project's issues. Its lead runs on a worker with the harness you choose."
+#: src/company/templates/save-team.tsx:140
+msgid "A template already has this short name. Choose it above to add a version."
+msgstr "A template already has this short name. Choose it above to add a version."
+
+#: src/company/templates/templates-page.tsx:350
+msgid "A template never holds secrets, memory, issues, sessions, the worker it runs on or who pays for it."
+msgstr "A template never holds secrets, memory, issues, sessions, the worker it runs on or who pays for it."
 
 #: src/issue-view/composer.tsx:82
 #: src/issue-view/conversation.tsx:44
@@ -565,6 +627,15 @@ msgstr "Active runs across this project are asked to stop. Queues stay in order 
 msgid "Activity"
 msgstr "Activity"
 
+#. placeholder {0}: adding.length
+#: src/company/templates/import-dialog.tsx:322
+msgid "Add {0} templates"
+msgstr "Add {0} templates"
+
+#: src/company/templates/import-dialog.tsx:322
+msgid "Add 1 template"
+msgstr "Add 1 template"
+
 #: src/workers/organization-keys.tsx:337
 msgid "Add a {company} key for {name}"
 msgstr "Add a {company} key for {name}"
@@ -594,10 +665,9 @@ msgstr "Add a project"
 msgid "Add a project before creating an issue."
 msgstr "Add a project before creating an issue."
 
-#: src/company/teams/add-team-dialog.tsx:130
-#: src/company/teams/add-team-dialog.tsx:140
-msgid "Add a team"
-msgstr "Add a team"
+#: src/company/templates/child-entries.tsx:192
+msgid "Add a team under it"
+msgstr "Add a team under it"
 
 #: src/company/teams/team-context.tsx:748
 msgid "Add an entry"
@@ -616,10 +686,6 @@ msgstr "Add secret"
 msgid "Add subagent"
 msgstr "Add subagent"
 
-#: src/company/teams/add-team-dialog.tsx:256
-msgid "Add team"
-msgstr "Add team"
-
 #: src/workers/add-worker-dialog.tsx:78
 #: src/workers/add-worker-dialog.tsx:86
 msgid "Add worker"
@@ -629,11 +695,12 @@ msgstr "Add worker"
 msgid "added"
 msgstr "added"
 
-#: src/company/teams/add-team-dialog.tsx:256
-msgid "Adding team…"
-msgstr "Adding team…"
+#. placeholder {0}: added.map((entry) => `${entry.name} version ${entry.current_version}`).join(", ")
+#: src/company/templates/import-dialog.tsx:273
+msgid "Added {0}."
+msgstr "Added {0}."
 
-#: src/company/teams/team-settings.tsx:340
+#: src/company/teams/team-settings.tsx:342
 msgid "Additional settings"
 msgstr "Additional settings"
 
@@ -669,7 +736,7 @@ msgstr "Administrator"
 msgid "Advanced filters"
 msgstr "Advanced filters"
 
-#: src/company/teams/team-settings.tsx:316
+#: src/company/teams/team-settings.tsx:318
 msgid "Advanced settings"
 msgstr "Advanced settings"
 
@@ -696,6 +763,7 @@ msgid "Agent workspace"
 msgstr "Agent workspace"
 
 #: src/company/teams/team-roster.tsx:44
+#: src/company/templates/templates-page.tsx:293
 msgid "Agents"
 msgstr "Agents"
 
@@ -793,7 +861,7 @@ msgstr "an answer"
 msgid "an approval"
 msgstr "an approval"
 
-#: src/company/teams/team-settings.tsx:437
+#: src/company/teams/team-settings.tsx:445
 msgid "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 msgstr "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 
@@ -804,6 +872,11 @@ msgstr "An owner or admin can take the issue over."
 #: src/github/github-settings.tsx:185
 msgid "An owner or admin who administers the instance creates its GitHub App."
 msgstr "An owner or admin who administers the instance creates its GitHub App."
+
+#. placeholder {0}: referred.map((child) => `${child.template} ${child.version}`).join(", ")
+#: src/company/templates/templates-page.tsx:550
+msgid "and every template it refers to: {0}"
+msgstr "and every template it refers to: {0}"
 
 #: src/issue-view/composer.tsx:83
 msgid "another issue"
@@ -903,20 +976,25 @@ msgstr "Approving"
 
 #: src/company/teams/context-editors.tsx:271
 #: src/company/teams/team-roster.tsx:496
-#: src/company/teams/team-settings.tsx:434
+#: src/company/teams/team-settings.tsx:442
+#: src/company/templates/templates-page.tsx:452
 msgid "Archive"
 msgstr "Archive"
 
 #. placeholder {0}: team.name
+#. placeholder {0}: template.name
 #: src/company/teams/team-line-dialogs.tsx:254
-#: src/company/teams/team-settings.tsx:443
+#: src/company/teams/team-settings.tsx:451
+#: src/company/templates/templates-page.tsx:522
 msgid "Archive {0}"
 msgstr "Archive {0}"
 
 #. placeholder {0}: agent.name
 #. placeholder {0}: team.name
+#. placeholder {0}: template.name
 #: src/company/teams/team-line-dialogs.tsx:202
 #: src/company/teams/team-roster.tsx:476
+#: src/company/templates/templates-page.tsx:487
 msgid "Archive {0}?"
 msgstr "Archive {0}?"
 
@@ -934,6 +1012,8 @@ msgstr "Archive team"
 
 #: src/company/teams/team-context.tsx:525
 #: src/company/teams/teams-page.tsx:163
+#: src/company/templates/template-parts.tsx:12
+#: src/company/templates/templates-page.tsx:114
 #: src/issues/list-rows.tsx:209
 msgid "Archived"
 msgstr "Archived"
@@ -1037,6 +1117,10 @@ msgstr "At own risk"
 msgid "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
 msgstr "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
 
+#: src/company/templates/child-entries.tsx:102
+msgid "At the start"
+msgstr "At the start"
+
 #: src/issue-view/composer.tsx:725
 #: src/issue-view/composer.tsx:726
 msgid "Attach a file"
@@ -1050,6 +1134,9 @@ msgstr "Attach files"
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
 
+#: src/company/teams/hire-dialog.tsx:379
+#: src/company/templates/template-hire.tsx:104
+#: src/company/templates/template-hire.tsx:138
 #: src/workspace.tsx:415
 msgid "Back"
 msgstr "Back"
@@ -1078,6 +1165,10 @@ msgstr "Backlog"
 msgid "binary"
 msgstr "binary"
 
+#: src/company/teams/hire-dialog.tsx:242
+msgid "Blank team"
+msgstr "Blank team"
+
 #: src/issues/list-status.ts:23
 msgid "Blocked"
 msgstr "Blocked"
@@ -1085,6 +1176,10 @@ msgstr "Blocked"
 #: src/company/teams/context-editors.tsx:518
 msgid "Body"
 msgstr "Body"
+
+#: src/company/templates/templates-page.tsx:466
+msgid "Bring back"
+msgstr "Bring back"
 
 #: src/company/teams/teams-page.tsx:56
 msgid "Browse projects"
@@ -1110,6 +1205,10 @@ msgstr "Build output between teams"
 msgid "Build output: {action}"
 msgstr "Build output: {action}"
 
+#: src/company/templates/template-parts.tsx:16
+msgid "Built in"
+msgstr "Built in"
+
 #: src/company/teams/team-queue.tsx:180
 msgid "By priority, then by how long the oldest trigger has waited"
 msgstr "By priority, then by how long the oldest trigger has waited"
@@ -1121,12 +1220,15 @@ msgstr "by the rule {0}"
 
 #: src/company/orchestration/controls.tsx:350
 #: src/company/projects/add-project-dialog.tsx:186
-#: src/company/teams/add-team-dialog.tsx:253
 #: src/company/teams/context-editors.tsx:275
 #: src/company/teams/context-editors.tsx:568
+#: src/company/teams/hire-dialog.tsx:271
 #: src/company/teams/team-line-dialogs.tsx:151
 #: src/company/teams/team-line-dialogs.tsx:246
 #: src/company/teams/team-roster.tsx:488
+#: src/company/templates/import-dialog.tsx:310
+#: src/company/templates/templates-page.tsx:504
+#: src/company/templates/templates-page.tsx:569
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
 #: src/issue-view/request-cards.tsx:583
@@ -1157,7 +1259,7 @@ msgstr "Cancel this message"
 msgid "Canceled"
 msgstr "Canceled"
 
-#: src/company/teams/team-settings.tsx:321
+#: src/company/teams/team-settings.tsx:323
 msgid "Capability grants"
 msgstr "Capability grants"
 
@@ -1165,7 +1267,7 @@ msgstr "Capability grants"
 msgid "Card, label, input, and button"
 msgstr "Card, label, input, and button"
 
-#: src/company/teams/team-settings.tsx:411
+#: src/company/teams/team-settings.tsx:413
 msgid "Change"
 msgstr "Change"
 
@@ -1208,7 +1310,7 @@ msgid "Changes"
 msgstr "Changes"
 
 #: src/company/teams/team-roster.tsx:422
-#: src/company/teams/team-settings.tsx:358
+#: src/company/teams/team-settings.tsx:360
 msgid "Changes apply from the team’s next run."
 msgstr "Changes apply from the team’s next run."
 
@@ -1284,6 +1386,10 @@ msgstr "Choose a provider"
 msgid "Choose a team"
 msgstr "Choose a team"
 
+#: src/company/templates/child-entries.tsx:161
+msgid "Choose a template"
+msgstr "Choose a template"
+
 #: src/company/workspace/project-workspace.tsx:419
 msgid "Choose a worker"
 msgstr "Choose a worker"
@@ -1329,6 +1435,7 @@ msgstr "Clear stored disk budget"
 #: ../../packages/ui/src/components/dialog.tsx:64
 #: ../../packages/ui/src/components/dialog.tsx:99
 #: ../../packages/ui/src/components/sheet.tsx:69
+#: src/company/templates/import-dialog.tsx:310
 #: src/issue-view/terminal-panel.tsx:338
 #: src/workers/add-worker-dialog.tsx:127
 #: src/workers/add-worker-dialog.tsx:407
@@ -1363,6 +1470,10 @@ msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable gr
 #: src/workspace.tsx:212
 msgid "Collapse teams in {name}"
 msgstr "Collapse teams in {name}"
+
+#: src/company/templates/templates-page.tsx:396
+msgid "Comes with Gremlet"
+msgstr "Comes with Gremlet"
 
 #: src/company/teams/team-queue.tsx:60
 msgid "Command finished"
@@ -1495,6 +1606,7 @@ msgstr "Context"
 msgid "Context views"
 msgstr "Context views"
 
+#: src/company/teams/hire-dialog.tsx:274
 #: src/routes/desktop.instance.tsx:48
 msgid "Continue"
 msgstr "Continue"
@@ -1532,14 +1644,22 @@ msgstr "Copy token"
 msgid "Could not acknowledge the notice. Check whether it has changed and try again."
 msgstr "Could not acknowledge the notice. Check whether it has changed and try again."
 
-#: src/company/teams/add-team-dialog.tsx:108
-msgid "Could not add the team. Check the details and try again."
-msgstr "Could not add the team. Check the details and try again."
+#: src/company/templates/import-dialog.tsx:111
+msgid "Could not add the templates. Nothing was added."
+msgstr "Could not add the templates. Nothing was added."
 
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:186
 msgid "Could not archive {0}. Try again."
 msgstr "Could not archive {0}. Try again."
+
+#: src/company/templates/templates-page.tsx:516
+msgid "Could not archive it. Try again."
+msgstr "Could not archive it. Try again."
+
+#: src/company/templates/templates-page.tsx:463
+msgid "Could not bring it back. Try again."
+msgstr "Could not bring it back. Try again."
 
 #: src/company/orchestration/controls.tsx:257
 msgid "Could not change the hold. Check the current state and try again."
@@ -1587,6 +1707,18 @@ msgstr "Could not create the project. Check the details and try again."
 #: src/secrets/secret-settings.tsx:159
 msgid "Could not delete the secret."
 msgstr "Could not delete the secret."
+
+#: src/company/templates/templates-page.tsx:587
+msgid "Could not export it. Try again."
+msgstr "Could not export it. Try again."
+
+#: src/company/teams/hire-dialog.tsx:147
+msgid "Could not hire the team. Check the details and try again."
+msgstr "Could not hire the team. Check the details and try again."
+
+#: src/company/templates/template-hire.tsx:74
+msgid "Could not hire the team. Try again."
+msgstr "Could not hire the team. Try again."
 
 #: src/workers/worker-repositories.tsx:60
 msgid "Could not load all repository reports for this worker."
@@ -1656,6 +1788,10 @@ msgstr "Could not load the provider's notice. Try again."
 msgid "Could not load the settings for this override."
 msgstr "Could not load the settings for this override."
 
+#: src/company/templates/templates-page.tsx:54
+msgid "Could not load the templates."
+msgstr "Could not load the templates."
+
 #: src/issue-view/changes-view.tsx:107
 msgid "Could not load this diff."
 msgstr "Could not load this diff."
@@ -1675,6 +1811,10 @@ msgstr "Could not load this team’s project."
 #: src/company/workspace/team-policy.tsx:73
 msgid "Could not load this team’s workspace policy."
 msgstr "Could not load this team’s workspace policy."
+
+#: src/company/templates/templates-page.tsx:153
+msgid "Could not load this template."
+msgstr "Could not load this template."
 
 #: src/workers/worker-page.tsx:182
 msgid "Could not load this worker."
@@ -1735,6 +1875,14 @@ msgstr "Could not open a terminal. Check that the worker is online and try again
 msgid "Could not open the issue. Your message is still here."
 msgstr "Could not open the issue. Your message is still here."
 
+#: src/company/templates/template-hire.tsx:57
+msgid "Could not prepare the hire. Try again."
+msgstr "Could not prepare the hire. Try again."
+
+#: src/company/templates/child-entries.tsx:65
+msgid "Could not publish the new version. Try again."
+msgstr "Could not publish the new version. Try again."
+
 #: src/auth-page.tsx:51
 msgid "Could not reach the instance"
 msgstr "Could not reach the instance"
@@ -1742,6 +1890,10 @@ msgstr "Could not reach the instance"
 #: src/auth-page.tsx:132
 msgid "Could not reach the instance. Try again."
 msgstr "Could not reach the instance. Try again."
+
+#: src/company/templates/import-dialog.tsx:74
+msgid "Could not read what this file adds. Try again."
+msgstr "Could not read what this file adds. Try again."
 
 #: src/workers/organization-keys.tsx:279
 msgid "Could not remove the key."
@@ -1774,6 +1926,10 @@ msgstr "Could not save the key. Enter it again to retry."
 #: src/secrets/secret-settings.tsx:160
 msgid "Could not save the secret. Enter the value again to retry."
 msgstr "Could not save the secret. Enter the value again to retry."
+
+#: src/company/templates/save-team.tsx:51
+msgid "Could not save the template. Try again."
+msgstr "Could not save the template. Try again."
 
 #: src/company/workspace/policy-editor.tsx:331
 msgid "Could not save the workspace policy. Try again."
@@ -1841,7 +1997,7 @@ msgstr "Couldn’t load this team."
 msgid "Couldn’t refresh the roster."
 msgstr "Couldn’t refresh the roster."
 
-#: src/company/teams/team-settings.tsx:140
+#: src/company/teams/team-settings.tsx:142
 msgid "Couldn’t save these settings. Check the fields and try again."
 msgstr "Couldn’t save these settings. Check the fields and try again."
 
@@ -1894,6 +2050,7 @@ msgid "Creating token…"
 msgstr "Creating token…"
 
 #: src/company/teams/context-editors.tsx:333
+#: src/company/templates/templates-page.tsx:388
 #: src/issues/command-palette.tsx:116
 #: src/issues/command-palette.tsx:131
 msgid "Current"
@@ -2018,12 +2175,13 @@ msgid "Dialog"
 msgstr "Dialog"
 
 #: src/company/teams/team-roster.tsx:452
-#: src/company/teams/team-settings.tsx:384
+#: src/company/teams/team-settings.tsx:386
+#: src/company/templates/child-entries.tsx:217
 msgid "Discard"
 msgstr "Discard"
 
 #: src/company/teams/context-editors.tsx:184
-#: src/company/teams/team-settings.tsx:178
+#: src/company/teams/team-settings.tsx:180
 msgid "Disciplines"
 msgstr "Disciplines"
 
@@ -2120,7 +2278,7 @@ msgstr "Effective setting:"
 msgid "Effective team policy"
 msgstr "Effective team policy"
 
-#: src/company/teams/add-team-dialog.tsx:236
+#: src/company/teams/hire-dialog.tsx:352
 #: src/company/teams/team-roster.tsx:328
 msgid "Effort"
 msgstr "Effort"
@@ -2143,7 +2301,7 @@ msgstr "Ending"
 msgid "Engineering"
 msgstr "Engineering"
 
-#: src/company/teams/team-settings.tsx:131
+#: src/company/teams/team-settings.tsx:133
 msgid "Enter a JSON object of at most 16 KiB for additional settings."
 msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 
@@ -2171,7 +2329,7 @@ msgstr "Enter the address of the Gremlet instance your organization runs. You ca
 msgid "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 msgstr "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 
-#: src/company/teams/team-settings.tsx:102
+#: src/company/teams/team-settings.tsx:104
 msgid "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 
@@ -2216,9 +2374,17 @@ msgstr "Everything"
 msgid "Everything else in the workspace, and this device."
 msgstr "Everything else in the workspace, and this device."
 
+#: src/company/templates/import-dialog.tsx:278
+msgid "Everything in the file was already here. Nothing was changed."
+msgstr "Everything in the file was already here. Nothing was changed."
+
 #: src/issue-view/changes-view.tsx:244
 msgid "Everything is committed."
 msgstr "Everything is committed."
+
+#: src/company/templates/template-hire.tsx:159
+msgid "Everything this creates"
+msgstr "Everything this creates"
 
 #: src/design-reference.tsx:453
 msgid "Example issue list"
@@ -2231,6 +2397,16 @@ msgstr "Expand teams in {name}"
 #: src/issue-view/request-cards.tsx:548
 msgid "Expires"
 msgstr "Expires"
+
+#: src/company/templates/templates-page.tsx:197
+#: src/company/templates/templates-page.tsx:594
+msgid "Export"
+msgstr "Export"
+
+#. placeholder {0}: template.name
+#: src/company/templates/templates-page.tsx:541
+msgid "Export {0}"
+msgstr "Export {0}"
 
 #: src/issue-view/conversation.tsx:370
 msgid "failed"
@@ -2278,7 +2454,7 @@ msgid "For a worker"
 msgstr "For a worker"
 
 #. placeholder {0}: modelExamples[chosen]
-#: src/company/teams/add-team-dialog.tsx:230
+#: src/company/teams/hire-dialog.tsx:346
 msgid "For example {0}"
 msgstr "For example {0}"
 
@@ -2301,6 +2477,10 @@ msgstr "Free"
 #: src/issue-view/diff-view.tsx:118
 msgid "from"
 msgstr "from"
+
+#: src/company/teams/hire-dialog.tsx:259
+msgid "From a file"
+msgstr "From a file"
 
 #: src/routes/setup.tsx:81
 msgid "Full name"
@@ -2389,12 +2569,13 @@ msgstr "Handle"
 msgid "Hardware capacity, utilization, and running issues aren’t reported here."
 msgstr "Hardware capacity, utilization, and running issues aren’t reported here."
 
-#: src/company/teams/add-team-dialog.tsx:182
-#: src/company/teams/team-settings.tsx:204
+#: src/company/teams/hire-dialog.tsx:298
+#: src/company/teams/team-settings.tsx:206
+#: src/company/templates/templates-page.tsx:289
 msgid "Harness"
 msgstr "Harness"
 
-#: src/company/teams/add-team-dialog.tsx:238
+#: src/company/teams/hire-dialog.tsx:359
 #: src/company/teams/team-roster.tsx:93
 #: src/company/teams/team-roster.tsx:324
 #: src/company/teams/team-roster.tsx:334
@@ -2405,7 +2586,7 @@ msgstr "Harness default"
 msgid "Harness sign-ins and API keys, in Settings"
 msgstr "Harness sign-ins and API keys, in Settings"
 
-#: src/company/teams/team-settings.tsx:218
+#: src/company/teams/team-settings.tsx:220
 msgid "Harness version pin"
 msgstr "Harness version pin"
 
@@ -2438,16 +2619,54 @@ msgstr "Held until someone resumes the issue."
 msgid "Held: no progress"
 msgstr "Held: no progress"
 
-#: src/company/teams/add-team-dialog.tsx:241
+#: src/company/teams/hire-dialog.tsx:362
 #: src/company/teams/team-queue.tsx:18
 #: src/issues/list-filters.tsx:14
 #: src/issues/new-issue-dialog.tsx:23
 msgid "High"
 msgstr "High"
 
+#. placeholder {0}: name.trim()
+#. placeholder {0}: root?.name ?? ""
+#: src/company/teams/hire-dialog.tsx:382
+#: src/company/templates/template-hire.tsx:141
+msgid "Hire {0}"
+msgstr "Hire {0}"
+
+#: src/company/teams/hire-dialog.tsx:166
+#: src/company/teams/hire-dialog.tsx:176
+msgid "Hire a team"
+msgstr "Hire a team"
+
 #: src/company/projects/team-tree.tsx:331
 msgid "Hire a team under it"
 msgstr "Hire a team under it"
+
+#: src/company/teams/hire-dialog.tsx:176
+msgid "Hire into {projectName}"
+msgstr "Hire into {projectName}"
+
+#: src/company/teams/hire-dialog.tsx:382
+msgid "Hire the team"
+msgstr "Hire the team"
+
+#: src/company/templates/templates-page.tsx:192
+msgid "Hire…"
+msgstr "Hire…"
+
+#. placeholder {0}: hired.join(", ")
+#: src/company/templates/templates-page.tsx:402
+msgid "Hired as {0}"
+msgstr "Hired as {0}"
+
+#: src/company/templates/templates-page.tsx:256
+msgid "Hiring it hires the team at the top and, under it, the number of each team it starts with. The team at the top may hire more of each, up to the number shown."
+msgstr "Hiring it hires the team at the top and, under it, the number of each team it starts with. The team at the top may hire more of each, up to the number shown."
+
+#: src/company/teams/hire-dialog.tsx:382
+#: src/company/templates/template-hire.tsx:141
+msgid "Hiring…"
+msgstr "Hiring…"
 
 #: src/company/workspace/policy-values.tsx:19
 msgid "History without old file contents"
@@ -2485,10 +2704,39 @@ msgstr "Identity, fallback, and loading states."
 msgid "If a program prints the value, it enters the transcript."
 msgstr "If a program prints the value, it enters the transcript."
 
+#: src/company/templates/import-dialog.tsx:131
+#: src/company/templates/templates-page.tsx:97
+msgid "Import a template file"
+msgstr "Import a template file"
+
+#: src/company/templates/template-parts.tsx:20
+msgid "Imported"
+msgstr "Imported"
+
 #. placeholder {0}: project.name
+#. placeholder {0}: team.project.name
 #: src/company/projects/team-tree.tsx:273
+#: src/company/templates/template-hire.tsx:178
 msgid "in {0}"
 msgstr "in {0}"
+
+#. placeholder {0}: team.project.name
+#: src/company/templates/template-hire.tsx:176
+msgid "in a new project, {0}"
+msgstr "in a new project, {0}"
+
+#: src/company/templates/templates-page.tsx:277
+msgid "In it"
+msgstr "In it"
+
+#: src/company/templates/templates-page.tsx:245
+msgid "in its own project"
+msgstr "in its own project"
+
+#. placeholder {0}: node.project.name
+#: src/company/templates/import-dialog.tsx:189
+msgid "in its own project, {0}"
+msgstr "in its own project, {0}"
 
 #: src/design-reference.tsx:113
 #: src/issues/list-status.ts:20
@@ -2503,6 +2751,10 @@ msgstr "In review"
 #: src/phone/more-page.tsx:179
 msgid "In Safari, tap Share, then Add to Home Screen."
 msgstr "In Safari, tap Share, then Add to Home Screen."
+
+#: src/company/templates/templates-page.tsx:247
+msgid "in the parent's project"
+msgstr "in the parent's project"
 
 #: src/company/teams/team-context.tsx:258
 msgid "in the system text of every run"
@@ -2663,6 +2915,10 @@ msgstr "It has {issues} open issues. They stay in the project and keep their his
 msgid "It has 1 open issue. It stays in the project and keeps its history."
 msgstr "It has 1 open issue. It stays in the project and keeps its history."
 
+#: src/company/templates/templates-page.tsx:557
+msgid "It holds their rules and agents. It never holds secrets, accounts, members or memory."
+msgstr "It holds their rules and agents. It never holds secrets, accounts, members or memory."
+
 #: src/issue-view/terminal-panel.tsx:414
 msgid "It opens in the workspace’s directory, as your own user on {worker}. It works during a run and between runs."
 msgstr "It opens in the workspace’s directory, as your own user on {worker}. It works during a run and between runs."
@@ -2675,11 +2931,6 @@ msgstr "It opens in the workspace’s directory, in a container without the run�
 msgid "It prints a code and a link. Open the link, or enter the code here."
 msgstr "It prints a code and a link. Open the link, or enter the code here."
 
-#. placeholder {0}: parent.name
-#: src/company/teams/add-team-dialog.tsx:150
-msgid "It reports to {0}."
-msgstr "It reports to {0}."
-
 #: src/issue-view/terminal-panel.tsx:296
 msgid "Its connection stayed away too long, so it ended. The workspace is as you left it."
 msgstr "Its connection stayed away too long, so it ended. The workspace is as you left it."
@@ -2687,6 +2938,10 @@ msgstr "Its connection stayed away too long, so it ended. The workspace is as yo
 #: src/workers/worker-page.tsx:250
 msgid "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
 msgstr "Its credential is revoked and its connection closes at once, and it stays listed as revoked. Its runs wait for a worker, or start again on another worker of a replaceable pool. To use this machine again, pair it again."
+
+#: src/company/templates/child-entries.tsx:138
+msgid "Its own"
+msgstr "Its own"
 
 #. placeholder {0}: key.provider
 #: src/workers/worker-logins.tsx:156
@@ -2771,23 +3026,23 @@ msgstr "Last seen"
 msgid "Last used {0}"
 msgstr "Last used {0}"
 
-#: src/company/teams/add-team-dialog.tsx:97
-#: src/company/teams/add-team-dialog.tsx:212
+#: src/company/teams/hire-dialog.tsx:138
+#: src/company/teams/hire-dialog.tsx:328
 #: src/company/teams/team-context.tsx:173
 #: src/company/teams/team-roster.tsx:83
 #: src/issue-view/issue-view.tsx:122
 msgid "Lead"
 msgstr "Lead"
 
-#: src/company/teams/add-team-dialog.tsx:217
+#: src/company/teams/hire-dialog.tsx:333
 msgid "Lead's model"
 msgstr "Lead's model"
 
-#: src/company/teams/add-team-dialog.tsx:211
+#: src/company/teams/hire-dialog.tsx:327
 msgid "Lead's name"
 msgstr "Lead's name"
 
-#: src/company/teams/add-team-dialog.tsx:222
+#: src/company/teams/hire-dialog.tsx:338
 msgid "Leave blank for the harness's own default."
 msgstr "Leave blank for the harness's own default."
 
@@ -2798,6 +3053,10 @@ msgstr "Leave blank to generate it from the name."
 #: src/company/projects/add-project-dialog.tsx:139
 msgid "Leave blank to use any worker pool."
 msgstr "Leave blank to use any worker pool."
+
+#: src/company/templates/template-hire.tsx:86
+msgid "Leave blank to use the template's name."
+msgstr "Leave blank to use the template's name."
 
 #: src/github/github-settings.tsx:175
 msgid "Leave empty for your own account"
@@ -2898,6 +3157,10 @@ msgstr "Loading secret names…"
 msgid "Loading teams…"
 msgstr "Loading teams…"
 
+#: src/company/templates/templates-page.tsx:62
+msgid "Loading templates…"
+msgstr "Loading templates…"
+
 #: src/issue-view/issue-view.tsx:321
 msgid "Loading the changes…"
 msgstr "Loading the changes…"
@@ -2913,6 +3176,10 @@ msgstr "Loading the diff…"
 #: src/company/teams/team-queue.tsx:107
 msgid "Loading the team queue…"
 msgstr "Loading the team queue…"
+
+#: src/company/templates/templates-page.tsx:157
+msgid "Loading the template…"
+msgstr "Loading the template…"
 
 #: src/inbox/inbox-page.tsx:32
 msgid "Loading what needs you…"
@@ -2966,12 +3233,16 @@ msgstr "Looking up issue key…"
 msgid "Looking up…"
 msgstr "Looking up…"
 
-#: src/company/teams/add-team-dialog.tsx:239
+#: src/company/teams/hire-dialog.tsx:360
 #: src/company/teams/team-queue.tsx:20
 #: src/issues/list-filters.tsx:12
 #: src/issues/new-issue-dialog.tsx:21
 msgid "Low"
 msgstr "Low"
+
+#: src/company/templates/save-team.tsx:113
+msgid "Lowercase letters, digits and hyphens. It names the template in files."
+msgstr "Lowercase letters, digits and hyphens. It names the template in files."
 
 #: src/design-reference.tsx:141
 msgid "M0 · Foundations"
@@ -3010,7 +3281,7 @@ msgstr "Mark read (E)"
 msgid "Marked {0} as read."
 msgstr "Marked {0} as read."
 
-#: src/company/teams/add-team-dialog.tsx:240
+#: src/company/teams/hire-dialog.tsx:361
 #: src/company/teams/team-queue.tsx:19
 #: src/issues/list-filters.tsx:13
 #: src/issues/new-issue-dialog.tsx:22
@@ -3070,6 +3341,10 @@ msgstr "Mode"
 #: src/company/teams/team-roster.tsx:318
 msgid "Model"
 msgstr "Model"
+
+#: src/company/templates/templates-page.tsx:428
+msgid "model not stated"
+msgstr "model not stated"
 
 #: src/phone/more-page.tsx:51
 #: src/surfaces.ts:64
@@ -3145,6 +3420,11 @@ msgstr "New issue: {text}"
 #: src/company/teams/context-editors.tsx:404
 msgid "New memory entry"
 msgstr "New memory entry"
+
+#. placeholder {0}: newProjects.map((project) => `${project.name} (${project.key})`).join(", ")
+#: src/company/templates/template-hire.tsx:196
+msgid "New projects: {0}"
+msgstr "New projects: {0}"
 
 #: src/company/teams/context-editors.tsx:118
 #: src/company/teams/team-context.tsx:486
@@ -3335,6 +3615,14 @@ msgstr "No teams yet"
 msgid "No teams yet. Issues in this project wait until a team is hired into it."
 msgstr "No teams yet. Issues in this project wait until a team is hired into it."
 
+#: src/company/teams/hire-dialog.tsx:243
+msgid "No template. You name the team, choose its harness and name its lead. Add subagents in its roster afterwards."
+msgstr "No template. You name the team, choose its harness and name its lead. Add subagents in its roster afterwards."
+
+#: src/company/templates/templates-page.tsx:124
+msgid "No templates yet."
+msgstr "No templates yet."
+
 #: src/issues/command-palette.tsx:232
 msgid "No visible issue has that key."
 msgstr "No visible issue has that key."
@@ -3351,7 +3639,7 @@ msgstr "No worker capacity"
 msgid "No worker has {name} yet, so only workers created on demand use this key."
 msgstr "No worker has {name} yet, so only workers created on demand use this key."
 
-#: src/company/teams/add-team-dialog.tsx:282
+#: src/company/teams/hire-dialog.tsx:466
 msgid "No worker has chosen an oh-my-pi login yet."
 msgstr "No worker has chosen an oh-my-pi login yet."
 
@@ -3392,6 +3680,10 @@ msgstr "No workspace settings yet"
 #: src/company/teams/team-line-dialogs.tsx:117
 msgid "Nobody above it: it reports to a person"
 msgstr "Nobody above it: it reports to a person"
+
+#: src/company/teams/hire-dialog.tsx:222
+msgid "Nobody above it: it reports to you"
+msgstr "Nobody above it: it reports to you"
 
 #. placeholder {0}: team.name
 #: src/company/teams/context-editors.tsx:235
@@ -3494,6 +3786,10 @@ msgstr "Not signed in · nothing can run"
 msgid "Not signed in · runs use the organization's {0} API key"
 msgstr "Not signed in · runs use the organization's {0} API key"
 
+#: src/company/templates/templates-page.tsx:306
+msgid "Not stated"
+msgstr "Not stated"
+
 #: src/workers/worker-logins.tsx:136
 msgid "Not used: this organization forbids subscription logins through unofficial clients"
 msgstr "Not used: this organization forbids subscription logins through unofficial clients"
@@ -3594,7 +3890,7 @@ msgstr "On demand"
 msgid "On the workers now"
 msgstr "On the workers now"
 
-#: src/company/teams/team-settings.tsx:323
+#: src/company/teams/team-settings.tsx:325
 msgid "One capability per line. To limit its scope, use a colon followed by the scope."
 msgstr "One capability per line. To limit its scope, use a colon followed by the scope."
 
@@ -3674,6 +3970,11 @@ msgstr "Only this worker's owner manages its logins."
 msgid "Open"
 msgstr "Open"
 
+#. placeholder {0}: nameOf(rootSlug)
+#: src/company/templates/import-dialog.tsx:314
+msgid "Open {0}"
+msgstr "Open {0}"
+
 #: src/issue-view/terminal-panel.tsx:400
 msgid "Open a terminal"
 msgstr "Open a terminal"
@@ -3693,6 +3994,10 @@ msgstr "Open or closed"
 #: src/company/projects/team-tree.tsx:419
 msgid "Open the roster"
 msgstr "Open the roster"
+
+#: src/company/templates/save-team.tsx:79
+msgid "Open the template"
+msgstr "Open the template"
 
 #: src/company/teams/team-queue.tsx:225
 msgid "Open waits of the team’s issues, and holds on its {recentLimit} most recent visible issues, outside Now and Up next."
@@ -3745,7 +4050,7 @@ msgstr "OPS-12 belongs to Operations."
 
 #: src/company/teams/team-context.tsx:103
 #: src/company/teams/team-queue.tsx:65
-#: src/company/teams/team-settings.tsx:255
+#: src/company/teams/team-settings.tsx:257
 #: src/routes/setup.tsx:112
 msgid "Organization"
 msgstr "Organization"
@@ -3841,7 +4146,7 @@ msgstr "Pairing id"
 msgid "Parent issue key or ID"
 msgstr "Parent issue key or ID"
 
-#: src/company/teams/team-settings.tsx:460
+#: src/company/teams/team-settings.tsx:468
 msgid "Parent team"
 msgstr "Parent team"
 
@@ -3940,9 +4245,18 @@ msgstr "Pool {0}"
 msgid "Pool and labels"
 msgstr "Pool and labels"
 
-#: src/company/teams/team-settings.tsx:283
+#: src/company/teams/team-settings.tsx:285
 msgid "Pool name"
 msgstr "Pool name"
+
+#: src/company/templates/template-hire.tsx:107
+msgid "Preparing…"
+msgstr "Preparing…"
+
+#: src/company/templates/import-dialog.tsx:298
+#: src/company/templates/template-hire.tsx:122
+msgid "Preview again"
+msgstr "Preview again"
 
 #: src/design-reference.tsx:298
 msgid "Preview notification sent"
@@ -3957,21 +4271,23 @@ msgstr "Preview on a worker"
 msgid "Priority"
 msgstr "Priority"
 
-#: src/company/teams/team-settings.tsx:256
+#: src/company/teams/team-settings.tsx:258
 msgid "Private"
 msgstr "Private"
 
-#: src/company/teams/add-team-dialog.tsx:158
+#: src/company/teams/hire-dialog.tsx:196
 #: src/company/teams/team-context.tsx:105
 #: src/company/teams/team-queue.tsx:66
 #: src/company/teams/teams-page.tsx:135
+#: src/company/templates/child-entries.tsx:129
+#: src/company/templates/templates-page.tsx:339
 #: src/company/workspace/policy-values.tsx:29
 #: src/issues/list-filters.tsx:45
 #: src/issues/new-issue-dialog.tsx:163
 msgid "Project"
 msgstr "Project"
 
-#: src/company/teams/team-settings.tsx:266
+#: src/company/teams/team-settings.tsx:268
 #: src/company/teams/teams-page.tsx:158
 msgid "Project default pool"
 msgstr "Project default pool"
@@ -4025,7 +4341,22 @@ msgstr "Provider risk warning"
 msgid "Provider terms"
 msgstr "Provider terms"
 
-#: src/company/teams/team-settings.tsx:166
+#. placeholder {0}: template.current_version + 1
+#: src/company/templates/child-entries.tsx:214
+msgid "Publish version {0}"
+msgstr "Publish version {0}"
+
+#. placeholder {0}: i18n.date(entry.published_at, { dateStyle: "medium" })
+#: src/company/templates/templates-page.tsx:395
+msgid "Published {0}"
+msgstr "Published {0}"
+
+#. placeholder {0}: i18n.date(entry.published_at, { dateStyle: "medium" })
+#: src/company/templates/templates-page.tsx:394
+msgid "Published {0} by {by}"
+msgstr "Published {0} by {by}"
+
+#: src/company/teams/team-settings.tsx:168
 msgid "Purpose"
 msgstr "Purpose"
 
@@ -4094,6 +4425,10 @@ msgstr "Read when the run started"
 msgid "Read when this run ends"
 msgstr "Read when this run ends"
 
+#: src/company/templates/import-dialog.tsx:158
+msgid "Reading the file…"
+msgstr "Reading the file…"
+
 #: src/company/projects/project-team-tree.tsx:88
 #: src/company/projects/team-tree.tsx:392
 msgid "Reads only"
@@ -4126,6 +4461,10 @@ msgstr "Registered. Start the worker with <0>gremlet worker run</0>."
 #: src/design-reference.tsx:545
 msgid "Release worker"
 msgstr "Release worker"
+
+#: src/company/templates/child-entries.tsx:146
+msgid "Remove"
+msgstr "Remove"
 
 #. placeholder {0}: file.name
 #. placeholder {0}: worker.hostname
@@ -4226,7 +4565,8 @@ msgstr "Replaces the project’s rule"
 msgid "Report to {targetName}"
 msgstr "Report to {targetName}"
 
-#: src/company/teams/team-settings.tsx:310
+#: src/company/teams/hire-dialog.tsx:215
+#: src/company/teams/team-settings.tsx:312
 msgid "Reports to"
 msgstr "Reports to"
 
@@ -4235,13 +4575,18 @@ msgid "Repositories and disk"
 msgstr "Repositories and disk"
 
 #: src/company/teams/team-context.tsx:269
+#: src/company/templates/templates-page.tsx:303
 msgid "Repository"
 msgstr "Repository"
 
-#: src/company/teams/add-team-dialog.tsx:196
-#: src/company/teams/team-settings.tsx:227
+#: src/company/teams/hire-dialog.tsx:312
+#: src/company/teams/team-settings.tsx:229
 msgid "Repository access"
 msgstr "Repository access"
+
+#: src/company/templates/import-dialog.tsx:234
+msgid "repository access not stated"
+msgstr "repository access not stated"
 
 #: src/company/projects/add-project-dialog.tsx:145
 msgid "Repository URL"
@@ -4280,7 +4625,7 @@ msgstr "Resolving workspace policy…"
 msgid "Responsible member"
 msgstr "Responsible member"
 
-#: src/company/teams/team-settings.tsx:296
+#: src/company/teams/team-settings.tsx:298
 #: src/issues/list-filters.tsx:189
 msgid "Responsible member ID"
 msgstr "Responsible member ID"
@@ -4328,6 +4673,10 @@ msgstr "Retry"
 #: src/issue-list-page.tsx:245
 msgid "Retry loading names"
 msgstr "Retry loading names"
+
+#: src/company/templates/template-hire.tsx:107
+msgid "Review"
+msgstr "Review"
 
 #: src/surfaces.ts:58
 msgid "Review activity and spending across your teams."
@@ -4384,6 +4733,7 @@ msgid "rule"
 msgstr "rule"
 
 #: src/company/teams/team-context.tsx:44
+#: src/company/templates/templates-page.tsx:323
 msgid "Rules"
 msgstr "Rules"
 
@@ -4397,6 +4747,11 @@ msgstr "Rules {0} owns"
 #: src/company/teams/team-context.tsx:567
 msgid "Rules from broader owners"
 msgstr "Rules from broader owners"
+
+#. placeholder {0}: team.rules.join(", ")
+#: src/company/templates/template-hire.tsx:188
+msgid "Rules: {0}"
+msgstr "Rules: {0}"
 
 #: src/issue-view/changes-view.tsx:353
 msgid "Run"
@@ -4445,7 +4800,7 @@ msgstr "Run starting"
 msgid "Run stopped"
 msgstr "Run stopped"
 
-#: src/company/teams/team-settings.tsx:259
+#: src/company/teams/team-settings.tsx:261
 msgid "Run target"
 msgstr "Run target"
 
@@ -4482,6 +4837,14 @@ msgstr "Save address"
 msgid "Save agent"
 msgstr "Save agent"
 
+#: src/company/templates/save-team.tsx:84
+msgid "Save as"
+msgstr "Save as"
+
+#: src/company/templates/save-team.tsx:61
+msgid "Save as a template"
+msgstr "Save as a template"
+
 #: src/issue-view/composer.tsx:477
 msgid "Save edit"
 msgstr "Save edit"
@@ -4498,17 +4861,40 @@ msgstr "Save rule"
 msgid "Save secret"
 msgstr "Save secret"
 
-#: src/company/teams/team-settings.tsx:372
+#: src/company/teams/team-settings.tsx:374
 msgid "Save settings"
 msgstr "Save settings"
+
+#: src/company/templates/save-team.tsx:155
+msgid "Save the template"
+msgstr "Save the template"
 
 #: src/design-reference.tsx:197
 msgid "Save title"
 msgstr "Save title"
 
+#. placeholder {0}: existing.current_version + 1
+#: src/company/templates/save-team.tsx:154
+msgid "Save version {0}"
+msgstr "Save version {0}"
+
 #: src/company/workspace/policy-editor.tsx:577
 msgid "Save workspace policy"
 msgstr "Save workspace policy"
+
+#. placeholder {0}: saved.name
+#. placeholder {1}: saved.current_version
+#: src/company/templates/save-team.tsx:71
+msgid "Saved as {0}, version {1}."
+msgstr "Saved as {0}, version {1}."
+
+#: src/company/templates/save-team.tsx:64
+msgid "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
+msgstr "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
+
+#: src/company/templates/save-team.tsx:152
+msgid "Saving…"
+msgstr "Saving…"
 
 #: src/company/teams/team-chat.tsx:199
 msgid "Say what you need. Your first message becomes a new issue and {lead} starts on it."
@@ -4551,17 +4937,21 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:40
+#: src/routes/_workspace.settings.tsx:45
 msgid "Security"
 msgstr "Security"
 
-#: src/company/teams/team-settings.tsx:419
+#: src/company/teams/team-settings.tsx:421
 msgid "See it in the tree"
 msgstr "See it in the tree"
 
 #: src/surfaces.ts:42
 msgid "See the machines your teams can run on."
 msgstr "See the machines your teams can run on."
+
+#: src/company/templates/import-dialog.tsx:134
+msgid "See what the file adds before anything is added. Importing hires nobody; hire from a template afterwards."
+msgstr "See what the file adds before anything is added. Importing hires nobody; hire from a template afterwards."
 
 #: src/company/projects/projects-page.tsx:34
 msgid "See where your teams work and who they report to."
@@ -4599,7 +4989,7 @@ msgstr "Send now"
 msgid "Send this answer instead"
 msgstr "Send this answer instead"
 
-#: src/company/teams/team-settings.tsx:180
+#: src/company/teams/team-settings.tsx:182
 msgid "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 msgstr "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 
@@ -4635,7 +5025,7 @@ msgstr "Set up Gremlet"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/company/teams/team-settings.tsx:367
+#: src/company/teams/team-settings.tsx:369
 msgid "Settings saved."
 msgstr "Settings saved."
 
@@ -4663,6 +5053,10 @@ msgstr "Shared worker without containers · pair a personal worker"
 #: src/design-reference.tsx:305
 msgid "Sheet"
 msgstr "Sheet"
+
+#: src/company/templates/save-team.tsx:111
+msgid "Short name"
+msgstr "Short name"
 
 #: src/company/teams/context-editors.tsx:109
 msgid "Short text in the system text of every run"
@@ -4818,6 +5212,14 @@ msgstr "Some results could not be loaded."
 msgid "Someone"
 msgstr "Someone"
 
+#: src/company/templates/import-dialog.tsx:295
+msgid "Something changed here since this preview. Nothing was added."
+msgstr "Something changed here since this preview. Nothing was added."
+
+#: src/company/templates/template-hire.tsx:120
+msgid "Something changed here since this preview. Nothing was hired."
+msgstr "Something changed here since this preview. Nothing was hired."
+
 #: src/github/github-settings.tsx:84
 msgid "Something went wrong."
 msgstr "Something went wrong."
@@ -4826,7 +5228,7 @@ msgstr "Something went wrong."
 msgid "Sonner"
 msgstr "Sonner"
 
-#: src/company/teams/team-settings.tsx:268
+#: src/company/teams/team-settings.tsx:270
 msgid "Specific worker"
 msgstr "Specific worker"
 
@@ -4929,6 +5331,8 @@ msgid "Sub-issue update"
 msgstr "Sub-issue update"
 
 #: src/company/projects/team-tree.tsx:430
+#: src/company/templates/template-hire.tsx:221
+#: src/company/templates/templates-page.tsx:427
 #: src/issue-view/issue-view.tsx:122
 msgid "Subagent"
 msgstr "Subagent"
@@ -5008,12 +5412,14 @@ msgstr "Target"
 msgid "Team"
 msgstr "Team"
 
-#: src/company/teams/team-settings.tsx:193
+#: src/company/teams/team-settings.tsx:195
 msgid "Team instructions"
 msgstr "Team instructions"
 
 #: src/company/projects/team-tree.tsx:430
 #: src/company/teams/team-context.tsx:80
+#: src/company/templates/template-hire.tsx:221
+#: src/company/templates/templates-page.tsx:427
 #: src/inbox/inbox-page.tsx:78
 #: src/issue-view/issue-view.tsx:116
 msgid "Team lead"
@@ -5023,8 +5429,9 @@ msgstr "Team lead"
 msgid "Team memory"
 msgstr "Team memory"
 
-#: src/company/teams/add-team-dialog.tsx:168
-#: src/company/teams/team-settings.tsx:157
+#: src/company/teams/hire-dialog.tsx:282
+#: src/company/teams/team-settings.tsx:159
+#: src/company/templates/template-hire.tsx:85
 msgid "Team name"
 msgstr "Team name"
 
@@ -5032,9 +5439,14 @@ msgstr "Team name"
 msgid "Team sections"
 msgstr "Team sections"
 
-#: src/company/teams/team-settings.tsx:154
+#: src/company/teams/team-settings.tsx:156
 msgid "Team settings"
 msgstr "Team settings"
+
+#: src/company/templates/templates-page.tsx:92
+#: src/routes/_workspace.settings.tsx:40
+msgid "Team templates"
+msgstr "Team templates"
 
 #: src/issues/list-rows.tsx:181
 msgid "Team:"
@@ -5049,10 +5461,30 @@ msgstr "Team:"
 msgid "Teams"
 msgstr "Teams"
 
+#: src/company/templates/child-entries.tsx:222
+msgid "Teams already hired keep the version they were hired from. Trees deeper than one level come from a template file for now."
+msgstr "Teams already hired keep the version they were hired from. Trees deeper than one level come from a template file for now."
+
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:214
 msgid "Teams still report to {0}:"
 msgstr "Teams still report to {0}:"
+
+#: src/company/templates/import-dialog.tsx:143
+msgid "Template file"
+msgstr "Template file"
+
+#: src/company/templates/save-team.tsx:101
+msgid "Template name"
+msgstr "Template name"
+
+#: src/company/templates/child-entries.tsx:153
+msgid "Template to add under it"
+msgstr "Template to add under it"
+
+#: src/company/templates/import-dialog.tsx:205
+msgid "Templates it brings"
+msgstr "Templates it brings"
 
 #: src/issue-view/issue-view.tsx:280
 #: src/issue-view/issue-view.tsx:416
@@ -5135,6 +5567,12 @@ msgstr "The desktop app pairs this computer for you."
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
 
+#. placeholder {0}: template.name
+#. placeholder {1}: template.current_version
+#: src/company/templates/templates-page.tsx:544
+msgid "The file holds {0} at version {1}"
+msgstr "The file holds {0} at version {1}"
+
 #: src/issues/new-issue-dialog.tsx:136
 msgid "The first line becomes the title. Add details on the lines below."
 msgstr "The first line becomes the title. Add details on the lines below."
@@ -5152,8 +5590,13 @@ msgid "The harness reported that this file changed, not what changed."
 msgstr "The harness reported that this file changed, not what changed."
 
 #: src/company/projects/team-tree.tsx:431
+#: src/company/templates/template-hire.tsx:222
 msgid "the harness's model"
 msgstr "the harness's model"
+
+#: src/company/templates/template-hire.tsx:237
+msgid "the harness's own"
+msgstr "the harness's own"
 
 #: src/github/github-settings.tsx:109
 msgid "The installation could not be started."
@@ -5231,6 +5674,20 @@ msgstr "The login stays on this computer. Nothing new can run {name} here until 
 msgid "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
 msgstr "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
 
+#. placeholder {0}: parentTeam.name
+#: src/company/teams/hire-dialog.tsx:180
+msgid "The new team reports to {0}."
+msgstr "The new team reports to {0}."
+
+#: src/company/teams/hire-dialog.tsx:182
+msgid "The new team reports to you."
+msgstr "The new team reports to you."
+
+#. placeholder {0}: entry.name
+#: src/company/templates/save-team.tsx:94
+msgid "The next version of {0}"
+msgstr "The next version of {0}"
+
 #: src/issue-view/composer.tsx:177
 msgid "The organization has no {provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in."
 msgstr "The organization has no {provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in."
@@ -5242,6 +5699,10 @@ msgstr "The organization has no key for the provider of the lead’s model. Add 
 #: src/issue-view/composer.tsx:74
 msgid "The organization is held."
 msgstr "The organization is held."
+
+#: src/company/templates/child-entries.tsx:137
+msgid "The parent's"
+msgstr "The parent's"
 
 #: src/issue-view/composer.tsx:75
 msgid "The project is held."
@@ -5374,6 +5835,10 @@ msgstr "The workspace is released. This is the report stored when it ended."
 msgid "Theme"
 msgstr "Theme"
 
+#: src/company/templates/templates-page.tsx:103
+msgid "These come with Gremlet. Save one of your teams as a template to make your own."
+msgstr "These come with Gremlet. Save one of your teams as a template to make your own."
+
 #: src/issue-view/conversation.tsx:344
 msgid "Thinking"
 msgstr "Thinking"
@@ -5408,6 +5873,18 @@ msgstr "This computer"
 msgid "This device"
 msgstr "This device"
 
+#: src/company/templates/import-dialog.tsx:256
+msgid "This file cannot be imported"
+msgstr "This file cannot be imported"
+
+#: src/company/templates/import-dialog.tsx:88
+msgid "This file was made by a newer Gremlet. Nothing was added."
+msgstr "This file was made by a newer Gremlet. Nothing was added."
+
+#: src/company/teams/hire-dialog.tsx:264
+msgid "This hires one team with one agent, its lead. Nothing else is created."
+msgstr "This hires one team with one agent, its lead. Nothing else is created."
+
 #: src/auth-page.tsx:128
 msgid "This instance has already been set up."
 msgstr "This instance has already been set up."
@@ -5415,6 +5892,10 @@ msgstr "This instance has already been set up."
 #: src/github/github-settings.tsx:155
 msgid "This instance is not configured for GitHub."
 msgstr "This instance is not configured for GitHub."
+
+#: src/company/templates/import-dialog.tsx:91
+msgid "This is not a template file. Nothing was added."
+msgstr "This is not a template file. Nothing was added."
 
 #: src/issue-view/issue-view.tsx:184
 msgid "This issue has no workspace on a worker yet. It gets one at its first run."
@@ -5432,7 +5913,7 @@ msgstr "This issue will be unassigned."
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
 
-#: src/company/teams/team-settings.tsx:297
+#: src/company/teams/team-settings.tsx:299
 msgid "This member’s accounts pay for the team’s runs."
 msgstr "This member’s accounts pay for the team’s runs."
 
@@ -5491,6 +5972,14 @@ msgstr "This team has write access and uses the checkout mode shown above."
 #: src/company/workspace/team-policy.tsx:89
 msgid "This team inherits the project’s policy. Team overrides take precedence over worker and project settings. Paths are added to inherited paths."
 msgstr "This team inherits the project’s policy. Team overrides take precedence over worker and project settings. Paths are added to inherited paths."
+
+#: src/company/templates/import-dialog.tsx:90
+msgid "This template file is incomplete or damaged. Nothing was added."
+msgstr "This template file is incomplete or damaged. Nothing was added."
+
+#: src/company/templates/templates-page.tsx:261
+msgid "This template hires one team."
+msgstr "This template hires one team."
 
 #. placeholder {0}: i18n.date(phase.at, { timeStyle: "short" })
 #: src/issue-view/terminal-panel.tsx:378
@@ -5595,6 +6084,10 @@ msgstr "Tooltip"
 msgid "Track work from the first conversation to the final deliverable."
 msgstr "Track work from the first conversation to the final deliverable."
 
+#: src/company/templates/templates-page.tsx:207
+msgid "Tree"
+msgstr "Tree"
+
 #: src/company/teams/team-context.tsx:36
 #: src/company/teams/team-context.tsx:260
 msgid "Trigger"
@@ -5612,6 +6105,7 @@ msgstr "Trigger"
 #: src/company/teams/team-queue.tsx:319
 #: src/company/teams/team-roster.tsx:62
 #: src/company/teams/teams-page.tsx:255
+#: src/company/templates/templates-page.tsx:57
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
@@ -5683,6 +6177,10 @@ msgstr "Until then runs use the organization's {0} API key."
 #: src/company/teams/team-queue.tsx:177
 msgid "Up next"
 msgstr "Up next"
+
+#: src/company/templates/child-entries.tsx:118
+msgid "Up to"
+msgstr "Up to"
 
 #. placeholder {0}: i18n.date(new Date(updated_at))
 #: src/secrets/secret-settings.tsx:225
@@ -5764,8 +6262,41 @@ msgstr "v{0} · written by {1}"
 msgid "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
 msgstr "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
 
+#: src/company/templates/child-entries.tsx:83
+msgid "Version"
+msgstr "Version"
+
+#. placeholder {0}: child.version
+#. placeholder {0}: template.current_version
+#: src/company/templates/templates-page.tsx:79
+#: src/company/templates/templates-page.tsx:228
+msgid "version {0}"
+msgstr "version {0}"
+
+#. placeholder {0}: entry.version
+#: src/company/templates/templates-page.tsx:384
+msgid "Version {0}"
+msgstr "Version {0}"
+
+#. placeholder {0}: child.latest_version
+#: src/company/templates/templates-page.tsx:232
+msgid "version {0} exists"
+msgstr "version {0} exists"
+
+#. placeholder {0}: shown.version
+#: src/company/templates/templates-page.tsx:179
+msgid "version {0}, the current one"
+msgstr "version {0}, the current one"
+
+#. placeholder {0}: shown.version
+#. placeholder {1}: template.current_version
+#: src/company/templates/templates-page.tsx:181
+msgid "version {0}; the current one is {1}"
+msgstr "version {0}; the current one is {1}"
+
 #: src/company/teams/context-editors.tsx:314
 #: src/company/teams/context-editors.tsx:316
+#: src/company/templates/templates-page.tsx:359
 msgid "Versions"
 msgstr "Versions"
 
@@ -5789,7 +6320,7 @@ msgstr "Viewing issues"
 msgid "Viewing teams"
 msgstr "Viewing teams"
 
-#: src/company/teams/team-settings.tsx:243
+#: src/company/teams/team-settings.tsx:245
 msgid "Visibility"
 msgstr "Visibility"
 
@@ -5866,6 +6397,22 @@ msgstr "What {name} is told before a run, and why."
 msgid "What applies to"
 msgstr "What applies to"
 
+#: src/company/templates/save-team.tsx:130
+msgid "What changed"
+msgstr "What changed"
+
+#: src/company/templates/templates-page.tsx:318
+msgid "What every team may do"
+msgstr "What every team may do"
+
+#: src/company/templates/import-dialog.tsx:244
+msgid "What Gremlet fills in where the file says nothing"
+msgstr "What Gremlet fills in where the file says nothing"
+
+#: src/company/templates/template-hire.tsx:205
+msgid "What Gremlet fills in where the template says nothing"
+msgstr "What Gremlet fills in where the template says nothing"
+
 #: src/company/workspace/policy-editor.tsx:154
 #: src/company/workspace/policy-values.tsx:110
 #: src/company/workspace/worker-repositories.tsx:74
@@ -5882,17 +6429,33 @@ msgstr "What is fetched for {repository}"
 msgid "What is fetched: {0}"
 msgstr "What is fetched: {0}"
 
+#: src/company/templates/templates-page.tsx:283
+msgid "What it is for"
+msgstr "What it is for"
+
+#: src/company/templates/templates-page.tsx:309
+msgid "What it may do"
+msgstr "What it may do"
+
 #: src/issues/new-issue-dialog.tsx:143
 msgid "What needs doing?"
 msgstr "What needs doing?"
 
-#: src/company/teams/add-team-dialog.tsx:178
+#: src/company/teams/hire-dialog.tsx:294
 msgid "What the team is for"
 msgstr "What the team is for"
+
+#: src/company/templates/import-dialog.tsx:226
+msgid "What the teams may do"
+msgstr "What the teams may do"
 
 #: src/workers/add-worker-dialog.tsx:95
 msgid "What to add"
 msgstr "What to add"
+
+#: src/company/teams/hire-dialog.tsx:234
+msgid "What to hire"
+msgstr "What to hire"
 
 #: src/company/teams/team-chat.tsx:197
 msgid "What you write here becomes a new issue and waits in the team’s queue."
@@ -5988,7 +6551,7 @@ msgstr "Worker disk pressure"
 msgid "Worker id"
 msgstr "Worker id"
 
-#: src/company/teams/team-settings.tsx:272
+#: src/company/teams/team-settings.tsx:274
 msgid "Worker ID"
 msgstr "Worker ID"
 
@@ -6002,7 +6565,7 @@ msgstr "Worker is short on disk space"
 msgid "Worker offline"
 msgstr "Worker offline"
 
-#: src/company/teams/team-settings.tsx:267
+#: src/company/teams/team-settings.tsx:269
 msgid "Worker pool"
 msgstr "Worker pool"
 
@@ -6014,7 +6577,7 @@ msgstr "Worker pool (optional)"
 msgid "Worker version"
 msgstr "Worker version"
 
-#: src/company/teams/team-settings.tsx:223
+#: src/company/teams/team-settings.tsx:225
 msgid "Worker’s installed version"
 msgstr "Worker’s installed version"
 
@@ -6104,7 +6667,7 @@ msgstr "Write"
 msgid "Write a comment on {key}"
 msgstr "Write a comment on {key}"
 
-#: src/company/teams/add-team-dialog.tsx:268
+#: src/company/teams/hire-dialog.tsx:452
 msgid "Write it as provider/model. The provider must be the oh-my-pi login the worker uses, or the team's runs wait."
 msgstr "Write it as provider/model. The provider must be the oh-my-pi login the worker uses, or the team's runs wait."
 
@@ -6187,3 +6750,7 @@ msgstr "Your session has ended. Sign in again to follow this issue live."
 #: src/surfaces.ts:36
 msgid "Your team leads and their rosters will appear here once teams are set up."
 msgstr "Your team leads and their rosters will appear here once teams are set up."
+
+#: src/company/templates/template-parts.tsx:24
+msgid "Yours"
+msgstr "Yours"

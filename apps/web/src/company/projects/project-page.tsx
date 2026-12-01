@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { SecretSettings } from "../../secrets/secret-settings";
 import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
-import { AddTeamDialog, useCanAddTeam } from "../teams/add-team-dialog";
+import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeams } from "./team-tree";
@@ -104,7 +104,7 @@ export function ProjectPage({
                     </Trans>
                   </p>
                 </div>
-                {canAddTeam && !project.data.archived_at && <AddTeamDialog projectId={projectId} />}
+                {canAddTeam && !project.data.archived_at && <HireDialog projectId={projectId} />}
               </div>
               <ProjectTeams projectId={projectId} />
             </TabsContent>

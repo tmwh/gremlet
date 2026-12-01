@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { ApiSessionContext } from "../../api-session";
-import { AddTeamDialog } from "./add-team-dialog";
+import { HireDialog } from "./hire-dialog";
 
 function setup(refuse = false) {
   const creates = vi.fn();
@@ -15,6 +15,8 @@ function setup(refuse = false) {
     vi.fn(async (request: Request) => {
       const path = new URL(request.url).pathname;
       if (path === "/v1/projects") return Response.json({ items: [] });
+      if (path === "/v1/templates") return Response.json({ items: [] });
+      if (path === "/v1/teams" && request.method === "GET") return Response.json({ items: [] });
       if (path === "/v1/workers") {
         return Response.json({
           items: [{ id: "wkr_mac", hostname: "otter-mac", harnesses: [{ harness: "codex" }] }],
@@ -69,12 +71,14 @@ function setup(refuse = false) {
             role: "owner",
           }}
         >
-          <AddTeamDialog projectId="prj_shop" onCreated={onCreated} />
+          <HireDialog projectId="prj_shop" onCreated={onCreated} />
         </ApiSessionContext.Provider>
       </QueryClientProvider>
     </I18nProvider>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Add a team" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hire a team" }));
+  expect(screen.getByRole("radio", { name: /^Blank team/ })).toHaveProperty("checked", true);
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   return { creates, onCreated };
 }
 
@@ -90,7 +94,7 @@ test("creates a team with write access and the lead's model and effort, on the h
   fireEvent.change(screen.getByLabelText("Team name"), { target: { value: " Builders " } });
   fireEvent.change(screen.getByLabelText("Lead's model"), { target: { value: "gpt-6-luna" } });
   fireEvent.change(screen.getByLabelText("Effort"), { target: { value: "low" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hire Builders" }));
   await waitFor(() => expect(onCreated).toHaveBeenCalled());
   expect(creates).toHaveBeenCalledWith({
     project_id: "prj_shop",
@@ -112,7 +116,7 @@ test("names the oh-my-pi login the worker uses, and shows the platform's refusal
   expect(await screen.findByText("openai-codex")).toBeTruthy();
   expect(screen.queryByText("anthropic")).toBeNull();
   fireEvent.change(screen.getByLabelText("Team name"), { target: { value: "Pi" } });
-  fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+  fireEvent.click(screen.getByRole("button", { name: "Hire Pi" }));
   expect(await screen.findByRole("alert")).toHaveProperty("textContent", "The model is not known.");
   expect(creates.mock.calls[0]?.[0]).toMatchObject({ harness: "oh_my_pi", lead: { model: null } });
 });

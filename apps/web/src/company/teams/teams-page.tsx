@@ -8,9 +8,9 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Folder, UsersRound } from "lucide-react";
 import { PauseControls } from "../orchestration/controls";
 import { type Team, useProject, useProjects, useTeam, useTeams } from "../queries";
-import { AddTeamDialog, useCanAddTeam } from "./add-team-dialog";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
+import { HireDialog, useCanAddTeam } from "./hire-dialog";
 import { TeamChat } from "./team-chat";
 import { TeamContext } from "./team-context";
 import { TeamQueue } from "./team-queue";
@@ -49,7 +49,7 @@ export function TeamsPage() {
               </h2>
               {canAddTeam && projects.data?.some((project) => !project.archived_at) ? (
                 <div className="mt-2">
-                  <AddTeamDialog />
+                  <HireDialog />
                 </div>
               ) : (
                 <Link to="/projects" className="text-sm text-primary underline underline-offset-4">
