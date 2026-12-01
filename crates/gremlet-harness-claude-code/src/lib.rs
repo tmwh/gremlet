@@ -69,9 +69,9 @@ pub fn contract_target() -> EnvTarget {
         NAME,
         "anthropic",
         Models {
-            lead: "haiku".into(),
-            small: "haiku".into(),
-            large: "sonnet".into(),
+            lead: "claude-haiku-4-5-20251001".into(),
+            small: "claude-haiku-4-5-20251001".into(),
+            large: "claude-sonnet-5-5".into(),
         },
         &[
             ".claude/settings.json",

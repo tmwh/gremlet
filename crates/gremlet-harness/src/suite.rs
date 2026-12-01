@@ -41,6 +41,9 @@ use crate::session::{Bundle, BundleRoot, EmittedIndex, Origin, SessionCx};
 /// Names the one target that spends model turns to run, such as `claude-code`.
 pub const SELECT_ENV: &str = "GREMLET_CONTRACT_HARNESS";
 
+/// When set, each test keeps its directory (run logs, session files) and prints where it is.
+pub const KEEP_ENV: &str = "GREMLET_CONTRACT_KEEP";
+
 pub type Outcome = Result<()>;
 
 /// What the suite needs to run against one harness.
@@ -333,9 +336,14 @@ struct Fixture<'a> {
 
 impl<'a> Fixture<'a> {
     async fn new(target: &'a dyn Target) -> Result<Self> {
+        let keep = std::env::var_os(KEEP_ENV).is_some();
         let scratch = tempfile::Builder::new()
             .prefix("gremlet-contract-")
+            .disable_cleanup(keep)
             .tempdir()?;
+        if keep {
+            eprintln!("keeping the test's directory {}", scratch.path().display());
+        }
         let adapter = target.adapter(scratch.path()).await?;
         let caps = adapter.descriptor().capabilities;
         let member_home = target.member_home(scratch.path()).await?;
@@ -357,8 +365,10 @@ impl<'a> Fixture<'a> {
     fn base_env(&self) -> BTreeMap<String, String> {
         let mut env =
             BTreeMap::from([("HOME".to_string(), self.member_home.display().to_string())]);
-        if let Ok(path) = std::env::var("PATH") {
-            env.insert("PATH".into(), path);
+        for key in ["PATH", "USER", "LOGNAME"] {
+            if let Ok(value) = std::env::var(key) {
+                env.insert(key.into(), value);
+            }
         }
         env
     }
@@ -535,6 +545,14 @@ impl<'a> Fixture<'a> {
             );
         }
         session.shutdown(Duration::from_secs(5)).await?;
+        if self.target.uses_models() {
+            if let Some(end) = &run.end {
+                eprintln!(
+                    "run ended {:?}: {} model requests, cost {:?} USD",
+                    end.reason, end.usage.model_requests, end.usage.cost_usd
+                );
+            }
+        }
         Ok(run)
     }
 

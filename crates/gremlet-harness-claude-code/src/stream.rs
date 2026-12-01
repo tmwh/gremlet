@@ -497,6 +497,7 @@ impl Mapper {
             let reason = match status {
                 Some(429) => EndReason::Limit { resets_at: None },
                 Some(401 | 403) => EndReason::AuthRequired,
+                _ if message.contains("Not logged in") => EndReason::AuthRequired,
                 _ if message.contains("prompt is too long") => EndReason::ContextOverflow,
                 _ => EndReason::HarnessError {
                     code: format!("{}:{terminal}", line["subtype"].as_str().unwrap_or_default()),
@@ -742,6 +743,7 @@ mod tests {
             (error(429, "rate limited"), EndReason::Limit { resets_at: None }),
             (error(401, "unauthorized"), EndReason::AuthRequired),
             (error(400, "prompt is too long"), EndReason::ContextOverflow),
+            (error(0, "Not logged in · Please run /login"), EndReason::AuthRequired),
         ] {
             let (out, _) = run(vec![line]);
             assert!(matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == reason));

@@ -1726,7 +1726,13 @@ dependencies = [
 name = "gremlet-harness-claude-code"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
+ "futures-util",
  "gremlet-harness",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

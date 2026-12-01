@@ -8,7 +8,8 @@
 //!   the lead's and the two roster models, overriding the target's defaults.
 //! - `GREMLET_CONTRACT_API_KEY`: an API key for S7's second half, when the run has one.
 //! - `GREMLET_CONTRACT_SHIM`: the `gremlet-stub-harness` binary that serves the logging MCP
-//!   server; by default the one beside the test binary's target directory.
+//!   server; by default the nearest one in a directory above the test binary (build it first with
+//!   `cargo build -p gremlet-harness --bin gremlet-stub-harness`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -65,11 +66,11 @@ impl EnvTarget {
         if let Some(path) = std::env::var_os("GREMLET_CONTRACT_SHIM") {
             return PathBuf::from(path);
         }
-        std::env::current_exe()
-            .ok()
-            .and_then(|exe| exe.parent()?.parent().map(Path::to_path_buf))
-            .unwrap_or_default()
-            .join("gremlet-stub-harness")
+        let exe = std::env::current_exe().unwrap_or_default();
+        exe.ancestors()
+            .map(|dir| dir.join("gremlet-stub-harness"))
+            .find(|candidate| candidate.is_file())
+            .unwrap_or_else(|| PathBuf::from("gremlet-stub-harness"))
     }
 }
 
