@@ -167,6 +167,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     test.secret_fixtures(&alpha).await;
     // The worker and accounts in the account operations' examples.
     test.account_fixtures(&alpha).await;
+    // The worker in worker.remove's example, for alpha to remove.
+    test.worker_remove_fixture(&alpha).await;
     let bravo_account = platform
         .call(
             bravo.principal.clone(),
@@ -306,8 +308,30 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("worker.list");
     assert_eq!(
         alpha_workers["items"].as_array().map(Vec::len),
-        Some(2),
-        "alpha sees its own two workers (paired and the account fixtures') and not bravo's"
+        Some(3),
+        "alpha sees its own three workers (paired, the account fixtures' and the removed one) and \
+         not bravo's"
+    );
+
+    // The worker key table has no row security, so removing names the organization itself.
+    let refused = platform
+        .call(
+            alpha.principal.clone(),
+            Via::Api,
+            "worker.remove",
+            json!({ "id": bravo_worker["id"] }),
+        )
+        .await
+        .expect_err("alpha cannot remove bravo's worker");
+    assert_eq!(refused.code, ErrorCode::NotFound, "{refused}");
+    let bravo_workers = platform
+        .call(bravo.principal.clone(), Via::Api, "worker.list", json!({}))
+        .await
+        .expect("worker.list");
+    assert_eq!(
+        bravo_workers["items"][0]["revoked_at"],
+        Value::Null,
+        "bravo's worker keeps its credential"
     );
 
     let switched = platform

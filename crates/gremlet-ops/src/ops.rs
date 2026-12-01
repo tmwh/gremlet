@@ -46,7 +46,7 @@ pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
 pub use worker::{
     Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,
-    WorkerPoolSet,
+    WorkerPoolSet, WorkerRemove,
 };
 pub(crate) use workspace::placement_policies;
 pub(crate) use workspace::policy_for_run;

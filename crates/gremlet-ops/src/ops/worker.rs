@@ -341,6 +341,86 @@ impl Operation for WorkerList {
     }
 }
 
+/// The worker to remove.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerRemoveInput {
+    /// The worker's identifier.
+    pub id: WorkerId,
+}
+
+pub struct WorkerRemove;
+
+impl Operation for WorkerRemove {
+    type Input = WorkerRemoveInput;
+    type Output = Worker;
+
+    const DEF: OperationDef = OperationDef {
+        name: "worker.remove",
+        summary: "Remove a worker",
+        description: "Removes a worker from the current organization without a restart: revokes its \
+            credential, so the platform refuses the machine from now on, and closes its connection \
+            at once. The machine deletes its key and stops; adding it again is a new pairing. The \
+            worker stays listed as revoked. Its runs are not ended here: as for any worker that goes \
+            away, a run on a shared worker of a replaceable pool starts again on another worker \
+            after the pool's grace period, and every other run waits for the worker. Owners and \
+            admins remove any worker; a member removes their own personal worker. Removing a \
+            removed worker changes nothing.",
+        http: HttpBinding::post("/v1/workers/remove"),
+        capability: Capability::Workers,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        if matches!(cx.principal().role(), Role::Owner | Role::Admin) {
+            return Ok(Decision::Allow);
+        }
+        let member_id = cx.principal().member_id().uuid();
+        let owner = cx
+            .tenant()
+            .worker(input.id.uuid())
+            .await
+            .map_err(internal)?
+            .map(|row| row.owner_member_id);
+        Ok(match owner {
+            Some(owner) if owner != Some(member_id) => Decision::Deny(
+                "only owners and admins remove a worker that is not your own personal worker"
+                    .to_owned(),
+            ),
+            _ => Decision::Allow,
+        })
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if !cx
+            .tenant()
+            .revoke_worker(input.id.uuid())
+            .await
+            .map_err(internal)?
+        {
+            return Err(Error::not_found("no worker has this id"));
+        }
+        let row = cx
+            .tenant()
+            .worker(input.id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no worker has this id"))?;
+        let worker = Worker::from_row(row)?;
+        let label = format!("{} {}", worker.id, worker.hostname);
+        cx.changed(Change::new(
+            "worker",
+            worker.id.uuid(),
+            ChangeKind::Updated,
+            label,
+            &worker,
+        )?);
+        Ok(worker)
+    }
+}
+
 /// The settings of a pool of workers (section 7.5). A pool without settings is not replaceable.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WorkerPool {

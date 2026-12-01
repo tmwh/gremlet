@@ -7810,6 +7810,20 @@
         ],
         "type": "object"
       },
+      "WorkerRemoveInput": {
+        "additionalProperties": false,
+        "description": "The worker to remove.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker's identifier."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "WorkerRepository": {
         "description": "A project repository a worker holds, as its heartbeats report it.",
         "properties": {
@@ -14504,6 +14518,59 @@
         ],
         "x-gremlet-capability": "workers",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/workers/remove": {
+      "post": {
+        "description": "Removes a worker from the current organization without a restart: revokes its credential, so the platform refuses the machine from now on, and closes its connection at once. The machine deletes its key and stops; adding it again is a new pairing. The worker stays listed as revoked. Its runs are not ended here: as for any worker that goes away, a run on a shared worker of a replaceable pool starts again on another worker after the pool's grace period, and every other run waits for the worker. Owners and admins remove any worker; a member removes their own personal worker. Removing a removed worker changes nothing.",
+        "operationId": "worker_remove",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/WorkerRemoveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Worker"
+                }
+              }
+            },
+            "description": "Remove a worker"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove a worker",
+        "tags": [
+          "worker"
+        ],
+        "x-gremlet-capability": "workers",
+        "x-gremlet-effect": "write"
       }
     }
   }

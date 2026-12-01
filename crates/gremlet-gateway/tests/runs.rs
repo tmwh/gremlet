@@ -260,12 +260,13 @@ impl Drop for RealWorker {
 }
 
 async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) -> RealWorker {
+    real_worker_enrolled_with(&enrollment_token(platform, org).await, origin).await
+}
+
+async fn real_worker_enrolled_with(token: &str, origin: &str) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
-    let token = enrollment_token(platform, org).await;
-    let registration = enroll(origin, &state, KeyStore::File, &token)
-        .await
-        .unwrap();
+    let registration = enroll(origin, &state, KeyStore::File, token).await.unwrap();
     let root = dir.path().join("runs");
     let script = dir.path().join("script.json");
     let account = root.join("accounts").join("default-codex");
@@ -1151,6 +1152,133 @@ async fn us_26_1_an_assignment_to_a_worker_without_a_connection_goes_back_to_the
         unreachable!()
     };
     assert_eq!(assign.attempt, 1, "the refused placement spent no attempt");
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-05.3: removing a worker closes its connection at once. This worker never sends a
+/// heartbeat, so the close comes from the removal and not from the next frame. The platform then
+/// refuses the machine's challenge, so it cannot connect again.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_05_3_a_removed_worker_is_closed_at_once_and_refused_when_it_returns() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "hello").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let hand = HandWorker::enroll(&platform, &company.org, addr, 11).await;
+    let (mut socket, _) = hand.connect(Vec::new()).await;
+    connected(&test, &company, hand.id).await;
+
+    call(
+        &platform,
+        &company.org,
+        "worker.remove",
+        json!({ "id": hand.id }),
+    )
+    .await;
+    let (_, close) = expect(&mut socket, "the close", |f| {
+        matches!(f, platform_frame::Frame::Close(_))
+    })
+    .await;
+    let platform_frame::Frame::Close(close) = close else {
+        unreachable!()
+    };
+    assert_eq!(close.code(), CloseCode::Revoked);
+
+    let refused = hand
+        .api
+        .challenge(&hand.id.to_string())
+        .await
+        .expect_err("a removed worker gets no challenge");
+    assert!(
+        matches!(
+            refused,
+            gremlet_worker::ApiError::Status { status: 403, .. }
+        ),
+        "{refused}"
+    );
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-05.3: a removed worker's run is left to the rules for a worker that went away. On a shared
+/// worker of a replaceable pool, once the grace period is over, the attempt ends as lost and the
+/// run goes back to the queue for another worker.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_05_3_a_removed_workers_run_is_left_to_the_rules_for_a_lost_worker() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "long").await;
+    let platform = test.platform.clone();
+    call(
+        &platform,
+        &company.org,
+        "worker_pool.set",
+        json!({ "name": "spare", "replaceable": true, "grace_seconds": 0 }),
+    )
+    .await;
+    let token = call(
+        &platform,
+        &company.org,
+        "enrollment_token.create",
+        json!({ "pool": "spare" }),
+    )
+    .await;
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker =
+        real_worker_enrolled_with(token["token"].as_str().unwrap(), &format!("http://{addr}"))
+            .await;
+    connected(&test, &company, worker.id).await;
+    start(&platform, &company, &AnyOnlineWorker).await;
+    wait_for_event(&platform, &company, "the run to work", |e| {
+        e["kind"] == "message" && e["payload"]["text"] == "working"
+    })
+    .await;
+
+    call(
+        &platform,
+        &company.org,
+        "worker.remove",
+        json!({ "id": worker.id }),
+    )
+    .await;
+    eventually("the worker to be offline", || async {
+        let workers = call(&platform, &company.org, "worker.list", json!({})).await;
+        let mut tenant = test
+            .database()
+            .begin_tenant(company.org.id.uuid())
+            .await
+            .unwrap();
+        let status: String = sqlx::query_scalar("SELECT status FROM worker WHERE id = $1")
+            .bind(worker.id.uuid())
+            .fetch_one(tenant.connection())
+            .await
+            .unwrap();
+        (workers["items"][0]["status"] == "revoked" && status == "offline").then_some(())
+    })
+    .await;
+    let run = eventually("the attempt to be lost", || async {
+        orchestrate(&platform, &company, &AnyOnlineWorker).await;
+        let run = session(&platform, &company).await["runs"][0].clone();
+        (run["attempts"][0]["phase"] == "lost").then_some(run)
+    })
+    .await;
+    assert_eq!(run["state"], "queued", "the run waits for another worker");
+    assert_eq!(run["attempts"].as_array().unwrap().len(), 1);
+    drop(worker);
     served.stop().await;
     test.drop().await;
 }

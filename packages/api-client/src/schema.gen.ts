@@ -1368,6 +1368,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workers/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a worker
+         * @description Removes a worker from the current organization without a restart: revokes its credential, so the platform refuses the machine from now on, and closes its connection at once. The machine deletes its key and stops; adding it again is a new pairing. The worker stays listed as revoked. Its runs are not ended here: as for any worker that goes away, a run on a shared worker of a replaceable pool starts again on another worker after the pool's grace period, and every other run waits for the worker. Owners and admins remove any worker; a member removes their own personal worker. Removing a removed worker changes nothing.
+         */
+        post: operations["worker_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4119,6 +4139,11 @@ export interface components {
             name: string;
             /** @description Whether a run whose worker is lost starts again on another worker of the pool. */
             replaceable: boolean;
+        };
+        /** @description The worker to remove. */
+        WorkerRemoveInput: {
+            /** @description The worker's identifier. */
+            id: components["schemas"]["WorkerId"];
         };
         /** @description A project repository a worker holds, as its heartbeats report it. */
         WorkerRepository: {
@@ -7297,6 +7322,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkerPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    worker_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+                 *     }
+                 */
+                "application/json": components["schemas"]["WorkerRemoveInput"];
+            };
+        };
+        responses: {
+            /** @description Remove a worker */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Worker"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -548,13 +548,23 @@ impl TestPlatform {
         credential
     }
 
-    /// The worker and accounts named in the account operations' examples: the organization's
-    /// worker wkr_..6d30, enrolled and never connected, and two Claude Code subscription
-    /// accounts of its owner, acct_..6d30 with its notice acknowledged and acct_..6d31.
-    pub async fn account_fixtures(&self, org: &TestOrganization) {
+    /// The worker in worker.remove's example, wkr_..6d32: the organization's, enrolled and
+    /// never connected.
+    pub async fn worker_remove_fixture(&self, org: &TestOrganization) {
+        self.worker_fixture(
+            org,
+            "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+            0xb5,
+            "removal-host",
+        )
+        .await;
+    }
+
+    /// A worker of the organization with this id, enrolled and never connected. `seed` makes
+    /// its enrollment token and key.
+    async fn worker_fixture(&self, org: &TestOrganization, id: &str, seed: u8, hostname: &str) {
         let db = self.platform.db();
-        let member_id = org.principal.member_id();
-        let token_hash = [0xa5; 32];
+        let token_hash = [seed; 32];
         let mut tenant = db
             .begin_tenant(org.id.uuid())
             .await
@@ -563,7 +573,7 @@ impl TestPlatform {
             .create_enrollment_token(&gremlet_db::NewEnrollmentToken {
                 id: uuid_v7(),
                 token_hash: &token_hash,
-                description: "account fixtures",
+                description: hostname,
                 pool: None,
                 labels: &serde_json::json!({}),
                 max_uses: 1,
@@ -573,17 +583,14 @@ impl TestPlatform {
             .await
             .expect("an enrollment token is stored");
         tenant.commit().await.expect("commit");
-        let worker_id = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
-            .parse()
-            .expect("a worker id");
         let enrolled = db
             .enroll(
                 org.id,
                 token_hash,
-                worker_id,
+                id.parse().expect("a worker id"),
                 Registration {
-                    public_key: [0xa6; 32],
-                    hostname: "accounts-host".to_owned(),
+                    public_key: [seed.wrapping_add(1); 32],
+                    hostname: hostname.to_owned(),
                     os: "linux".to_owned(),
                     arch: "x86_64".to_owned(),
                     worker_version: "0.0.0".to_owned(),
@@ -593,6 +600,21 @@ impl TestPlatform {
             .await
             .expect("a worker enrolls");
         assert!(matches!(enrolled, Enrollment::Enrolled(_)));
+    }
+
+    /// The worker and accounts named in the account operations' examples: the organization's
+    /// worker wkr_..6d30, enrolled and never connected, and two Claude Code subscription
+    /// accounts of its owner, acct_..6d30 with its notice acknowledged and acct_..6d31.
+    pub async fn account_fixtures(&self, org: &TestOrganization) {
+        let db = self.platform.db();
+        let member_id = org.principal.member_id();
+        self.worker_fixture(
+            org,
+            "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            0xa5,
+            "accounts-host",
+        )
+        .await;
         let mut tenant = db
             .begin_tenant(org.id.uuid())
             .await

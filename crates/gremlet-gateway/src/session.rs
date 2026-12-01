@@ -17,6 +17,7 @@ use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_fi
 
 use crate::runs::{self, Reply, RunSession};
 use crate::{Gateway, http};
+use gremlet_core::ErrorCode;
 use gremlet_core::id::WorkerId;
 use gremlet_core::model::{Harness, PresenceState, WorkerAvailability};
 use gremlet_core::worker::{
@@ -331,9 +332,9 @@ async fn serve(
             () = sleep_until(poll_at), if run_session.is_some() => {
                 poll_at = Instant::now() + config.command_poll_interval;
                 if let Some(session) = run_session.as_mut()
-                    && flush(session, credential, socket).await.is_err()
+                    && let Some(end) = flush(session, credential, socket).await
                 {
-                    return End::Gone;
+                    return end;
                 }
             }
             changed = async {
@@ -347,9 +348,9 @@ async fn serve(
                     continue;
                 }
                 if let Some(session) = run_session.as_mut()
-                    && flush(session, credential, socket).await.is_err()
+                    && let Some(end) = flush(session, credential, socket).await
                 {
-                    return End::Gone;
+                    return end;
                 }
             }
             () = sleep_until(refresh_at) => {
@@ -573,36 +574,39 @@ fn account_reports(accounts: &[AccountPresence]) -> Vec<AccountReport> {
         .collect()
 }
 
-/// Send the commands of the worker's outbox this connection has not sent yet.
-/// A storage failure is logged and retried at the next poll.
+/// Send the commands of the worker's outbox this connection has not sent yet, and end the
+/// session when the worker was removed or the socket is gone. A storage failure is logged and
+/// retried at the next poll.
 async fn flush(
     session: &mut RunSession,
     credential: &WorkerCredential,
     socket: &mut WebSocket,
-) -> Result<(), ()> {
+) -> Option<End> {
     let pending = match session.pending(credential).await {
         Ok(pending) => pending,
+        Err(error) if error.code == ErrorCode::Forbidden => {
+            return Some(End::Close(CloseCode::Revoked, "the worker was revoked"));
+        }
         Err(error) => {
             tracing::error!(%error, worker_id = %credential.worker_id, "could not read the outbox");
-            return Ok(());
+            return None;
         }
     };
     if pending.is_empty() {
-        return Ok(());
+        return None;
     }
     let mut ids = Vec::with_capacity(pending.len());
     for (id, frame) in pending {
         let bytes = frame.encode_to_vec();
-        socket
-            .send(Message::Binary(bytes.into()))
-            .await
-            .map_err(|_| ())?;
+        if socket.send(Message::Binary(bytes.into())).await.is_err() {
+            return Some(End::Gone);
+        }
         ids.push(id);
     }
     if let Err(error) = session.sent(credential, &ids).await {
         tracing::error!(%error, worker_id = %credential.worker_id, "could not record sent commands");
     }
-    Ok(())
+    None
 }
 
 /// What a worker's inventory says it can run. Harness names are accepted as the worker names

@@ -19,7 +19,7 @@
     "id": "US-05.3",
     "tag": "stub",
     "waitsFor": [],
-    "needs": "a way to remove a worker from the platform, then a browser test of adding and removing a worker without a restart"
+    "needs": "the remove action on the web workers screen (the worker.remove operation exists), then a browser test of adding and removing a worker without a restart"
   },
   { "id": "US-05.4", "tag": "stub", "waitsFor": ["WP-30"] },
   { "id": "US-06.1", "tag": "stub", "waitsFor": [] },

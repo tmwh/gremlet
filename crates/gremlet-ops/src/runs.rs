@@ -1171,9 +1171,17 @@ impl RunService {
 
     /// The commands a worker has not acknowledged, oldest first. An assignment whose attempt is
     /// no longer its run's live current one is withdrawn instead of sent, so its credentials
-    /// never reach a worker that lost it (section 5.6).
+    /// never reach a worker that lost it (section 5.6). A removed worker gets nothing: the error
+    /// is `forbidden`, and the gateway closes its connection on it.
     pub async fn outbox(&self, worker: &WorkerCredential) -> Result<Vec<OutgoingCommand>> {
         let mut tenant = self.tenant(worker.organization_id).await?;
+        if tenant
+            .worker_revoked(worker.worker_id.uuid())
+            .await
+            .map_err(internal)?
+        {
+            return Err(Error::forbidden("the worker was removed"));
+        }
         let rows = tenant
             .worker_outbox(worker.worker_id.uuid(), OUTBOX_BATCH)
             .await

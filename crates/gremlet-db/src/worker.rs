@@ -144,6 +144,61 @@ impl Tenant {
         Ok(PairingConfirmation::Confirmed(Box::new(row)))
     }
 
+    /// One worker of this organization.
+    pub async fn worker(&mut self, id: Uuid) -> Result<Option<WorkerRow>, Error> {
+        let org_id = self.org_id;
+        sqlx::query_as!(
+            WorkerRow,
+            r#"
+            SELECT
+                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
+                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
+                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
+                w.features
+            FROM worker w
+            JOIN worker_key k ON k.worker_id = w.id
+            WHERE w.org_id = $1 AND w.id = $2
+            "#,
+            org_id,
+            id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    /// Revokes a worker's key, keeping the time of an earlier revocation. Returns whether this
+    /// organization has the worker. The key table has no row security, so the organization is
+    /// matched here.
+    pub async fn revoke_worker(&mut self, id: Uuid) -> Result<bool, Error> {
+        let org_id = self.org_id;
+        let revoked = sqlx::query!(
+            r#"
+            UPDATE worker_key SET revoked_at = coalesce(revoked_at, now())
+            WHERE worker_id = $1 AND org_id = $2
+              AND EXISTS (SELECT 1 FROM worker w WHERE w.id = $1)
+            "#,
+            id,
+            org_id,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(revoked.rows_affected() == 1)
+    }
+
+    /// Whether a worker's key is revoked. A worker this organization does not have counts as
+    /// revoked.
+    pub async fn worker_revoked(&mut self, id: Uuid) -> Result<bool, Error> {
+        let org_id = self.org_id;
+        let live = sqlx::query_scalar!(
+            "SELECT 1 FROM worker_key WHERE worker_id = $1 AND org_id = $2 AND revoked_at IS NULL",
+            id,
+            org_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(live.is_none())
+    }
+
     /// This organization's workers, newest first, after a keyset cursor on the id.
     /// The harness versions these workers offer, by worker, harness, and version.
     pub async fn worker_harnesses(

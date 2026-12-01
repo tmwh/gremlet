@@ -116,6 +116,8 @@ async fn the_generated_routes_serve_the_operations() {
     test.secret_fixtures(&alpha).await;
     // The worker and accounts the account operations' examples name.
     test.account_fixtures(&alpha).await;
+    // The worker worker.remove's example removes.
+    test.worker_remove_fixture(&alpha).await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
         let mut example: Value = serde_json::from_str(def.example).expect("example");
