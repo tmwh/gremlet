@@ -108,10 +108,10 @@
   },
   { "id": "US-08.5", "tag": "stub", "waitsFor": ["WP-44"] },
   { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
-  { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
+  { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-39"] },
   { "id": "US-09.2", "tag": "stub", "waitsFor": ["WP-19"] },
   { "id": "US-09.3", "tag": "stub", "waitsFor": [] },
-  { "id": "US-09.4", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
+  { "id": "US-09.4", "tag": "stub", "waitsFor": ["WP-39"] },
   {
     "id": "US-09.5",
     "tag": "stub",

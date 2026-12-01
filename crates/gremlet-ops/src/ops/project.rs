@@ -165,7 +165,7 @@ async fn repositories_of(cx: &mut Cx, ids: &[uuid::Uuid]) -> Result<Vec<ProjectR
         .collect()
 }
 
-fn project_key(key: &str) -> Result<&str> {
+pub(super) fn project_key(key: &str) -> Result<&str> {
     let key = key.trim();
     let mut chars = key.chars();
     let valid = chars.next().is_some_and(|c| c.is_ascii_uppercase())

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT t.id, t.project_id, p.key AS project_key, t.parent_team_id,\n                t.reports_to_member_id, t.name, t.slug, t.purpose, t.harness,\n                t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,\n                t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,\n                t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,\n                t.archived_at\n            FROM team t JOIN project p ON p.id = t.project_id\n            WHERE t.id = $1\n            ",
+  "query": "\n            SELECT t.id, t.project_id, p.key AS project_key, t.parent_team_id,\n                t.reports_to_member_id, t.name, t.slug, t.purpose, t.harness,\n                t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,\n                t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,\n                t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,\n                t.archived_at, tt.slug AS \"template_slug?\", tv.version AS \"template_version?\",\n                tc.key AS \"template_child_key?\"\n            FROM team t JOIN project p ON p.id = t.project_id\n                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id\n                LEFT JOIN team_template tt ON tt.id = tv.template_id\n                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id\n            WHERE ($1 OR (t.visibility = 'organization' AND p.visibility = 'organization'))\n              AND ($2 OR t.archived_at IS NULL)\n              AND ($3::uuid IS NULL OR t.project_id = $3)\n              AND ($4::uuid IS NULL OR t.parent_team_id = $4)\n              AND ($5::uuid IS NULL OR t.id < $5)\n            ORDER BY t.id DESC\n            LIMIT $6\n            ",
   "describe": {
     "columns": [
       {
@@ -266,11 +266,49 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 24,
+        "name": "template_slug?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 25,
+        "name": "template_version?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "template_child_key?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "key"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Bool",
+        "Bool",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -297,8 +335,11 @@
       false,
       false,
       true,
-      true
+      true,
+      false,
+      false,
+      false
     ]
   },
-  "hash": "6df4956c4ed83e16b5f94ec1d1ae9046aff77ff1081163d472fe15c8a033a831"
+  "hash": "75ebc9f5cacac37c58f573bdcc50885310ee7afb0cc1d90ab5c81864ccaa7087"
 }

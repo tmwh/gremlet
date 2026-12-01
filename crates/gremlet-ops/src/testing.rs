@@ -276,6 +276,46 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// The template that template.publish, template.archive, and template.restore's examples
+    /// name, and the member template.instantiate's example names, so its preview, and so its
+    /// hash, is the same in every run.
+    pub async fn template_fixtures(&self, org: &TestOrganization) {
+        self.platform
+            .call(
+                org.principal.clone(),
+                gremlet_core::model::Via::Api,
+                "template.create",
+                serde_json::json!({ "slug": "research", "name": "Research", "version": { "node": {
+                    "name": "Research", "harness": "codex", "repo_access": "read", "grants": [],
+                    "lead": { "name": "Sage", "model": "gpt-6-luna", "effort": "low" } } } }),
+            )
+            .await
+            .expect("a template is created");
+        let member: MemberId = "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a member id");
+        let user_id = UserId::new();
+        let system = self.platform.db().system();
+        system
+            .create_user(
+                user_id.uuid(),
+                "templates@fixture.example",
+                "templates",
+                None,
+            )
+            .await
+            .expect("a user is created");
+        system
+            .add_member(
+                member.uuid(),
+                org.id.uuid(),
+                user_id.uuid(),
+                Role::Admin.as_str(),
+            )
+            .await
+            .expect("a member is added");
+    }
+
     /// The projects, teams, and agents named in the examples of the structure operations,
     /// in the organization: projects prj_..6d30 (with the repository rep_..6d30) and
     /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the

@@ -1784,6 +1784,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/teams/{team_id}/save-as-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save a team as a template
+         * @description Saves a team as a new template, or as the next version of one of the organization's templates: its name, purpose, harness, disciplines, instructions, repository access, pool, grants, lead and roster, and the rules it owns. The child entries are those of the version the team was instantiated from, if any. Avatars, the worker, the members, and memory are not saved. Owners and admins only.
+         */
+        post: operations["template_save_team"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/teams/{team_id}/update": {
         parameters: {
             query?: never;
@@ -1818,6 +1838,210 @@ export interface paths {
         get: operations["team_waits"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/template-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a template file
+         * @description Stores the versions of a template file exactly as its preview showed them: a new template is imported, and a template the organization has gets the versions it lacks. Refused with a conflict when the file has conflicts or anything changed since the preview with this hash. Owners and admins only.
+         */
+        post: operations["template_import_apply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/template-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview importing a template file
+         * @description Checks a template file and shows what importing it would do, without storing anything: the resolved tree with each child entry's count range and project, each team's harness, agents and models, repository access, pool, and grants as the file states them, every version it adds or skips, every conflict, and every default Gremlet would apply for a field the file leaves out. A reference cycle and an incomplete closure are refused. Pass its hash to template.import_apply.
+         */
+        post: operations["template_import_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List team templates
+         * @description Lists the organization's team templates by slug and then the built-in ones, each with its versions and the active teams instantiated from each version. Archived templates are left out unless asked for.
+         */
+        get: operations["template_list"];
+        put?: never;
+        /**
+         * Create a team template
+         * @description Creates a team template with its first version and returns it. A version is one team and its child entries, which name other templates at pinned versions; a template that would contain itself is refused. Owners and admins only.
+         */
+        post: operations["template_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a team template
+         * @description Returns a team template with one version's content: the team it describes and its child entries, each with the newest version of the child template.
+         */
+        get: operations["template_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a team template
+         * @description Archives a template: it leaves the list and is not instantiated, while the teams made from it and the templates that point at its versions keep working. template.restore brings it back. A built-in template is refused. Owners and admins only.
+         */
+        post: operations["template_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a team template
+         * @description Returns a template file: one JSON document with the version, every template version its tree reaches, and the rules they carry. Secrets, accounts, members, workers, and memory are never in it.
+         */
+        get: operations["template_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}/instantiate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Instantiate a team template
+         * @description Creates the teams of a template version's subtree exactly as its preview showed them: the root team where it is placed, and under it the standing minimum of each child entry, with their reporting lines, any projects the versions declare, and the rules the templates carry. Each team records its version and the defaults it got. Refused with a conflict when anything changed since the preview with this hash. Owners and admins only.
+         */
+        post: operations["template_instantiate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}/instantiate-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview instantiating a team template
+         * @description Shows what instantiating a template version would create, without creating anything: every standing team of its subtree with its reporting line, project, harness, agents and models, worker or pool, grants, and repository access, any project a version declares, and every default Gremlet would apply for a field the templates leave out. Pass its hash to template.instantiate.
+         */
+        post: operations["template_instantiate_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a version of a team template
+         * @description Publishes the next version of a template, child entries included, makes it the current one, and returns it. Published versions never change, and teams already instantiated keep the version they came from. A built-in template is refused. Owners and admins only.
+         */
+        post: operations["template_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/templates/{template}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an archived team template
+         * @description Brings an archived template back into the list, where it can be instantiated again. Restoring a template that is not archived changes nothing. Owners and admins only.
+         */
+        post: operations["template_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2331,6 +2555,17 @@ export interface components {
             /** @description The rule. */
             rule: components["schemas"]["Attribution"];
         };
+        /** @description A value Gremlet fills in for a field the template does not state. */
+        AppliedDefault: {
+            /** @description The field, such as repo_access or lead.model. */
+            field: string;
+            /** @description The team it applies to: its path in the tree. */
+            path: string;
+            /** @description Why this value. */
+            reason: string;
+            /** @description The value. Null: the harness's own. */
+            value: unknown;
+        };
         /** @description A call a team made under a gate, or a harness prompt, stored until a person decides. */
         Approval: {
             /** @description The exact arguments, which run unchanged. */
@@ -2812,6 +3047,37 @@ export interface components {
          * @enum {string}
          */
         ChangeScope: "committed" | "uncommitted";
+        /** @description A child entry as a version shows it. */
+        ChildEntry: {
+            /** @description The entry's handle. */
+            key: string;
+            /**
+             * Format: uint32
+             * @description The newest version of the child template: a newer one exists when it is greater.
+             */
+            latest_version: number;
+            /**
+             * Format: uint32
+             * @description How many teams of it may report to one team.
+             */
+            max_total: number;
+            /**
+             * Format: uint32
+             * @description How many teams of it an instantiation creates.
+             */
+            min_standing: number;
+            /** @description inherit or own. */
+            project: components["schemas"]["ChildProject"];
+            /** @description The child template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The pinned version.
+             */
+            version: number;
+        };
+        /** @description The project a template's child entry works in (ORG-2). */
+        ChildProject: "inherit" | "own";
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
         /** @description A workspace terminal that is closed. */
@@ -3130,6 +3396,13 @@ export interface components {
             /** @description The rule. */
             rule: components["schemas"]["Attribution"];
         };
+        /** @description A template file and the name to save it under. */
+        ExportedTemplate: {
+            /** @description The file's content. */
+            file: components["schemas"]["TemplateFile"];
+            /** @description A file name ending in .gremlet-template.json. */
+            file_name: string;
+        };
         /** @description How much of a repository is fetched. */
         FetchShape: "full" | "blobless" | "shallow";
         /** @description One changed file of a checkout. */
@@ -3162,6 +3435,36 @@ export interface components {
         };
         /** @description How a file changed. */
         FileStatus: ("added" | "modified" | "deleted" | "renamed" | "copied" | "type_changed") | "untracked";
+        /** @description One template in a template file, with the versions the file carries. */
+        FileTemplate: {
+            /**
+             * @description What the template is for.
+             * @default
+             */
+            description: string;
+            /** @description The template's name. */
+            name: string;
+            /** @description The template's slug. */
+            slug: string;
+            /** @description Its versions in the file. */
+            versions: components["schemas"]["FileVersion"][];
+        };
+        /** @description One version in a template file. */
+        FileVersion: {
+            /** @description The child entries, in order. */
+            children?: components["schemas"]["TemplateChild"][];
+            /** @description The team. */
+            node: components["schemas"]["TemplateNode"];
+            /** @description What changed in this version. */
+            note?: string;
+            /** @description A new project the team works in. */
+            project?: components["schemas"]["TemplateProject"] | null;
+            /**
+             * Format: uint32
+             * @description The version number, from 1.
+             */
+            version: number;
+        };
         /** @description A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5). */
         Gate: "hire" | "permission_change" | "delete" | "spend" | "merge" | "publish" | "external_message" | "deploy" | "harness_permission" | "context_change";
         /** @description A gate's mode where no setting applies. */
@@ -3415,6 +3718,65 @@ export interface components {
         HoldScope: "organization" | "project" | "team" | "issue" | "budget";
         /** @description Ignored files when a shared checkout passes to the next team. */
         IgnoredFiles: "keep" | "clean";
+        /** @description add: the version is new here; skip: it is already here with the same content. */
+        ImportAction: "add" | "skip";
+        /** @description A version the import cannot store. */
+        ImportConflict: {
+            /** @description Why it cannot be stored. */
+            reason: string;
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version.
+             */
+            version: number;
+        };
+        /** @description What an import would store, what it refuses, and the defaults its teams would get. */
+        ImportPreview: {
+            /** @description Versions that cannot be stored. When there is one, template.import_apply refuses. */
+            conflicts: components["schemas"]["ImportConflict"][];
+            /** @description Every value Gremlet would fill in for a field the file leaves out. */
+            defaults: components["schemas"]["AppliedDefault"][];
+            /** @description A hash of everything below: template.import_apply refuses when it differs. */
+            hash: string;
+            /** @description The file's root version. */
+            root: components["schemas"]["TemplateRef"];
+            /** @description The tree from the root. */
+            tree: components["schemas"]["PreviewNode"][];
+            /** @description Every version of the file, children before their parents. */
+            versions: components["schemas"]["ImportVersion"][];
+        };
+        /** @description A version of the file and what the import does with it. */
+        ImportVersion: {
+            /** @description add or skip. */
+            action: components["schemas"]["ImportAction"];
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version.
+             */
+            version: number;
+        };
+        /** @description What an instantiation would create, and the defaults it would apply. */
+        InstantiatePreview: {
+            /** @description Every value filled in for a field the templates do not state. */
+            defaults: components["schemas"]["AppliedDefault"][];
+            /** @description A hash of everything below: template.instantiate refuses when it differs. */
+            hash: string;
+            /** @description The projects the instantiation creates. */
+            projects: components["schemas"]["TemplateProject"][];
+            /** @description The teams in the order they are created: every parent before its children. */
+            teams: components["schemas"]["PreviewTeam"][];
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version.
+             */
+            version: number;
+        };
         /** @description An issue: the unit of work and its record. */
         Issue: {
             /**
@@ -4205,6 +4567,123 @@ export interface components {
         };
         /** @description What a worker last reported about an account home (WRK-5, section 10.4). */
         PresenceState: "signed_in" | "signed_out" | "expired" | "unknown";
+        /** @description An agent of a team in a preview. */
+        PreviewAgent: {
+            /** @description The reasoning effort. Null: the harness's own. */
+            effort?: string | null;
+            /** @description The handle in the team. */
+            handle: string;
+            /** @description lead or subagent. */
+            kind: components["schemas"]["AgentKind"];
+            /** @description The model. Null: the harness's own. */
+            model?: string | null;
+            /** @description The display name. */
+            name: string;
+            /** @description What the agent is for. */
+            role_description: string;
+        };
+        /** @description A node of the file's tree: each child entry once, with its count range. */
+        PreviewNode: {
+            /** @description The lead first, then the roster. */
+            agents: components["schemas"]["PreviewAgent"][];
+            /** @description The child entry. Null for the root. */
+            child_key?: string | null;
+            /** @description The grants the file states. */
+            grants: components["schemas"]["TeamGrant"][];
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /**
+             * Format: uint32
+             * @description The entry's maximum. Null for the root.
+             */
+            max_total?: number | null;
+            /**
+             * Format: uint32
+             * @description The entry's standing minimum. Null for the root.
+             */
+            min_standing?: number | null;
+            /** @description The team's name. */
+            name: string;
+            /** @description The path of the node above. Null for the root. */
+            parent_path?: string | null;
+            /** @description The chain of entry keys from the root template's slug, joined by slashes. */
+            path: string;
+            /**
+             * @description A new project the node works in. Null: its parent's, or for the root the project it
+             *     is instantiated into.
+             */
+            project?: components["schemas"]["TemplateProject"] | null;
+            /** @description The repository access the file states. Null: not stated. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description The keys of the rules it carries. */
+            rules: string[];
+            /** @description The pool the file states. Null: not stated. */
+            target_pool?: string | null;
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version.
+             */
+            version: number;
+        };
+        /** @description A project a preview places a team in. */
+        PreviewProject: {
+            /** @description The project's identifier. Null for a project the instantiation creates. */
+            id?: components["schemas"]["ProjectId"] | null;
+            /** @description The prefix of its issue keys. */
+            key: string;
+            /** @description Its name. */
+            name: string;
+            /** @description True for a project the instantiation creates. */
+            new: boolean;
+        };
+        /** @description A team an instantiation creates. */
+        PreviewTeam: {
+            /** @description The lead first, then the roster. */
+            agents: components["schemas"]["PreviewAgent"][];
+            /** @description The child entry of the parent's template it fills. Null for the root. */
+            child_key?: string | null;
+            /** @description Its child entries, with their count ranges and projects. */
+            children: components["schemas"]["TemplateChild"][];
+            /** @description The capability groups it gets. */
+            grants: components["schemas"]["TeamGrant"][];
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /** @description The project key, a slash, and the slug. */
+            key: string;
+            /** @description The display name. */
+            name: string;
+            /** @description The path of the team it reports to. Null for the root. */
+            parent_path?: string | null;
+            /** @description The team a root team reports to. Null otherwise. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The chain of team slugs from the root, joined by slashes. */
+            path: string;
+            /** @description The project it works in. */
+            project: components["schemas"]["PreviewProject"];
+            /** @description What it may do to the project's repositories. */
+            repo_access: components["schemas"]["RepoAccess"];
+            /** @description The member a root team reports to. Null for a team that reports to a team. */
+            reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The member whose accounts pay for its runs. */
+            responsible_member_id: components["schemas"]["MemberId"];
+            /** @description The keys of the rules it owns. */
+            rules: string[];
+            /** @description The handle in its project. */
+            slug: string;
+            /** @description The pool it runs on. Null with no worker: the project's default pool. */
+            target_pool?: string | null;
+            /** @description The worker it runs on, if one is named. */
+            target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The template's version.
+             */
+            version: number;
+        };
         /** @description An RFC 9457 problem document with a stable error code. */
         Problem: {
             /**
@@ -5406,6 +5885,8 @@ export interface components {
             target_pool?: string | null;
             /** @description The worker the team runs on. Null: the pool decides. */
             target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description The template version the team was instantiated from. Null for a team made from scratch. */
+            template?: components["schemas"]["TeamTemplate"] | null;
             /**
              * Format: date-time
              * @description When the team last changed.
@@ -5570,6 +6051,21 @@ export interface components {
          * @example tsn_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         TeamSessionId: string;
+        /** @description The template version a team was instantiated from. */
+        TeamTemplate: {
+            /**
+             * @description The child entry of its parent's template the team fills. Null for the root of an
+             *     instantiation.
+             */
+            child_key?: string | null;
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version it was instantiated from. A later version does not reach the team.
+             */
+            version: number;
+        };
         /** @description Changes to a team. Fields left out stay as they are. */
         TeamUpdateInput: {
             /** @description The disciplines the team works in. Replaces the list. */
@@ -5607,6 +6103,418 @@ export interface components {
             include_resolved?: boolean | null;
             /** @description The team's identifier. */
             team_id: components["schemas"]["TeamId"];
+        };
+        /** @description A team template. */
+        Template: {
+            /**
+             * Format: date-time
+             * @description When it was archived. An archived template is not instantiated.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the template was stored. Null for a built-in template.
+             */
+            created_at?: string | null;
+            /**
+             * Format: uint32
+             * @description The version instantiation uses unless asked for another.
+             */
+            current_version: number;
+            /** @description What the template is for. */
+            description: string;
+            /** @description The display name. */
+            name: string;
+            /** @description The template's handle, unique in the organization. */
+            slug: string;
+            /** @description builtin, imported, or authored. A built-in template is read-only. */
+            source: components["schemas"]["TemplateSource"];
+            /**
+             * Format: date-time
+             * @description When it last changed. Null for a built-in template.
+             */
+            updated_at?: string | null;
+            /** @description Every version, oldest first. */
+            versions: components["schemas"]["TemplateVersionInfo"][];
+        };
+        /** @description The template to archive or restore. */
+        TemplateArchiveInput: {
+            /** @description The template's slug. */
+            template: string;
+        };
+        /**
+         * @description A child entry: another template at a pinned version, the teams of it that stand under this
+         *     one, and the project they work in.
+         */
+        TemplateChild: {
+            /** @description The entry's handle, unique in the version. */
+            key: string;
+            /**
+             * Format: uint32
+             * @description How many teams of it may report to one team, standing and hired on demand together,
+             *     1 to 100 and at least min_standing.
+             */
+            max_total: number;
+            /**
+             * Format: uint32
+             * @description How many teams of it an instantiation creates, 0 to 20.
+             */
+            min_standing: number;
+            /**
+             * @description inherit (the default): the parent's project; own: the project the child's version
+             *     declares.
+             * @default inherit
+             */
+            project: components["schemas"]["ChildProject"];
+            /** @description The child template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The child template's pinned version.
+             */
+            version: number;
+        };
+        /** @description A new template and its first version. */
+        TemplateCreateInput: {
+            /** @description What the template is for, at most 2000 characters. */
+            description?: string | null;
+            /** @description The display name, 1 to 200 characters. */
+            name: string;
+            /**
+             * @description The template's handle, unique in the organization: lowercase letters, digits, and
+             *     hyphens. The built-in slugs are taken.
+             */
+            slug: string;
+            /** @description Version 1. */
+            version: components["schemas"]["TemplateVersionInput"];
+        };
+        /** @description A template with one version's content. */
+        TemplateDetail: {
+            /**
+             * Format: date-time
+             * @description When it was archived. An archived template is not instantiated.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the template was stored. Null for a built-in template.
+             */
+            created_at?: string | null;
+            /**
+             * Format: uint32
+             * @description The version instantiation uses unless asked for another.
+             */
+            current_version: number;
+            /** @description What the template is for. */
+            description: string;
+            /** @description The display name. */
+            name: string;
+            /** @description The template's handle, unique in the organization. */
+            slug: string;
+            /** @description builtin, imported, or authored. A built-in template is read-only. */
+            source: components["schemas"]["TemplateSource"];
+            /**
+             * Format: date-time
+             * @description When it last changed. Null for a built-in template.
+             */
+            updated_at?: string | null;
+            /** @description The version asked for, or the current one. */
+            version: components["schemas"]["TemplateVersion"];
+            /** @description Every version, oldest first. */
+            versions: components["schemas"]["TemplateVersionInfo"][];
+        };
+        /** @description The template version to export. */
+        TemplateExportInput: {
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version. Defaults to the current one.
+             */
+            version?: number | null;
+        };
+        /**
+         * @description A template file: a root version and its whole closure, with secrets, accounts, members,
+         *     and memory left out. The file is one JSON document, saved as .gremlet-template.json.
+         */
+        TemplateFile: {
+            /**
+             * Format: uint32
+             * @description The file format: 1.
+             */
+            format: number;
+            /** @description The version the file is about. */
+            root: components["schemas"]["TemplateRef"];
+            /** @description Every template the root's closure reaches, with exactly the versions it reaches. */
+            templates: components["schemas"]["FileTemplate"][];
+        };
+        /** @description The template and version to read. */
+        TemplateGetInput: {
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version. Defaults to the current one.
+             */
+            version?: number | null;
+        };
+        /** @description What an import stored. */
+        TemplateImport: {
+            /** @description The preview it applied. */
+            preview: components["schemas"]["ImportPreview"];
+            /** @description Every template the file holds, as it now is. */
+            templates: components["schemas"]["Template"][];
+        };
+        /** @description The file and the preview that was shown. */
+        TemplateImportApplyInput: {
+            /** @description The template file. */
+            file: components["schemas"]["TemplateFile"];
+            /** @description The hash of the preview that was shown. */
+            preview_hash: string;
+        };
+        /** @description The file to read. */
+        TemplateImportPreviewInput: {
+            /** @description The template file. */
+            file: components["schemas"]["TemplateFile"];
+        };
+        /** @description An instantiation as its preview showed it. */
+        TemplateInstantiateInput: {
+            /** @description The root team's name. */
+            name?: string | null;
+            /** @description The team the root team reports to. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /** @description The hash of the preview that was shown. */
+            preview_hash: string;
+            /** @description The project the root team works in. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description The member the root team reports to. */
+            reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The member whose accounts pay for the teams' runs. */
+            responsible_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The root team's slug. */
+            slug?: string | null;
+            /** @description Runs every team created on this pool. */
+            target_pool?: string | null;
+            /** @description Runs every team created on this worker. */
+            target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version. Defaults to the current one.
+             */
+            version?: number | null;
+        };
+        /** @description Where and how a template is instantiated. */
+        TemplateInstantiatePreviewInput: {
+            /** @description The root team's name. Defaults to the template's. */
+            name?: string | null;
+            /** @description The team the root team reports to, in any project. Not with reports_to_member_id. */
+            parent_team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * @description The project the root team works in. Leave it out when the root version declares a
+             *     project of its own.
+             */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description The member the root team reports to. Defaults to the caller. */
+            reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The member whose accounts pay for the teams' runs. Defaults to the caller. */
+            responsible_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The root team's slug. Defaults to the template's, or one made from the name. */
+            slug?: string | null;
+            /** @description Runs every team created on this pool. Not with target_worker_id. */
+            target_pool?: string | null;
+            /** @description Runs every team created on this worker. Not with target_pool. */
+            target_worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version. Defaults to the current one.
+             */
+            version?: number | null;
+        };
+        /** @description What an instantiation created. */
+        TemplateInstantiation: {
+            /** @description The preview it applied. */
+            preview: components["schemas"]["InstantiatePreview"];
+            /** @description The projects it created. */
+            projects: components["schemas"]["Project"][];
+            /** @description The teams, in the order of the preview. */
+            teams: components["schemas"]["Team"][];
+        };
+        /** @description Which templates to list. */
+        TemplateListInput: {
+            /** @description Include archived templates. Defaults to false. */
+            include_archived?: boolean | null;
+        };
+        /**
+         * @description One team as a template version states it. A field left out is not stated: instantiation
+         *     fills it in and lists it among the defaults it applied.
+         */
+        TemplateNode: {
+            /** @description The disciplines the team works in, such as engineering. */
+            disciplines?: string[];
+            /**
+             * @description The capability groups the team gets beyond the defaults. Not stated: none. staffing
+             *     needs child entries.
+             */
+            grants?: components["schemas"]["TeamGrant"][] | null;
+            /** @description The harness every agent of the team runs on. */
+            harness: components["schemas"]["Harness"];
+            /** @description Pins the harness version. */
+            harness_version_pin?: string | null;
+            /** @description Instructions for the whole team. Markdown. */
+            instructions?: string | null;
+            /** @description The team's lead. */
+            lead: components["schemas"]["AgentSpec"];
+            /** @description The team's display name, 1 to 200 characters. */
+            name: string;
+            /** @description What the team is for. */
+            purpose?: string | null;
+            /** @description What the team may do to its project's repositories. Not stated: none. */
+            repo_access?: components["schemas"]["RepoAccess"] | null;
+            /** @description The subagents. Empty makes a one-agent team. */
+            roster?: components["schemas"]["AgentSpec"][];
+            /** @description Rules the team owns. */
+            rules?: components["schemas"]["TemplateRule"][];
+            /** @description The team's handle in its project. Defaults to one made from the name. */
+            slug?: string | null;
+            /** @description The pool the team runs on. Not stated: the project's default pool. */
+            target_pool?: string | null;
+        };
+        /** @description Every template the organization can instantiate. */
+        TemplatePage: {
+            /** @description The organization's templates by slug, then the built-in ones. */
+            items: components["schemas"]["Template"][];
+        };
+        /** @description A new project a node works in, created when the node is instantiated. */
+        TemplateProject: {
+            /** @description Instructions every team in the project reads. Markdown. */
+            instructions?: string | null;
+            /** @description The prefix of its issue keys: 1 to 10 uppercase letters and digits, from a letter. */
+            key: string;
+            /** @description The project's name. */
+            name: string;
+        };
+        /** @description The template and its next version. */
+        TemplatePublishInput: {
+            /** @description The template's slug. */
+            template: string;
+            /** @description The next version: the team, the project, and the child entries as a whole. */
+            version: components["schemas"]["TemplateVersionInput"];
+        };
+        /** @description A template at one version. */
+        TemplateRef: {
+            /** @description The template's slug. */
+            template: string;
+            /**
+             * Format: uint32
+             * @description The version.
+             */
+            version: number;
+        };
+        /** @description A rule the team owns from its first run, in the fields of a platform rule. */
+        TemplateRule: {
+            /**
+             * @description The text, at most 32 KiB. Required unless enabled is false.
+             * @default
+             */
+            body: string;
+            /** @description One line of 1 to 200 characters: the rule's title and its line in an index. */
+            description: string;
+            /**
+             * @description False makes the rule switch off broader rules with its key. Defaults to true.
+             * @default true
+             */
+            enabled: boolean;
+            /** @description 1 to 60 lowercase letters, digits, and single hyphens, unique in the node. */
+            key: string;
+            /** @description always, index, or trigger. */
+            load_mode: components["schemas"]["LoadMode"];
+            /**
+             * @description Who gets the rule. A dimension left out matches everything.
+             * @default {}
+             */
+            selector: components["schemas"]["TemplateSelector"];
+        };
+        /** @description The team to save and the template to save it as. */
+        TemplateSaveTeamInput: {
+            /** @description The new template's description. Ignored for a new version. */
+            description?: string | null;
+            /** @description The new template's name. Defaults to the team's. Ignored for a new version. */
+            name?: string | null;
+            /** @description What changed in this version. */
+            note?: string | null;
+            /** @description The team. */
+            team_id: components["schemas"]["TeamId"];
+            /**
+             * @description The template's slug. A template of the organization with this slug gets a new version;
+             *     otherwise a new template is created.
+             */
+            template: string;
+        };
+        /**
+         * @description Which agents a rule of a template reaches. Teams are not named: a template does not know
+         *     the teams it will be instantiated as.
+         */
+        TemplateSelector: {
+            /** @description Discipline tags, such as engineering. */
+            disciplines?: string[] | null;
+            /** @description Issue labels, compared without case. */
+            labels?: string[] | null;
+            /** @description Globs relative to the repository root; only with the load mode trigger. */
+            paths?: string[] | null;
+            /** @description Roster handles; lead is the team's lead. */
+            roles?: string[] | null;
+        };
+        /** @description Where a team template comes from (section 9.11). */
+        TemplateSource: "builtin" | "imported" | "authored";
+        /** @description One version's content. */
+        TemplateVersion: {
+            /** @description The child entries, in order. */
+            children: components["schemas"]["ChildEntry"][];
+            /** @description The team. */
+            node: components["schemas"]["TemplateNode"];
+            /** @description What changed in this version. */
+            note: string;
+            /** @description A new project the team works in. Null: the project it is instantiated into. */
+            project?: components["schemas"]["TemplateProject"] | null;
+            /**
+             * Format: uint32
+             * @description The version number.
+             */
+            version: number;
+        };
+        /** @description A version of a template, as a template lists it. */
+        TemplateVersionInfo: {
+            /** @description What changed in this version. */
+            note: string;
+            /**
+             * Format: date-time
+             * @description When it was published. Null for a built-in template.
+             */
+            published_at?: string | null;
+            /** @description Who published it. Null for a built-in or an imported version. */
+            published_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The active teams instantiated from this version. */
+            team_ids: components["schemas"]["TeamId"][];
+            /**
+             * Format: uint32
+             * @description The version number.
+             */
+            version: number;
+        };
+        /** @description A version's content, as create, publish, and the template file state it. */
+        TemplateVersionInput: {
+            /** @description The child entries, in order. */
+            children?: components["schemas"]["TemplateChild"][];
+            /** @description The team. */
+            node: components["schemas"]["TemplateNode"];
+            /** @description What changed in this version, at most 2000 characters. */
+            note?: string;
+            /** @description A new project the team works in. Null: the project it is instantiated into. */
+            project?: components["schemas"]["TemplateProject"] | null;
         };
         /**
          * @description A terminal's identifier.
@@ -10281,6 +11189,57 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    template_save_team: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Platform team",
+                 *       "note": "Saved from the platform team.",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "template": "platform-team"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The new template's description. Ignored for a new version. */
+                    description?: string | null;
+                    /** @description The new template's name. Defaults to the team's. Ignored for a new version. */
+                    name?: string | null;
+                    /** @description What changed in this version. */
+                    note?: string | null;
+                    /**
+                     * @description The template's slug. A template of the organization with this slug gets a new version;
+                     *     otherwise a new template is created.
+                     */
+                    template: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Save a team as a template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     team_update: {
         parameters: {
             query?: never;
@@ -10375,6 +11334,558 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaitListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_import_apply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "file": {
+                 *         "format": 1,
+                 *         "root": {
+                 *           "template": "docs",
+                 *           "version": 1
+                 *         },
+                 *         "templates": [
+                 *           {
+                 *             "name": "Documentation",
+                 *             "slug": "docs",
+                 *             "versions": [
+                 *               {
+                 *                 "node": {
+                 *                   "grants": [],
+                 *                   "harness": "codex",
+                 *                   "lead": {
+                 *                     "effort": "low",
+                 *                     "model": "gpt-6-luna",
+                 *                     "name": "Quill"
+                 *                   },
+                 *                   "name": "Docs",
+                 *                   "repo_access": "write"
+                 *                 },
+                 *                 "version": 1
+                 *               }
+                 *             ]
+                 *           }
+                 *         ]
+                 *       },
+                 *       "preview_hash": "0a76d05fc6e3e8f7b10daa6ff398f673fde6089da6b4f48d341227852f82fcfe"
+                 *     }
+                 */
+                "application/json": components["schemas"]["TemplateImportApplyInput"];
+            };
+        };
+        responses: {
+            /** @description Import a template file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateImport"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_import_preview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "file": {
+                 *         "format": 1,
+                 *         "root": {
+                 *           "template": "docs",
+                 *           "version": 1
+                 *         },
+                 *         "templates": [
+                 *           {
+                 *             "description": "Keeps the documentation current.",
+                 *             "name": "Documentation",
+                 *             "slug": "docs",
+                 *             "versions": [
+                 *               {
+                 *                 "node": {
+                 *                   "disciplines": [
+                 *                     "documentation"
+                 *                   ],
+                 *                   "grants": [],
+                 *                   "harness": "codex",
+                 *                   "lead": {
+                 *                     "effort": "low",
+                 *                     "model": "gpt-6-luna",
+                 *                     "name": "Quill"
+                 *                   },
+                 *                   "name": "Docs",
+                 *                   "repo_access": "write"
+                 *                 },
+                 *                 "version": 1
+                 *               }
+                 *             ]
+                 *           }
+                 *         ]
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["TemplateImportPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Preview importing a template file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Include archived templates. Defaults to false.
+                 * @example false
+                 */
+                include_archived?: boolean | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List team templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatePage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_create: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "description": "A product team over a development team.",
+                 *       "name": "Product",
+                 *       "slug": "product",
+                 *       "version": {
+                 *         "children": [
+                 *           {
+                 *             "key": "development",
+                 *             "max_total": 2,
+                 *             "min_standing": 1,
+                 *             "template": "development-codex",
+                 *             "version": 1
+                 *           }
+                 *         ],
+                 *         "node": {
+                 *           "disciplines": [
+                 *             "product"
+                 *           ],
+                 *           "grants": [
+                 *             {
+                 *               "capability": "staffing"
+                 *             }
+                 *           ],
+                 *           "harness": "claude_code",
+                 *           "lead": {
+                 *             "effort": "low",
+                 *             "model": "haiku",
+                 *             "name": "Wren"
+                 *           },
+                 *           "name": "Product",
+                 *           "repo_access": "read"
+                 *         }
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["TemplateCreateInput"];
+            };
+        };
+        responses: {
+            /** @description Create a team template */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_get: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The version. Defaults to the current one.
+                 * @example 1
+                 */
+                version?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "template": "research"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Archive a team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_export: {
+        parameters: {
+            query?: {
+                /** @description The version. Defaults to the current one. */
+                version?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Export a team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportedTemplate"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_instantiate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "preview_hash": "a121932bc4f5a367da6a1e91eb97bee67d8dfdd769d69d919ee07b2fde4a32fd",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "reports_to_member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "responsible_member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "slug": "codex-development",
+                 *       "template": "development-codex"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The root team's name. */
+                    name?: string | null;
+                    /** @description The team the root team reports to. */
+                    parent_team_id?: components["schemas"]["TeamId"] | null;
+                    /** @description The hash of the preview that was shown. */
+                    preview_hash: string;
+                    /** @description The project the root team works in. */
+                    project_id?: components["schemas"]["ProjectId"] | null;
+                    /** @description The member the root team reports to. */
+                    reports_to_member_id?: components["schemas"]["MemberId"] | null;
+                    /** @description The member whose accounts pay for the teams' runs. */
+                    responsible_member_id?: components["schemas"]["MemberId"] | null;
+                    /** @description The root team's slug. */
+                    slug?: string | null;
+                    /** @description Runs every team created on this pool. */
+                    target_pool?: string | null;
+                    /** @description Runs every team created on this worker. */
+                    target_worker_id?: components["schemas"]["WorkerId"] | null;
+                    /**
+                     * Format: uint32
+                     * @description The version. Defaults to the current one.
+                     */
+                    version?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Instantiate a team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateInstantiation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_instantiate_preview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "template": "gremlet"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The root team's name. Defaults to the template's. */
+                    name?: string | null;
+                    /** @description The team the root team reports to, in any project. Not with reports_to_member_id. */
+                    parent_team_id?: components["schemas"]["TeamId"] | null;
+                    /**
+                     * @description The project the root team works in. Leave it out when the root version declares a
+                     *     project of its own.
+                     */
+                    project_id?: components["schemas"]["ProjectId"] | null;
+                    /** @description The member the root team reports to. Defaults to the caller. */
+                    reports_to_member_id?: components["schemas"]["MemberId"] | null;
+                    /** @description The member whose accounts pay for the teams' runs. Defaults to the caller. */
+                    responsible_member_id?: components["schemas"]["MemberId"] | null;
+                    /** @description The root team's slug. Defaults to the template's, or one made from the name. */
+                    slug?: string | null;
+                    /** @description Runs every team created on this pool. Not with target_worker_id. */
+                    target_pool?: string | null;
+                    /** @description Runs every team created on this worker. Not with target_pool. */
+                    target_worker_id?: components["schemas"]["WorkerId"] | null;
+                    /**
+                     * Format: uint32
+                     * @description The version. Defaults to the current one.
+                     */
+                    version?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Preview instantiating a team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstantiatePreview"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_publish: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "template": "research",
+                 *       "version": {
+                 *         "children": [
+                 *           {
+                 *             "key": "development",
+                 *             "max_total": 2,
+                 *             "min_standing": 1,
+                 *             "template": "development-codex",
+                 *             "version": 1
+                 *           }
+                 *         ],
+                 *         "node": {
+                 *           "disciplines": [
+                 *             "research"
+                 *           ],
+                 *           "grants": [
+                 *             {
+                 *               "capability": "staffing"
+                 *             }
+                 *           ],
+                 *           "harness": "claude_code",
+                 *           "lead": {
+                 *             "effort": "low",
+                 *             "model": "haiku",
+                 *             "name": "Wren"
+                 *           },
+                 *           "name": "Research",
+                 *           "repo_access": "read"
+                 *         },
+                 *         "note": "A development team stands under research."
+                 *       }
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The next version: the team, the project, and the child entries as a whole. */
+                    version: components["schemas"]["TemplateVersionInput"];
+                };
+            };
+        };
+        responses: {
+            /** @description Publish a version of a team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    template_restore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The template's slug. */
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "template": "research"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Restore an archived team template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateDetail"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -1,0 +1,136 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT c.id, c.parent_version_id, c.key, c.position, t.slug AS child_slug,\n                v.version AS child_version, c.child_version_id, c.min_standing, c.max_total,\n                c.project\n            FROM team_template_child c\n            JOIN team_template_version v ON v.id = c.child_version_id\n            JOIN team_template t ON t.id = c.child_template_id\n            WHERE c.parent_version_id = $1\n            ORDER BY c.position\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_version_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "parent_version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "child_slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "child_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "child_version_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "child_version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "min_standing",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "min_standing"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "max_total",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "max_total"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "project",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template_child",
+            "name": "project"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bfe9d63e5003a86525570091c15798b4d81b7eaf2271910d18a7c17b646d1d15"
+}

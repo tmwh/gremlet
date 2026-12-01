@@ -564,6 +564,33 @@
         ],
         "type": "object"
       },
+      "AppliedDefault": {
+        "description": "A value Gremlet fills in for a field the template does not state.",
+        "properties": {
+          "field": {
+            "description": "The field, such as repo_access or lead.model.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The team it applies to: its path in the tree.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why this value.",
+            "type": "string"
+          },
+          "value": {
+            "description": "The value. Null: the harness's own."
+          }
+        },
+        "required": [
+          "path",
+          "field",
+          "value",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Approval": {
         "description": "A call a team made under a gate, or a harness prompt, stored until a person decides.",
         "properties": {
@@ -1953,6 +1980,72 @@
         ],
         "type": "string"
       },
+      "ChildEntry": {
+        "description": "A child entry as a version shows it.",
+        "properties": {
+          "key": {
+            "description": "The entry's handle.",
+            "type": "string"
+          },
+          "latest_version": {
+            "description": "The newest version of the child template: a newer one exists when it is greater.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_total": {
+            "description": "How many teams of it may report to one team.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_standing": {
+            "description": "How many teams of it an instantiation creates.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ChildProject",
+            "description": "inherit or own."
+          },
+          "template": {
+            "description": "The child template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The pinned version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "template",
+          "version",
+          "latest_version",
+          "min_standing",
+          "max_total",
+          "project"
+        ],
+        "type": "object"
+      },
+      "ChildProject": {
+        "description": "The project a template's child entry works in (ORG-2).",
+        "oneOf": [
+          {
+            "const": "inherit",
+            "description": "The project of the team it reports to.",
+            "type": "string"
+          },
+          {
+            "const": "own",
+            "description": "A new project that the child's version declares.",
+            "type": "string"
+          }
+        ]
+      },
       "ClientKind": {
         "description": "The kind of client a session belongs to (section 10.1).",
         "oneOf": [
@@ -2827,6 +2920,24 @@
         ],
         "type": "object"
       },
+      "ExportedTemplate": {
+        "description": "A template file and the name to save it under.",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/TemplateFile",
+            "description": "The file's content."
+          },
+          "file_name": {
+            "description": "A file name ending in .gremlet-template.json.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name",
+          "file"
+        ],
+        "type": "object"
+      },
       "FetchShape": {
         "description": "How much of a repository is fetched.",
         "oneOf": [
@@ -2929,6 +3040,81 @@
             "type": "string"
           }
         ]
+      },
+      "FileTemplate": {
+        "additionalProperties": false,
+        "description": "One template in a template file, with the versions the file carries.",
+        "properties": {
+          "description": {
+            "default": "",
+            "description": "What the template is for.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The template's name.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "versions": {
+            "description": "Its versions in the file.",
+            "items": {
+              "$ref": "#/components/schemas/FileVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "versions"
+        ],
+        "type": "object"
+      },
+      "FileVersion": {
+        "additionalProperties": false,
+        "description": "One version in a template file.",
+        "properties": {
+          "children": {
+            "description": "The child entries, in order.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateChild"
+            },
+            "type": "array"
+          },
+          "node": {
+            "$ref": "#/components/schemas/TemplateNode",
+            "description": "The team."
+          },
+          "note": {
+            "description": "What changed in this version.",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateProject"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new project the team works in."
+          },
+          "version": {
+            "description": "The version number, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "node"
+        ],
+        "type": "object"
       },
       "Gate": {
         "description": "A kind of action that needs a person's approval while its gate is on (GOV-3, section 9.5).",
@@ -3723,6 +3909,170 @@
             "type": "string"
           }
         ]
+      },
+      "ImportAction": {
+        "description": "add: the version is new here; skip: it is already here with the same content.",
+        "oneOf": [
+          {
+            "const": "add",
+            "description": "Stored by the import.",
+            "type": "string"
+          },
+          {
+            "const": "skip",
+            "description": "Already stored with the same content.",
+            "type": "string"
+          }
+        ]
+      },
+      "ImportConflict": {
+        "description": "A version the import cannot store.",
+        "properties": {
+          "reason": {
+            "description": "Why it cannot be stored.",
+            "type": "string"
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template",
+          "version",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ImportPreview": {
+        "description": "What an import would store, what it refuses, and the defaults its teams would get.",
+        "properties": {
+          "conflicts": {
+            "description": "Versions that cannot be stored. When there is one, template.import_apply refuses.",
+            "items": {
+              "$ref": "#/components/schemas/ImportConflict"
+            },
+            "type": "array"
+          },
+          "defaults": {
+            "description": "Every value Gremlet would fill in for a field the file leaves out.",
+            "items": {
+              "$ref": "#/components/schemas/AppliedDefault"
+            },
+            "type": "array"
+          },
+          "hash": {
+            "description": "A hash of everything below: template.import_apply refuses when it differs.",
+            "type": "string"
+          },
+          "root": {
+            "$ref": "#/components/schemas/TemplateRef",
+            "description": "The file's root version."
+          },
+          "tree": {
+            "description": "The tree from the root.",
+            "items": {
+              "$ref": "#/components/schemas/PreviewNode"
+            },
+            "type": "array"
+          },
+          "versions": {
+            "description": "Every version of the file, children before their parents.",
+            "items": {
+              "$ref": "#/components/schemas/ImportVersion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "hash",
+          "root",
+          "versions",
+          "conflicts",
+          "tree",
+          "defaults"
+        ],
+        "type": "object"
+      },
+      "ImportVersion": {
+        "description": "A version of the file and what the import does with it.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/ImportAction",
+            "description": "add or skip."
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template",
+          "version",
+          "action"
+        ],
+        "type": "object"
+      },
+      "InstantiatePreview": {
+        "description": "What an instantiation would create, and the defaults it would apply.",
+        "properties": {
+          "defaults": {
+            "description": "Every value filled in for a field the templates do not state.",
+            "items": {
+              "$ref": "#/components/schemas/AppliedDefault"
+            },
+            "type": "array"
+          },
+          "hash": {
+            "description": "A hash of everything below: template.instantiate refuses when it differs.",
+            "type": "string"
+          },
+          "projects": {
+            "description": "The projects the instantiation creates.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateProject"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "The teams in the order they are created: every parent before its children.",
+            "items": {
+              "$ref": "#/components/schemas/PreviewTeam"
+            },
+            "type": "array"
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hash",
+          "template",
+          "version",
+          "teams",
+          "projects",
+          "defaults"
+        ],
+        "type": "object"
       },
       "Issue": {
         "description": "An issue: the unit of work and its record.",
@@ -5852,6 +6202,348 @@
             "type": "string"
           }
         ]
+      },
+      "PreviewAgent": {
+        "description": "An agent of a team in a preview.",
+        "properties": {
+          "effort": {
+            "description": "The reasoning effort. Null: the harness's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "handle": {
+            "description": "The handle in the team.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AgentKind",
+            "description": "lead or subagent."
+          },
+          "model": {
+            "description": "The model. Null: the harness's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "role_description": {
+            "description": "What the agent is for.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "handle",
+          "role_description"
+        ],
+        "type": "object"
+      },
+      "PreviewNode": {
+        "description": "A node of the file's tree: each child entry once, with its count range.",
+        "properties": {
+          "agents": {
+            "description": "The lead first, then the roster.",
+            "items": {
+              "$ref": "#/components/schemas/PreviewAgent"
+            },
+            "type": "array"
+          },
+          "child_key": {
+            "description": "The child entry. Null for the root.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grants": {
+            "description": "The grants the file states.",
+            "items": {
+              "$ref": "#/components/schemas/TeamGrant"
+            },
+            "type": "array"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness."
+          },
+          "max_total": {
+            "description": "The entry's maximum. Null for the root.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "min_standing": {
+            "description": "The entry's standing minimum. Null for the root.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The team's name.",
+            "type": "string"
+          },
+          "parent_path": {
+            "description": "The path of the node above. Null for the root.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The chain of entry keys from the root template's slug, joined by slashes.",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateProject"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new project the node works in. Null: its parent's, or for the root the project it\nis instantiated into."
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The repository access the file states. Null: not stated."
+          },
+          "rules": {
+            "description": "The keys of the rules it carries.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "target_pool": {
+            "description": "The pool the file states. Null: not stated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "template",
+          "version",
+          "name",
+          "harness",
+          "grants",
+          "agents",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "PreviewProject": {
+        "description": "A project a preview places a team in.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project's identifier. Null for a project the instantiation creates."
+          },
+          "key": {
+            "description": "The prefix of its issue keys.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Its name.",
+            "type": "string"
+          },
+          "new": {
+            "description": "True for a project the instantiation creates.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "new"
+        ],
+        "type": "object"
+      },
+      "PreviewTeam": {
+        "description": "A team an instantiation creates.",
+        "properties": {
+          "agents": {
+            "description": "The lead first, then the roster.",
+            "items": {
+              "$ref": "#/components/schemas/PreviewAgent"
+            },
+            "type": "array"
+          },
+          "child_key": {
+            "description": "The child entry of the parent's template it fills. Null for the root.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "children": {
+            "description": "Its child entries, with their count ranges and projects.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateChild"
+            },
+            "type": "array"
+          },
+          "grants": {
+            "description": "The capability groups it gets.",
+            "items": {
+              "$ref": "#/components/schemas/TeamGrant"
+            },
+            "type": "array"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness."
+          },
+          "key": {
+            "description": "The project key, a slash, and the slug.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "parent_path": {
+            "description": "The path of the team it reports to. Null for the root.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team a root team reports to. Null otherwise."
+          },
+          "path": {
+            "description": "The chain of team slugs from the root, joined by slashes.",
+            "type": "string"
+          },
+          "project": {
+            "$ref": "#/components/schemas/PreviewProject",
+            "description": "The project it works in."
+          },
+          "repo_access": {
+            "$ref": "#/components/schemas/RepoAccess",
+            "description": "What it may do to the project's repositories."
+          },
+          "reports_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member a root team reports to. Null for a team that reports to a team."
+          },
+          "responsible_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member whose accounts pay for its runs."
+          },
+          "rules": {
+            "description": "The keys of the rules it owns.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "description": "The handle in its project.",
+            "type": "string"
+          },
+          "target_pool": {
+            "description": "The pool it runs on. Null with no worker: the project's default pool.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker it runs on, if one is named."
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The template's version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path",
+          "template",
+          "version",
+          "name",
+          "slug",
+          "key",
+          "project",
+          "harness",
+          "repo_access",
+          "responsible_member_id",
+          "grants",
+          "agents",
+          "rules",
+          "children"
+        ],
+        "type": "object"
       },
       "Problem": {
         "description": "An RFC 9457 problem document with a stable error code.",
@@ -9148,6 +9840,17 @@
             ],
             "description": "The worker the team runs on. Null: the pool decides."
           },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamTemplate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template version the team was instantiated from. Null for a team made from scratch."
+          },
           "updated_at": {
             "description": "When the team last changed.",
             "format": "date-time",
@@ -9646,6 +10349,33 @@
         "pattern": "^tsn_[0-9a-f]{32}$",
         "type": "string"
       },
+      "TeamTemplate": {
+        "description": "The template version a team was instantiated from.",
+        "properties": {
+          "child_key": {
+            "description": "The child entry of its parent's template the team fills. Null for the root of an\ninstantiation.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version it was instantiated from. A later version does not reach the team.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template",
+          "version"
+        ],
+        "type": "object"
+      },
       "TeamUpdateInput": {
         "additionalProperties": false,
         "description": "Changes to a team. Fields left out stay as they are.",
@@ -9791,6 +10521,1066 @@
         },
         "required": [
           "team_id"
+        ],
+        "type": "object"
+      },
+      "Template": {
+        "description": "A team template.",
+        "properties": {
+          "archived_at": {
+            "description": "When it was archived. An archived template is not instantiated.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the template was stored. Null for a built-in template.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_version": {
+            "description": "The version instantiation uses unless asked for another.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": {
+            "description": "What the template is for.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The template's handle, unique in the organization.",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TemplateSource",
+            "description": "builtin, imported, or authored. A built-in template is read-only."
+          },
+          "updated_at": {
+            "description": "When it last changed. Null for a built-in template.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versions": {
+            "description": "Every version, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateVersionInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "description",
+          "source",
+          "current_version",
+          "versions"
+        ],
+        "type": "object"
+      },
+      "TemplateArchiveInput": {
+        "additionalProperties": false,
+        "description": "The template to archive or restore.",
+        "properties": {
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
+      "TemplateChild": {
+        "additionalProperties": false,
+        "description": "A child entry: another template at a pinned version, the teams of it that stand under this\none, and the project they work in.",
+        "properties": {
+          "key": {
+            "description": "The entry's handle, unique in the version.",
+            "type": "string"
+          },
+          "max_total": {
+            "description": "How many teams of it may report to one team, standing and hired on demand together,\n1 to 100 and at least min_standing.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_standing": {
+            "description": "How many teams of it an instantiation creates, 0 to 20.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "project": {
+            "$ref": "#/components/schemas/ChildProject",
+            "default": "inherit",
+            "description": "inherit (the default): the parent's project; own: the project the child's version\ndeclares."
+          },
+          "template": {
+            "description": "The child template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The child template's pinned version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "template",
+          "version",
+          "min_standing",
+          "max_total"
+        ],
+        "type": "object"
+      },
+      "TemplateCreateInput": {
+        "additionalProperties": false,
+        "description": "A new template and its first version.",
+        "properties": {
+          "description": {
+            "description": "What the template is for, at most 2000 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The display name, 1 to 200 characters.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The template's handle, unique in the organization: lowercase letters, digits, and\nhyphens. The built-in slugs are taken.",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/TemplateVersionInput",
+            "description": "Version 1."
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "TemplateDetail": {
+        "description": "A template with one version's content.",
+        "properties": {
+          "archived_at": {
+            "description": "When it was archived. An archived template is not instantiated.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the template was stored. Null for a built-in template.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_version": {
+            "description": "The version instantiation uses unless asked for another.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": {
+            "description": "What the template is for.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The display name.",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The template's handle, unique in the organization.",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/TemplateSource",
+            "description": "builtin, imported, or authored. A built-in template is read-only."
+          },
+          "updated_at": {
+            "description": "When it last changed. Null for a built-in template.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "$ref": "#/components/schemas/TemplateVersion",
+            "description": "The version asked for, or the current one."
+          },
+          "versions": {
+            "description": "Every version, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateVersionInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "description",
+          "source",
+          "current_version",
+          "versions",
+          "version"
+        ],
+        "type": "object"
+      },
+      "TemplateExportInput": {
+        "additionalProperties": false,
+        "description": "The template version to export.",
+        "properties": {
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version. Defaults to the current one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
+      "TemplateFile": {
+        "additionalProperties": false,
+        "description": "A template file: a root version and its whole closure, with secrets, accounts, members,\nand memory left out. The file is one JSON document, saved as .gremlet-template.json.",
+        "properties": {
+          "format": {
+            "description": "The file format: 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "root": {
+            "$ref": "#/components/schemas/TemplateRef",
+            "description": "The version the file is about."
+          },
+          "templates": {
+            "description": "Every template the root's closure reaches, with exactly the versions it reaches.",
+            "items": {
+              "$ref": "#/components/schemas/FileTemplate"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "root",
+          "templates"
+        ],
+        "type": "object"
+      },
+      "TemplateGetInput": {
+        "additionalProperties": false,
+        "description": "The template and version to read.",
+        "properties": {
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version. Defaults to the current one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
+      "TemplateImport": {
+        "description": "What an import stored.",
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/ImportPreview",
+            "description": "The preview it applied."
+          },
+          "templates": {
+            "description": "Every template the file holds, as it now is.",
+            "items": {
+              "$ref": "#/components/schemas/Template"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "templates",
+          "preview"
+        ],
+        "type": "object"
+      },
+      "TemplateImportApplyInput": {
+        "additionalProperties": false,
+        "description": "The file and the preview that was shown.",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/TemplateFile",
+            "description": "The template file."
+          },
+          "preview_hash": {
+            "description": "The hash of the preview that was shown.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "preview_hash"
+        ],
+        "type": "object"
+      },
+      "TemplateImportPreviewInput": {
+        "additionalProperties": false,
+        "description": "The file to read.",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/TemplateFile",
+            "description": "The template file."
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "type": "object"
+      },
+      "TemplateInstantiateInput": {
+        "additionalProperties": false,
+        "description": "An instantiation as its preview showed it.",
+        "properties": {
+          "name": {
+            "description": "The root team's name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team the root team reports to."
+          },
+          "preview_hash": {
+            "description": "The hash of the preview that was shown.",
+            "type": "string"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project the root team works in."
+          },
+          "reports_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member the root team reports to."
+          },
+          "responsible_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member whose accounts pay for the teams' runs."
+          },
+          "slug": {
+            "description": "The root team's slug.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "Runs every team created on this pool.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs every team created on this worker."
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version. Defaults to the current one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "template",
+          "preview_hash"
+        ],
+        "type": "object"
+      },
+      "TemplateInstantiatePreviewInput": {
+        "additionalProperties": false,
+        "description": "Where and how a template is instantiated.",
+        "properties": {
+          "name": {
+            "description": "The root team's name. Defaults to the template's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team the root team reports to, in any project. Not with reports_to_member_id."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project the root team works in. Leave it out when the root version declares a\nproject of its own."
+          },
+          "reports_to_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member the root team reports to. Defaults to the caller."
+          },
+          "responsible_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member whose accounts pay for the teams' runs. Defaults to the caller."
+          },
+          "slug": {
+            "description": "The root team's slug. Defaults to the template's, or one made from the name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "Runs every team created on this pool. Not with target_worker_id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs every team created on this worker. Not with target_pool."
+          },
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version. Defaults to the current one.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "template"
+        ],
+        "type": "object"
+      },
+      "TemplateInstantiation": {
+        "description": "What an instantiation created.",
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/InstantiatePreview",
+            "description": "The preview it applied."
+          },
+          "projects": {
+            "description": "The projects it created.",
+            "items": {
+              "$ref": "#/components/schemas/Project"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "The teams, in the order of the preview.",
+            "items": {
+              "$ref": "#/components/schemas/Team"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "teams",
+          "projects",
+          "preview"
+        ],
+        "type": "object"
+      },
+      "TemplateListInput": {
+        "additionalProperties": false,
+        "description": "Which templates to list.",
+        "properties": {
+          "include_archived": {
+            "description": "Include archived templates. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TemplateNode": {
+        "additionalProperties": false,
+        "description": "One team as a template version states it. A field left out is not stated: instantiation\nfills it in and lists it among the defaults it applied.",
+        "properties": {
+          "disciplines": {
+            "description": "The disciplines the team works in, such as engineering.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "grants": {
+            "description": "The capability groups the team gets beyond the defaults. Not stated: none. staffing\nneeds child entries.",
+            "items": {
+              "$ref": "#/components/schemas/TeamGrant"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness every agent of the team runs on."
+          },
+          "harness_version_pin": {
+            "description": "Pins the harness version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructions": {
+            "description": "Instructions for the whole team. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead": {
+            "$ref": "#/components/schemas/AgentSpec",
+            "description": "The team's lead."
+          },
+          "name": {
+            "description": "The team's display name, 1 to 200 characters.",
+            "type": "string"
+          },
+          "purpose": {
+            "description": "What the team is for.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "repo_access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoAccess"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the team may do to its project's repositories. Not stated: none."
+          },
+          "roster": {
+            "description": "The subagents. Empty makes a one-agent team.",
+            "items": {
+              "$ref": "#/components/schemas/AgentSpec"
+            },
+            "type": "array"
+          },
+          "rules": {
+            "description": "Rules the team owns.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateRule"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "description": "The team's handle in its project. Defaults to one made from the name.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "The pool the team runs on. Not stated: the project's default pool.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "harness",
+          "lead"
+        ],
+        "type": "object"
+      },
+      "TemplatePage": {
+        "description": "Every template the organization can instantiate.",
+        "properties": {
+          "items": {
+            "description": "The organization's templates by slug, then the built-in ones.",
+            "items": {
+              "$ref": "#/components/schemas/Template"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "TemplateProject": {
+        "additionalProperties": false,
+        "description": "A new project a node works in, created when the node is instantiated.",
+        "properties": {
+          "instructions": {
+            "description": "Instructions every team in the project reads. Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "The prefix of its issue keys: 1 to 10 uppercase letters and digits, from a letter.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The project's name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "key"
+        ],
+        "type": "object"
+      },
+      "TemplatePublishInput": {
+        "additionalProperties": false,
+        "description": "The template and its next version.",
+        "properties": {
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/TemplateVersionInput",
+            "description": "The next version: the team, the project, and the child entries as a whole."
+          }
+        },
+        "required": [
+          "template",
+          "version"
+        ],
+        "type": "object"
+      },
+      "TemplateRef": {
+        "additionalProperties": false,
+        "description": "A template at one version.",
+        "properties": {
+          "template": {
+            "description": "The template's slug.",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "template",
+          "version"
+        ],
+        "type": "object"
+      },
+      "TemplateRule": {
+        "additionalProperties": false,
+        "description": "A rule the team owns from its first run, in the fields of a platform rule.",
+        "properties": {
+          "body": {
+            "default": "",
+            "description": "The text, at most 32 KiB. Required unless enabled is false.",
+            "type": "string"
+          },
+          "description": {
+            "description": "One line of 1 to 200 characters: the rule's title and its line in an index.",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "description": "False makes the rule switch off broader rules with its key. Defaults to true.",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "1 to 60 lowercase letters, digits, and single hyphens, unique in the node.",
+            "type": "string"
+          },
+          "load_mode": {
+            "$ref": "#/components/schemas/LoadMode",
+            "description": "always, index, or trigger."
+          },
+          "selector": {
+            "$ref": "#/components/schemas/TemplateSelector",
+            "default": {},
+            "description": "Who gets the rule. A dimension left out matches everything."
+          }
+        },
+        "required": [
+          "key",
+          "description",
+          "load_mode"
+        ],
+        "type": "object"
+      },
+      "TemplateSaveTeamInput": {
+        "additionalProperties": false,
+        "description": "The team to save and the template to save it as.",
+        "properties": {
+          "description": {
+            "description": "The new template's description. Ignored for a new version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The new template's name. Defaults to the team's. Ignored for a new version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "What changed in this version.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team."
+          },
+          "template": {
+            "description": "The template's slug. A template of the organization with this slug gets a new version;\notherwise a new template is created.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "template"
+        ],
+        "type": "object"
+      },
+      "TemplateSelector": {
+        "additionalProperties": false,
+        "description": "Which agents a rule of a template reaches. Teams are not named: a template does not know\nthe teams it will be instantiated as.",
+        "properties": {
+          "disciplines": {
+            "description": "Discipline tags, such as engineering.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "Issue labels, compared without case.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "paths": {
+            "description": "Globs relative to the repository root; only with the load mode trigger.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "roles": {
+            "description": "Roster handles; lead is the team's lead.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TemplateSource": {
+        "description": "Where a team template comes from (section 9.11).",
+        "oneOf": [
+          {
+            "const": "builtin",
+            "description": "Shipped with Gremlet and read-only.",
+            "type": "string"
+          },
+          {
+            "const": "imported",
+            "description": "Brought in from a template file.",
+            "type": "string"
+          },
+          {
+            "const": "authored",
+            "description": "Written in this organization.",
+            "type": "string"
+          }
+        ]
+      },
+      "TemplateVersion": {
+        "description": "One version's content.",
+        "properties": {
+          "children": {
+            "description": "The child entries, in order.",
+            "items": {
+              "$ref": "#/components/schemas/ChildEntry"
+            },
+            "type": "array"
+          },
+          "node": {
+            "$ref": "#/components/schemas/TemplateNode",
+            "description": "The team."
+          },
+          "note": {
+            "description": "What changed in this version.",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateProject"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new project the team works in. Null: the project it is instantiated into."
+          },
+          "version": {
+            "description": "The version number.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "note",
+          "node",
+          "children"
+        ],
+        "type": "object"
+      },
+      "TemplateVersionInfo": {
+        "description": "A version of a template, as a template lists it.",
+        "properties": {
+          "note": {
+            "description": "What changed in this version.",
+            "type": "string"
+          },
+          "published_at": {
+            "description": "When it was published. Null for a built-in template.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "published_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who published it. Null for a built-in or an imported version."
+          },
+          "team_ids": {
+            "description": "The active teams instantiated from this version.",
+            "items": {
+              "$ref": "#/components/schemas/TeamId"
+            },
+            "type": "array"
+          },
+          "version": {
+            "description": "The version number.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "note",
+          "team_ids"
+        ],
+        "type": "object"
+      },
+      "TemplateVersionInput": {
+        "additionalProperties": false,
+        "description": "A version's content, as create, publish, and the template file state it.",
+        "properties": {
+          "children": {
+            "description": "The child entries, in order.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateChild"
+            },
+            "type": "array"
+          },
+          "node": {
+            "$ref": "#/components/schemas/TemplateNode",
+            "description": "The team."
+          },
+          "note": {
+            "description": "What changed in this version, at most 2000 characters.",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateProject"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A new project the team works in. Null: the project it is instantiated into."
+          }
+        },
+        "required": [
+          "node"
         ],
         "type": "object"
       },
@@ -19667,6 +21457,104 @@
         "x-gremlet-effect": "read"
       }
     },
+    "/v1/teams/{team_id}/save-as-template": {
+      "post": {
+        "description": "Saves a team as a new template, or as the next version of one of the organization's templates: its name, purpose, harness, disciplines, instructions, repository access, pool, grants, lead and roster, and the rules it owns. The child entries are those of the version the team was instantiated from, if any. Avatars, the worker, the members, and memory are not saved. Owners and admins only.",
+        "operationId": "template_save_team",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "name": "Platform team",
+                "note": "Saved from the platform team.",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "template": "platform-team"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The team to save and the template to save it as.",
+                "properties": {
+                  "description": {
+                    "description": "The new template's description. Ignored for a new version.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "description": "The new template's name. Defaults to the team's. Ignored for a new version.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "note": {
+                    "description": "What changed in this version.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "template": {
+                    "description": "The template's slug. A template of the organization with this slug gets a new version;\notherwise a new template is created.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Save a team as a template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Save a team as a template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/teams/{team_id}/update": {
       "post": {
         "description": "Changes a team's name, purpose, harness, disciplines, instructions, repository access, target, responsible member, visibility, settings, or grants and returns it with its roster. Fields left out stay as they are. The team's configuration revision rises and the change takes effect at its next run. Use team.move to change whom it reports to. Owners and admins only.",
@@ -19915,6 +21803,996 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/template-imports": {
+      "post": {
+        "description": "Stores the versions of a template file exactly as its preview showed them: a new template is imported, and a template the organization has gets the versions it lacks. Refused with a conflict when the file has conflicts or anything changed since the preview with this hash. Owners and admins only.",
+        "operationId": "template_import_apply",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "file": {
+                  "format": 1,
+                  "root": {
+                    "template": "docs",
+                    "version": 1
+                  },
+                  "templates": [
+                    {
+                      "name": "Documentation",
+                      "slug": "docs",
+                      "versions": [
+                        {
+                          "node": {
+                            "grants": [],
+                            "harness": "codex",
+                            "lead": {
+                              "effort": "low",
+                              "model": "gpt-6-luna",
+                              "name": "Quill"
+                            },
+                            "name": "Docs",
+                            "repo_access": "write"
+                          },
+                          "version": 1
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "preview_hash": "0a76d05fc6e3e8f7b10daa6ff398f673fde6089da6b4f48d341227852f82fcfe"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TemplateImportApplyInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateImport"
+                }
+              }
+            },
+            "description": "Import a template file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Import a template file",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/template-imports/preview": {
+      "post": {
+        "description": "Checks a template file and shows what importing it would do, without storing anything: the resolved tree with each child entry's count range and project, each team's harness, agents and models, repository access, pool, and grants as the file states them, every version it adds or skips, every conflict, and every default Gremlet would apply for a field the file leaves out. A reference cycle and an incomplete closure are refused. Pass its hash to template.import_apply.",
+        "operationId": "template_import_preview",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "file": {
+                  "format": 1,
+                  "root": {
+                    "template": "docs",
+                    "version": 1
+                  },
+                  "templates": [
+                    {
+                      "description": "Keeps the documentation current.",
+                      "name": "Documentation",
+                      "slug": "docs",
+                      "versions": [
+                        {
+                          "node": {
+                            "disciplines": [
+                              "documentation"
+                            ],
+                            "grants": [],
+                            "harness": "codex",
+                            "lead": {
+                              "effort": "low",
+                              "model": "gpt-6-luna",
+                              "name": "Quill"
+                            },
+                            "name": "Docs",
+                            "repo_access": "write"
+                          },
+                          "version": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TemplateImportPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            },
+            "description": "Preview importing a template file"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview importing a template file",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/templates": {
+      "get": {
+        "description": "Lists the organization's team templates by slug and then the built-in ones, each with its versions and the active teams instantiated from each version. Archived templates are left out unless asked for.",
+        "operationId": "template_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Include archived templates. Defaults to false.",
+            "example": false,
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include archived templates. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatePage"
+                }
+              }
+            },
+            "description": "List team templates"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List team templates",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Creates a team template with its first version and returns it. A version is one team and its child entries, which name other templates at pinned versions; a template that would contain itself is refused. Owners and admins only.",
+        "operationId": "template_create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "description": "A product team over a development team.",
+                "name": "Product",
+                "slug": "product",
+                "version": {
+                  "children": [
+                    {
+                      "key": "development",
+                      "max_total": 2,
+                      "min_standing": 1,
+                      "template": "development-codex",
+                      "version": 1
+                    }
+                  ],
+                  "node": {
+                    "disciplines": [
+                      "product"
+                    ],
+                    "grants": [
+                      {
+                        "capability": "staffing"
+                      }
+                    ],
+                    "harness": "claude_code",
+                    "lead": {
+                      "effort": "low",
+                      "model": "haiku",
+                      "name": "Wren"
+                    },
+                    "name": "Product",
+                    "repo_access": "read"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCreateInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Create a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/templates/{template}": {
+      "get": {
+        "description": "Returns a team template with one version's content: the team it describes and its child entries, each with the newest version of the child template.",
+        "operationId": "template_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version. Defaults to the current one.",
+            "example": 1,
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "The version. Defaults to the current one.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Get a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/templates/{template}/archive": {
+      "post": {
+        "description": "Archives a template: it leaves the list and is not instantiated, while the teams made from it and the templates that point at its versions keep working. template.restore brings it back. A built-in template is refused. Owners and admins only.",
+        "operationId": "template_archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "template": "research"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The template to archive or restore.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Archive a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Archive a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/templates/{template}/export": {
+      "get": {
+        "description": "Returns a template file: one JSON document with the version, every template version its tree reaches, and the rules they carry. Secrets, accounts, members, workers, and memory are never in it.",
+        "operationId": "template_export",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The version. Defaults to the current one.",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "The version. Defaults to the current one.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportedTemplate"
+                }
+              }
+            },
+            "description": "Export a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Export a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/templates/{template}/instantiate": {
+      "post": {
+        "description": "Creates the teams of a template version's subtree exactly as its preview showed them: the root team where it is placed, and under it the standing minimum of each child entry, with their reporting lines, any projects the versions declare, and the rules the templates carry. Each team records its version and the defaults it got. Refused with a conflict when anything changed since the preview with this hash. Owners and admins only.",
+        "operationId": "template_instantiate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "preview_hash": "a121932bc4f5a367da6a1e91eb97bee67d8dfdd769d69d919ee07b2fde4a32fd",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "reports_to_member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "responsible_member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "slug": "codex-development",
+                "template": "development-codex"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "An instantiation as its preview showed it.",
+                "properties": {
+                  "name": {
+                    "description": "The root team's name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parent_team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The team the root team reports to."
+                  },
+                  "preview_hash": {
+                    "description": "The hash of the preview that was shown.",
+                    "type": "string"
+                  },
+                  "project_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ProjectId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The project the root team works in."
+                  },
+                  "reports_to_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member the root team reports to."
+                  },
+                  "responsible_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member whose accounts pay for the teams' runs."
+                  },
+                  "slug": {
+                    "description": "The root team's slug.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_pool": {
+                    "description": "Runs every team created on this pool.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_worker_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WorkerId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Runs every team created on this worker."
+                  },
+                  "version": {
+                    "description": "The version. Defaults to the current one.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "preview_hash"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateInstantiation"
+                }
+              }
+            },
+            "description": "Instantiate a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Instantiate a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/templates/{template}/instantiate-preview": {
+      "post": {
+        "description": "Shows what instantiating a template version would create, without creating anything: every standing team of its subtree with its reporting line, project, harness, agents and models, worker or pool, grants, and repository access, any project a version declares, and every default Gremlet would apply for a field the templates leave out. Pass its hash to template.instantiate.",
+        "operationId": "template_instantiate_preview",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "template": "gremlet"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Where and how a template is instantiated.",
+                "properties": {
+                  "name": {
+                    "description": "The root team's name. Defaults to the template's.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parent_team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The team the root team reports to, in any project. Not with reports_to_member_id."
+                  },
+                  "project_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ProjectId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The project the root team works in. Leave it out when the root version declares a\nproject of its own."
+                  },
+                  "reports_to_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member the root team reports to. Defaults to the caller."
+                  },
+                  "responsible_member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member whose accounts pay for the teams' runs. Defaults to the caller."
+                  },
+                  "slug": {
+                    "description": "The root team's slug. Defaults to the template's, or one made from the name.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_pool": {
+                    "description": "Runs every team created on this pool. Not with target_worker_id.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "target_worker_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/WorkerId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Runs every team created on this worker. Not with target_pool."
+                  },
+                  "version": {
+                    "description": "The version. Defaults to the current one.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstantiatePreview"
+                }
+              }
+            },
+            "description": "Preview instantiating a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview instantiating a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/templates/{template}/publish": {
+      "post": {
+        "description": "Publishes the next version of a template, child entries included, makes it the current one, and returns it. Published versions never change, and teams already instantiated keep the version they came from. A built-in template is refused. Owners and admins only.",
+        "operationId": "template_publish",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "template": "research",
+                "version": {
+                  "children": [
+                    {
+                      "key": "development",
+                      "max_total": 2,
+                      "min_standing": 1,
+                      "template": "development-codex",
+                      "version": 1
+                    }
+                  ],
+                  "node": {
+                    "disciplines": [
+                      "research"
+                    ],
+                    "grants": [
+                      {
+                        "capability": "staffing"
+                      }
+                    ],
+                    "harness": "claude_code",
+                    "lead": {
+                      "effort": "low",
+                      "model": "haiku",
+                      "name": "Wren"
+                    },
+                    "name": "Research",
+                    "repo_access": "read"
+                  },
+                  "note": "A development team stands under research."
+                }
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The template and its next version.",
+                "properties": {
+                  "version": {
+                    "$ref": "#/components/schemas/TemplateVersionInput",
+                    "description": "The next version: the team, the project, and the child entries as a whole."
+                  }
+                },
+                "required": [
+                  "version"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Publish a version of a team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Publish a version of a team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/templates/{template}/restore": {
+      "post": {
+        "description": "Brings an archived template back into the list, where it can be instantiated again. Restoring a template that is not archived changes nothing. Owners and admins only.",
+        "operationId": "template_restore",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The template's slug.",
+            "in": "path",
+            "name": "template",
+            "required": true,
+            "schema": {
+              "description": "The template's slug.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "template": "research"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The template to archive or restore.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateDetail"
+                }
+              }
+            },
+            "description": "Restore an archived team template"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Restore an archived team template",
+        "tags": [
+          "template"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/usage": {

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team_template\n            SET archived_at = CASE WHEN $2 THEN coalesce(archived_at, now()) END, updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "235c435e1af72b806a5a3878f63d8870ac00035f1bbe5ff6b061797770b0a0fa"
+}

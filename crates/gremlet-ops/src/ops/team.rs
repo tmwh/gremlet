@@ -24,9 +24,9 @@ use crate::operation::{
 };
 use crate::platform::internal;
 
-const NAME_MAX_CHARS: usize = 200;
-const PURPOSE_MAX_CHARS: usize = 2000;
-const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
+pub(super) const NAME_MAX_CHARS: usize = 200;
+pub(super) const PURPOSE_MAX_CHARS: usize = 2000;
+pub(super) const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
 /// The range of a team's compaction threshold, in tokens (D69).
 const COMPACTION_THRESHOLD_TOKENS: std::ops::RangeInclusive<u64> = 10_000..=10_000_000;
 const MAX_DISCIPLINES: usize = 20;
@@ -53,6 +53,18 @@ pub struct TeamGrant {
     /// Narrows the grant, for example to a subtree. Empty for the whole of it.
     #[serde(default)]
     pub scope: String,
+}
+
+/// The template version a team was instantiated from.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct TeamTemplate {
+    /// The template's slug.
+    pub template: String,
+    /// The version it was instantiated from. A later version does not reach the team.
+    pub version: u32,
+    /// The child entry of its parent's template the team fills. Null for the root of an
+    /// instantiation.
+    pub child_key: Option<String>,
 }
 
 /// A team: a lead and a roster on one harness, in one project.
@@ -102,6 +114,8 @@ pub struct Team {
     pub grants: Vec<TeamGrant>,
     /// The roster that is not archived: the lead first, then the subagents by position.
     pub agents: Vec<Agent>,
+    /// The template version the team was instantiated from. Null for a team made from scratch.
+    pub template: Option<TeamTemplate>,
     /// When the team was created.
     pub created_at: Timestamp,
     /// When the team last changed.
@@ -180,6 +194,14 @@ impl Team {
             config_revision: row.config_revision,
             grants,
             agents,
+            template: match (row.template_slug, row.template_version) {
+                (Some(template), Some(version)) => Some(TeamTemplate {
+                    template,
+                    version: u32::try_from(version).map_err(internal)?,
+                    child_key: row.template_child_key,
+                }),
+                _ => None,
+            },
             created_at: row.created_at.into(),
             updated_at: row.updated_at.into(),
             dismissed_at: row.dismissed_at.map(Into::into),
@@ -263,7 +285,7 @@ async fn store_revision(cx: &mut Cx, team: &Team, revision: i64, kind: ChangeKin
     team.changed(cx, kind)
 }
 
-fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
+pub(super) fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
     let mut checked: Vec<String> = Vec::new();
     for value in values {
         let value = check_slug("disciplines", &value)?.to_owned();
@@ -279,7 +301,7 @@ fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
     Ok(checked)
 }
 
-fn grants(values: Vec<TeamGrant>) -> Result<Vec<(String, String)>> {
+pub(super) fn grants(values: Vec<TeamGrant>) -> Result<Vec<(String, String)>> {
     let mut checked: Vec<(String, String)> = Vec::new();
     for grant in values {
         if !GRANTABLE.contains(&grant.capability.as_str()) {
@@ -310,7 +332,7 @@ fn structure_conflict(error: gremlet_db::Error) -> Error {
     }
 }
 
-async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
+pub(super) async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
     if cx
         .tenant()
         .member_exists(id.uuid())
@@ -324,7 +346,7 @@ async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
     )))
 }
 
-async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
+pub(super) async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
     if cx
         .tenant()
         .worker_exists(id.uuid())
@@ -338,7 +360,7 @@ async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
     ))
 }
 
-async fn require_parent(cx: &mut Cx, id: TeamId) -> Result<()> {
+pub(super) async fn require_parent(cx: &mut Cx, id: TeamId) -> Result<()> {
     let parent = load_team(cx, id).await.map_err(|error| match error.code {
         gremlet_core::ErrorCode::NotFound => Error::not_found("parent_team_id is not a team"),
         _ => error,
@@ -420,6 +442,25 @@ impl Operation for TeamCreate {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        create_team(cx, input, &[], None).await
+    }
+}
+
+/// The template version a new team is instantiated from, and the child entry it fills.
+pub(super) struct TemplateLink {
+    pub(super) version_id: uuid::Uuid,
+    pub(super) child_id: Option<uuid::Uuid>,
+}
+
+/// Creates a team with its lead and roster, linked to the template version it comes from, and
+/// records its first revision.
+pub(super) async fn create_team(
+    cx: &mut Cx,
+    input: TeamCreateInput,
+    roster: &[AgentSpec],
+    template: Option<TemplateLink>,
+) -> Result<Team> {
+    {
         let name = required("name", &input.name, NAME_MAX_CHARS)?;
         let slug = match input.slug.as_deref() {
             Some(slug) => check_slug("slug", slug)?.to_owned(),
@@ -512,7 +553,16 @@ impl Operation for TeamCreate {
             .replace_team_grants(id.uuid(), &grants)
             .await
             .map_err(internal)?;
+        if let Some(link) = template {
+            cx.tenant()
+                .set_team_template(id.uuid(), link.version_id, link.child_id)
+                .await
+                .map_err(internal)?;
+        }
         insert_agent(cx, id, repo_access, AgentKind::Lead, &input.lead).await?;
+        for agent in roster {
+            insert_agent(cx, id, repo_access, AgentKind::Subagent, agent).await?;
+        }
         let team = load_team(cx, id).await?;
         store_revision(cx, &team, revision, ChangeKind::Created).await?;
         Ok(team)

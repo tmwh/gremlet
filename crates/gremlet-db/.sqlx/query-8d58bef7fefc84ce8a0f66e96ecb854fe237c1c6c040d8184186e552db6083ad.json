@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, template_id, version, node, project, note, published_by_member_id,\n                published_at\n            FROM team_template_version\n            WHERE template_id = $1 AND version = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "template_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "template_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "node",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "node"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "project",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "project"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "published_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "published_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "team_template_version",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "8d58bef7fefc84ce8a0f66e96ecb854fe237c1c6c040d8184186e552db6083ad"
+}

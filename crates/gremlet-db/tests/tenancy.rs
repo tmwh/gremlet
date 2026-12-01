@@ -14,8 +14,9 @@ use gremlet_db::{
     NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
     NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOrganizationKey,
     NewProject, NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
-    NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins,
-    RuleOwner, SecretScope, WorkerPlacement,
+    NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait,
+    NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
+    WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -247,6 +248,56 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
         .await
         .expect("team revision");
+    let mut versions = Vec::new();
+    for slug in ["seed-child", "seed-parent"] {
+        let template = Uuid::now_v7();
+        assert!(
+            tenant
+                .insert_template(&NewTemplate {
+                    id: template,
+                    slug,
+                    name: "Seed",
+                    description: "",
+                    source: "authored",
+                    current_version: 1,
+                    created_by_member_id: Some(org.member_id),
+                })
+                .await
+                .expect("team template")
+        );
+        let version = Uuid::now_v7();
+        tenant
+            .insert_template_version(&NewTemplateVersion {
+                id: version,
+                template_id: template,
+                version: 1,
+                node: &serde_json::json!({ "name": "Seed" }),
+                project: None,
+                note: "",
+                published_by_member_id: Some(org.member_id),
+            })
+            .await
+            .expect("team template version");
+        versions.push((template, version));
+    }
+    tenant
+        .insert_template_child(&NewTemplateChild {
+            id: Uuid::now_v7(),
+            parent_version_id: versions[1].1,
+            key: "child",
+            position: 0,
+            child_template_id: versions[0].0,
+            child_version_id: versions[0].1,
+            min_standing: 1,
+            max_total: 2,
+            project: "inherit",
+        })
+        .await
+        .expect("team template child");
+    tenant
+        .set_team_template(team, versions[1].1, None)
+        .await
+        .expect("team template link");
     tenant
         .put_workspace_policy(&gremlet_db::NewWorkspacePolicy {
             id: Uuid::now_v7(),

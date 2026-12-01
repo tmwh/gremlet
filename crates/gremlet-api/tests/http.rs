@@ -128,6 +128,8 @@ async fn the_generated_routes_serve_the_operations() {
     test.worker_remove_fixture(&alpha).await;
     // The instance's GitHub App and the installation the GitHub operations' examples name.
     test.github_fixtures(&alpha, None).await;
+    // The template and member the template operations' examples name.
+    test.template_fixtures(&alpha).await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
         let mut example: Value = serde_json::from_str(def.example).expect("example");

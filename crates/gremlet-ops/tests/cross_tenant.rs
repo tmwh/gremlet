@@ -137,6 +137,8 @@ async fn no_operation_reads_or_changes_another_organization() {
         .await;
     // The projects, teams, and agents in the structure operations' examples.
     test.structure_fixtures(&alpha).await;
+    // The member in template.instantiate's example, which its preview's hash covers.
+    test.template_fixtures(&alpha).await;
     let bravo_project = platform
         .call(
             bravo.principal.clone(),
@@ -482,8 +484,11 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("member.list");
     assert_eq!(
         alpha_members["items"],
-        json!([{ "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner" }]),
-        "alpha lists its own member and not bravo's"
+        json!([
+            { "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner" },
+            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "templates", "role": "admin" }
+        ]),
+        "alpha lists its own members and not bravo's"
     );
 
     let switched = platform

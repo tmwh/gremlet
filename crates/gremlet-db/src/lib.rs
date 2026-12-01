@@ -26,6 +26,7 @@ mod secret;
 mod session;
 mod structure;
 mod system;
+mod template;
 mod terminal;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -91,6 +92,10 @@ pub use structure::{
     team_tree_violation, unique_violation,
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};
+pub use template::{
+    NewTemplate, NewTemplateChild, NewTemplateVersion, TemplateChildRow, TemplateRow,
+    TemplateVersionRow, TemplateVersionSummaryRow, template_tree_violation,
+};
 pub use terminal::{AttachedTerminalRow, NewWorkspaceTerminal, TerminalRow, TerminalTargetRow};
 pub use toolset::ToolWriteClaim;
 pub use usage::{

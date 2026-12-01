@@ -572,6 +572,48 @@ impl Operation for RuleUpsert {
     }
 }
 
+/// Creates a rule owned by a new team, as its template states it, and reports it.
+pub(super) async fn create_team_rule(
+    cx: &mut Cx,
+    team_id: TeamId,
+    key: &str,
+    version: &NewRuleVersion<'_>,
+) -> Result<()> {
+    let id = Uuid::now_v7();
+    let owner = Owner {
+        owner_type: OwnerType::Team,
+        project_id: None,
+        team_id: Some(team_id.uuid()),
+        member_id: None,
+    };
+    cx.tenant()
+        .insert_rule(id, RULE, owner.stored(), key, version)
+        .await
+        .map_err(internal)?;
+    let rule = reload(cx, id).await?;
+    rule.changed(cx, ChangeKind::Created)
+}
+
+/// The rules a team owns that are not archived, with their current versions, by key.
+pub(super) async fn team_rules(cx: &mut Cx, team_id: TeamId) -> Result<Vec<RuleRow>> {
+    let filter = RuleFilter {
+        kind: Some(RULE.to_owned()),
+        owner_type: Some(OwnerType::Team.as_str().to_owned()),
+        project_id: None,
+        team_id: Some(team_id.uuid()),
+        member_id: None,
+        include_archived: false,
+    };
+    let viewer = viewer(cx);
+    let mut rows = cx
+        .tenant()
+        .list_rules(&filter, viewer, None, 1000)
+        .await
+        .map_err(internal)?;
+    rows.sort_by(|a, b| a.key.cmp(&b.key));
+    Ok(rows)
+}
+
 /// The rule a team's proposed change would change, as it stands now: the base the approval
 /// card shows the stored call against. None for a new rule and for other operations.
 pub(crate) async fn rule_base(

@@ -289,6 +289,28 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// Where a team template comes from (section 9.11).
+    TemplateSource, "template source" {
+        /// Shipped with Gremlet and read-only.
+        Builtin => "builtin",
+        /// Brought in from a template file.
+        Imported => "imported",
+        /// Written in this organization.
+        Authored => "authored",
+    }
+);
+
+vocabulary!(
+    /// The project a template's child entry works in (ORG-2).
+    ChildProject, "child project" {
+        /// The project of the team it reports to.
+        Inherit => "inherit",
+        /// A new project that the child's version declares.
+        Own => "own",
+    }
+);
+
+vocabulary!(
     /// Whether a team is a standing part of the company or hired on demand (D59).
     TeamOrigin, "team origin" {
         /// Part of the company until archived.
