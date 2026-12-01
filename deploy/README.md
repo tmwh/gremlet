@@ -59,3 +59,17 @@ To use an existing S3-compatible bucket instead, configure the server process:
 For TOML, use the same names in lowercase without the `GREMLET_` prefix. Do not put credentials in a tracked file or a worker's environment. The bucket must support conditional object creation (`If-None-Match: *`). The server's credentials need to put and read objects. A worker accesses only the platform's authenticated blob endpoints.
 
 Objects are encrypted under the organization's data key before they reach the backend (see [Master key](#master-key)); objects written as plaintext by earlier versions stay readable.
+
+## GitHub App
+
+An instance can connect to GitHub so teams clone and push through a GitHub App (architecture section 14.2). The App is created from Settings → GitHub by an instance administrator. Three settings tell the server where GitHub and the instance are:
+
+| Setting | Meaning |
+| - | - |
+| `GREMLET_PUBLIC_URL` (TOML: `public_url`) | The address people open the instance at, such as `https://gremlet.example.com`. GitHub sends the browser back to it while the App is created and installed, and sends webhooks to it. There is no default: without it the settings page cannot create the App. Set it when you connect GitHub; an instance that does not use GitHub does not need it. It must be an `http://` or `https://` URL that GitHub's side and your browser can both reach. |
+| `GREMLET_GITHUB_URL` (TOML: `github_url`) | The GitHub the App lives on. Defaults to `https://github.com`. Set it only for GitHub Enterprise Server, to its web address. |
+| `GREMLET_GITHUB_API_URL` (TOML: `github_api_url`) | That GitHub's API. Defaults to `https://api.github.com`. For GitHub Enterprise Server it is usually `https://<host>/api/v3`. |
+
+`GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` are set together or not at all; one without the other stops the server with exit code 2 ("github_url and github_api_url are set together or not at all"), and a value that is not an `http://` or `https://` URL is named the same way.
+
+The compose files here pass the server only the settings they list, so a value in `.env` does not reach it by itself. Add the setting to the `server` service's `environment` in `compose.yaml`, for example `GREMLET_PUBLIC_URL: ${GREMLET_PUBLIC_URL}`, and restart with `docker compose up --detach`.
