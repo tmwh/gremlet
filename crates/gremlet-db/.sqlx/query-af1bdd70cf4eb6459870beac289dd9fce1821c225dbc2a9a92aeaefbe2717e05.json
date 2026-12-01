@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT coalesce(sum(input_tokens), 0)::int8 AS \"input!\",\n                coalesce(sum(cached_input_tokens), 0)::int8 AS \"cached!\",\n                coalesce(sum(output_tokens), 0)::int8 AS \"output!\",\n                coalesce(sum(cost_reported), 0)::float8 AS \"cost!\"\n            FROM usage_record WHERE run_id = $1 AND attempt = $2 AND seq > 0\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "input!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "cached!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "output!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "cost!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "af1bdd70cf4eb6459870beac289dd9fce1821c225dbc2a9a92aeaefbe2717e05"
+}

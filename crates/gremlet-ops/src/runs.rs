@@ -27,6 +27,7 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 use crate::accounts::{self, Credential};
+use crate::budgets::{self, Allowance, ReportedUsage, UsageSource};
 use crate::context;
 use crate::keys::Keyring;
 use crate::operation::Change;
@@ -110,6 +111,9 @@ pub struct AssignCommand {
     /// The context compiled for this attempt (section 20.5).
     #[serde(default)]
     pub context: Option<AssignedContext>,
+    /// What the run may still use before a budget covering it runs out (section 13.2).
+    #[serde(default)]
+    pub allowance: Allowance,
 }
 
 /// A compiled bundle as the worker receives it: the JSON text exactly as it was hashed.
@@ -1000,6 +1004,14 @@ impl RunService {
             .append_events(run.issue_id, run.id, &[started])
             .await
             .map_err(internal)?;
+        let allowance = budgets::allowance(
+            &mut tenant,
+            run.issue_id,
+            team.id,
+            team.project_id,
+            OffsetDateTime::now_utc(),
+        )
+        .await?;
         let command = Command::Assign(Box::new(AssignCommand {
             run_id: assignment.run_id.to_string(),
             attempt: assignment.attempt,
@@ -1040,6 +1052,7 @@ impl RunService {
                 hash: compiled.hash,
                 bundle_json: serde_json::to_string(&compiled.bundle).map_err(internal)?,
             }),
+            allowance,
         }));
         queue(
             &mut tenant,
@@ -1439,6 +1452,23 @@ impl RunService {
                 .append_events(run.issue_id, run.id, &new)
                 .await
                 .map_err(internal)?;
+            for event in fresh.iter().filter(|event| event.kind == "usage") {
+                let source = UsageSource {
+                    run_id: run.id,
+                    attempt: attempt.attempt,
+                    seq: i64::try_from(event.seq).map_err(internal)?,
+                    session_agent_id: agents.get(event.agent.as_str()).copied(),
+                    duration_ms: 0,
+                    at: event.occurred_at.unwrap_or_else(OffsetDateTime::now_utc),
+                };
+                budgets::record(
+                    &mut tenant,
+                    &mut accepted,
+                    &source,
+                    &ReportedUsage::from_value(&event.payload),
+                )
+                .await?;
+            }
             tenant
                 .set_attempt_acked(run.id, attempt.attempt, acked)
                 .await
@@ -1488,6 +1518,7 @@ impl RunService {
             self.changed();
             return Ok(None);
         }
+        let mut changes = Vec::new();
         let reported = match report.phase {
             ReportedPhase::Ended => {
                 let end = report.end.clone().unwrap_or_default();
@@ -1522,6 +1553,26 @@ impl RunService {
                     .withdraw_unsent_deliveries(run.id, attempt.attempt)
                     .await
                     .map_err(internal)?;
+                let now = OffsetDateTime::now_utc();
+                let duration = now - attempt.created_at;
+                let lead = tenant
+                    .session_agent(attempt.session_id, "lead", None, run.id)
+                    .await
+                    .map_err(internal)?;
+                budgets::record_end(
+                    &mut tenant,
+                    &mut changes,
+                    &UsageSource {
+                        run_id: run.id,
+                        attempt: attempt.attempt,
+                        seq: 0,
+                        session_agent_id: Some(lead),
+                        duration_ms: i64::try_from(duration.whole_milliseconds()).unwrap_or(0),
+                        at: now,
+                    },
+                    &ReportedUsage::from_value(&end.usage),
+                )
+                .await?;
                 let wait_until = match attempt.account_id {
                     Some(account) if end.reason == "limit" => Some(
                         self.login_limited(
@@ -1581,7 +1632,7 @@ impl RunService {
                 (phase == ReportedPhase::Running).then_some((RunReport::Running, None))
             }
         };
-        let changes = vec![session_run_change(&mut tenant, run.id).await?];
+        changes.push(session_run_change(&mut tenant, run.id).await?);
         publish(&mut tenant, &changes).await?;
         tenant.commit().await.map_err(internal)?;
         self.stored();

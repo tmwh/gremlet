@@ -204,6 +204,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List budgets
+         * @description Lists the budgets in force, or those of one issue, team, or project, each with what its scope used in the current period and whether it holds the scope.
+         */
+        get: operations["budget_list"];
+        put?: never;
+        /**
+         * Set a budget
+         * @description Sets the budget of the organization, a project, a team, or an issue for one metric and period: the organization when no scope is named. A run counts against every budget that covers it. A budget that is used up holds its scope, stops the runs inside it (a run-count budget only keeps new ones from starting), and dispatches nothing there until it is raised or its period ends; raising the limit above what was used releases the hold and resumes each issue it stopped. Owners and admins set budgets.
+         */
+        post: operations["budget_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/budgets/{budget_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a budget
+         * @description Ends a budget: it counts nothing more, and its hold, if it has one, is released and the issues it stopped resume. Owners and admins end budgets.
+         */
+        post: operations["budget_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/comments/{comment_id}/cancel": {
         parameters: {
             query?: never;
@@ -782,6 +826,30 @@ export interface paths {
          * @description Adds a new version of a team's memory entry with the content of an earlier one, its pin included; nothing is rewritten, and a deleted entry comes back. People only, as they may edit the team's rules.
          */
         post: operations["memory_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/model-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the price table
+         * @description Lists the organization's model prices, by provider and model and newest first. A usage report without a cost of its own is estimated with the price of its provider and model in effect when it occurred; one with no such price is shown as unpriced.
+         */
+        get: operations["model_price_list"];
+        put?: never;
+        /**
+         * Set a model's price
+         * @description Sets the price per million tokens of a provider's model from a time on, for the estimated cost of usage the harness does not price itself. A price set from the same time replaces it. Owners and admins set prices.
+         */
+        post: operations["model_price_set"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1540,6 +1608,26 @@ export interface paths {
          * @description Lists the waits of every issue assigned to a team that the caller may see, open ones first, each with its issue's key: what the team's waiting issues wait for, in one call.
          */
         get: operations["team_waits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sum usage
+         * @description Sums the usage ledger by organization, project, team, issue, run, agent, member, account, provider, or model, over a time range and optionally within one project, team, issue, member's issues, or run: tokens, run time, the reported cost, and the estimate from the price table. A run that has sent no usage report has no group, so its usage is unknown rather than zero; a late report is counted when it arrives.
+         */
+        get: operations["usage_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2333,6 +2421,108 @@ export interface components {
         };
         /** @description Why a login cannot be used now, or None when it can (section 10.4). */
         Blocked: "needs_acknowledgement" | "unofficial_client_forbidden";
+        /** @description A limit on what a scope may use in a period, with what it used in the current one. */
+        Budget: {
+            /**
+             * Format: date-time
+             * @description When it ended, if it did.
+             */
+            archived_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            created_at: string;
+            /** @description Whether it is used up and holds its scope. */
+            held: boolean;
+            /** @description The budget's identifier. */
+            id: components["schemas"]["BudgetId"];
+            /**
+             * Format: double
+             * @description The limit, in the metric's unit: tokens, seconds, runs, or US dollars.
+             */
+            limit: number;
+            /** @description What it counts. */
+            metric: components["schemas"]["BudgetMetric"];
+            /** @description The period its counter covers. */
+            period: components["schemas"]["BudgetPeriod"];
+            /**
+             * Format: date-time
+             * @description When the current period started, in UTC.
+             */
+            period_start: string;
+            /** @description What it limits. */
+            scope: components["schemas"]["BudgetScope"];
+            /** @description The organization, project, team, or issue it limits. */
+            scope_id: string;
+            /** @description Who set it last. */
+            set_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The percentages of the limit at which the people who can raise it are told. */
+            thresholds: number[];
+            /**
+             * Format: date-time
+             * @description When its limit or thresholds last changed.
+             */
+            updated_at: string;
+            /**
+             * Format: double
+             * @description What the scope used in the current period.
+             */
+            used: number;
+        };
+        /** @description The budget to end. */
+        BudgetArchiveInput: {
+            /** @description The budget's identifier. */
+            budget_id: components["schemas"]["BudgetId"];
+        };
+        /**
+         * @description A budget's identifier.
+         * @example bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        BudgetId: string;
+        /** @description Which budgets to list. */
+        BudgetListInput: {
+            /** @description Only the budgets of this issue: an id or a key. */
+            issue?: string | null;
+            /** @description Only the budgets of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only the budgets of this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Budgets in force. */
+        BudgetListing: {
+            /** @description The budgets. */
+            items: components["schemas"]["Budget"][];
+        };
+        /** @description What a budget counts. */
+        BudgetMetric: "tokens" | "run_seconds" | "runs" | "cost";
+        /** @description The period a budget's counter covers, in UTC; a week starts on Monday. */
+        BudgetPeriod: ("day" | "week" | "month") | "total";
+        /** @description What a budget limits (GOV-1, section 13.2). */
+        BudgetScope: "organization" | "project" | "team" | "issue";
+        /** @description The budget to set. */
+        BudgetSetInput: {
+            /** @description Limit one issue: an id or a key. */
+            issue?: string | null;
+            /**
+             * Format: double
+             * @description The limit, a positive number in the metric's unit: tokens, seconds, runs, or US dollars.
+             */
+            limit: number;
+            /** @description What to count. */
+            metric: components["schemas"]["BudgetMetric"];
+            /** @description The period the counter covers. */
+            period: components["schemas"]["BudgetPeriod"];
+            /** @description Limit every team of a project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Limit one team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * @description The percentages of the limit, 1 to 100, at which the people who can raise it are told.
+             *     Defaults to 50, 80, and 100.
+             */
+            thresholds?: number[] | null;
+        };
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
         /** @description A workspace terminal that is closed. */
@@ -3156,6 +3346,77 @@ export interface components {
             pinned?: boolean | null;
             /** @description The team. A team's own call leaves it out; a person names it. */
             team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description A model's price per million tokens from a time on, for the estimated cost. */
+        ModelPrice: {
+            /**
+             * Format: double
+             * @description US dollars per million cached input tokens.
+             */
+            cached_input_per_mtok: number;
+            /**
+             * Format: date-time
+             * @description From when usage is priced with it.
+             */
+            effective_from: string;
+            /** @description The price's identifier. */
+            id: components["schemas"]["ModelPriceId"];
+            /**
+             * Format: double
+             * @description US dollars per million input tokens.
+             */
+            input_per_mtok: number;
+            /** @description The model as the harness reports it, without the provider. */
+            model: string;
+            /**
+             * Format: double
+             * @description US dollars per million output tokens.
+             */
+            output_per_mtok: number;
+            /** @description The provider, such as anthropic or openai. */
+            provider: string;
+            /** @description Who set it. */
+            set_by_member_id?: components["schemas"]["MemberId"] | null;
+        };
+        /**
+         * @description A model price's identifier.
+         * @example mprc_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        ModelPriceId: string;
+        /** @description No input: the whole price table. */
+        ModelPriceListInput: Record<string, never>;
+        /** @description The organization's price table. */
+        ModelPriceListing: {
+            /** @description By provider and model, newest first. */
+            items: components["schemas"]["ModelPrice"][];
+        };
+        /** @description The price to set. */
+        ModelPriceSetInput: {
+            /**
+             * Format: double
+             * @description US dollars per million cached input tokens. Defaults to the input price.
+             */
+            cached_input_per_mtok?: number | null;
+            /**
+             * Format: date-time
+             * @description From when usage is priced with it. Defaults to now; usage recorded before keeps its
+             *     estimate.
+             */
+            effective_from?: string | null;
+            /**
+             * Format: double
+             * @description US dollars per million input tokens.
+             */
+            input_per_mtok: number;
+            /** @description The model as the harness reports it, without the provider. */
+            model: string;
+            /**
+             * Format: double
+             * @description US dollars per million output tokens.
+             */
+            output_per_mtok: number;
+            /** @description The provider, such as anthropic or openai. */
+            provider: string;
         };
         /** @description Who receives the repository's own instruction files. */
         NativeInstructionsMode: "default" | "to" | "off";
@@ -4784,6 +5045,97 @@ export interface components {
          *     one may be used in an organization (D42, GOV-11).
          */
         UnofficialClientLogins: "allowed" | "forbidden";
+        /** @description What a usage summary groups by (AGT-9). */
+        UsageDimension: ("organization" | "project" | "team" | "issue" | "run" | "provider" | "model") | "agent" | "member" | "account";
+        /** @description Usage summed over one value of the dimension. */
+        UsageSum: {
+            /**
+             * Format: int64
+             * @description Input tokens read from the provider's cache.
+             */
+            cached_input_tokens: number;
+            /**
+             * Format: double
+             * @description The cost estimated from the price table, in US dollars: for a subscription, what the
+             *     usage would have cost on the API.
+             */
+            cost_estimated?: number | null;
+            /**
+             * Format: double
+             * @description The cost the harnesses reported, in US dollars, where they did.
+             */
+            cost_reported?: number | null;
+            /**
+             * Format: int64
+             * @description Wall time of the attempts that ended, in milliseconds.
+             */
+            duration_ms: number;
+            /**
+             * Format: int64
+             * @description Input tokens, not counting cached ones.
+             */
+            input_tokens: number;
+            /**
+             * @description The value: an identifier, a provider, or a model. Null where the usage names none, such
+             *     as a report without a model.
+             */
+            key?: string | null;
+            /**
+             * Format: int64
+             * @description Output tokens.
+             */
+            output_tokens: number;
+            /**
+             * Format: int64
+             * @description How many usage reports it sums.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description Reports with tokens that have neither a reported cost nor a price.
+             */
+            unpriced_records: number;
+        };
+        /**
+         * @description Usage by the requested dimension. A run with no usage reports yet has no group: its usage is
+         *     unknown, not zero.
+         */
+        UsageSummary: {
+            /** @description The dimension it groups by. */
+            group_by: components["schemas"]["UsageDimension"];
+            /** @description The groups, the largest by tokens first. */
+            items: components["schemas"]["UsageSum"][];
+        };
+        /** @description Which usage to sum, and by what. */
+        UsageSummaryInput: {
+            /**
+             * Format: date-time
+             * @description Only usage at or after this time.
+             */
+            from?: string | null;
+            /** @description What to group by. Defaults to organization: one total. */
+            group_by?: components["schemas"]["UsageDimension"] | null;
+            /** @description Only the usage of this issue: an id or a key. */
+            issue?: string | null;
+            /**
+             * Format: uint32
+             * @description How many groups to return, 1 to 500, the largest by tokens first. Defaults to 100.
+             */
+            limit?: number | null;
+            /** @description Only the usage of issues this member is responsible for. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Only the usage of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only the usage of this run. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /** @description Only the usage of this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * Format: date-time
+             * @description Only usage before this time.
+             */
+            to?: string | null;
+        };
         /**
          * @description A person's identifier on the instance.
          * @example usr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -5795,6 +6147,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentContent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    budget_list: {
+        parameters: {
+            query?: {
+                /** @description Only the budgets of this issue: an id or a key. */
+                issue?: string | null;
+                /** @description Only the budgets of this project. */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description Only the budgets of this team. */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List budgets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    budget_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "limit": 72000,
+                 *       "metric": "run_seconds",
+                 *       "period": "week",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["BudgetSetInput"];
+            };
+        };
+        responses: {
+            /** @description Set a budget */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    budget_archive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The budget's identifier. */
+                budget_id: components["schemas"]["BudgetId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "budget_id": "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description End a budget */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Budget"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -7102,6 +7557,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Rule"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    model_price_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the price table */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPriceListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    model_price_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "cached_input_per_mtok": 0.3,
+                 *       "input_per_mtok": 3,
+                 *       "model": "claude-sonnet-4-5",
+                 *       "output_per_mtok": 15,
+                 *       "provider": "anthropic"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ModelPriceSetInput"];
+            };
+        };
+        responses: {
+            /** @description Set a model's price */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelPrice"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -8794,6 +9310,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaitListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    usage_summary: {
+        parameters: {
+            query?: {
+                /** @description Only usage at or after this time. */
+                from?: string | null;
+                /**
+                 * @description What to group by. Defaults to organization: one total.
+                 * @example team
+                 */
+                group_by?: components["schemas"]["UsageDimension"] | null;
+                /** @description Only the usage of this issue: an id or a key. */
+                issue?: string | null;
+                /** @description How many groups to return, 1 to 500, the largest by tokens first. Defaults to 100. */
+                limit?: number | null;
+                /** @description Only the usage of issues this member is responsible for. */
+                member_id?: components["schemas"]["MemberId"] | null;
+                /**
+                 * @description Only the usage of this project.
+                 * @example prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description Only the usage of this run. */
+                run_id?: components["schemas"]["RunId"] | null;
+                /** @description Only the usage of this team. */
+                team_id?: components["schemas"]["TeamId"] | null;
+                /** @description Only usage before this time. */
+                to?: string | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sum usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummary"];
                 };
             };
             default: components["responses"]["Problem"];

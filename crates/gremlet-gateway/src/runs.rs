@@ -463,6 +463,10 @@ fn encode(
                     hash: context.hash.to_vec(),
                     bundle_json: context.bundle_json.into_bytes(),
                 }),
+                allowance: Some(v1::Allowance {
+                    tokens: assign.allowance.tokens,
+                    run_seconds: assign.allowance.run_seconds,
+                }),
             })
         }
         Command::Deliver(deliver) => platform_frame::Frame::Deliver(v1::Deliver {

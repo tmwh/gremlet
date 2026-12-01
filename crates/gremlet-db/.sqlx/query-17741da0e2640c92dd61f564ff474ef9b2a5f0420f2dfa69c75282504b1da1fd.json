@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE budget_usage\n            SET alerted_thresholds = ARRAY(\n                SELECT DISTINCT unnest(alerted_thresholds || $3::int4[]) ORDER BY 1\n            )\n            WHERE budget_id = $1 AND period_start = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "17741da0e2640c92dd61f564ff474ef9b2a5f0420f2dfa69c75282504b1da1fd"
+}

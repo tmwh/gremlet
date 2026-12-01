@@ -506,6 +506,64 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// What a budget limits (GOV-1, section 13.2).
+    BudgetScope, "budget scope" {
+        /// Every run of the organization.
+        Organization => "organization",
+        /// The runs of every team of one project.
+        Project => "project",
+        /// The runs of one team.
+        Team => "team",
+        /// The runs on one issue.
+        Issue => "issue",
+    }
+);
+
+vocabulary!(
+    /// What a budget counts.
+    BudgetMetric, "budget metric" {
+        /// Input, cached input, and output tokens.
+        Tokens => "tokens",
+        /// The wall time of the runs' attempts, in seconds.
+        RunSeconds => "run_seconds",
+        /// Runs started.
+        Runs => "runs",
+        /// US dollars: the cost a harness reports, else the estimate from the price table.
+        Cost => "cost",
+    }
+);
+
+vocabulary!(
+    /// The period a budget's counter covers, in UTC; a week starts on Monday.
+    BudgetPeriod, "budget period" {
+        Day => "day",
+        Week => "week",
+        Month => "month",
+        /// Never resets.
+        Total => "total",
+    }
+);
+
+vocabulary!(
+    /// What a usage summary groups by (AGT-9).
+    UsageDimension, "usage dimension" {
+        Organization => "organization",
+        Project => "project",
+        Team => "team",
+        Issue => "issue",
+        Run => "run",
+        /// The lead or the roster agent the harness attributed the usage to.
+        Agent => "agent",
+        /// The issue's responsible member.
+        Member => "member",
+        /// The credential that paid: a worker's login or the organization's key.
+        Account => "account",
+        Provider => "provider",
+        Model => "model",
+    }
+);
+
+vocabulary!(
     /// How a harness account pays (section 10.4).
     AccountKind, "account kind" {
         /// A worker's login, made with the harness's own sign-in in an account home on that

@@ -1825,12 +1825,26 @@ async fn run(
     let deadline =
         tokio::time::sleep(max_duration.unwrap_or(Duration::from_secs(u64::from(u32::MAX))));
     tokio::pin!(deadline);
+    let allowance = assign.allowance.unwrap_or_default();
+    let limited = allowance.tokens.is_some() || allowance.run_seconds.is_some();
+    let begun = Instant::now();
+    let mut tokens_used: u64 = 0;
+    let mut over_budget = false;
+    let mut budget_tick = tokio::time::interval(Duration::from_secs(1));
     let mut report: Option<EndReport> = None;
     let mut control_open = true;
     loop {
         tokio::select! {
             output = outputs.next() => {
                 let Some(output) = output else { break };
+                if let AdapterOutput::Event(event) = &output
+                    && let EventKind::Usage(usage) = &event.kind
+                {
+                    tokens_used = tokens_used
+                        .saturating_add(usage.input_tokens)
+                        .saturating_add(usage.cached_input_tokens)
+                        .saturating_add(usage.output_tokens);
+                }
                 if matches!(output, AdapterOutput::Event(_)) {
                     if let Some(live) = &live {
                         live.touch();
@@ -1853,6 +1867,19 @@ async fn run(
             () = &mut deadline, if max_duration.is_some() => {
                 tracing::info!(run_id = %attempt.key.0, "the attempt reached its maximum duration");
                 attempt.notice("max_duration", "the run reached its maximum duration and was stopped").await;
+                let _ = harness.shutdown(SHUTDOWN_GRACE).await;
+            }
+            _ = budget_tick.tick(), if limited && !over_budget => {}
+        }
+        if limited && !over_budget && inner.link().is_none() {
+            let spent = allowance.tokens.is_some_and(|tokens| tokens_used >= tokens)
+                || allowance
+                    .run_seconds
+                    .is_some_and(|seconds| begun.elapsed().as_secs() >= seconds);
+            if spent {
+                over_budget = true;
+                tracing::info!(run_id = %attempt.key.0, "the attempt used its budget allowance while disconnected");
+                attempt.notice("budget_allowance", "the run used what its budget allowed while the worker was disconnected and was stopped").await;
                 let _ = harness.shutdown(SHUTDOWN_GRACE).await;
             }
         }

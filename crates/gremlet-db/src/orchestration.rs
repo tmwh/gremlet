@@ -227,7 +227,8 @@ impl Tenant {
         .await
     }
 
-    /// The active holds that stop a team: on the team, its project, or the organization.
+    /// The active holds that stop a team: on the team, its project, or the organization, and
+    /// those of an exhausted budget on any of them.
     pub async fn team_holds(
         &mut self,
         team_id: Uuid,
@@ -243,7 +244,13 @@ impl Tenant {
             WHERE released_at IS NULL
               AND ((scope_type = 'team' AND scope_id = $1)
                 OR (scope_type = 'project' AND scope_id = $2)
-                OR (scope_type = 'organization' AND scope_id = $3))
+                OR (scope_type = 'organization' AND scope_id = $3)
+                OR (scope_type = 'budget' AND EXISTS (
+                    SELECT 1 FROM budget b
+                    WHERE b.id = hold.scope_id
+                      AND ((b.scope_type = 'team' AND b.scope_id = $1)
+                        OR (b.scope_type = 'project' AND b.scope_id = $2)
+                        OR b.scope_type = 'organization'))))
             ORDER BY created_at, id
             "#,
             team_id,
@@ -276,6 +283,11 @@ impl Tenant {
               AND NOT EXISTS (
                   SELECT 1 FROM hold h
                   WHERE h.released_at IS NULL AND h.scope_type = 'issue' AND h.scope_id = i.id
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM hold h JOIN budget b ON b.id = h.scope_id
+                  WHERE h.released_at IS NULL AND h.scope_type = 'budget'
+                    AND b.scope_type = 'issue' AND b.scope_id = i.id
               )
               AND NOT EXISTS (SELECT 1 FROM run r WHERE r.issue_id = i.id AND r.state <> 'ended')
             ORDER BY
@@ -479,6 +491,16 @@ impl Tenant {
                   WHEN 'project' THEN t.project_id = $2
                   WHEN 'team' THEN r.team_id = $2
                   WHEN 'issue' THEN r.issue_id = $2
+                  WHEN 'budget' THEN EXISTS (
+                      SELECT 1 FROM budget b
+                      WHERE b.id = $2
+                        AND CASE b.scope_type
+                            WHEN 'organization' THEN true
+                            WHEN 'project' THEN t.project_id = b.scope_id
+                            WHEN 'team' THEN r.team_id = b.scope_id
+                            WHEN 'issue' THEN r.issue_id = b.scope_id
+                            ELSE false
+                        END)
                   ELSE false
               END
             ORDER BY r.id
@@ -900,11 +922,12 @@ impl Tenant {
         .await
     }
 
-    /// Releases a hold. Returns None when it was released already.
+    /// Releases a hold, by a member or, when member_id is None, by the platform. Returns None
+    /// when it was released already.
     pub async fn release_hold(
         &mut self,
         id: Uuid,
-        member_id: Uuid,
+        member_id: Option<Uuid>,
     ) -> Result<Option<HoldRow>, Error> {
         sqlx::query_as!(
             HoldRow,

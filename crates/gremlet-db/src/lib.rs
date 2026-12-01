@@ -27,6 +27,7 @@ mod terminal;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod toolset;
+mod usage;
 mod worker;
 mod workspace;
 
@@ -83,6 +84,10 @@ pub use structure::{
 pub use system::{FirstAdministrator, SetupOutcome, System};
 pub use terminal::{AttachedTerminalRow, NewWorkspaceTerminal, TerminalRow, TerminalTargetRow};
 pub use toolset::ToolWriteClaim;
+pub use usage::{
+    BudgetRow, BudgetUsageRow, ModelPriceRow, NewBudget, NewModelPrice, NewUsage, RecordedUsage,
+    UsageFilter, UsageSumRow,
+};
 pub use worker::{
     PairingConfirmation, PendingPairingRow, WorkerHarnessRow, WorkerPlacement, WorkerRow,
 };

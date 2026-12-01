@@ -16,6 +16,7 @@ mod structure;
 mod team;
 mod toolset;
 mod transcript;
+mod usage;
 mod worker;
 mod worker_login;
 pub(crate) mod workspace;
@@ -57,6 +58,10 @@ pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, Team
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub(crate) use transcript::session_run_change;
 pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
+pub use usage::{
+    Budget, BudgetArchive, BudgetList, BudgetSet, ModelPrice, ModelPriceList, ModelPriceSet,
+    UsageSum, UsageSummary, UsageSummaryGet,
+};
 pub(crate) use worker::PairingLookups;
 pub use worker::{
     Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPairingLookup, WorkerPool,

@@ -10,11 +10,12 @@ use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk, NewAttachment,
-    NewAuditEvent, NewChangeEvent, NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken,
-    NewEvent, NewGatePolicy, NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest,
-    NewOrganizationKey, NewProject, NewProjectRepository, NewRuleVersion, NewSecret,
-    NewSignInTerminal, NewTeam, NewTrigger, NewWait, NewWorkspaceTerminal, PairingConfirmation,
-    ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
+    NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
+    NewEnrollmentToken, NewEvent, NewGatePolicy, NewHarnessKey, NewHold, NewIssue, NewLogin,
+    NewManifest, NewModelPrice, NewOrganizationKey, NewProject, NewProjectRepository,
+    NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTrigger, NewUsage, NewWait,
+    NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
+    WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -768,6 +769,54 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("gate policy");
+    tenant
+        .set_model_price(&NewModelPrice {
+            id: Uuid::now_v7(),
+            provider: "anthropic",
+            model: "claude-seed",
+            effective_from: time::OffsetDateTime::UNIX_EPOCH,
+            input_per_mtok: 3.0,
+            cached_input_per_mtok: 0.3,
+            output_per_mtok: 15.0,
+            set_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("model price");
+    tenant
+        .insert_usage(&NewUsage {
+            id: Uuid::now_v7(),
+            run_id: run.id,
+            attempt: 1,
+            seq: 1,
+            session_agent_id: Some(lead),
+            model: Some("claude-seed"),
+            input_tokens: 10,
+            cached_input_tokens: 0,
+            output_tokens: 5,
+            duration_ms: 0,
+            cost_reported: None,
+            occurred_at: time::OffsetDateTime::now_utc(),
+        })
+        .await
+        .expect("usage")
+        .expect("a new usage row");
+    let budget = tenant
+        .set_budget(&NewBudget {
+            id: Uuid::now_v7(),
+            scope_type: "team",
+            scope_id: team,
+            metric: "tokens",
+            period: "total",
+            limit_value: 100.0,
+            thresholds: &[50, 80, 100],
+            set_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("budget");
+    tenant
+        .charge_budget(budget.id, time::OffsetDateTime::UNIX_EPOCH, 15.0)
+        .await
+        .expect("budget usage");
     tenant.commit().await.expect("commit");
     org
 }

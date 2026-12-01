@@ -1415,6 +1415,309 @@
           }
         ]
       },
+      "Budget": {
+        "description": "A limit on what a scope may use in a period, with what it used in the current one.",
+        "properties": {
+          "archived_at": {
+            "description": "When it ended, if it did.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was created.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "held": {
+            "description": "Whether it is used up and holds its scope.",
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/BudgetId",
+            "description": "The budget's identifier."
+          },
+          "limit": {
+            "description": "The limit, in the metric's unit: tokens, seconds, runs, or US dollars.",
+            "format": "double",
+            "type": "number"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/BudgetMetric",
+            "description": "What it counts."
+          },
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod",
+            "description": "The period its counter covers."
+          },
+          "period_start": {
+            "description": "When the current period started, in UTC.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/BudgetScope",
+            "description": "What it limits."
+          },
+          "scope_id": {
+            "description": "The organization, project, team, or issue it limits.",
+            "type": "string"
+          },
+          "set_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it last."
+          },
+          "thresholds": {
+            "description": "The percentages of the limit at which the people who can raise it are told.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "description": "When its limit or thresholds last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "used": {
+            "description": "What the scope used in the current period.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "scope_id",
+          "metric",
+          "period",
+          "limit",
+          "thresholds",
+          "used",
+          "period_start",
+          "held",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "BudgetArchiveInput": {
+        "additionalProperties": false,
+        "description": "The budget to end.",
+        "properties": {
+          "budget_id": {
+            "$ref": "#/components/schemas/BudgetId",
+            "description": "The budget's identifier."
+          }
+        },
+        "required": [
+          "budget_id"
+        ],
+        "type": "object"
+      },
+      "BudgetId": {
+        "description": "A budget's identifier.",
+        "examples": [
+          "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^bud_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "BudgetListInput": {
+        "additionalProperties": false,
+        "description": "Which budgets to list.",
+        "properties": {
+          "issue": {
+            "description": "Only the budgets of this issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the budgets of this project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the budgets of this team."
+          }
+        },
+        "type": "object"
+      },
+      "BudgetListing": {
+        "description": "Budgets in force.",
+        "properties": {
+          "items": {
+            "description": "The budgets.",
+            "items": {
+              "$ref": "#/components/schemas/Budget"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "BudgetMetric": {
+        "description": "What a budget counts.",
+        "oneOf": [
+          {
+            "const": "tokens",
+            "description": "Input, cached input, and output tokens.",
+            "type": "string"
+          },
+          {
+            "const": "run_seconds",
+            "description": "The wall time of the runs' attempts, in seconds.",
+            "type": "string"
+          },
+          {
+            "const": "runs",
+            "description": "Runs started.",
+            "type": "string"
+          },
+          {
+            "const": "cost",
+            "description": "US dollars: the cost a harness reports, else the estimate from the price table.",
+            "type": "string"
+          }
+        ]
+      },
+      "BudgetPeriod": {
+        "description": "The period a budget's counter covers, in UTC; a week starts on Monday.",
+        "oneOf": [
+          {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "total",
+            "description": "Never resets.",
+            "type": "string"
+          }
+        ]
+      },
+      "BudgetScope": {
+        "description": "What a budget limits (GOV-1, section 13.2).",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "Every run of the organization.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "The runs of every team of one project.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "The runs of one team.",
+            "type": "string"
+          },
+          {
+            "const": "issue",
+            "description": "The runs on one issue.",
+            "type": "string"
+          }
+        ]
+      },
+      "BudgetSetInput": {
+        "additionalProperties": false,
+        "description": "The budget to set.",
+        "properties": {
+          "issue": {
+            "description": "Limit one issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "The limit, a positive number in the metric's unit: tokens, seconds, runs, or US dollars.",
+            "format": "double",
+            "type": "number"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/BudgetMetric",
+            "description": "What to count."
+          },
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod",
+            "description": "The period the counter covers."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limit every team of a project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limit one team."
+          },
+          "thresholds": {
+            "description": "The percentages of the limit, 1 to 100, at which the people who can raise it are told.\nDefaults to 50, 80, and 100.",
+            "items": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "metric",
+          "period",
+          "limit"
+        ],
+        "type": "object"
+      },
       "ClientKind": {
         "description": "The kind of client a session belongs to (section 10.1).",
         "oneOf": [
@@ -3937,6 +4240,140 @@
           "key",
           "description",
           "body"
+        ],
+        "type": "object"
+      },
+      "ModelPrice": {
+        "description": "A model's price per million tokens from a time on, for the estimated cost.",
+        "properties": {
+          "cached_input_per_mtok": {
+            "description": "US dollars per million cached input tokens.",
+            "format": "double",
+            "type": "number"
+          },
+          "effective_from": {
+            "description": "From when usage is priced with it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ModelPriceId",
+            "description": "The price's identifier."
+          },
+          "input_per_mtok": {
+            "description": "US dollars per million input tokens.",
+            "format": "double",
+            "type": "number"
+          },
+          "model": {
+            "description": "The model as the harness reports it, without the provider.",
+            "type": "string"
+          },
+          "output_per_mtok": {
+            "description": "US dollars per million output tokens.",
+            "format": "double",
+            "type": "number"
+          },
+          "provider": {
+            "description": "The provider, such as anthropic or openai.",
+            "type": "string"
+          },
+          "set_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it."
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "model",
+          "effective_from",
+          "input_per_mtok",
+          "cached_input_per_mtok",
+          "output_per_mtok"
+        ],
+        "type": "object"
+      },
+      "ModelPriceId": {
+        "description": "A model price's identifier.",
+        "examples": [
+          "mprc_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^mprc_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "ModelPriceListInput": {
+        "additionalProperties": false,
+        "description": "No input: the whole price table.",
+        "type": "object"
+      },
+      "ModelPriceListing": {
+        "description": "The organization's price table.",
+        "properties": {
+          "items": {
+            "description": "By provider and model, newest first.",
+            "items": {
+              "$ref": "#/components/schemas/ModelPrice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ModelPriceSetInput": {
+        "additionalProperties": false,
+        "description": "The price to set.",
+        "properties": {
+          "cached_input_per_mtok": {
+            "description": "US dollars per million cached input tokens. Defaults to the input price.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "effective_from": {
+            "description": "From when usage is priced with it. Defaults to now; usage recorded before keeps its\nestimate.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "input_per_mtok": {
+            "description": "US dollars per million input tokens.",
+            "format": "double",
+            "type": "number"
+          },
+          "model": {
+            "description": "The model as the harness reports it, without the provider.",
+            "type": "string"
+          },
+          "output_per_mtok": {
+            "description": "US dollars per million output tokens.",
+            "format": "double",
+            "type": "number"
+          },
+          "provider": {
+            "description": "The provider, such as anthropic or openai.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "input_per_mtok",
+          "output_per_mtok"
         ],
         "type": "object"
       },
@@ -8434,6 +8871,221 @@
           }
         ]
       },
+      "UsageDimension": {
+        "description": "What a usage summary groups by (AGT-9).",
+        "oneOf": [
+          {
+            "enum": [
+              "organization",
+              "project",
+              "team",
+              "issue",
+              "run",
+              "provider",
+              "model"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "agent",
+            "description": "The lead or the roster agent the harness attributed the usage to.",
+            "type": "string"
+          },
+          {
+            "const": "member",
+            "description": "The issue's responsible member.",
+            "type": "string"
+          },
+          {
+            "const": "account",
+            "description": "The credential that paid: a worker's login or the organization's key.",
+            "type": "string"
+          }
+        ]
+      },
+      "UsageSum": {
+        "description": "Usage summed over one value of the dimension.",
+        "properties": {
+          "cached_input_tokens": {
+            "description": "Input tokens read from the provider's cache.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "cost_estimated": {
+            "description": "The cost estimated from the price table, in US dollars: for a subscription, what the\nusage would have cost on the API.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cost_reported": {
+            "description": "The cost the harnesses reported, in US dollars, where they did.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "duration_ms": {
+            "description": "Wall time of the attempts that ended, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "description": "Input tokens, not counting cached ones.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The value: an identifier, a provider, or a model. Null where the usage names none, such\nas a report without a model.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "output_tokens": {
+            "description": "Output tokens.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "records": {
+            "description": "How many usage reports it sums.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unpriced_records": {
+            "description": "Reports with tokens that have neither a reported cost nor a price.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "records",
+          "input_tokens",
+          "cached_input_tokens",
+          "output_tokens",
+          "duration_ms",
+          "unpriced_records"
+        ],
+        "type": "object"
+      },
+      "UsageSummary": {
+        "description": "Usage by the requested dimension. A run with no usage reports yet has no group: its usage is\nunknown, not zero.",
+        "properties": {
+          "group_by": {
+            "$ref": "#/components/schemas/UsageDimension",
+            "description": "The dimension it groups by."
+          },
+          "items": {
+            "description": "The groups, the largest by tokens first.",
+            "items": {
+              "$ref": "#/components/schemas/UsageSum"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "group_by",
+          "items"
+        ],
+        "type": "object"
+      },
+      "UsageSummaryInput": {
+        "additionalProperties": false,
+        "description": "Which usage to sum, and by what.",
+        "properties": {
+          "from": {
+            "description": "Only usage at or after this time.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "group_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageDimension"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to group by. Defaults to organization: one total."
+          },
+          "issue": {
+            "description": "Only the usage of this issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many groups to return, 1 to 500, the largest by tokens first. Defaults to 100.",
+            "format": "uint32",
+            "maximum": 500,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the usage of issues this member is responsible for."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the usage of this project."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the usage of this run."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the usage of this team."
+          },
+          "to": {
+            "description": "Only usage before this time.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "UserId": {
         "description": "A person's identifier on the instance.",
         "examples": [
@@ -10768,6 +11420,214 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/budgets": {
+      "get": {
+        "description": "Lists the budgets in force, or those of one issue, team, or project, each with what its scope used in the current period and whether it holds the scope.",
+        "operationId": "budget_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only the budgets of this issue: an id or a key.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "Only the budgets of this issue: an id or a key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the budgets of this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the budgets of this project."
+            }
+          },
+          {
+            "description": "Only the budgets of this team.",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the budgets of this team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetListing"
+                }
+              }
+            },
+            "description": "List budgets"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List budgets",
+        "tags": [
+          "budget"
+        ],
+        "x-gremlet-capability": "usage.read",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Sets the budget of the organization, a project, a team, or an issue for one metric and period: the organization when no scope is named. A run counts against every budget that covers it. A budget that is used up holds its scope, stops the runs inside it (a run-count budget only keeps new ones from starting), and dispatches nothing there until it is raised or its period ends; raising the limit above what was used releases the hold and resumes each issue it stopped. Owners and admins set budgets.",
+        "operationId": "budget_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "limit": 72000,
+                "metric": "run_seconds",
+                "period": "week",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/BudgetSetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budget"
+                }
+              }
+            },
+            "description": "Set a budget"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a budget",
+        "tags": [
+          "budget"
+        ],
+        "x-gremlet-capability": "budgets.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/budgets/{budget_id}/archive": {
+      "post": {
+        "description": "Ends a budget: it counts nothing more, and its hold, if it has one, is released and the issues it stopped resume. Owners and admins end budgets.",
+        "operationId": "budget_archive",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The budget's identifier.",
+            "in": "path",
+            "name": "budget_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BudgetId",
+              "description": "The budget's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "budget_id": "bud_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The budget to end.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Budget"
+                }
+              }
+            },
+            "description": "End a budget"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "End a budget",
+        "tags": [
+          "budget"
+        ],
+        "x-gremlet-capability": "budgets.manage",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/comments/{comment_id}/cancel": {
@@ -13530,6 +14390,101 @@
           "memory"
         ],
         "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/model-prices": {
+      "get": {
+        "description": "Lists the organization's model prices, by provider and model and newest first. A usage report without a cost of its own is estimated with the price of its provider and model in effect when it occurred; one with no such price is shown as unpriced.",
+        "operationId": "model_price_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPriceListing"
+                }
+              }
+            },
+            "description": "List the price table"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the price table",
+        "tags": [
+          "model_price"
+        ],
+        "x-gremlet-capability": "usage.read",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Sets the price per million tokens of a provider's model from a time on, for the estimated cost of usage the harness does not price itself. A price set from the same time replaces it. Owners and admins set prices.",
+        "operationId": "model_price_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "cached_input_per_mtok": 0.3,
+                "input_per_mtok": 3,
+                "model": "claude-sonnet-4-5",
+                "output_per_mtok": 15,
+                "provider": "anthropic"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ModelPriceSetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelPrice"
+                }
+              }
+            },
+            "description": "Set a model's price"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a model's price",
+        "tags": [
+          "model_price"
+        ],
+        "x-gremlet-capability": "budgets.manage",
         "x-gremlet-effect": "write"
       }
     },
@@ -17000,6 +17955,190 @@
           "team"
         ],
         "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "description": "Sums the usage ledger by organization, project, team, issue, run, agent, member, account, provider, or model, over a time range and optionally within one project, team, issue, member's issues, or run: tokens, run time, the reported cost, and the estimate from the price table. A run that has sent no usage report has no group, so its usage is unknown rather than zero; a late report is counted when it arrives.",
+        "operationId": "usage_summary",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only usage at or after this time.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "Only usage at or after this time.",
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "What to group by. Defaults to organization: one total.",
+            "example": "team",
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/UsageDimension"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "What to group by. Defaults to organization: one total."
+            }
+          },
+          {
+            "description": "Only the usage of this issue: an id or a key.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "Only the usage of this issue: an id or a key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many groups to return, 1 to 500, the largest by tokens first. Defaults to 100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many groups to return, 1 to 500, the largest by tokens first. Defaults to 100.",
+              "format": "uint32",
+              "maximum": 500,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the usage of issues this member is responsible for.",
+            "in": "query",
+            "name": "member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MemberId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the usage of issues this member is responsible for."
+            }
+          },
+          {
+            "description": "Only the usage of this project.",
+            "example": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the usage of this project."
+            }
+          },
+          {
+            "description": "Only the usage of this run.",
+            "in": "query",
+            "name": "run_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RunId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the usage of this run."
+            }
+          },
+          {
+            "description": "Only the usage of this team.",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the usage of this team."
+            }
+          },
+          {
+            "description": "Only usage before this time.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "Only usage before this time.",
+              "format": "date-time",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummary"
+                }
+              }
+            },
+            "description": "Sum usage"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Sum usage",
+        "tags": [
+          "usage"
+        ],
+        "x-gremlet-capability": "usage.read",
         "x-gremlet-effect": "read"
       }
     },

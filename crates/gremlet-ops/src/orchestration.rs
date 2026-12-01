@@ -28,6 +28,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::accounts;
+use crate::budgets::{self, Charge};
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
 use crate::ops::{Comment, Run, Wait, issue_view};
@@ -852,6 +853,7 @@ impl Platform {
     ) -> Result<OffsetDateTime> {
         self.sweep_waits(org).await?;
         self.sweep_approvals(org).await?;
+        self.sweep_budgets(org).await?;
         self.reclaim_lost_attempts(org).await?;
         let teams = self
             .tenant(org.uuid())
@@ -895,6 +897,18 @@ impl Platform {
         }
         self.commit(work).await?;
         Ok(resolved)
+    }
+
+    /// Releases the budget holds whose period rolled over (section 13.2).
+    pub async fn sweep_budgets(&self, org: OrganizationId) -> Result<()> {
+        let mut work = self.work(org.uuid()).await?;
+        budgets::sweep(
+            &mut work.tenant,
+            &mut work.changes,
+            OffsetDateTime::now_utc(),
+        )
+        .await?;
+        self.commit(work).await
     }
 
     /// The dispatcher for one team (section 5.3): lock the team, stop if it is held or busy,
@@ -944,6 +958,19 @@ impl Platform {
             Err(error) if unique_violation(&error).is_some() => return Ok(None),
             Err(error) => return Err(internal(error)),
         };
+        budgets::charge(
+            tenant,
+            &mut work.changes,
+            head.issue_id,
+            locked.id,
+            locked.project_id,
+            Charge {
+                runs: 1.0,
+                ..Charge::default()
+            },
+            OffsetDateTime::now_utc(),
+        )
+        .await?;
         for comment in tenant
             .consume_triggers(head.issue_id, row.id)
             .await

@@ -572,6 +572,59 @@ async fn us_26_1_a_disconnected_worker_keeps_working_and_replays_without_loss_or
     assert_eq!(spool, 0, "the acknowledged attempt's spool is deleted");
 }
 
+/// US-24.1: a worker that is disconnected from the platform stops an attempt once it used the
+/// allowance its assignment carried, so a budget still stops a run the platform cannot reach.
+#[tokio::test]
+async fn us_24_1_a_disconnected_worker_stops_a_run_at_its_budget_allowance() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    let mut assignment = assign("run-1", "ws-1", "long");
+    assignment.allowance = Some(v1::Allowance {
+        tokens: Some(1),
+        run_seconds: None,
+    });
+    platform.disconnect();
+    let started = std::time::Instant::now();
+    platform
+        .send("cmd-1", platform_frame::Frame::Assign(assignment))
+        .await;
+    wait_for(|| platform.supervisor.active() == 0).await;
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "the attempt stopped at its allowance, not at the end of its 30-second command"
+    );
+
+    platform.reconnect();
+    platform.ended("run-1").await;
+    let codes: Vec<String> = platform
+        .events("run-1")
+        .iter()
+        .filter(|e| e.kind == "notice")
+        .map(|e| payload(e)["code"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert!(
+        codes.iter().any(|code| code == "budget_allowance"),
+        "the transcript says why: {codes:?}"
+    );
+}
+
+/// A connected worker leaves budgets to the platform: its allowance does not stop the run.
+#[tokio::test]
+async fn a_connected_worker_does_not_stop_a_run_at_its_allowance() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    let mut assignment = assign("run-1", "ws-1", "slow");
+    assignment.allowance = Some(v1::Allowance {
+        tokens: Some(1),
+        run_seconds: None,
+    });
+    platform
+        .send("cmd-1", platform_frame::Frame::Assign(assignment))
+        .await;
+    let end = platform.ended("run-1").await;
+    assert_eq!(end.reason, "completed");
+}
+
 /// US-26.1: spooled events survive a restart of the worker; the attempt whose harness went with
 /// it is reported ended, retryable, after its events.
 #[test]

@@ -130,6 +130,10 @@ pub enum Capability {
     /// Manage workers' harness logins and the organization's harness keys, and set the
     /// organization's rule for unofficial clients. Never read a credential.
     Accounts,
+    /// Set budgets and the price table.
+    Budgets,
+    /// Read what the organization's runs used.
+    Usage,
 }
 
 impl Capability {
@@ -141,6 +145,8 @@ impl Capability {
             Self::Teams => "teams.manage",
             Self::Secrets => "secrets.manage",
             Self::Accounts => "accounts.manage",
+            Self::Budgets => "budgets.manage",
+            Self::Usage => "usage.read",
         }
     }
 }

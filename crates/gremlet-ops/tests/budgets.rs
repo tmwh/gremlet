@@ -1,0 +1,712 @@
+//! Usage and budgets (US-09, US-23, US-24; architecture section 13, GOV-1, GOV-2, AGT-9): every
+//! usage report becomes a row of the ledger with its attribution and its cost or estimate; a
+//! budget counts what the runs it covers use, tells the people who can raise it at each
+//! threshold, and at its limit holds its scope, stops the runs inside it, and dispatches nothing
+//! there until it is raised or its period ends.
+
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+
+use std::time::SystemTime;
+
+use gremlet_core::id::{BudgetId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::model::{Harness, Role, Via};
+use gremlet_core::principal::Principal;
+use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
+use gremlet_ops::runs::{
+    BatchOutcome, Command, EndReport, IncomingEvent, ReportedPhase, StatusReport,
+};
+use gremlet_ops::scheduler::Scheduler;
+use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{Allowance, Platform};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const FAKE_KEY: &str = "[redacted]";
+const POOL: &str = "linux";
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    project: String,
+}
+
+struct Worker {
+    id: WorkerId,
+}
+
+async fn world() -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    let project = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "project.create",
+            json!({ "name": "Core", "key": "CORE", "default_pool": POOL,
+                "repository": { "provider": "git", "remote_url": "https://example.test/acme/core.git",
+                    "default_branch": "main" } }),
+        )
+        .await
+        .unwrap();
+    let w = World {
+        project: project["id"].as_str().unwrap().to_owned(),
+        test,
+        org,
+    };
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": FAKE_KEY }),
+    )
+    .await;
+    Some(w)
+}
+
+impl World {
+    fn platform(&self) -> &Platform {
+        &self.test.platform
+    }
+
+    async fn call(&self, name: &str, input: Value) -> Value {
+        self.platform()
+            .call(self.org.principal.clone(), Via::Api, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    async fn team(&self, name: &str) -> String {
+        self.call(
+            "team.create",
+            json!({ "project_id": self.project, "name": name, "harness": "codex",
+                "repo_access": "write", "lead": { "name": "Lead" } }),
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn issue(&self, team: &str) -> String {
+        self.call(
+            "issue.create",
+            json!({ "title": "Do the thing", "assignee_team_id": team, "project_id": self.project }),
+        )
+        .await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    async fn worker(&self, name: &str) -> Worker {
+        let (id, connection) = self
+            .test
+            .enrolled_worker(self.org.id, name, Some(POOL))
+            .await;
+        let worker = Worker { id };
+        let credential = self.credential(&worker).await;
+        self.test
+            .database()
+            .set_capabilities(
+                &credential,
+                connection,
+                Capabilities {
+                    harnesses: vec![HarnessInstallation {
+                        harness: Harness::Codex,
+                        version: "0.9.0".to_owned(),
+                    }],
+                    max_attempts: Some(8),
+                },
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+        worker
+    }
+
+    async fn credential(&self, worker: &Worker) -> WorkerCredential {
+        self.test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn pass(&self) {
+        self.platform()
+            .orchestrate(self.org.id, &Scheduler, self.platform().runs())
+            .await
+            .unwrap();
+    }
+
+    async fn runs_of(&self, issue: &str) -> Vec<Value> {
+        self.call("run.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn run_id(&self, issue: &str) -> RunId {
+        self.runs_of(issue).await[0]["id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap()
+    }
+
+    async fn status(&self, worker: &Worker, run: RunId, attempt: u32, end: Option<EndReport>) {
+        let credential = self.credential(worker).await;
+        self.platform()
+            .worker_status(
+                &credential,
+                &StatusReport {
+                    run_id: run.to_string(),
+                    attempt,
+                    phase: if end.is_some() {
+                        ReportedPhase::Ended
+                    } else {
+                        ReportedPhase::Running
+                    },
+                    end,
+                    reason: String::new(),
+                    blocked_reason: None,
+                    disk: Value::Null,
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    /// The harness started on the worker.
+    async fn running(&self, worker: &Worker, run: RunId) {
+        self.status(worker, run, 1, None).await;
+    }
+
+    /// The attempt ended, with the totals of its end report.
+    async fn end(&self, worker: &Worker, run: RunId, attempt: u32, reason: &str, usage: Value) {
+        let end = EndReport {
+            reason: reason.to_owned(),
+            usage,
+            ..EndReport::default()
+        };
+        self.status(worker, run, attempt, Some(end)).await;
+        self.pass().await;
+    }
+
+    /// The worker sends one usage event of the run's lead.
+    async fn usage(&self, worker: &Worker, run: RunId, attempt: u32, seq: u64, usage: Value) {
+        let credential = self.credential(worker).await;
+        let outcome = self
+            .platform()
+            .runs()
+            .store_events(
+                &credential,
+                &run.to_string(),
+                attempt,
+                &[IncomingEvent {
+                    seq,
+                    agent: "lead".to_owned(),
+                    kind: "usage".to_owned(),
+                    item_id: String::new(),
+                    occurred_at: None,
+                    payload: usage,
+                    backfilled: false,
+                }],
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(outcome, BatchOutcome::Stored { .. }),
+            "the usage event is stored: {outcome:?}"
+        );
+    }
+
+    async fn budget(&self, input: Value) -> Value {
+        self.call("budget.set", input).await
+    }
+
+    async fn budgets(&self) -> Vec<Value> {
+        self.call("budget.list", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    /// The thresholds each budget alert crossed, in order.
+    async fn alerts(&self) -> Vec<Vec<i64>> {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT data FROM change_event WHERE org_id = $1 AND entity_type = 'budget'
+               AND data ? 'crossed_thresholds' ORDER BY id",
+        )
+        .bind(self.org.id.uuid())
+        .fetch_all(self.test.database().pool())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|data| {
+            data["crossed_thresholds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| t.as_i64().unwrap())
+                .collect()
+        })
+        .collect()
+    }
+
+    /// Why the run was asked to stop, and which hold stopped it.
+    async fn stopped(&self, run: RunId) -> (Option<String>, Option<Uuid>) {
+        sqlx::query_as("SELECT stop_reason, stopped_by_hold_id FROM run WHERE id = $1")
+            .bind(run.uuid())
+            .fetch_one(self.test.database().pool())
+            .await
+            .unwrap()
+    }
+
+    async fn active_budget_holds(&self) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM hold WHERE org_id = $1 AND reason = 'budget' AND released_at IS NULL",
+        )
+        .bind(self.org.id.uuid())
+        .fetch_one(self.test.database().pool())
+        .await
+        .unwrap()
+    }
+
+    /// The allowance the run's latest assignment carried to the worker.
+    async fn allowance(&self, worker: &Worker) -> Allowance {
+        let credential = self.credential(worker).await;
+        self.platform()
+            .runs()
+            .outbox(&credential)
+            .await
+            .unwrap()
+            .into_iter()
+            .rev()
+            .find_map(|command| match command.command {
+                Command::Assign(assign) => Some(assign.allowance),
+                _ => None,
+            })
+            .expect("an assignment")
+    }
+
+    async fn sql(&self, sql: &str, id: Uuid) {
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
+            .bind(id)
+            .execute(self.test.database().pool())
+            .await
+            .unwrap();
+    }
+}
+
+fn tokens(input: u64, output: u64) -> Value {
+    json!({ "model": "gpt-test", "input_tokens": input, "output_tokens": output,
+        "cached_input_tokens": 0 })
+}
+
+/// US-24.1: the people who can raise a budget are told at 50 and 80 percent; at 100 percent the
+/// scope is held, its runs stop, and nothing new is dispatched in it. The assignment carries
+/// what the run may still use, for the worker to enforce while it is disconnected.
+#[tokio::test]
+async fn us_24_1_a_team_that_spends_its_budget_is_held_and_its_runs_stop() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 1000 }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    assert_eq!(
+        w.allowance(&worker).await,
+        Allowance {
+            tokens: Some(1000),
+            run_seconds: None
+        }
+    );
+    w.running(&worker, run).await;
+
+    w.usage(&worker, run, 1, 1, tokens(400, 100)).await;
+    assert_eq!(w.alerts().await, vec![vec![50]]);
+    w.usage(&worker, run, 1, 2, tokens(250, 100)).await;
+    assert_eq!(w.alerts().await, vec![vec![50], vec![80]]);
+    assert_eq!(
+        w.stopped(run).await,
+        (None, None),
+        "below the limit the run goes on"
+    );
+    let budget = &w.budgets().await[0];
+    assert_eq!(budget["used"], 850.0);
+    assert_eq!(budget["held"], false);
+
+    w.usage(&worker, run, 1, 3, tokens(100, 100)).await;
+    assert_eq!(w.alerts().await, vec![vec![50], vec![80], vec![100]]);
+    assert_eq!(w.budgets().await[0]["held"], true);
+    let (reason, hold) = w.stopped(run).await;
+    assert_eq!(reason.as_deref(), Some("held"));
+    assert!(hold.is_some(), "the budget's hold stopped the run");
+    assert_eq!(w.active_budget_holds().await, 1);
+
+    w.end(&worker, run, 1, "interrupted", tokens(750, 300))
+        .await;
+    let other = w.issue(&team).await;
+    w.pass().await;
+    assert!(
+        w.runs_of(&other).await.is_empty(),
+        "nothing new is dispatched in a held scope"
+    );
+    assert_eq!(w.runs_of(&issue).await.len(), 1);
+    assert_eq!(
+        w.budgets().await[0]["used"],
+        1050.0,
+        "the end report adds nothing the usage events already counted"
+    );
+}
+
+/// US-24.1: a budget on the number of runs keeps new runs from starting once they are used up,
+/// without stopping the runs that started within it.
+#[tokio::test]
+async fn us_24_1_a_run_count_budget_keeps_new_runs_from_starting() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(json!({ "team_id": team, "metric": "runs", "period": "total", "limit": 1 }))
+        .await;
+    let first = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&first).await;
+    assert_eq!(w.stopped(run).await, (None, None));
+    assert_eq!(w.budgets().await[0]["held"], true);
+    w.running(&worker, run).await;
+    w.end(&worker, run, 1, "completed", tokens(1, 1)).await;
+    let second = w.issue(&team).await;
+    w.pass().await;
+    assert!(w.runs_of(&second).await.is_empty());
+}
+
+/// US-24.2: raising the limit above what was used releases the hold and resumes each issue it
+/// stopped.
+#[tokio::test]
+async fn us_24_2_raising_the_limit_releases_the_hold_and_resumes_each_stopped_issue() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(json!({ "team_id": team, "metric": "tokens", "period": "month", "limit": 100 }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+    w.usage(&worker, run, 1, 1, tokens(100, 50)).await;
+    assert_eq!(w.stopped(run).await.0.as_deref(), Some("held"));
+    w.end(&worker, run, 1, "interrupted", tokens(100, 50)).await;
+    assert_eq!(w.runs_of(&issue).await.len(), 1);
+
+    let raised = w
+        .budget(json!({ "team_id": team, "metric": "tokens", "period": "month", "limit": 120 }))
+        .await;
+    assert_eq!(
+        raised["held"], true,
+        "a raise that leaves the budget used up keeps the hold"
+    );
+    let raised = w
+        .budget(json!({ "team_id": team, "metric": "tokens", "period": "month", "limit": 10000 }))
+        .await;
+    assert_eq!(raised["held"], false);
+    assert_eq!(raised["used"], 150.0);
+    assert_eq!(w.active_budget_holds().await, 0);
+    w.pass().await;
+    let runs = w.runs_of(&issue).await;
+    assert_eq!(runs.len(), 2, "the stopped issue resumed with a new run");
+    assert_eq!(
+        w.allowance(&worker).await.tokens,
+        Some(9850),
+        "the new run may use what is left"
+    );
+}
+
+/// A budget whose period rolled over releases its hold and resumes what it stopped.
+#[tokio::test]
+async fn a_new_period_releases_a_budget_hold() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let budget = w
+        .budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 10 }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+    w.usage(&worker, run, 1, 1, tokens(10, 10)).await;
+    w.end(&worker, run, 1, "interrupted", tokens(10, 10)).await;
+    assert_eq!(w.active_budget_holds().await, 1);
+
+    let id: BudgetId = budget["id"].as_str().unwrap().parse().unwrap();
+    w.sql(
+        "UPDATE budget_usage SET period_start = period_start - interval '1 day' WHERE budget_id = $1",
+        id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(w.active_budget_holds().await, 0);
+    w.pass().await;
+    assert_eq!(w.runs_of(&issue).await.len(), 2);
+}
+
+/// US-24.3, the part a budget owns: no hold, dispatch, or resume waits for a usage report, and a
+/// report that arrives after its attempt ended is counted then.
+#[tokio::test]
+async fn no_budget_waits_for_a_usage_report_and_a_late_one_is_counted() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 100 }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+    w.end(&worker, run, 1, "completed", Value::Null).await;
+    let next = w.issue(&team).await;
+    w.pass().await;
+    assert_eq!(
+        w.runs_of(&next).await.len(),
+        1,
+        "a run without usage holds nothing"
+    );
+
+    w.usage(&worker, run, 1, 1, tokens(60, 60)).await;
+    assert_eq!(w.budgets().await[0]["used"], 120.0);
+    assert_eq!(w.budgets().await[0]["held"], true);
+}
+
+/// US-23.3: usage is recorded per run with tokens, run time, and cost or an estimate, attributed
+/// to issue, agent, team, project, member, and organization, and the credential that paid.
+#[tokio::test]
+async fn us_23_3_usage_is_recorded_per_run_with_its_attribution_and_cost() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.call(
+        "model_price.set",
+        json!({ "provider": "openai", "model": "gpt-test", "input_per_mtok": 2.0,
+            "cached_input_per_mtok": 0.5, "output_per_mtok": 8.0 }),
+    )
+    .await;
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+    w.usage(
+        &worker,
+        run,
+        1,
+        1,
+        json!({ "model": "gpt-test", "input_tokens": 1_000_000, "cached_input_tokens": 2_000_000,
+            "output_tokens": 500_000 }),
+    )
+    .await;
+    w.usage(
+        &worker,
+        run,
+        1,
+        2,
+        json!({ "model": "gpt-other", "input_tokens": 10, "output_tokens": 5, "cost_usd": 0.25 }),
+    )
+    .await;
+    w.end(
+        &worker,
+        run,
+        1,
+        "completed",
+        json!({ "model_requests": 2, "input_tokens": 1_000_010, "cached_input_tokens": 2_000_000,
+            "output_tokens": 500_005, "cost_usd": 0.25 }),
+    )
+    .await;
+
+    let by = |dimension: &str| {
+        let w = &w;
+        let dimension = dimension.to_owned();
+        let issue = issue.clone();
+        async move {
+            w.call(
+                "usage.summary",
+                json!({ "group_by": dimension, "issue": issue }),
+            )
+            .await["items"]
+                .as_array()
+                .unwrap()
+                .clone()
+        }
+    };
+    let per_run = by("run").await;
+    assert_eq!(per_run.len(), 1);
+    let row = &per_run[0];
+    assert_eq!(row["key"], run.to_string());
+    assert_eq!(row["input_tokens"], 1_000_010);
+    assert_eq!(row["cached_input_tokens"], 2_000_000);
+    assert_eq!(row["output_tokens"], 500_005);
+    assert_eq!(row["cost_reported"], 0.25);
+    assert_eq!(
+        row["cost_estimated"],
+        2.0 + 1.0 + 4.0,
+        "the estimate uses the price table"
+    );
+    assert_eq!(row["unpriced_records"], 0);
+    assert!(row["duration_ms"].as_i64().unwrap() >= 0);
+    assert_eq!(row["records"], 3, "two usage events and the attempt's end");
+
+    let run_view = &w.runs_of(&issue).await[0];
+    for (dimension, expected) in [
+        ("issue", json!(issue)),
+        ("team", json!(team)),
+        ("project", json!(w.project)),
+        ("member", run_view["responsible_member_id"].clone()),
+        ("organization", json!(w.org.id.to_string())),
+    ] {
+        let keys: Vec<Value> = by(dimension)
+            .await
+            .iter()
+            .map(|row| row["key"].clone())
+            .collect();
+        assert_eq!(keys, vec![expected], "usage by {dimension}");
+    }
+    let agents: Vec<Value> = by("agent")
+        .await
+        .iter()
+        .map(|row| row["key"].clone())
+        .collect();
+    let lead = w.call("team.get", json!({ "team_id": team })).await["agents"][0]["id"].clone();
+    assert_eq!(agents, vec![lead]);
+    let key = w.call("organization_key.list", json!({})).await["items"][0]["id"].clone();
+    let accounts: Vec<Value> = by("account")
+        .await
+        .iter()
+        .map(|row| row["key"].clone())
+        .collect();
+    assert_eq!(accounts, vec![key], "the organization's key paid");
+    let models: Vec<Value> = by("model")
+        .await
+        .iter()
+        .map(|row| row["key"].clone())
+        .collect();
+    assert!(models.contains(&json!("gpt-test")) && models.contains(&json!("gpt-other")));
+}
+
+/// US-09.5: a budget on the project, in run time per week, applies to every team of the
+/// project: when one team's runs use it up, neither team starts another run.
+#[tokio::test]
+async fn us_09_5_a_budget_on_the_project_applies_to_both_teams() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let managers = w.team("Managers").await;
+    let builders = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(
+        json!({ "project_id": w.project, "metric": "run_seconds", "period": "week",
+        "limit": 3600 }),
+    )
+    .await;
+    let issue = w.issue(&builders).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    assert_eq!(w.allowance(&worker).await.run_seconds, Some(3600));
+    w.running(&worker, run).await;
+    w.sql(
+        "UPDATE run_attempt SET created_at = now() - interval '2 hours' WHERE run_id = $1",
+        run.uuid(),
+    )
+    .await;
+    w.end(&worker, run, 1, "completed", tokens(1, 1)).await;
+    let budget = &w.budgets().await[0];
+    assert!(budget["used"].as_f64().unwrap() >= 7200.0);
+    assert_eq!(budget["held"], true);
+
+    let for_managers = w.issue(&managers).await;
+    let for_builders = w.issue(&builders).await;
+    w.pass().await;
+    assert!(w.runs_of(&for_managers).await.is_empty());
+    assert!(w.runs_of(&for_builders).await.is_empty());
+}
+
+/// Only owners and admins set budgets and prices; every member reads them.
+#[tokio::test]
+async fn only_owners_and_admins_set_budgets_and_prices() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let (user_id, member_id) = (UserId::new(), MemberId::new());
+    let system = w.test.database().system();
+    system
+        .create_user(user_id.uuid(), "mia@example.com", "mia", None)
+        .await
+        .unwrap();
+    system
+        .add_member(
+            member_id.uuid(),
+            w.org.id.uuid(),
+            user_id.uuid(),
+            Role::Member.as_str(),
+        )
+        .await
+        .unwrap();
+    let member = Principal::Member {
+        org_id: w.org.id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    };
+    let set = w
+        .platform()
+        .call(
+            member.clone(),
+            Via::Api,
+            "budget.set",
+            json!({ "metric": "cost", "period": "month", "limit": 100 }),
+        )
+        .await;
+    assert!(set.is_err());
+    let price = w
+        .platform()
+        .call(
+            member.clone(),
+            Via::Api,
+            "model_price.set",
+            json!({ "provider": "openai", "model": "gpt-test", "input_per_mtok": 1,
+                "output_per_mtok": 1 }),
+        )
+        .await;
+    assert!(price.is_err());
+    w.budget(json!({ "metric": "cost", "period": "month", "limit": 100 }))
+        .await;
+    let listed = w
+        .platform()
+        .call(member, Via::Api, "budget.list", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(listed["items"][0]["scope"], "organization");
+    let invalid = w
+        .platform()
+        .call(
+            w.org.principal.clone(),
+            Via::Api,
+            "budget.set",
+            json!({ "metric": "cost", "period": "month", "limit": 0 }),
+        )
+        .await;
+    assert!(invalid.is_err());
+}

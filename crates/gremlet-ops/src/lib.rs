@@ -5,6 +5,7 @@
 pub mod accounts;
 mod auth;
 mod blobs;
+mod budgets;
 pub mod context;
 pub mod feed;
 mod guardrails;
@@ -30,6 +31,7 @@ pub use auth::{
     SetupOrganization, SetupStatus, SignInInput, SignedIn, UserView, new_session_token,
 };
 pub use blobs::{BlobReadAuthorization, BlobService, BlobServiceError};
+pub use budgets::Allowance;
 pub use gremlet_core::{Error, ErrorCode, Result};
 pub use gremlet_db::MasterKeyCheck;
 pub use gremlet_store::{BlobStore, EnvelopeError, MasterKey, S3Config};
@@ -53,6 +55,7 @@ pub use ops::{
     WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool,
 };
 pub use ops::{Approval, Ask, GatePolicy};
+pub use ops::{Budget, ModelPrice, UsageSum, UsageSummary};
 pub use ops::{
     ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
     WorkspaceTerminalListing,

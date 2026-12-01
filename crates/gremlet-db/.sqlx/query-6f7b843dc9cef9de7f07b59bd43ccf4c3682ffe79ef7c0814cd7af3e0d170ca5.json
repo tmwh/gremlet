@@ -1,0 +1,90 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH source AS (\n                SELECT r.id AS run_id, r.issue_id, r.team_id, t.project_id, t.harness,\n                    r.responsible_member_id, a.account_id, a.organization_key_id,\n                    sa.agent_id,\n                    CASE\n                        WHEN strpos($6::text, '/') > 0 THEN split_part($6::text, '/', 1)\n                        WHEN t.harness = 'claude_code' THEN 'anthropic'\n                        WHEN t.harness = 'codex' THEN 'openai'\n                    END AS provider,\n                    CASE\n                        WHEN strpos($6::text, '/') > 0 THEN substr($6::text, strpos($6::text, '/') + 1)\n                        ELSE $6::text\n                    END AS model\n                FROM run r\n                JOIN team t ON t.id = r.team_id\n                JOIN run_attempt a ON a.run_id = r.id AND a.attempt = $3\n                LEFT JOIN session_agent sa ON sa.id = $5\n                WHERE r.id = $2\n            ),\n            priced AS (\n                SELECT s.*, p.id AS price_id,\n                    (($7::int8 * p.input_per_mtok + $8::int8 * p.cached_input_per_mtok\n                        + $9::int8 * p.output_per_mtok) / 1000000.0) AS estimate\n                FROM source s\n                LEFT JOIN LATERAL (\n                    SELECT mp.id, mp.input_per_mtok, mp.cached_input_per_mtok, mp.output_per_mtok\n                    FROM model_price mp\n                    WHERE mp.provider = s.provider AND mp.model = s.model\n                      AND mp.effective_from <= $12\n                    ORDER BY mp.effective_from DESC\n                    LIMIT 1\n                ) p ON true\n            )\n            INSERT INTO usage_record (id, org_id, run_id, attempt, seq, issue_id, team_id,\n                project_id, agent_id, session_agent_id, member_id, account_id,\n                organization_key_id, harness, provider, model, input_tokens, cached_input_tokens,\n                output_tokens, duration_ms, cost_reported, cost_estimated, price_source,\n                model_price_id, occurred_at)\n            SELECT $1, $13, p.run_id, $3, $4, p.issue_id, p.team_id, p.project_id, p.agent_id,\n                $5, p.responsible_member_id, p.account_id, p.organization_key_id, p.harness,\n                p.provider, p.model, $7, $8, $9, $10, $11, p.estimate,\n                CASE WHEN $11::float8 IS NOT NULL THEN 'reported'\n                    WHEN p.price_id IS NOT NULL THEN 'price_table'\n                    ELSE 'unknown' END,\n                p.price_id, $12\n            FROM priced p\n            ON CONFLICT (run_id, attempt, seq) DO NOTHING\n            RETURNING issue_id, team_id, project_id,\n                (input_tokens + cached_input_tokens + output_tokens) AS \"tokens!\",\n                duration_ms,\n                coalesce(cost_reported, cost_estimated, 0) AS \"cost!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "usage_record",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "usage_record",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "usage_record",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "duration_ms",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "usage_record",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "cost!",
+        "type_info": "Float8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Float8",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "6f7b843dc9cef9de7f07b59bd43ccf4c3682ffe79ef7c0814cd7af3e0d170ca5"
+}

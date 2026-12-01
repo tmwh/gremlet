@@ -268,6 +268,20 @@ id_type!(
     "An approval's identifier."
 );
 
+id_type!(
+    /// A limit on what a scope may use in a period (GOV-1, section 13.2).
+    BudgetId,
+    "bud",
+    "A budget's identifier."
+);
+
+id_type!(
+    /// An organization's price for one model, for the estimated cost (section 13.1).
+    ModelPriceId,
+    "mprc",
+    "A model price's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

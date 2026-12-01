@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use gremlet_core::id::{
-    HoldId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, WaitId,
+    BudgetId, HoldId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, WaitId,
 };
 use gremlet_core::model::{
     HoldReason, HoldScope, IssuePriority, Role, RunBlockedReason, RunOutcome, RunState, StopReason,
@@ -255,14 +255,14 @@ pub struct Hold {
 }
 
 impl Hold {
-    fn from_row(row: HoldRow) -> Result<Self> {
+    pub(crate) fn from_row(row: HoldRow) -> Result<Self> {
         let scope_type: HoldScope = row.scope_type.parse().map_err(internal)?;
         let scope_id = match scope_type {
             HoldScope::Organization => OrganizationId::from_uuid(row.scope_id).to_string(),
             HoldScope::Project => ProjectId::from_uuid(row.scope_id).to_string(),
             HoldScope::Team => TeamId::from_uuid(row.scope_id).to_string(),
             HoldScope::Issue => IssueId::from_uuid(row.scope_id).to_string(),
-            HoldScope::Budget => row.scope_id.to_string(),
+            HoldScope::Budget => BudgetId::from_uuid(row.scope_id).to_string(),
         };
         Ok(Self {
             id: HoldId::from_uuid(row.id),
@@ -277,7 +277,7 @@ impl Hold {
         })
     }
 
-    fn change(&self, kind: ChangeKind) -> Result<Change> {
+    pub(crate) fn change(&self, kind: ChangeKind) -> Result<Change> {
         Change::new(
             "hold",
             self.id.uuid(),
@@ -331,7 +331,7 @@ async fn hold_visible(cx: &mut Cx, hold: &HoldRow) -> Result<bool> {
     })
 }
 
-async fn visible_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
+pub(super) async fn visible_team(cx: &mut Cx, id: TeamId) -> Result<gremlet_db::TeamRow> {
     let see_private = sees_private(cx);
     cx.tenant()
         .get_team(id.uuid(), see_private)
@@ -883,7 +883,7 @@ impl Operation for HoldRelease {
         let (member_id, _) = member(cx);
         let row = cx
             .tenant()
-            .release_hold(existing.id, member_id.uuid())
+            .release_hold(existing.id, Some(member_id.uuid()))
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::conflict("the hold was released already"))?;

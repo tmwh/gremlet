@@ -402,6 +402,21 @@ impl TestPlatform {
             })
             .await
             .expect("a wait is stored");
+        let budget: gremlet_core::id::BudgetId =
+            format!("bud_{}", id("30")).parse().expect("a budget id");
+        tenant
+            .set_budget(&gremlet_db::NewBudget {
+                id: budget.uuid(),
+                scope_type: "project",
+                scope_id: project.uuid(),
+                metric: "tokens",
+                period: "month",
+                limit_value: 1_000_000.0,
+                thresholds: &[50, 80, 100],
+                set_by_member_id: Some(member_id.uuid()),
+            })
+            .await
+            .expect("a budget is stored");
         tenant.commit().await.expect("commit");
     }
 

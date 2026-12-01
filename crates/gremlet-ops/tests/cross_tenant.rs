@@ -254,6 +254,27 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo sets a pool");
+    let bravo_budget = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "budget.set",
+            json!({ "project_id": bravo_project["id"], "metric": "tokens", "period": "month",
+                "limit": 987_654 }),
+        )
+        .await
+        .expect("bravo sets a budget");
+    // The model that model_price.set's example names, so alpha's price meets bravo's row.
+    let bravo_price = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "model_price.set",
+            json!({ "provider": "anthropic", "model": "claude-sonnet-4-5",
+                "input_per_mtok": 3.25, "output_per_mtok": 15.5 }),
+        )
+        .await
+        .expect("bravo sets a price");
     let mut bravo_secrets = Vec::new();
     for scope in [json!({}), json!({ "project_id": bravo_project["id"] })] {
         let mut input = json!({ "name": "BRAVO_VAULT_KEY", "value": "bravo-secret-value-marker" });
@@ -272,6 +293,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend(bravo_secrets);
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
+        bravo_budget["id"].as_str().expect("id").to_owned(),
+        bravo_price["id"].as_str().expect("id").to_owned(),
         bravo_key["id"].as_str().expect("id").to_owned(),
         bravo_provider_key["id"].as_str().expect("id").to_owned(),
         "bravo-provider-key-marker".to_owned(),

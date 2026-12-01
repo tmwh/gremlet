@@ -39,6 +39,17 @@ message Assign {
   // instead of the instruction layers and the agents' own instructions, which an
   // older platform still sends.
   ContextBundle context = 14;
+  // What the run may still use before a budget covering it runs out, as the
+  // platform counted it when it sent the assignment (section 13.2). The worker
+  // stops the attempt when it reaches either while it is disconnected from the
+  // platform, which enforces budgets itself while it is connected. A missing
+  // value means no budget limits that metric.
+  Allowance allowance = 15;
+}
+
+message Allowance {
+  optional uint64 tokens = 1;
+  optional uint64 run_seconds = 2;
 }
 
 message ContextBundle {

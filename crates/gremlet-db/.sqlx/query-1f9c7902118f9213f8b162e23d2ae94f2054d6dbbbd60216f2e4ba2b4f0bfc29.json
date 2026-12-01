@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO budget_usage (budget_id, org_id, period_start, used_value)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (budget_id, period_start) DO UPDATE\n                SET used_value = budget_usage.used_value + EXCLUDED.used_value, updated_at = now()\n            RETURNING used_value, alerted_thresholds\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used_value",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "budget_usage",
+            "name": "used_value"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "alerted_thresholds",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "budget_usage",
+            "name": "alerted_thresholds"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1f9c7902118f9213f8b162e23d2ae94f2054d6dbbbd60216f2e4ba2b4f0bfc29"
+}

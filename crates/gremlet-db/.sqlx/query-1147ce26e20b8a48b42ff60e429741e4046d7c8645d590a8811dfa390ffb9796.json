@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, provider, model, effective_from, input_per_mtok, cached_input_per_mtok,\n                output_per_mtok, set_by_member_id, created_at\n            FROM model_price\n            ORDER BY provider, model, effective_from DESC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "provider"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "model",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "effective_from",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "effective_from"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "input_per_mtok",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "input_per_mtok"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "cached_input_per_mtok",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "cached_input_per_mtok"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "output_per_mtok",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "output_per_mtok"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "set_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "set_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "model_price",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "1147ce26e20b8a48b42ff60e429741e4046d7c8645d590a8811dfa390ffb9796"
+}
