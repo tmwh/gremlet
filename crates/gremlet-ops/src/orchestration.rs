@@ -19,8 +19,8 @@ use gremlet_core::model::{
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    IssueChanges, NewChangeEvent, NewTrigger, NewWait, OrchestrationSignals, RunRow, Tenant,
-    TriggerRow, WaitRow, unique_violation,
+    IssueChanges, NewChangeEvent, NewEvent, NewTrigger, NewWait, OrchestrationSignals, RunRow,
+    Tenant, TriggerRow, WaitRow, unique_violation,
 };
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
@@ -568,7 +568,9 @@ fn outcome(
     (RunOutcome::Finished, None)
 }
 
-/// Ends a run: its outcome, the issue's status, and unacknowledged steering turned into triggers.
+/// Ends a run: its outcome and its `run.ended` event in the same transaction, so that nobody sees
+/// the run ended without the event, the issue's status, and unacknowledged steering turned into
+/// triggers. The caller tells transcript streams after its commit.
 pub(crate) async fn end_run(
     tenant: &mut Tenant,
     changes: &mut Vec<Change>,
@@ -592,6 +594,27 @@ pub(crate) async fn end_run(
             detail.as_deref().map(|detail| truncate(detail, 2000)),
             note.map(|note| truncate(note, 500)),
         )
+        .await
+        .map_err(internal)?;
+    let ended_at = ended
+        .ended_at
+        .ok_or_else(|| Error::internal("an ended run has no end time"))?;
+    let event = NewEvent {
+        attempt: None,
+        session_agent_id: None,
+        kind: "run.ended".to_owned(),
+        item_id: String::new(),
+        payload: json!({
+            "outcome": ended.outcome,
+            "outcome_detail": ended.outcome_detail,
+            "note": ended.note,
+            "duration_ms": (ended_at - ended.started_at).whole_milliseconds(),
+        }),
+        occurred_at: ended_at,
+        backfilled: false,
+    };
+    tenant
+        .append_events(run.issue_id, run.id, &[event])
         .await
         .map_err(internal)?;
     changes.push(run_change(tenant, &ended, ChangeKind::Updated).await?);
@@ -1057,7 +1080,7 @@ impl Platform {
         if run.state == "ended" || current != attempt {
             return Ok(());
         }
-        match report {
+        let ended = match report {
             RunReport::Running => {
                 if work
                     .tenant
@@ -1069,6 +1092,7 @@ impl Platform {
                     let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                     work.changes.push(change);
                 }
+                false
             }
             RunReport::Refused { reason } if run.stop_reason.is_none() => {
                 if work
@@ -1081,9 +1105,11 @@ impl Platform {
                     let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                     work.changes.push(change);
                 }
+                false
             }
             RunReport::Refused { .. } => {
                 end_run(&mut work.tenant, &mut work.changes, &run, None, None).await?;
+                true
             }
             RunReport::Ended { failure, note } => {
                 end_run(
@@ -1094,9 +1120,14 @@ impl Platform {
                     note.as_deref(),
                 )
                 .await?;
+                true
             }
+        };
+        self.commit(work).await?;
+        if ended {
+            self.runs().stored();
         }
-        self.commit(work).await
+        Ok(())
     }
 
     /// Registers a wait on an issue (section 5.8). The toolset's wait tools call this.

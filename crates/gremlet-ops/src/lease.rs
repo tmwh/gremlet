@@ -89,6 +89,9 @@ impl Platform {
         let changes = session_runs(&mut work.tenant, changed).await?;
         work.changes.extend(changes);
         self.commit(work).await?;
+        if ended > 0 {
+            self.runs().stored();
+        }
         Ok(ended)
     }
 }

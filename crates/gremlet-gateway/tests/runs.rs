@@ -660,6 +660,52 @@ async fn us_13_1_the_end_comes_after_a_last_batch_the_store_failed_once() {
     test.drop().await;
 }
 
+/// US-13.1: the run's end and its `run.ended` event are stored in one transaction, so a client
+/// that sees the run ended finds the event last in its transcript. A trigger makes writing the
+/// event slow, which leaves a window between the two if they are stored apart.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_13_1_a_run_reads_as_ended_only_with_its_end_event() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "alpha", "ALP", "summarize").await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION slow_run_ended() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             IF NEW.kind = 'run.ended' THEN
+                 PERFORM pg_sleep(1.5);
+             END IF;
+             RETURN NEW;
+         END $$;
+         CREATE TRIGGER slow_run_ended BEFORE INSERT ON transcript_event
+             FOR EACH ROW EXECUTE FUNCTION slow_run_ended();",
+    )
+    .execute(test.database().pool())
+    .await
+    .unwrap();
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished");
+    let events = transcript(&platform, &company).await;
+    let kinds: Vec<&str> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_complete(&events);
+    assert_eq!(kinds.last(), Some(&"run.ended"), "{kinds:?}");
+    assert_eq!(events.last().unwrap()["payload"]["outcome"], "finished");
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
 /// US-26.1 and US-26.2: the platform goes away mid-run. The run keeps its state and its current
 /// attempt's worker link goes offline, which is what the scheduler acts on; the worker keeps working and spooling; a
 /// restarted platform reconciles the attempt at Welcome and the spool replays without loss or

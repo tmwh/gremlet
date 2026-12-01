@@ -2026,7 +2026,7 @@ TranscriptEvent
 | `usage` | Model, token counts, cost if reported | Also written to the ledger (section 13). |
 | `limit` | Account, window, reset time | Section 13.3. |
 | `notice` | Level, code, text | Context compaction, a retry, worker offline and online, resumed after an interruption. |
-| `run.ended` | Outcome, end reason, duration, usage totals, what it waits on | Written by the platform. |
+| `run.ended` | Outcome, end reason, duration, usage totals, what it waits on | Written by the platform in the transaction that ends the run, whatever ended it, so a run is never seen ended without it. |
 | `raw` | Harness name, native type, native event | Anything the adapter does not map. Stored so that a harness update never silently loses information; not rendered by default. |
 
 **Completeness has two sources.** The live protocol stream of a harness does not always carry everything, in particular for subagents (section 3.5). The harness's session files do. The adapter therefore reads both: it emits events from the stream as they happen, and at the end of every run it reconciles against the session files and emits, marked `backfilled`, any record that the stream did not carry. RUN-10's "complete session of every agent" is met by the union.

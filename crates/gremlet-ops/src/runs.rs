@@ -726,7 +726,7 @@ impl RunService {
         self.inner.wake.send_modify(|n| *n = n.wrapping_add(1));
     }
 
-    fn stored(&self) {
+    pub(crate) fn stored(&self) {
         self.inner
             .transcript
             .send_modify(|n| *n = n.wrapping_add(1));
@@ -1045,38 +1045,6 @@ impl RunService {
         tenant.commit().await.map_err(internal)?;
         self.wake();
         Ok(true)
-    }
-
-    /// Writes `run.ended` once the orchestrator has ended the run.
-    pub(crate) async fn run_ended(&self, org_id: OrganizationId, run_id: RunId) -> Result<()> {
-        let mut tenant = self.tenant(org_id).await?;
-        let Some(run) = tenant.get_run(run_id.uuid()).await.map_err(internal)? else {
-            return Ok(());
-        };
-        let Some(ended_at) = run.ended_at else {
-            return Ok(());
-        };
-        let ended = NewEvent {
-            attempt: None,
-            session_agent_id: None,
-            kind: "run.ended".to_owned(),
-            item_id: String::new(),
-            payload: json!({
-                "outcome": run.outcome,
-                "outcome_detail": run.outcome_detail,
-                "note": run.note,
-                "duration_ms": (ended_at - run.started_at).whole_milliseconds(),
-            }),
-            occurred_at: ended_at,
-            backfilled: false,
-        };
-        tenant
-            .append_events(run.issue_id, run.id, &[ended])
-            .await
-            .map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
-        self.stored();
-        Ok(())
     }
 
     // -----------------------------------------------------------------------------------------
@@ -2042,13 +2010,8 @@ impl Platform {
             )
             .await?;
         }
-        let ended = matches!(report.report, RunReport::Ended { .. });
         self.report_run(org_id, report.run_id, report.attempt, report.report)
-            .await?;
-        if ended {
-            self.runs().run_ended(org_id, report.run_id).await?;
-        }
-        Ok(())
+            .await
     }
 }
 
