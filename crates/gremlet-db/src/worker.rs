@@ -13,7 +13,7 @@ use gremlet_core::id::{OrganizationId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
     ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence, Registration,
-    StoreError, WorkerCredential, WorkerStore,
+    RepositoryHolding, StoreError, WorkerCredential, WorkerStore,
 };
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
@@ -538,6 +538,95 @@ impl WorkerStore for Db {
                     "UPDATE worker SET status = 'online', last_seen_at = $2 WHERE id = $1",
                     worker.worker_id.uuid(),
                     at(now),
+                )
+                .execute(tenant.conn())
+                .await
+                .map_err(backend)?;
+                Presence::Current
+            }
+        };
+        tenant.commit().await.map_err(backend)?;
+        Ok(presence)
+    }
+
+    async fn set_repositories(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        holdings: Vec<RepositoryHolding>,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError> {
+        let mut tenant = self
+            .begin_tenant(worker.organization_id.uuid())
+            .await
+            .map_err(backend)?;
+        let row = sqlx::query!(
+            r#"
+            SELECT k.revoked_at, w.connection_id
+            FROM worker w
+            JOIN worker_key k ON k.worker_id = w.id
+            WHERE w.id = $1
+            "#,
+            worker.worker_id.uuid(),
+        )
+        .fetch_optional(tenant.conn())
+        .await
+        .map_err(backend)?;
+        let presence = match row {
+            None => Presence::Unknown,
+            Some(row) if row.revoked_at.is_some() => Presence::Revoked,
+            Some(row) if row.connection_id != Some(connection_id) => Presence::Replaced,
+            Some(_) => {
+                let org_id = tenant.org_id();
+                let urls: Vec<String> = holdings.iter().map(|h| h.remote_url.clone()).collect();
+                let fetches: Vec<String> = holdings.iter().map(|h| h.fetch.clone()).collect();
+                let sizes: Vec<i64> = holdings
+                    .iter()
+                    .map(|h| i64::try_from(h.size_bytes).unwrap_or(i64::MAX))
+                    .collect();
+                let fetched: Vec<Option<OffsetDateTime>> =
+                    holdings.iter().map(|h| h.last_fetch_at.map(at)).collect();
+                let clones: Vec<i64> = holdings
+                    .iter()
+                    .map(|h| i64::try_from(h.clone_millis).unwrap_or(i64::MAX))
+                    .collect();
+                let warm: Vec<bool> = holdings.iter().map(|h| h.warm_checkout).collect();
+                sqlx::query!(
+                    "DELETE FROM worker_repository WHERE worker_id = $1 AND NOT (remote_url = ANY($2))",
+                    worker.worker_id.uuid(),
+                    &urls,
+                )
+                .execute(tenant.conn())
+                .await
+                .map_err(backend)?;
+                sqlx::query!(
+                    r#"
+                    INSERT INTO worker_repository (
+                        org_id, worker_id, remote_url, fetch_shape, size_bytes, last_fetch_at,
+                        clone_millis, warm_checkout, updated_at
+                    )
+                    SELECT $1, $2, u.remote_url, u.fetch_shape, u.size_bytes, u.last_fetch_at,
+                        u.clone_millis, u.warm_checkout, $3
+                    FROM unnest($4::text[], $5::text[], $6::int8[], $7::timestamptz[], $8::int8[],
+                        $9::bool[])
+                        AS u(remote_url, fetch_shape, size_bytes, last_fetch_at, clone_millis, warm_checkout)
+                    ON CONFLICT (worker_id, remote_url) DO UPDATE SET
+                        fetch_shape = excluded.fetch_shape,
+                        size_bytes = excluded.size_bytes,
+                        last_fetch_at = excluded.last_fetch_at,
+                        clone_millis = excluded.clone_millis,
+                        warm_checkout = excluded.warm_checkout,
+                        updated_at = excluded.updated_at
+                    "#,
+                    org_id,
+                    worker.worker_id.uuid(),
+                    at(now),
+                    &urls,
+                    &fetches,
+                    &sizes,
+                    &fetched as &[Option<OffsetDateTime>],
+                    &clones,
+                    &warm,
                 )
                 .execute(tenant.conn())
                 .await

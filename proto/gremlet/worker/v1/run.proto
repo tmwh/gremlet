@@ -157,6 +157,21 @@ message RunStatus {
   EndReport end = 5;
   // With RUN_PHASE_REJECTED: why the worker refused the assignment.
   string reason = 6;
+  // With RUN_PHASE_REJECTED: set when the run can run here once the cause is
+  // gone, so it stays queued with this blocked reason (section 7.7).
+  BlockedReason blocked_reason = 7;
+  // With BLOCKED_REASON_DISK_PRESSURE: what holds the project's space.
+  repeated DiskPart disk = 8;
+}
+
+enum BlockedReason {
+  BLOCKED_REASON_UNSPECIFIED = 0;
+  // The disk budget or the free-disk threshold is reached and nothing safe to
+  // remove is left.
+  BLOCKED_REASON_DISK_PRESSURE = 1;
+  // The project's most workspaces on the worker are reached and every one is
+  // in use.
+  BLOCKED_REASON_WORKSPACE_LIMIT = 2;
 }
 
 enum RunPhase {

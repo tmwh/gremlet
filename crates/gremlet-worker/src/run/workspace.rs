@@ -1,20 +1,35 @@
-//! Workspace preparation (section 7.2): the directory an issue's runs work in, made through the
-//! [`WorkspaceRuntime`].
+//! Workspace preparation (sections 7.2 and 7.7): the directory an issue's runs work in, made
+//! through the [`WorkspaceRuntime`] under the project's workspace policy.
 //!
-//! [`WorkspacePreparer`] is the seam where the workspace policy of section 7.7 (W1: blobless and
-//! sparse fetches, parking, the shared checkout) plugs in. Until it does, [`PlainWorktrees`]
-//! keeps one bare mirror per repository under `<root>/repos` and adds one git worktree per
-//! repository to the workspace, on the branch the platform named. A workspace without
-//! repositories is a plain folder (NCW-1). A workspace that already exists is left as it is, so
-//! every run of an issue works in the same tree (RUN-7).
+//! [`WorkspacePreparer`] is the seam the supervisor calls. [`PlainWorktrees`] implements the
+//! `worktree` mode: one bare mirror per repository under `<root>/repos`, fetched in the most
+//! complete shape any workspace needs (full, blobless, or shallow), and one git worktree per
+//! repository in each workspace, sparse to the policy's paths. A workspace without repositories
+//! is a plain folder (NCW-1). A workspace that exists is left as it is, so every run of an issue
+//! works in the same tree (RUN-7).
+//!
+//! Limits and disk are accounted per project. When a new workspace would pass the project's
+//! `max_workspaces`, its disk budget, or the worker's free-disk threshold, space is freed in this
+//! order: closed issues' workspaces kept warm, then the least recently used waiting workspace is
+//! parked. Parking saves the tracked and untracked files of every checkout as a commit under
+//! `refs/gremlet/parked/` in the mirror, removes the directory, and the next run restores it on
+//! its branch. A workspace in use is never touched. When nothing is left to free, the
+//! assignment is refused with a named blocked reason.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use gremlet_harness::{WorkspaceHandle, WorkspaceRuntime, WorkspaceSpec};
 use gremlet_proto::v1;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use tokio::io::AsyncWriteExt as _;
+
+const STATE_FILE: &str = "workspaces.json";
+const PARKED_REFS: &str = "refs/gremlet/parked";
 
 /// Why a workspace could not be prepared.
 #[derive(Debug, thiserror::Error)]
@@ -33,121 +48,805 @@ pub enum PrepareError {
     /// The specification cannot be honoured on this worker.
     #[error("{0}")]
     Invalid(String),
+    /// The project's disk budget or the worker's free-disk threshold is reached and nothing
+    /// safe to remove is left.
+    #[error(
+        "disk_pressure: project {project_id} needs about {needed_bytes} more bytes; it uses {used_bytes} of a budget of {budget_bytes} and {free_bytes} are free"
+    )]
+    DiskPressure {
+        /// The project the workspace belongs to.
+        project_id: String,
+        /// What the new workspace is expected to take.
+        needed_bytes: u64,
+        /// What the project holds on this worker.
+        used_bytes: u64,
+        /// The project's budget; zero for none.
+        budget_bytes: u64,
+        /// Free space on the worker's disk; zero when no threshold is set.
+        free_bytes: u64,
+        /// What holds the project's space.
+        parts: Vec<v1::DiskPart>,
+    },
+    /// The project's most workspaces on this worker are reached and every one is in use.
+    #[error(
+        "workspace_limit: project {project_id} has {limit} workspaces on this worker and every one is in use"
+    )]
+    WorkspaceLimit {
+        /// The project the workspace belongs to.
+        project_id: String,
+        /// The project's `max_workspaces`.
+        limit: u32,
+    },
+}
+
+impl PrepareError {
+    /// The blocked reason a refusal carries, when the run can run here once the cause is gone.
+    pub fn blocked_reason(&self) -> v1::BlockedReason {
+        match self {
+            Self::DiskPressure { .. } => v1::BlockedReason::DiskPressure,
+            Self::WorkspaceLimit { .. } => v1::BlockedReason::WorkspaceLimit,
+            _ => v1::BlockedReason::Unspecified,
+        }
+    }
+
+    /// What holds the space, with [`PrepareError::DiskPressure`].
+    pub fn disk_parts(&self) -> Vec<v1::DiskPart> {
+        match self {
+            Self::DiskPressure { parts, .. } => parts.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// What a preparer reports in every heartbeat (section 7.7).
+#[derive(Debug, Clone, Default)]
+pub struct WorkspaceReport {
+    /// Every repository held here.
+    pub repositories: Vec<v1::RepositoryHolding>,
+    /// Disk use per project.
+    pub projects: Vec<v1::ProjectDisk>,
 }
 
 /// Makes and removes the workspace of one issue.
 #[async_trait]
 pub trait WorkspacePreparer: Send + Sync {
-    /// Create the workspace if it does not exist and bring its repositories in. Idempotent: a
-    /// workspace that exists is returned as it is.
+    /// Make room for the workspace before an assignment is taken: park or remove what the
+    /// project's policy allows. `in_use` names the workspaces with a running attempt or a live
+    /// background command, which are never touched. Fails with
+    /// [`PrepareError::DiskPressure`] or [`PrepareError::WorkspaceLimit`] when there is no room.
+    async fn admit(
+        &self,
+        _runtime: &dyn WorkspaceRuntime,
+        _spec: &v1::WorkspaceSpec,
+        _in_use: &BTreeSet<String>,
+    ) -> Result<(), PrepareError> {
+        Ok(())
+    }
+
+    /// Create the workspace if it does not exist, restore it if it was parked, and bring its
+    /// repositories in. Idempotent: a workspace that exists is returned as it is.
     async fn prepare(
         &self,
         runtime: &dyn WorkspaceRuntime,
         spec: &v1::WorkspaceSpec,
     ) -> Result<WorkspaceHandle, PrepareError>;
 
-    /// Delete the workspace and whatever the preparer keeps for it.
+    /// The issue closed: delete the workspace, or keep it warm when its policy says so.
     async fn release(
         &self,
         runtime: &dyn WorkspaceRuntime,
         workspace: &WorkspaceHandle,
     ) -> Result<(), PrepareError>;
+
+    /// The repositories held and the disk each project uses, for the heartbeat.
+    async fn report(&self, _in_use: &BTreeSet<String>) -> WorkspaceReport {
+        WorkspaceReport::default()
+    }
 }
 
-/// Plain git worktrees from bare mirrors kept under `repos`.
-#[derive(Debug, Clone)]
+/// The `worktree` mode: git worktrees from bare mirrors kept under `<root>/repos`, with the
+/// workspace records in `<root>/workspaces.json`.
+#[derive(Debug)]
 pub struct PlainWorktrees {
-    repos: PathBuf,
+    root: PathBuf,
+    min_free_bytes: u64,
+    state: tokio::sync::Mutex<Option<State>>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct State {
+    workspaces: BTreeMap<String, Workspace>,
+    mirrors: BTreeMap<String, Mirror>,
+    projects: BTreeMap<String, Limits>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+struct Limits {
+    max_workspaces: u32,
+    disk_budget_bytes: u64,
+    keep_warm: u32,
+}
+
+impl Limits {
+    fn of(policy: Option<&v1::WorkspacePolicy>) -> Self {
+        let policy = policy.cloned().unwrap_or_default();
+        Self {
+            max_workspaces: policy.max_workspaces,
+            disk_budget_bytes: policy.disk_budget_bytes,
+            keep_warm: if policy.after_issue() == v1::AfterIssue::KeepWarm {
+                policy.keep_warm
+            } else {
+                0
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kept {
+    /// The directory exists.
+    Ready,
+    /// Saved in the mirrors, no directory.
+    Parked,
+    /// The issue closed and the directory is kept by `keep_warm`.
+    Warm,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Workspace {
+    project_id: String,
+    kept: Kept,
+    limits: Limits,
+    checkouts: Vec<Checkout>,
+    bytes: u64,
+    last_used_ms: u64,
+    parked_ms: Option<u64>,
+    closed_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Checkout {
+    url: String,
+    path: PathBuf,
+    branch: String,
+    sparse_paths: Vec<String>,
+    /// The commit that holds the parked tree.
+    parked: Option<String>,
+}
+
+/// Fetch shapes, from the least to the most complete.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Shape {
+    Shallow,
+    Blobless,
+    Full,
+}
+
+impl Shape {
+    fn of(repository: &v1::RepositorySpec) -> Self {
+        match repository.fetch() {
+            v1::FetchShape::Full => Self::Full,
+            v1::FetchShape::Shallow => Self::Shallow,
+            v1::FetchShape::Blobless | v1::FetchShape::Unspecified => Self::Blobless,
+        }
+    }
+
+    fn proto(self) -> v1::FetchShape {
+        match self {
+            Self::Shallow => v1::FetchShape::Shallow,
+            Self::Blobless => v1::FetchShape::Blobless,
+            Self::Full => v1::FetchShape::Full,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Mirror {
+    shape: Shape,
+    depth: u32,
+    bytes: u64,
+    fetched_ms: u64,
+    clone_millis: u64,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn timestamp(ms: u64) -> prost_types::Timestamp {
+    (UNIX_EPOCH + Duration::from_millis(ms)).into()
 }
 
 impl PlainWorktrees {
-    /// Mirrors are kept in `repos`.
-    pub fn new(repos: impl Into<PathBuf>) -> Self {
+    /// Mirrors under `root/repos`, records in `root/workspaces.json`. No free-disk threshold.
+    pub fn new(root: impl Into<PathBuf>) -> Self {
         Self {
-            repos: repos.into(),
+            root: root.into(),
+            min_free_bytes: 0,
+            state: tokio::sync::Mutex::new(None),
         }
     }
 
-    fn mirror(&self, url: &str) -> PathBuf {
+    /// Refuse a new workspace that would leave less than `bytes` free on the disk (section 7.4).
+    #[must_use]
+    pub fn with_min_free_bytes(mut self, bytes: u64) -> Self {
+        self.min_free_bytes = bytes;
+        self
+    }
+
+    fn repos(&self) -> PathBuf {
+        self.root.join("repos")
+    }
+
+    fn mirror_dir(&self, url: &str) -> PathBuf {
         let digest = Sha256::digest(url.as_bytes());
         let name: String = digest[..8].iter().map(|b| format!("{b:02x}")).collect();
-        self.repos.join(format!("{name}.git"))
+        self.repos().join(format!("{name}.git"))
     }
 
-    async fn sync_mirror(&self, url: &str) -> Result<PathBuf, PrepareError> {
-        let mirror = self.mirror(url);
-        if mirror.join("HEAD").exists() {
-            git(&mirror, &["fetch", "--quiet", "--prune", "origin"]).await?;
-        } else {
-            tokio::fs::create_dir_all(&self.repos).await.map_err(|e| {
-                PrepareError::Invalid(format!("create {}: {e}", self.repos.display()))
-            })?;
-            let target = mirror.display().to_string();
-            git(&self.repos, &["clone", "--quiet", "--mirror", url, &target]).await?;
+    async fn state(&self) -> tokio::sync::MappedMutexGuard<'_, State> {
+        let mut guard = self.state.lock().await;
+        if guard.is_none() {
+            let path = self.root.join(STATE_FILE);
+            let state = match tokio::fs::read(&path).await {
+                Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                    tracing::warn!(%error, "the workspace records are unreadable; starting empty");
+                    State::default()
+                }),
+                Err(_) => State::default(),
+            };
+            *guard = Some(state);
         }
-        Ok(mirror)
+        tokio::sync::MutexGuard::map(guard, |state| state.get_or_insert_with(State::default))
     }
+
+    async fn save(&self, state: &State) {
+        let path = self.root.join(STATE_FILE);
+        let temporary = self.root.join(format!("{STATE_FILE}.tmp"));
+        let result = async {
+            tokio::fs::create_dir_all(&self.root).await?;
+            let bytes = serde_json::to_vec_pretty(state).map_err(std::io::Error::other)?;
+            tokio::fs::write(&temporary, bytes).await?;
+            tokio::fs::rename(&temporary, &path).await
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::warn!(%error, "could not save the workspace records");
+        }
+    }
+
+    /// Bring the mirror of `url` to at least `shape` and fetch it.
+    async fn sync_mirror(
+        &self,
+        state: &mut State,
+        url: &str,
+        shape: Shape,
+        depth: u32,
+    ) -> Result<PathBuf, PrepareError> {
+        let dir = self.mirror_dir(url);
+        let started = Instant::now();
+        if !dir.join("HEAD").exists() {
+            tokio::fs::create_dir_all(self.repos())
+                .await
+                .map_err(|e| PrepareError::Invalid(format!("create {}: {e}", dir.display())))?;
+            let target = dir.display().to_string();
+            git(&self.repos(), &["init", "--quiet", "--bare", &target]).await?;
+            git(&dir, &["remote", "add", "origin", url]).await?;
+            if shape == Shape::Blobless {
+                git(&dir, &["config", "remote.origin.promisor", "true"]).await?;
+                git(
+                    &dir,
+                    &["config", "remote.origin.partialclonefilter", "blob:none"],
+                )
+                .await?;
+            }
+            let depth_arg = format!("--depth={}", depth.max(1));
+            let mut args = vec!["fetch", "--quiet", "--prune"];
+            match shape {
+                Shape::Blobless => args.push("--filter=blob:none"),
+                Shape::Shallow => args.push(&depth_arg),
+                Shape::Full => {}
+            }
+            args.push("origin");
+            if let Err(error) = git(&dir, &args).await {
+                let _ = tokio::fs::remove_dir_all(&dir).await;
+                return Err(error);
+            }
+            let _ = git(&dir, &["remote", "set-head", "origin", "--auto"]).await;
+            state.mirrors.insert(
+                url.to_owned(),
+                Mirror {
+                    shape,
+                    depth,
+                    bytes: 0,
+                    fetched_ms: now_ms(),
+                    clone_millis: u64::try_from(started.elapsed().as_millis()).unwrap_or(0),
+                },
+            );
+            return Ok(dir);
+        }
+        let mut mirror = state.mirrors.get(url).cloned().unwrap_or(Mirror {
+            shape: Shape::Full,
+            depth: 0,
+            bytes: 0,
+            fetched_ms: 0,
+            clone_millis: 0,
+        });
+        if git_output(&dir, &["config", "--get", "remote.origin.mirror"])
+            .await
+            .is_ok_and(|v| v.trim() == "true")
+        {
+            git(&dir, &["config", "--unset", "remote.origin.mirror"]).await?;
+            git(
+                &dir,
+                &[
+                    "config",
+                    "--replace-all",
+                    "remote.origin.fetch",
+                    "+refs/heads/*:refs/remotes/origin/*",
+                ],
+            )
+            .await?;
+        }
+        if shape > mirror.shape {
+            if mirror.shape == Shape::Shallow {
+                git(&dir, &["fetch", "--quiet", "--unshallow", "origin"]).await?;
+                mirror.shape = Shape::Full;
+            }
+            if shape == Shape::Full && mirror.shape == Shape::Blobless {
+                git(
+                    &dir,
+                    &["config", "--unset", "remote.origin.partialclonefilter"],
+                )
+                .await?;
+                git(&dir, &["fetch", "--quiet", "--refetch", "origin"]).await?;
+                mirror.shape = Shape::Full;
+            }
+        } else if shape == Shape::Shallow && mirror.shape == Shape::Shallow && depth > mirror.depth
+        {
+            let depth_arg = format!("--depth={depth}");
+            git(&dir, &["fetch", "--quiet", &depth_arg, "origin"]).await?;
+            mirror.depth = depth;
+        }
+        git(&dir, &["fetch", "--quiet", "--prune", "origin"]).await?;
+        let _ = git(&dir, &["remote", "set-head", "origin", "--auto"]).await;
+        mirror.fetched_ms = now_ms();
+        state.mirrors.insert(url.to_owned(), mirror);
+        Ok(dir)
+    }
+
+    /// Add the worktree of one repository at `target`, sparse to its paths.
+    async fn add_worktree(
+        mirror: &Path,
+        target: &Path,
+        checkout: &Checkout,
+        base_ref: &str,
+    ) -> Result<(), PrepareError> {
+        let target_arg = target.display().to_string();
+        let branch = &checkout.branch;
+        let local = ref_exists(mirror, &format!("refs/heads/{branch}")).await;
+        let remote = !local && ref_exists(mirror, &format!("refs/remotes/origin/{branch}")).await;
+        let base = if remote {
+            format!("refs/remotes/origin/{branch}")
+        } else {
+            resolve_base(mirror, base_ref).await
+        };
+        let mut args = vec!["worktree", "add", "--quiet"];
+        if !checkout.sparse_paths.is_empty() {
+            args.push("--no-checkout");
+        }
+        if local {
+            args.extend([target_arg.as_str(), branch.as_str()]);
+        } else {
+            args.extend(["-b", branch.as_str(), target_arg.as_str(), base.as_str()]);
+        }
+        git(mirror, &args).await?;
+        if !checkout.sparse_paths.is_empty() {
+            let mut sparse = vec!["sparse-checkout", "set", "--cone", "--"];
+            sparse.extend(checkout.sparse_paths.iter().map(String::as_str));
+            git(target, &sparse).await?;
+            git(target, &["reset", "--quiet", "--hard"]).await?;
+        }
+        Ok(())
+    }
+
+    /// Save every checkout of a waiting workspace in the mirrors, then remove its directory.
+    async fn park(
+        &self,
+        state: &mut State,
+        runtime: &dyn WorkspaceRuntime,
+        id: &str,
+    ) -> Result<(), PrepareError> {
+        let handle = WorkspaceHandle { key: id.to_owned() };
+        let root = runtime.paths(&handle).outside;
+        let mut workspace = state
+            .workspaces
+            .get(id)
+            .cloned()
+            .ok_or_else(|| PrepareError::Invalid(format!("no workspace {id}")))?;
+        for (index, checkout) in workspace.checkouts.iter_mut().enumerate() {
+            let dir = root.join(&checkout.path);
+            if !dir.join(".git").exists() {
+                continue;
+            }
+            let commit = snapshot(&dir, &self.root.join(format!("park-{id}.idx"))).await?;
+            let name = format!("{PARKED_REFS}/{id}/{index}");
+            git(&dir, &["update-ref", &name, &commit]).await?;
+            checkout.parked = Some(commit);
+        }
+        workspace.kept = Kept::Parked;
+        workspace.parked_ms = Some(now_ms());
+        workspace.bytes = 0;
+        state.workspaces.insert(id.to_owned(), workspace.clone());
+        self.save(state).await;
+        for checkout in &workspace.checkouts {
+            let dir = root.join(&checkout.path);
+            if dir.join(".git").exists() {
+                let target = dir.display().to_string();
+                git(
+                    &self.mirror_dir(&checkout.url),
+                    &["worktree", "remove", "--force", &target],
+                )
+                .await?;
+            }
+        }
+        runtime.destroy(&handle).await?;
+        tracing::info!(workspace_id = %id, project_id = %workspace.project_id, "parked a waiting workspace");
+        Ok(())
+    }
+
+    /// Remove a workspace and everything kept for it.
+    async fn remove(
+        &self,
+        state: &mut State,
+        runtime: &dyn WorkspaceRuntime,
+        id: &str,
+    ) -> Result<(), PrepareError> {
+        let handle = WorkspaceHandle { key: id.to_owned() };
+        let root = runtime.paths(&handle).outside;
+        if let Some(workspace) = state.workspaces.get(id) {
+            for (index, checkout) in workspace.checkouts.iter().enumerate() {
+                let mirror = self.mirror_dir(&checkout.url);
+                let dir = root.join(&checkout.path);
+                if dir.join(".git").exists() {
+                    let target = dir.display().to_string();
+                    let _ = git(&mirror, &["worktree", "remove", "--force", &target]).await;
+                }
+                if checkout.parked.is_some() {
+                    let name = format!("{PARKED_REFS}/{id}/{index}");
+                    let _ = git(&mirror, &["update-ref", "-d", &name]).await;
+                }
+            }
+        }
+        runtime.destroy(&handle).await?;
+        state.workspaces.remove(id);
+        Ok(())
+    }
+
+    /// What one project holds: the mirrors its workspaces use and the workspaces themselves.
+    fn parts(state: &State, project_id: &str, in_use: &BTreeSet<String>) -> Vec<v1::DiskPart> {
+        let mut urls = BTreeSet::new();
+        let mut parts = Vec::new();
+        for (id, workspace) in &state.workspaces {
+            if workspace.project_id != project_id {
+                continue;
+            }
+            urls.extend(workspace.checkouts.iter().map(|c| c.url.clone()));
+            let kind = match workspace.kept {
+                Kept::Ready => v1::DiskPartKind::Workspace,
+                Kept::Parked => v1::DiskPartKind::Parked,
+                Kept::Warm => v1::DiskPartKind::Warm,
+            };
+            parts.push(v1::DiskPart {
+                kind: kind.into(),
+                workspace_id: id.clone(),
+                url: String::new(),
+                bytes: workspace.bytes,
+                in_use: in_use.contains(id),
+                last_used_at: Some(timestamp(workspace.last_used_ms)),
+                parked_at: workspace.parked_ms.map(timestamp),
+            });
+        }
+        for url in urls {
+            let bytes = state.mirrors.get(&url).map_or(0, |m| m.bytes);
+            parts.push(v1::DiskPart {
+                kind: v1::DiskPartKind::Mirror.into(),
+                url,
+                bytes,
+                in_use: true,
+                ..Default::default()
+            });
+        }
+        parts
+    }
+
+    /// Free space for a workspace of `project_id` that is expected to take `needed` bytes.
+    #[allow(clippy::too_many_arguments)]
+    async fn make_room(
+        &self,
+        state: &mut State,
+        runtime: &dyn WorkspaceRuntime,
+        project_id: &str,
+        target: &str,
+        needed: u64,
+        limits: Limits,
+        in_use: &BTreeSet<String>,
+    ) -> Result<(), PrepareError> {
+        loop {
+            let ready = state
+                .workspaces
+                .iter()
+                .filter(|(id, w)| {
+                    w.project_id == project_id && w.kept == Kept::Ready && id.as_str() != target
+                })
+                .count();
+            let parts = Self::parts(state, project_id, in_use);
+            let used: u64 = parts.iter().map(|p| p.bytes).sum();
+            let free = if self.min_free_bytes > 0 {
+                crate::inventory::disk_free(&self.root)
+            } else {
+                u64::MAX
+            };
+            let over_count = limits.max_workspaces > 0
+                && ready >= usize::try_from(limits.max_workspaces).unwrap_or(usize::MAX);
+            let over_budget = limits.disk_budget_bytes > 0
+                && used.saturating_add(needed) > limits.disk_budget_bytes;
+            let low_disk =
+                self.min_free_bytes > 0 && free < needed.saturating_add(self.min_free_bytes);
+            if !(over_count || over_budget || low_disk) {
+                return Ok(());
+            }
+            let anywhere = low_disk && !over_budget && !over_count;
+            let candidate = |kept: Kept| {
+                state
+                    .workspaces
+                    .iter()
+                    .filter(|(id, w)| {
+                        w.kept == kept
+                            && id.as_str() != target
+                            && !in_use.contains(id.as_str())
+                            && (anywhere || w.project_id == project_id)
+                    })
+                    .min_by_key(|(_, w)| match kept {
+                        Kept::Warm => w.closed_ms.unwrap_or(0),
+                        _ => w.last_used_ms,
+                    })
+                    .map(|(id, _)| id.clone())
+            };
+            if (over_budget || low_disk)
+                && let Some(id) = candidate(Kept::Warm)
+            {
+                tracing::info!(workspace_id = %id, "removing a closed issue's workspace to make room");
+                self.remove(state, runtime, &id).await?;
+                self.save(state).await;
+                continue;
+            }
+            if let Some(id) = candidate(Kept::Ready) {
+                self.park(state, runtime, &id).await?;
+                continue;
+            }
+            if over_count {
+                return Err(PrepareError::WorkspaceLimit {
+                    project_id: project_id.to_owned(),
+                    limit: limits.max_workspaces,
+                });
+            }
+            return Err(PrepareError::DiskPressure {
+                project_id: project_id.to_owned(),
+                needed_bytes: needed,
+                used_bytes: used,
+                budget_bytes: limits.disk_budget_bytes,
+                free_bytes: if free == u64::MAX { 0 } else { free },
+                parts,
+            });
+        }
+    }
+
+    /// Measure a workspace and the mirrors it uses.
+    async fn measure(&self, state: &mut State, runtime: &dyn WorkspaceRuntime, id: &str) {
+        let Some(workspace) = state.workspaces.get(id) else {
+            return;
+        };
+        let root = runtime
+            .paths(&WorkspaceHandle { key: id.to_owned() })
+            .outside;
+        let urls: Vec<String> = workspace.checkouts.iter().map(|c| c.url.clone()).collect();
+        let bytes = if workspace.kept == Kept::Parked {
+            0
+        } else {
+            dir_size(root).await
+        };
+        if let Some(workspace) = state.workspaces.get_mut(id) {
+            workspace.bytes = bytes;
+        }
+        for url in urls {
+            let size = dir_size(self.mirror_dir(&url)).await;
+            if let Some(mirror) = state.mirrors.get_mut(&url) {
+                mirror.bytes = size;
+            }
+        }
+    }
+}
+
+fn checkouts_of(spec: &v1::WorkspaceSpec) -> Result<Vec<Checkout>, PrepareError> {
+    spec.repositories
+        .iter()
+        .map(|repository| {
+            for path in &repository.sparse_paths {
+                if !relative(path) {
+                    return Err(PrepareError::Invalid(format!(
+                        "sparse path {path:?} is not a directory inside the repository"
+                    )));
+                }
+            }
+            Ok(Checkout {
+                url: repository.url.clone(),
+                path: checkout_path(repository)?,
+                branch: if repository.branch.is_empty() {
+                    format!("gremlet/{}", spec.workspace_id)
+                } else {
+                    repository.branch.clone()
+                },
+                sparse_paths: repository.sparse_paths.clone(),
+                parked: None,
+            })
+        })
+        .collect()
+}
+
+fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
+    if !matches!(spec.runtime.as_str(), "" | "host_dir") {
+        return Err(PrepareError::Invalid(format!(
+            "this worker has no {:?} runtime",
+            spec.runtime
+        )));
+    }
+    let mode = spec
+        .policy
+        .as_ref()
+        .map_or(v1::WorkspaceMode::Unspecified, v1::WorkspacePolicy::mode);
+    if !matches!(
+        mode,
+        v1::WorkspaceMode::Unspecified | v1::WorkspaceMode::Worktree
+    ) {
+        return Err(PrepareError::Invalid(format!(
+            "workspace mode {} is not supported by this worker yet",
+            mode.as_str_name()
+        )));
+    }
+    Ok(())
 }
 
 #[async_trait]
 impl WorkspacePreparer for PlainWorktrees {
+    async fn admit(
+        &self,
+        runtime: &dyn WorkspaceRuntime,
+        spec: &v1::WorkspaceSpec,
+        in_use: &BTreeSet<String>,
+    ) -> Result<(), PrepareError> {
+        check_spec(spec)?;
+        let checkouts = checkouts_of(spec)?;
+        let mut state = self.state().await;
+        let limits = Limits::of(spec.policy.as_ref());
+        if !spec.project_id.is_empty() {
+            state.projects.insert(spec.project_id.clone(), limits);
+        }
+        let id = spec.workspace_id.as_str();
+        let root = runtime
+            .paths(&WorkspaceHandle { key: id.to_owned() })
+            .outside;
+        let present = state
+            .workspaces
+            .get(id)
+            .is_some_and(|w| w.kept == Kept::Ready && root.exists());
+        if present {
+            return Ok(());
+        }
+        let needed: u64 = checkouts
+            .iter()
+            .map(|checkout| {
+                state
+                    .workspaces
+                    .values()
+                    .filter(|w| w.kept != Kept::Parked && w.checkouts.len() == 1)
+                    .filter(|w| w.checkouts[0].url == checkout.url)
+                    .map(|w| w.bytes)
+                    .max()
+                    .unwrap_or(0)
+            })
+            .sum();
+        let project_id = spec.project_id.clone();
+        let result = self
+            .make_room(&mut state, runtime, &project_id, id, needed, limits, in_use)
+            .await;
+        self.save(&state).await;
+        result
+    }
+
     async fn prepare(
         &self,
         runtime: &dyn WorkspaceRuntime,
         spec: &v1::WorkspaceSpec,
     ) -> Result<WorkspaceHandle, PrepareError> {
-        if !matches!(spec.runtime.as_str(), "" | "host_dir") {
-            return Err(PrepareError::Invalid(format!(
-                "this worker has no {:?} runtime",
-                spec.runtime
-            )));
+        check_spec(spec)?;
+        let wanted = checkouts_of(spec)?;
+        let mut state = self.state().await;
+        let id = spec.workspace_id.clone();
+        let handle = runtime.ensure(&WorkspaceSpec { key: id.clone() }).await?;
+        let root = runtime.paths(&handle).outside;
+        let mut workspace = state.workspaces.get(&id).cloned().unwrap_or(Workspace {
+            project_id: spec.project_id.clone(),
+            kept: Kept::Ready,
+            limits: Limits::of(spec.policy.as_ref()),
+            checkouts: Vec::new(),
+            bytes: 0,
+            last_used_ms: now_ms(),
+            parked_ms: None,
+            closed_ms: None,
+        });
+        let parked = workspace.kept == Kept::Parked;
+        for checkout in wanted {
+            if !workspace.checkouts.iter().any(|c| c.path == checkout.path) {
+                workspace.checkouts.push(checkout);
+            }
         }
-        let workspace = runtime
-            .ensure(&WorkspaceSpec {
-                key: spec.workspace_id.clone(),
-            })
-            .await?;
-        let root = runtime.paths(&workspace).outside;
-        for repository in &spec.repositories {
-            let path = checkout_path(repository)?;
-            let checkout = root.join(&path);
-            if checkout.join(".git").exists() {
+        for (index, checkout) in workspace.checkouts.iter_mut().enumerate() {
+            let target = root.join(&checkout.path);
+            if target.join(".git").exists() {
+                checkout.parked = None;
                 continue;
             }
-            let mirror = self.sync_mirror(&repository.url).await?;
-            let branch = if repository.branch.is_empty() {
-                format!("gremlet/{}", spec.workspace_id)
-            } else {
-                repository.branch.clone()
-            };
-            let base = if repository.base_ref.is_empty() {
-                "HEAD"
-            } else {
-                repository.base_ref.as_str()
-            };
-            let target = checkout.display().to_string();
-            let exists = git(
-                &mirror,
-                &[
-                    "rev-parse",
-                    "--verify",
-                    "--quiet",
-                    &format!("refs/heads/{branch}"),
-                ],
-            )
-            .await
-            .is_ok();
-            if exists {
-                git(&mirror, &["worktree", "add", "--quiet", &target, &branch]).await?;
-            } else {
-                git(
-                    &mirror,
-                    &["worktree", "add", "--quiet", "-b", &branch, &target, base],
+            let repository = spec
+                .repositories
+                .iter()
+                .find(|r| r.url == checkout.url)
+                .cloned()
+                .unwrap_or_else(|| v1::RepositorySpec {
+                    url: checkout.url.clone(),
+                    ..Default::default()
+                });
+            let mirror = self
+                .sync_mirror(
+                    &mut state,
+                    &checkout.url,
+                    Shape::of(&repository),
+                    repository.depth,
                 )
                 .await?;
+            Self::add_worktree(&mirror, &target, checkout, &repository.base_ref).await?;
+            if let Some(commit) = checkout.parked.take() {
+                restore(
+                    &target,
+                    &commit,
+                    &self.root.join(format!("restore-{id}.idx")),
+                )
+                .await?;
+                let name = format!("{PARKED_REFS}/{id}/{index}");
+                let _ = git(&mirror, &["update-ref", "-d", &name]).await;
             }
         }
-        Ok(workspace)
+        if parked {
+            tracing::info!(workspace_id = %id, "restored a parked workspace");
+        }
+        workspace.kept = Kept::Ready;
+        workspace.parked_ms = None;
+        workspace.closed_ms = None;
+        workspace.last_used_ms = now_ms();
+        if spec.policy.is_some() {
+            workspace.limits = Limits::of(spec.policy.as_ref());
+        }
+        if !spec.project_id.is_empty() {
+            workspace.project_id = spec.project_id.clone();
+        }
+        state.workspaces.insert(id.clone(), workspace);
+        self.measure(&mut state, runtime, &id).await;
+        self.save(&state).await;
+        Ok(handle)
     }
 
     async fn release(
@@ -155,8 +854,34 @@ impl WorkspacePreparer for PlainWorktrees {
         runtime: &dyn WorkspaceRuntime,
         workspace: &WorkspaceHandle,
     ) -> Result<(), PrepareError> {
-        runtime.destroy(workspace).await?;
-        let Ok(mut entries) = tokio::fs::read_dir(&self.repos).await else {
+        let mut state = self.state().await;
+        let id = workspace.key.clone();
+        let record = state.workspaces.get(&id).cloned();
+        match record {
+            Some(record) if record.kept == Kept::Ready && record.limits.keep_warm > 0 => {
+                if let Some(w) = state.workspaces.get_mut(&id) {
+                    w.kept = Kept::Warm;
+                    w.closed_ms = Some(now_ms());
+                }
+                let mut warm: Vec<(u64, String)> = state
+                    .workspaces
+                    .iter()
+                    .filter(|(_, w)| w.project_id == record.project_id && w.kept == Kept::Warm)
+                    .map(|(id, w)| (w.closed_ms.unwrap_or(0), id.clone()))
+                    .collect();
+                warm.sort();
+                let keep = usize::try_from(record.limits.keep_warm).unwrap_or(usize::MAX);
+                let excess = warm.len().saturating_sub(keep);
+                for (_, old) in warm.into_iter().take(excess) {
+                    self.remove(&mut state, runtime, &old).await?;
+                }
+            }
+            Some(_) => self.remove(&mut state, runtime, &id).await?,
+            None => runtime.destroy(workspace).await?,
+        }
+        self.save(&state).await;
+        drop(state);
+        let Ok(mut entries) = tokio::fs::read_dir(self.repos()).await else {
             return Ok(());
         };
         while let Ok(Some(entry)) = entries.next_entry().await {
@@ -164,6 +889,175 @@ impl WorkspacePreparer for PlainWorktrees {
         }
         Ok(())
     }
+
+    async fn report(&self, in_use: &BTreeSet<String>) -> WorkspaceReport {
+        let state = self.state().await;
+        let repositories = state
+            .mirrors
+            .iter()
+            .map(|(url, mirror)| v1::RepositoryHolding {
+                url: url.clone(),
+                fetch: mirror.shape.proto().into(),
+                size_bytes: mirror.bytes,
+                last_fetch_at: (mirror.fetched_ms > 0).then(|| timestamp(mirror.fetched_ms)),
+                clone_millis: mirror.clone_millis,
+                warm_checkout: false,
+            })
+            .collect();
+        let projects: BTreeSet<&String> = state
+            .workspaces
+            .values()
+            .map(|w| &w.project_id)
+            .filter(|p| !p.is_empty())
+            .collect();
+        let projects = projects
+            .into_iter()
+            .map(|project_id| {
+                let limits = state.projects.get(project_id).copied().unwrap_or_default();
+                let parts = Self::parts(&state, project_id, in_use);
+                v1::ProjectDisk {
+                    project_id: project_id.clone(),
+                    used_bytes: parts.iter().map(|p| p.bytes).sum(),
+                    budget_bytes: limits.disk_budget_bytes,
+                    workspaces: u32::try_from(
+                        parts
+                            .iter()
+                            .filter(|p| p.kind() == v1::DiskPartKind::Workspace)
+                            .count(),
+                    )
+                    .unwrap_or(u32::MAX),
+                    max_workspaces: limits.max_workspaces,
+                    parts,
+                }
+            })
+            .collect();
+        WorkspaceReport {
+            repositories,
+            projects,
+        }
+    }
+}
+
+/// A commit of the checkout's tracked and untracked files on top of its `HEAD`, made with a
+/// separate index so the checkout's own index is left alone.
+async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
+    let _ = tokio::fs::remove_file(index).await;
+    let env = [("GIT_INDEX_FILE", index.as_os_str())];
+    let result = async {
+        run_git(dir, &["read-tree", "HEAD"], &env, None).await?;
+        run_git(dir, &["add", "--all", "."], &env, None).await?;
+        let tree = run_git(dir, &["write-tree"], &env, None).await?;
+        let head = git_output(dir, &["rev-parse", "HEAD"]).await?;
+        let name = std::ffi::OsStr::new("Gremlet worker");
+        let email = std::ffi::OsStr::new("worker@gremlet.invalid");
+        let identity = [
+            ("GIT_AUTHOR_NAME", name),
+            ("GIT_AUTHOR_EMAIL", email),
+            ("GIT_COMMITTER_NAME", name),
+            ("GIT_COMMITTER_EMAIL", email),
+        ];
+        run_git(
+            dir,
+            &[
+                "commit-tree",
+                tree.trim(),
+                "-p",
+                head.trim(),
+                "-m",
+                "Parked workspace",
+            ],
+            &identity,
+            None,
+        )
+        .await
+    }
+    .await;
+    let _ = tokio::fs::remove_file(index).await;
+    Ok(result?.trim().to_owned())
+}
+
+/// Put a parked tree back into a fresh checkout of its branch, leaving the index at `HEAD` so
+/// changes show as they did before. Only paths that differ from `HEAD` are written, so a sparse
+/// checkout stays sparse.
+async fn restore(dir: &Path, commit: &str, index: &Path) -> Result<(), PrepareError> {
+    let _ = tokio::fs::remove_file(index).await;
+    let env = [("GIT_INDEX_FILE", index.as_os_str())];
+    let changed_paths = |filter: &'static str| {
+        let filter = format!("--diff-filter={filter}");
+        async move {
+            run_git(
+                dir,
+                &[
+                    "diff",
+                    "-z",
+                    "--name-only",
+                    "--no-renames",
+                    &filter,
+                    "HEAD",
+                    commit,
+                ],
+                &[],
+                None,
+            )
+            .await
+        }
+    };
+    let result = async {
+        run_git(dir, &["read-tree", commit], &env, None).await?;
+        let written = changed_paths("AMT").await?;
+        if !written.is_empty() {
+            run_git(
+                dir,
+                &["checkout-index", "--force", "-z", "--stdin"],
+                &env,
+                Some(written.as_bytes()),
+            )
+            .await?;
+        }
+        let deleted = changed_paths("D").await?;
+        for path in deleted.split(char::from(0)).filter(|p| !p.is_empty()) {
+            let _ = tokio::fs::remove_file(dir.join(path)).await;
+        }
+        Ok(())
+    }
+    .await;
+    let _ = tokio::fs::remove_file(index).await;
+    result
+}
+
+async fn ref_exists(mirror: &Path, name: &str) -> bool {
+    git(mirror, &["rev-parse", "--verify", "--quiet", name])
+        .await
+        .is_ok()
+}
+
+/// The commit a new branch starts from: the remote's branch of that name, else the name as it
+/// is, else the remote's default branch.
+async fn resolve_base(mirror: &Path, base_ref: &str) -> String {
+    if !base_ref.is_empty() {
+        let remote = format!("refs/remotes/origin/{base_ref}");
+        if ref_exists(mirror, &remote).await {
+            return remote;
+        }
+        return base_ref.to_owned();
+    }
+    for candidate in [
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+        "refs/remotes/origin/master",
+    ] {
+        if ref_exists(mirror, candidate).await {
+            return candidate.to_owned();
+        }
+    }
+    "HEAD".to_owned()
+}
+
+fn relative(path: &str) -> bool {
+    !path.is_empty()
+        && Path::new(path)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
 }
 
 /// Where a repository goes in the workspace: its path, else the last part of its URL.
@@ -179,37 +1073,93 @@ fn checkout_path(repository: &v1::RepositorySpec) -> Result<PathBuf, PrepareErro
     } else {
         repository.path.clone()
     };
-    let relative = Path::new(&path);
-    let plain = relative
-        .components()
-        .all(|c| matches!(c, std::path::Component::Normal(_)));
-    if path.is_empty() || !plain {
+    if !relative(&path) {
         return Err(PrepareError::Invalid(format!(
             "repository path {path:?} is not relative to the workspace"
         )));
     }
-    Ok(relative.to_path_buf())
+    Ok(PathBuf::from(path))
 }
 
-async fn git(dir: &Path, args: &[&str]) -> Result<(), PrepareError> {
-    let output = tokio::process::Command::new("git")
+/// The space a directory takes on disk, without following links.
+async fn dir_size(path: PathBuf) -> u64 {
+    tokio::task::spawn_blocking(move || {
+        let mut total = 0u64;
+        let mut stack = vec![path];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Ok(metadata) = entry.metadata() else {
+                    continue;
+                };
+                if metadata.is_dir() {
+                    stack.push(entry.path());
+                } else {
+                    #[cfg(unix)]
+                    let size = std::os::unix::fs::MetadataExt::blocks(&metadata) * 512;
+                    #[cfg(not(unix))]
+                    let size = metadata.len();
+                    total = total.saturating_add(size);
+                }
+            }
+        }
+        total
+    })
+    .await
+    .unwrap_or(0)
+}
+
+async fn run_git(
+    dir: &Path,
+    args: &[&str],
+    env: &[(&str, &std::ffi::OsStr)],
+    input: Option<&[u8]>,
+) -> Result<String, PrepareError> {
+    let command = args.first().copied().unwrap_or_default().to_owned();
+    let failed = |message: String| PrepareError::Git {
+        command: command.clone(),
+        message,
+    };
+    let mut child = tokio::process::Command::new("git")
         .args(args)
         .current_dir(dir)
         .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
-        .output()
-        .await
-        .map_err(|e| PrepareError::Git {
-            command: args.first().copied().unwrap_or_default().to_owned(),
-            message: e.to_string(),
-        })?;
-    if output.status.success() {
-        return Ok(());
+        .envs(env.iter().copied())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| failed(e.to_string()))?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        stdin
+            .write_all(input)
+            .await
+            .map_err(|e| failed(e.to_string()))?;
     }
-    Err(PrepareError::Git {
-        command: args.first().copied().unwrap_or_default().to_owned(),
-        message: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
-    })
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|e| failed(e.to_string()))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    Err(failed(
+        String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+    ))
+}
+
+async fn git_output(dir: &Path, args: &[&str]) -> Result<String, PrepareError> {
+    run_git(dir, args, &[], None).await
+}
+
+async fn git(dir: &Path, args: &[&str]) -> Result<(), PrepareError> {
+    run_git(dir, args, &[], None).await.map(drop)
 }
 
 #[cfg(test)]
@@ -237,5 +1187,12 @@ mod tests {
         );
         assert!(checkout_path(&spec("x", "../escape")).is_err());
         assert!(checkout_path(&spec("x", "/abs")).is_err());
+    }
+
+    #[test]
+    fn the_mirror_takes_the_most_complete_shape() {
+        assert!(Shape::Full > Shape::Blobless);
+        assert!(Shape::Blobless > Shape::Shallow);
+        assert_eq!(Shape::of(&v1::RepositorySpec::default()), Shape::Blobless);
     }
 }

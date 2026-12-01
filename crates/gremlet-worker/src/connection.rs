@@ -439,7 +439,13 @@ impl Worker {
                     }
                 }
                 _ = heartbeat.tick() => {
-                    let frame = worker_frame::Frame::Heartbeat(inventory::heartbeat(self.dir.path()));
+                    let mut beat = inventory::heartbeat(self.dir.path());
+                    if let Some(supervisor) = &self.supervisor {
+                        let report = supervisor.report().await;
+                        beat.repositories = report.repositories;
+                        beat.projects = report.projects;
+                    }
+                    let frame = worker_frame::Frame::Heartbeat(beat);
                     if send(socket, frame).await.is_err() || socket.send(Message::Ping(Vec::new().into())).await.is_err() {
                         return lost;
                     }

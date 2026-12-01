@@ -1,0 +1,232 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, project_id, team_id, worker_id, mode, fetch_shape AS fetch, fetch_depth, sparse_paths, repositories,\n                max_workspaces, disk_budget_bytes, after_issue, keep_warm, ignored_files,\n                max_cold_wait_seconds, set_by_member_id, created_at, updated_at\n            FROM workspace_policy WHERE project_id = $1\n            ORDER BY team_id NULLS FIRST, worker_id NULLS FIRST, created_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "worker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "worker_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fetch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "fetch_shape"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "fetch_depth",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "fetch_depth"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "sparse_paths",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "sparse_paths"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "repositories",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "repositories"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "max_workspaces",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "max_workspaces"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "disk_budget_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "disk_budget_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "after_issue",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "after_issue"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "keep_warm",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "keep_warm"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "ignored_files",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "ignored_files"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "max_cold_wait_seconds",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "max_cold_wait_seconds"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "set_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "set_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "workspace_policy",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "aebc9a23dc5ce48607a1d48468e5895c79c07131bdb77233c65e787d0227cddb"
+}

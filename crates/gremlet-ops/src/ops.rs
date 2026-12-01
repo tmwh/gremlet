@@ -9,6 +9,7 @@ mod project;
 mod structure;
 mod team;
 mod worker;
+mod workspace;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
@@ -25,3 +26,9 @@ pub use project::{
 };
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use worker::{Worker, WorkerList, WorkerOwner, WorkerPairingConfirm};
+pub use workspace::{
+    AfterIssue, FetchShape, IgnoredFiles, PolicyFields, PolicyScope, PolicySource,
+    RepositoryPolicy, ResolvedRepository, ResolvedWorkspacePolicy, Sourced, SourcedPath,
+    WorkerRepository, WorkerRepositoryList, WorkspaceMode, WorkspacePolicies, WorkspacePolicy,
+    WorkspacePolicyClear, WorkspacePolicyGet, WorkspacePolicyResolve, WorkspacePolicySet, resolve,
+};

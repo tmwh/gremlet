@@ -9,9 +9,9 @@ use tokio::time::{Instant, sleep_until, timeout};
 use uuid::Uuid;
 
 use gremlet_proto::v1::{
-    AvailabilityState, Close, CloseCode, Hello, Limits, PlatformFrame, RunReconcile,
-    RunReconcileAction, TokenRefresh, Unsupported, Welcome, WorkerFrame, platform_frame,
-    worker_frame,
+    AvailabilityState, Close, CloseCode, FetchShape, Hello, Limits, PlatformFrame,
+    RepositoryHolding, RunReconcile, RunReconcileAction, TokenRefresh, Unsupported, Welcome,
+    WorkerFrame, platform_frame, worker_frame,
 };
 use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_field};
 
@@ -194,6 +194,25 @@ fn welcome(
     }
 }
 
+/// A repository a worker reported holding, as the store keeps it (section 7.7).
+fn holding(repository: RepositoryHolding) -> gremlet_core::worker::RepositoryHolding {
+    gremlet_core::worker::RepositoryHolding {
+        fetch: match repository.fetch() {
+            FetchShape::Full => "full",
+            FetchShape::Shallow => "shallow",
+            FetchShape::Blobless | FetchShape::Unspecified => "blobless",
+        }
+        .to_owned(),
+        remote_url: repository.url,
+        size_bytes: repository.size_bytes,
+        last_fetch_at: repository
+            .last_fetch_at
+            .and_then(|t| SystemTime::try_from(t).ok()),
+        clone_millis: repository.clone_millis,
+        warm_checkout: repository.warm_checkout,
+    }
+}
+
 fn duration(value: Duration) -> Option<prost_types::Duration> {
     prost_types::Duration::try_from(value).ok()
 }
@@ -293,14 +312,23 @@ async fn handle(
         return None;
     };
     match frame {
-        worker_frame::Frame::Heartbeat(_) => presence(
-            gateway
+        worker_frame::Frame::Heartbeat(beat) => {
+            let heard = gateway
                 .store()
                 .heartbeat(credential, connection_id, SystemTime::now())
-                .await,
-            worker_id,
-            "heartbeat",
-        ),
+                .await;
+            if matches!(heard, Ok(Presence::Current)) {
+                let holdings = beat.repositories.into_iter().map(holding).collect();
+                if let Err(error) = gateway
+                    .store()
+                    .set_repositories(credential, connection_id, holdings, SystemTime::now())
+                    .await
+                {
+                    tracing::warn!(%worker_id, %error, "could not record the worker's repositories");
+                }
+            }
+            presence(heard, worker_id, "heartbeat")
+        }
         worker_frame::Frame::Availability(frame) => {
             let availability = availability(frame.state());
             tracing::info!(%worker_id, availability = availability.as_str(), "worker availability changed");

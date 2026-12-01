@@ -151,7 +151,7 @@ impl TestPlatform {
     /// two pending comments cmt_..6d30 and cmt_..6d31 on the first.
     pub async fn structure_fixtures(&self, org: &TestOrganization) {
         use gremlet_core::id::{AgentId, ProjectId, ProjectRepositoryId, TeamId};
-        use gremlet_db::{NewAgent, NewProject, NewProjectRepository, NewTeam};
+        use gremlet_db::{NewAgent, NewProject, NewProjectRepository, NewTeam, NewWorkspacePolicy};
         let Principal::Member { member_id, .. } = org.principal;
         let id = |suffix: &str| format!("019ad6a0c3e47b2a9f1d5e8c4b7a6d{suffix}");
         let mut tenant = self
@@ -217,6 +217,29 @@ impl TestPlatform {
                 .await
                 .expect("a team is stored");
         }
+        // The override workspace_policy.clear's example removes.
+        let cleared: TeamId = format!("team_{}", id("31")).parse().expect("a team id");
+        tenant
+            .put_workspace_policy(&NewWorkspacePolicy {
+                id: uuid_v7(),
+                project_id: project.uuid(),
+                team_id: Some(cleared.uuid()),
+                worker_id: None,
+                mode: None,
+                fetch: None,
+                fetch_depth: None,
+                sparse_paths: &["docs".to_owned()],
+                repositories: &serde_json::json!([]),
+                max_workspaces: Some(1),
+                disk_budget_bytes: None,
+                after_issue: None,
+                keep_warm: None,
+                ignored_files: None,
+                max_cold_wait_seconds: None,
+                set_by_member_id: Some(member_id.uuid()),
+            })
+            .await
+            .expect("a workspace policy is stored");
         let team: TeamId = format!("team_{}", id("30")).parse().expect("a team id");
         for (suffix, kind, handle) in [("30", "lead", "lead"), ("31", "subagent", "helper")] {
             let agent: AgentId = format!("agt_{}", id(suffix)).parse().expect("an agent id");

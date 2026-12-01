@@ -32,7 +32,7 @@ pub use gremlet_core::model::WorkerAvailability;
 pub use pairing::{PairError, PairingCode, pair};
 pub use run::{
     ADAPTER_CONTRACT, PlainWorktrees, PrepareError, Supervisor, SupervisorConfig, SupervisorError,
-    WorkspacePreparer, mcp_shim,
+    WorkspacePreparer, WorkspaceReport, mcp_shim,
 };
 pub use state::{KeyStore, StateDir, StateError, WorkerState, fingerprint};
 

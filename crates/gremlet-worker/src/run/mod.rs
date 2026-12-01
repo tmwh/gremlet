@@ -21,7 +21,7 @@ mod spool;
 mod toolset;
 mod workspace;
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
@@ -42,7 +42,7 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 pub use toolset::mcp_shim;
-pub use workspace::{PlainWorktrees, PrepareError, WorkspacePreparer};
+pub use workspace::{PlainWorktrees, PrepareError, WorkspacePreparer, WorkspaceReport};
 
 use commands::Commands;
 use spool::Spool;
@@ -59,6 +59,8 @@ const BATCH_BYTES: usize = 1024 * 1024;
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 const APPLIED_KEPT: usize = 10_000;
 const LINK_CAPACITY: usize = 256;
+/// The free disk a host worker keeps: below it, new workspaces are refused (section 7.4).
+const MIN_FREE_BYTES: u64 = 1 << 30;
 
 /// What the supervisor is made of. [`SupervisorConfig::host`] is the worker's default: plain
 /// directories on this machine with git worktrees, and no adapters until they are added.
@@ -88,7 +90,7 @@ impl SupervisorConfig {
         let root = root.into();
         Self {
             runtime: Arc::new(HostRuntime::new(&root, base_env)),
-            preparer: Arc::new(PlainWorktrees::new(root.join("repos"))),
+            preparer: Arc::new(PlainWorktrees::new(&root).with_min_free_bytes(MIN_FREE_BYTES)),
             adapters: BTreeMap::new(),
             shim_program: shim_program.into(),
             root,
@@ -485,6 +487,12 @@ impl Supervisor {
             .count()
     }
 
+    /// The repositories held and the disk each project uses, for the heartbeat (section 7.7).
+    pub async fn report(&self) -> WorkspaceReport {
+        let in_use = self.inner.in_use();
+        self.inner.config.preparer.report(&in_use).await
+    }
+
     /// Wait until no attempt is running.
     pub async fn idle(&self) {
         loop {
@@ -688,6 +696,18 @@ impl Inner {
     }
 
     async fn reject(&self, assign: &v1::Assign, reason: &str) {
+        self.refuse(assign, reason, v1::BlockedReason::Unspecified, Vec::new())
+            .await;
+    }
+
+    /// Refuse an assignment. With a blocked reason, the run can run here once the cause is gone.
+    async fn refuse(
+        &self,
+        assign: &v1::Assign,
+        reason: &str,
+        blocked: v1::BlockedReason,
+        disk: Vec<v1::DiskPart>,
+    ) {
         tracing::info!(run_id = %assign.run_id, attempt = assign.attempt, reason, "rejected an assignment");
         let status = v1::RunStatus {
             run_id: assign.run_id.clone(),
@@ -696,6 +716,8 @@ impl Inner {
             at: Some(SystemTime::now().into()),
             end: None,
             reason: reason.to_owned(),
+            blocked_reason: blocked.into(),
+            disk,
         };
         self.send(worker_frame::Frame::RunStatus(status)).await;
     }
@@ -749,6 +771,23 @@ impl Inner {
         };
         if let Some(reason) = refusal {
             self.reject(&assign, &reason).await;
+            return;
+        }
+        let spec = assign.workspace.clone().unwrap_or_default();
+        let in_use = self.in_use();
+        if let Err(error) = self
+            .config
+            .preparer
+            .admit(self.config.runtime.as_ref(), &spec, &in_use)
+            .await
+        {
+            self.refuse(
+                &assign,
+                &error.to_string(),
+                error.blocked_reason(),
+                error.disk_parts(),
+            )
+            .await;
             return;
         }
         let dir = self
@@ -812,6 +851,21 @@ impl Inner {
         }
         tokio::spawn(sender(self.clone(), attempt.clone()));
         tokio::spawn(drive(self, attempt, assign, rx));
+    }
+
+    /// Workspaces with an attempt that has not ended or a live background command: never
+    /// parked or removed to make room.
+    fn in_use(&self) -> BTreeSet<String> {
+        let mut in_use: BTreeSet<String> = lock(&self.state)
+            .attempts
+            .values()
+            .filter_map(|a| {
+                let record = lock(&a.record);
+                (!record.ended()).then(|| record.workspace_id.clone())
+            })
+            .collect();
+        in_use.extend(self.commands.live_workspaces());
+        in_use
     }
 
     fn attempt(&self, run_id: &str, attempt: u32) -> Option<Arc<Attempt>> {
@@ -947,12 +1001,13 @@ impl Inner {
                 let Some(spec) = command.spec else {
                     return true;
                 };
-                if let Err(error) = self
-                    .config
-                    .preparer
-                    .prepare(self.config.runtime.as_ref(), &spec)
-                    .await
-                {
+                let runtime = self.config.runtime.as_ref();
+                let in_use = self.in_use();
+                let prepared = match self.config.preparer.admit(runtime, &spec, &in_use).await {
+                    Ok(()) => self.config.preparer.prepare(runtime, &spec).await.map(drop),
+                    Err(error) => Err(error),
+                };
+                if let Err(error) = prepared {
                     tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not prepare a workspace");
                 }
                 true
@@ -1074,7 +1129,7 @@ async fn step(attempt: &Attempt, link: &Link) {
             phase: phase.into(),
             at: Some(SystemTime::now().into()),
             end,
-            reason: String::new(),
+            ..v1::RunStatus::default()
         })
     };
     if phase != v1::RunPhase::Ended && reported != Some(phase.into()) {

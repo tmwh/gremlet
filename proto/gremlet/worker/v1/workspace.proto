@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package gremlet.worker.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // Workspaces, session manifests, and checkpoints (sections 6 and 7). Bytes
 // travel over HTTPS to /worker/v1/blobs/; these frames carry only references.
 
@@ -12,6 +14,12 @@ message WorkspaceSpec {
   repeated RepositorySpec repositories = 3;
   // The workspace checkpoint to restore when the workspace is not here.
   string checkpoint_id = 4;
+  // The project the workspace belongs to: limits and disk are accounted per
+  // project on each worker (section 7.7).
+  string project_id = 5;
+  // The workspace policy resolved for this team on this worker. Fetch shape
+  // and sparse paths are per repository, in RepositorySpec.
+  WorkspacePolicy policy = 6;
 }
 
 message RepositorySpec {
@@ -20,6 +28,110 @@ message RepositorySpec {
   string branch = 3;
   // Relative to the workspace root.
   string path = 4;
+  // The project repository's id, for reports.
+  string repository_id = 5;
+  // How much of the repository is fetched. Unspecified means blobless.
+  FetchShape fetch = 6;
+  // With FETCH_SHAPE_SHALLOW: the number of commits kept.
+  uint32 depth = 7;
+  // Cone-mode sparse checkout: the directories materialized. Empty means the
+  // whole tree.
+  repeated string sparse_paths = 8;
+}
+
+// How an issue's workspace is made and how much a project may hold on one
+// worker (section 7.7). Zero limits mean no limit.
+message WorkspacePolicy {
+  WorkspaceMode mode = 1;
+  // The most workspaces of the project on this worker.
+  uint32 max_workspaces = 2;
+  // The most disk the project may use on this worker: its mirrors, workspaces
+  // and parked work.
+  uint64 disk_budget_bytes = 3;
+  AfterIssue after_issue = 4;
+  // With AFTER_ISSUE_KEEP_WARM: how many closed workspaces are kept.
+  uint32 keep_warm = 5;
+  // In the shared and existing modes.
+  IgnoredFiles ignored_files = 6;
+}
+
+enum WorkspaceMode {
+  WORKSPACE_MODE_UNSPECIFIED = 0;
+  WORKSPACE_MODE_WORKTREE = 1;
+  WORKSPACE_MODE_CLONE = 2;
+  WORKSPACE_MODE_SHARED = 3;
+  WORKSPACE_MODE_EXISTING = 4;
+}
+
+enum FetchShape {
+  FETCH_SHAPE_UNSPECIFIED = 0;
+  FETCH_SHAPE_FULL = 1;
+  FETCH_SHAPE_BLOBLESS = 2;
+  FETCH_SHAPE_SHALLOW = 3;
+}
+
+enum AfterIssue {
+  AFTER_ISSUE_UNSPECIFIED = 0;
+  AFTER_ISSUE_REMOVE = 1;
+  AFTER_ISSUE_KEEP_WARM = 2;
+}
+
+enum IgnoredFiles {
+  IGNORED_FILES_UNSPECIFIED = 0;
+  IGNORED_FILES_KEEP = 1;
+  IGNORED_FILES_CLEAN = 2;
+}
+
+// Worker to platform, in Heartbeat: a repository this worker holds a mirror
+// of, so placement can prefer it (section 7.7).
+message RepositoryHolding {
+  // As RepositorySpec.url named it.
+  string url = 1;
+  FetchShape fetch = 2;
+  uint64 size_bytes = 3;
+  google.protobuf.Timestamp last_fetch_at = 4;
+  // How long the first fetch of the mirror took.
+  uint64 clone_millis = 5;
+  // A checkout of the default branch kept for copy-on-write copies.
+  bool warm_checkout = 6;
+}
+
+// Worker to platform, in Heartbeat: what one project holds on this worker.
+message ProjectDisk {
+  string project_id = 1;
+  uint64 used_bytes = 2;
+  // Zero: no budget.
+  uint64 budget_bytes = 3;
+  uint32 workspaces = 4;
+  // Zero: no limit.
+  uint32 max_workspaces = 5;
+  repeated DiskPart parts = 6;
+}
+
+// One part of what holds a project's space on a worker.
+message DiskPart {
+  DiskPartKind kind = 1;
+  // With a workspace kind.
+  string workspace_id = 2;
+  // With DISK_PART_KIND_MIRROR.
+  string url = 3;
+  uint64 bytes = 4;
+  // A running workspace or one with a live background command, which is never
+  // removed to make room.
+  bool in_use = 5;
+  google.protobuf.Timestamp last_used_at = 6;
+  // With DISK_PART_KIND_PARKED.
+  google.protobuf.Timestamp parked_at = 7;
+}
+
+enum DiskPartKind {
+  DISK_PART_KIND_UNSPECIFIED = 0;
+  DISK_PART_KIND_MIRROR = 1;
+  DISK_PART_KIND_WORKSPACE = 2;
+  // A parked workspace: its branch and saved work, no directory.
+  DISK_PART_KIND_PARKED = 3;
+  // A closed issue's workspace kept by AFTER_ISSUE_KEEP_WARM.
+  DISK_PART_KIND_WARM = 4;
 }
 
 // Platform to worker.

@@ -13,7 +13,7 @@ use gremlet_core::id::{OrganizationId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
     ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence, Registration,
-    StoreError, WorkerCredential, WorkerStore,
+    RepositoryHolding, StoreError, WorkerCredential, WorkerStore,
 };
 
 /// Why a pairing code could not be confirmed.
@@ -69,6 +69,7 @@ struct MemoryState {
     challenges: HashMap<(WorkerId, [u8; 32]), SystemTime>,
     tokens: HashMap<[u8; 32], (WorkerId, SystemTime)>,
     enrollment_tokens: HashMap<[u8; 32], EnrollmentToken>,
+    repositories: HashMap<WorkerId, Vec<RepositoryHolding>>,
 }
 
 impl MemoryStore {
@@ -161,6 +162,15 @@ impl MemoryStore {
             .get_mut(&crate::credentials::sha256(token.as_bytes()))
             .map(|token| token.revoked = true)
             .is_some()
+    }
+
+    /// The repositories a worker reported holding.
+    pub fn repositories(&self, id: WorkerId) -> Vec<RepositoryHolding> {
+        self.state()
+            .repositories
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// A worker's connection state.
@@ -334,6 +344,31 @@ impl WorkerStore for MemoryStore {
         }
         liveness.online = true;
         liveness.last_seen_at = Some(now);
+        Ok(Presence::Current)
+    }
+
+    async fn set_repositories(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        holdings: Vec<RepositoryHolding>,
+        _now: SystemTime,
+    ) -> Result<Presence, StoreError> {
+        let mut state = self.state();
+        match state.credentials.get(&worker.worker_id) {
+            None => return Ok(Presence::Unknown),
+            Some(credential) if credential.revoked_at.is_some() => return Ok(Presence::Revoked),
+            Some(_) => {}
+        }
+        if state
+            .liveness
+            .get(&worker.worker_id)
+            .and_then(|l| l.connection_id)
+            != Some(connection_id)
+        {
+            return Ok(Presence::Replaced);
+        }
+        state.repositories.insert(worker.worker_id, holdings);
         Ok(Presence::Current)
     }
 

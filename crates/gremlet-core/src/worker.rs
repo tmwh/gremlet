@@ -154,6 +154,22 @@ pub enum Enrollment {
     KeyTaken,
 }
 
+/// A repository a worker holds a mirror of, from its heartbeats (section 7.7):
+/// what placement reads to prefer a worker that already has a project's
+/// repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepositoryHolding {
+    /// The URL the worker fetches, as the run's workspace named it.
+    pub remote_url: String,
+    /// `full`, `blobless`, or `shallow`.
+    pub fetch: String,
+    pub size_bytes: u64,
+    pub last_fetch_at: Option<SystemTime>,
+    /// How long the mirror's first fetch took.
+    pub clone_millis: u64,
+    pub warm_checkout: bool,
+}
+
 /// Persistence for pairing, authentication, and liveness. Confirming a
 /// pairing and revoking a worker are operations of the registry, not of this
 /// store.
@@ -226,6 +242,16 @@ pub trait WorkerStore: Send + Sync + 'static {
         &self,
         worker: &WorkerCredential,
         connection_id: Uuid,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError>;
+
+    /// Replace the repositories a worker holds with what it reported on a
+    /// connection.
+    async fn set_repositories(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        holdings: Vec<RepositoryHolding>,
         now: SystemTime,
     ) -> Result<Presence, StoreError>;
 

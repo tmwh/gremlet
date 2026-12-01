@@ -4,7 +4,7 @@
 //! `command_exit` signal that resolves the team's wait. A worker that restarts loses them; each
 //! is then reported with the status `lost`, so the team learns of it instead of waiting forever.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -347,6 +347,15 @@ impl Commands {
             "started_at": entry.record.started_at,
             "output_tail": tail(&entry.logs, id),
         }))
+    }
+
+    /// The workspaces that have a command still running.
+    pub(super) fn live_workspaces(&self) -> BTreeSet<String> {
+        lock(&self.entries)
+            .values()
+            .filter(|e| e.stop.is_some())
+            .map(|e| e.record.workspace_id.clone())
+            .collect()
     }
 
     /// Stop every command of a workspace that is being destroyed, and forget them.

@@ -5,6 +5,7 @@ package gremlet.worker.v1;
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "gremlet/worker/v1/protocol.proto";
+import "gremlet/worker/v1/workspace.proto";
 
 // Session establishment, liveness, and acknowledgements (sections 4.3 to 4.6).
 
@@ -121,6 +122,10 @@ message Heartbeat {
   uint64 memory_free_bytes = 3;
   uint64 disk_free_bytes = 4;
   repeated RunAttemptRef running = 5;
+  // Every repository the worker holds a mirror of (section 7.7).
+  repeated RepositoryHolding repositories = 6;
+  // Disk use per project that has workspaces here.
+  repeated ProjectDisk projects = 7;
 }
 
 message RunAttemptRef {

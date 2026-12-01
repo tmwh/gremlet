@@ -18,6 +18,7 @@ mod system;
 #[cfg(feature = "testing")]
 pub mod testing;
 mod worker;
+mod workspace;
 
 use std::time::Duration;
 
@@ -45,6 +46,7 @@ pub use structure::{
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};
 pub use worker::{PairingConfirmation, WorkerPlacement, WorkerRow};
+pub use workspace::{NewWorkspacePolicy, WorkerRepositoryRow, WorkspacePolicyRow};
 
 /// The embedded migrations. Versions are the UTC timestamp of creation
 /// (`sqlx migrate add -r <name>` in this crate), each with an `up` and a `down`.

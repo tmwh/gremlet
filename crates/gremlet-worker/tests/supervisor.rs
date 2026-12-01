@@ -923,6 +923,7 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
                 base_ref: "main".into(),
                 branch: "gremlet/iss-1".into(),
                 path: "app".into(),
+                ..Default::default()
             }];
         }
         if let Some(reference) = assign.session.as_mut() {
@@ -1160,4 +1161,67 @@ async fn assignments_are_applied_once_and_rejected_when_they_cannot_run() {
             _ => None,
         })
         .await;
+}
+
+
+/// US-08.4, worker side: with a limit of one workspace for the project and that workspace
+/// running, a second issue's assignment is refused with a named blocked reason and the running
+/// workspace is left alone.
+#[tokio::test]
+async fn us_08_4_a_project_at_its_limit_refuses_with_a_named_cause() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    let limited = |run_id: &str, workspace_id: &str, prompt: &str| {
+        let mut assign = assign(run_id, workspace_id, prompt);
+        if let Some(workspace) = assign.workspace.as_mut() {
+            workspace.project_id = "prj-1".into();
+            workspace.policy = Some(v1::WorkspacePolicy {
+                max_workspaces: 1,
+                ..Default::default()
+            });
+        }
+        assign
+    };
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(limited("run-1", "ws-1", "long")),
+        )
+        .await;
+    platform
+        .event("run-1", |e, p| {
+            e.kind == "tool.call" && p["name"] == "shell"
+        })
+        .await;
+    platform
+        .send(
+            "cmd-2",
+            platform_frame::Frame::Assign(limited("run-2", "ws-2", "hello")),
+        )
+        .await;
+    let refused = platform
+        .until(|f| match f {
+            worker_frame::Frame::RunStatus(s)
+                if s.run_id == "run-2" && s.phase() == v1::RunPhase::Rejected =>
+            {
+                Some(s.clone())
+            }
+            _ => None,
+        })
+        .await;
+    assert_eq!(refused.blocked_reason(), v1::BlockedReason::WorkspaceLimit);
+    assert!(refused.reason.contains("workspace_limit"), "{}", refused.reason);
+    assert!(fixture.root.join("ws").join("ws-1").exists());
+    assert!(!fixture.root.join("ws").join("ws-2").exists());
+    platform
+        .send(
+            "cmd-3",
+            platform_frame::Frame::Cancel(v1::Cancel {
+                run_id: "run-1".into(),
+                attempt: 1,
+                ..Default::default()
+            }),
+        )
+        .await;
+    platform.ended("run-1").await;
 }

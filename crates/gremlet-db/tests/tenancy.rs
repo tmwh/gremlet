@@ -222,6 +222,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
         .await
         .expect("team revision");
+<<<<<<< HEAD
     let new_issue = |id: Uuid, title: &'static str| NewIssue {
         id,
         project_id: project,
@@ -237,6 +238,35 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         responsible_member_id: org.member_id,
         created_by_member_id: Some(org.member_id),
     };
+=======
+    tenant
+        .put_workspace_policy(&gremlet_db::NewWorkspacePolicy {
+            id: Uuid::now_v7(),
+            project_id: project,
+            team_id: Some(team),
+            worker_id: None,
+            mode: Some("worktree"),
+            fetch: Some("blobless"),
+            fetch_depth: None,
+            sparse_paths: &["apps/web".to_owned()],
+            repositories: &serde_json::json!([]),
+            max_workspaces: Some(2),
+            disk_budget_bytes: None,
+            after_issue: None,
+            keep_warm: None,
+            ignored_files: None,
+            max_cold_wait_seconds: None,
+            set_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("workspace policy");
+    sqlx::query(
+        "INSERT INTO worker_repository (org_id, worker_id, remote_url, fetch_shape, size_bytes) SELECT org_id, id, 'https://git.example.com/seed.git', 'blobless', 1 FROM worker",
+    )
+    .execute(tenant.connection())
+    .await
+    .expect("worker repository");
+>>>>>>> 7bb80e3 (Add the workspace policy and the worktree mode with parking)
     let issue = tenant
         .insert_issue(&new_issue(Uuid::now_v7(), "Seed"))
         .await

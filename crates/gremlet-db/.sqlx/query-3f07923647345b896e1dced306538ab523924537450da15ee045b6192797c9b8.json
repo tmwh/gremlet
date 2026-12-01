@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT wr.worker_id, pr.id AS repository_id, wr.remote_url, wr.fetch_shape AS fetch, wr.size_bytes,\n                wr.last_fetch_at, wr.clone_millis, wr.warm_checkout, wr.updated_at\n            FROM worker_repository wr\n            JOIN project_repository pr ON pr.remote_url = wr.remote_url\n            WHERE pr.project_id = $1\n              AND ($2::uuid IS NULL OR wr.worker_id = $2)\n            ORDER BY pr.created_at, pr.id, wr.worker_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "worker_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "worker_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repository_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "project_repository",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "remote_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "remote_url"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "fetch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "fetch_shape"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "size_bytes",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "size_bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "last_fetch_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "last_fetch_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "clone_millis",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "clone_millis"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "warm_checkout",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "warm_checkout"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3f07923647345b896e1dced306538ab523924537450da15ee045b6192797c9b8"
+}

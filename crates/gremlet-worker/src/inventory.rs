@@ -27,7 +27,7 @@ fn memory() -> Option<System> {
 }
 
 /// Free space on the disk that holds `path`.
-fn disk_free(path: &Path) -> u64 {
+pub(crate) fn disk_free(path: &Path) -> u64 {
     let Ok(disks) = Disks::new_with_refreshed_list() else {
         return 0;
     };
@@ -61,6 +61,6 @@ pub fn heartbeat(state_dir: &Path) -> Heartbeat {
         load_1m: System::load_average().map_or(0.0, |load| load.one),
         memory_free_bytes: memory().map_or(0, |system| system.available_memory()),
         disk_free_bytes: disk_free(state_dir),
-        running: Vec::new(),
+        ..Heartbeat::default()
     }
 }
