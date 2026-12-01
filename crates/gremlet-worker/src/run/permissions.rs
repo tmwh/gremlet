@@ -4,12 +4,34 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use gremlet_harness::{IsolationLevel, PermissionDecision, WorkspacePaths};
+use gremlet_harness::{IsolationLevel, McpServer, PermissionDecision, WorkspacePaths};
 use serde_json::Value;
 
 /// What the agent reads when a rule denies a prompt.
 pub(crate) const OUTSIDE_WORKSPACE: &str =
     "The worker's rules deny this: it touches a path outside the issue's workspace.";
+
+/// Refuses MCP server keys the `toolset_server` rule could take for the toolset's: a second
+/// server keyed like the toolset, and any key with `__`, which Claude Code puts between a server
+/// key and a tool name (`mcp__<key>__<tool>`), so that a server keyed `gremlet__x` would name
+/// its tools `mcp__gremlet__x__<tool>`.
+pub(crate) fn check_server_keys(servers: &[McpServer], toolset: &str) -> Result<(), String> {
+    if let Some(server) = servers
+        .iter()
+        .find(|s| s.key.is_empty() || s.key.contains("__"))
+    {
+        return Err(format!(
+            "the MCP server key {:?} is empty or contains \"__\"",
+            server.key
+        ));
+    }
+    if servers.iter().filter(|s| s.key == toolset).count() != 1 {
+        return Err(format!(
+            "the MCP server key {toolset:?} is reserved for the worker's toolset"
+        ));
+    }
+    Ok(())
+}
 
 /// A decision taken by a rule, and the rule's name.
 #[derive(Debug, Clone, PartialEq)]
@@ -440,6 +462,35 @@ mod tests {
             "gremlet",
         ] {
             assert_eq!(claude.decide(other, &json!({})), None, "{other}");
+        }
+
+        let server = |key: &str| McpServer {
+            key: key.into(),
+            command: PathBuf::from("/bin/true"),
+            args: Vec::new(),
+        };
+        let keys = |keys: &[&str]| {
+            check_server_keys(
+                &keys.iter().map(|k| server(k)).collect::<Vec<_>>(),
+                "gremlet",
+            )
+        };
+        assert_eq!(keys(&["gremlet"]), Ok(()));
+        assert_eq!(keys(&["gremlet", "connector"]), Ok(()));
+        assert_eq!(
+            rule(claude.decide("mcp__gremlet__x__send", &json!({}))),
+            Some("toolset_server"),
+            "a server keyed gremlet__x would pass for the toolset, so its key is refused"
+        );
+        for refused in [
+            &["gremlet", "gremlet__x"][..],
+            &["gremlet", "a__b"],
+            &["gremlet", "gremlet"],
+            &["gremlet", ""],
+            &["connector"],
+            &["gremlet__x"],
+        ] {
+            assert!(keys(refused).is_err(), "{refused:?}");
         }
     }
 

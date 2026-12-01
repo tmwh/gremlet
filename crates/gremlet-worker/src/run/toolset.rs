@@ -21,15 +21,13 @@ use tokio::io::{AsyncBufReadExt as _, AsyncWrite, AsyncWriteExt as _, BufReader}
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use super::{Attempt, Inner, Key, lock};
+use super::{Attempt, Inner, Key, TOOLSET_SERVER, lock};
 
 /// How long a platform tool call waits for the platform before the agent is told to try again
 /// (section 4.6).
 const TOOL_CALL_TIMEOUT: Duration = Duration::from_secs(60);
 /// The MCP protocol version answered when the client names none.
 const MCP_VERSION: &str = "2025-06-18";
-/// The server key of the Gremlet toolset; other keys are external connections (section 21.7).
-const TOOLSET_SERVER: &str = "gremlet";
 
 /// One workspace's toolset socket and the attempt that currently holds the workspace.
 pub(super) struct Workspace {

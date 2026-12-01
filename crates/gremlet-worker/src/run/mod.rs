@@ -273,8 +273,8 @@ struct Attempt {
     context: Option<Arc<gremlet_core::context::Bundle>>,
 }
 
-/// The key of the MCP server the worker creates for a run's injected toolset.
-const TOOLSET_SERVER: &str = "gremlet";
+/// The key of the MCP server the worker creates for a run's injected toolset, reserved for it.
+pub(crate) const TOOLSET_SERVER: &str = "gremlet";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -1609,12 +1609,15 @@ async fn run(
                 "mcp-shim".into(),
                 workspace.socket().display().to_string(),
                 "--server".into(),
-                "gremlet".into(),
+                TOOLSET_SERVER.into(),
             ],
         }],
         context: ContextSpec::default(),
         confinement: None,
     };
+    if let Err(reason) = permissions::check_server_keys(&cx.mcp_servers, TOOLSET_SERVER) {
+        return convert::worker_error("mcp_servers", &reason, false);
+    }
     let rules = permissions::Rules::new(
         &team.harness,
         &runtime.paths(&handle),
