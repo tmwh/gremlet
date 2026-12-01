@@ -11,8 +11,8 @@ use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
     Db, NewAccount, NewAcknowledgement, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent,
     NewCheckpoint, NewCommand, NewComment, NewEnrollmentToken, NewEvent, NewHold, NewIssue,
-    NewManifest, NewOrganizationKey, NewProject, NewProjectRepository, NewSecret,
-    NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, SecretScope,
+    NewManifest, NewOrganizationKey, NewProject, NewProjectRepository, NewRuleVersion, NewSecret,
+    NewSignInTerminal, NewTeam, NewTrigger, NewWait, PairingConfirmation, RuleOwner, SecretScope,
     WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
@@ -352,6 +352,38 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .insert_attempt(run.id, 1, worker_id, session.id, "seed")
         .await
         .expect("run attempt");
+    tenant
+        .insert_rule(
+            Uuid::now_v7(),
+            "rule",
+            RuleOwner {
+                owner_type: "team",
+                project_id: None,
+                team_id: Some(team),
+                member_id: None,
+            },
+            "seed",
+            &NewRuleVersion {
+                description: "A seed rule",
+                selector: &serde_json::json!({}),
+                load_mode: "always",
+                enabled: true,
+                body: "Seed.",
+                restored_from_version: None,
+                author_member_id: org.member_id,
+            },
+        )
+        .await
+        .expect("rule");
+    let bundle_hash = [0x5e; 32];
+    tenant
+        .put_context_bundle(&bundle_hash, team, &serde_json::json!({}), 2)
+        .await
+        .expect("context bundle");
+    tenant
+        .set_attempt_context(run.id, 1, &bundle_hash)
+        .await
+        .expect("attempt context");
     let lead = tenant
         .session_agent(session.id, "lead", None, run.id)
         .await
