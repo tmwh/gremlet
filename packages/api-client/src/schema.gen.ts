@@ -536,6 +536,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/hires": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List hire requests
+         * @description Lists hire requests, the newest first: a managing team's, or every one the             caller can see. A team lists its own unless it names a team below it.
+         */
+        get: operations["hire_list"];
+        put?: never;
+        /**
+         * Draft a hire
+         * @description Drafts a request to hire a child entry of the managing team's template, for             an issue, with the budgets to carve for the new team. Nothing is checked against the             hiring limits until it is submitted, except the largest budget one hire may carve. A             retry by the same caller for the same entry and issue returns the same request.
+         */
+        post: operations["hire_draft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hires/{hire_request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a hire request
+         * @description Reads a hire request: its state, budgets, and, once submitted, its preview             or why it was refused. A team reads its own requests and those of the teams below it.
+         */
+        get: operations["hire_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hires/{hire_request_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a hire draft
+         * @description Changes a draft's budgets or issue. A submitted request does not change;             withdraw it and draft another.
+         */
+        post: operations["hire_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hires/{hire_request_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a hire
+         * @description Withdraws a draft or a request still waiting for a person; a decided one             stays as it is. Withdrawing a withdrawn request changes nothing.
+         */
+        post: operations["hire_withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/hiring-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List hiring policies
+         * @description Lists the hiring policies set in the organization, or the one of a project or             a team. A scope with no policy has none in the list; the broader scopes decide for it.
+         */
+        get: operations["hiring_policy_list"];
+        put?: never;
+        /**
+         * Set a hiring policy
+         * @description Sets the whole hiring policy of the organization, a project, or a team: the             organization when no scope is named. A hire is checked against the organization's             policy, its project's, and those of the managing team and every team above it, and             must hold under each, so a narrower scope can only tighten. A value looser than one a             broader scope sets is refused with policy_looser_than_parent. Owners and admins set             policies; no team does.
+         */
+        post: operations["hiring_policy_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/holds": {
         parameters: {
             query?: never;
@@ -1828,6 +1936,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/teams/{team_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a team hired on demand
+         * @description Dismisses a team hired on demand and every team below it: they are archived             with their agents, and their carved budgets return to what they were carved from. A             later hire of the same entry brings the team back with its memory. Refused with             team_busy while any of them has an open issue or a run, and with standing_below when             a standing team sits below it; both name what blocks it. A managing team dismisses             the teams below it; owners and admins dismiss any.
+         */
+        post: operations["team_dismiss"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/hiring-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve a team's hiring limits
+         * @description Resolves the hiring limits that bind a managing team: for each, the strictest             value any policy above the team sets and where it is set, with the counts a hire is             checked against. A team reads its own limits before it drafts a hire.
+         */
+        get: operations["hiring_policy_effective"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep a team hired on demand
+         * @description Makes a team hired on demand a standing one: it is no longer dismissed when             idle, and no managing team can dismiss it. Owners and admins keep teams.
+         */
+        post: operations["team_keep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/teams/{team_id}/move": {
         parameters: {
             query?: never;
@@ -2989,6 +3157,13 @@ export interface components {
              * @description When it ended, if it did.
              */
             archived_at?: string | null;
+            /** @description The budgets in force carved from this one. */
+            carved: components["schemas"]["Carved"];
+            /**
+             * @description The budget it was carved from: a subtree ceiling above its team, or its project's
+             *     budget. Null unless carved.
+             */
+            carved_from_budget_id?: components["schemas"]["BudgetId"] | null;
             /**
              * Format: date-time
              * @description When it was created.
@@ -3047,6 +3222,8 @@ export interface components {
             issue?: string | null;
             /** @description Only the budgets of this project. */
             project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only the subtree budgets of this team. */
+            subtree_team_id?: components["schemas"]["TeamId"] | null;
             /** @description Only the budgets of this team. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
@@ -3060,9 +3237,16 @@ export interface components {
         /** @description The period a budget's counter covers, in UTC; a week starts on Monday. */
         BudgetPeriod: ("day" | "week" | "month") | "total";
         /** @description What a budget limits (GOV-1, section 13.2). */
-        BudgetScope: "organization" | "project" | "team" | "issue";
+        BudgetScope: "organization" | "project" | "team" | "issue" | "subtree";
         /** @description The budget to set. */
         BudgetSetInput: {
+            /**
+             * @description With team_id: carve the budget from the nearest subtree budget above the team, else from
+             *     its project's budget, of the same metric and period. Refused with budget_exceeds_parent
+             *     when the budgets carved from it would sum above its limit.
+             * @default false
+             */
+            carve: boolean;
             /** @description Limit one issue: an id or a key. */
             issue?: string | null;
             /**
@@ -3076,6 +3260,11 @@ export interface components {
             period: components["schemas"]["BudgetPeriod"];
             /** @description Limit every team of a project. */
             project_id?: components["schemas"]["ProjectId"] | null;
+            /**
+             * @description Limit a team and every team below it together: the ceiling the budgets of teams hired
+             *     below it are carved from.
+             */
+            subtree_team_id?: components["schemas"]["TeamId"] | null;
             /** @description Limit one team. */
             team_id?: components["schemas"]["TeamId"] | null;
             /**
@@ -3083,6 +3272,19 @@ export interface components {
              *     Defaults to 50, 80, and 100.
              */
             thresholds?: number[] | null;
+        };
+        /** @description The budgets carved from one budget. */
+        Carved: {
+            /**
+             * Format: int64
+             * @description How many are in force.
+             */
+            count: number;
+            /**
+             * Format: double
+             * @description Their limits, summed; at most this budget's own limit.
+             */
+            sum_of_limits: number;
         };
         /** @description One file's diff. */
         ChangeDiff: {
@@ -3533,6 +3735,17 @@ export interface components {
             /** @description `lead` or the roster handle. */
             handle: string;
         };
+        /** @description The largest budget one hire may carve, metric by metric. */
+        EffectiveBudgetCap: {
+            /** @description The most US dollars one hire may carve. */
+            cost: components["schemas"]["EffectiveLimit5"];
+            /** @description The most run time, in seconds, one hire may carve. */
+            run_seconds: components["schemas"]["EffectiveLimit5"];
+            /** @description The most runs one hire may carve. */
+            runs: components["schemas"]["EffectiveLimit5"];
+            /** @description The most tokens one hire may carve. */
+            tokens: components["schemas"]["EffectiveLimit5"];
+        };
         /** @description What a run of the team would receive now, and why. */
         EffectiveContext: {
             /** @description The lead first, then the roster. */
@@ -3552,6 +3765,83 @@ export interface components {
              *     outside the addressee of the native instruction files: why, in a sentence.
              */
             without_checkout?: string | null;
+        };
+        /** @description The hiring limits that bind a managing team, each with its source. */
+        EffectiveHiringPolicy: {
+            /** @description Whether the team's project takes hires. true when its policy does not say. */
+            accepts_hires: components["schemas"]["EffectiveLimit2"];
+            /**
+             * @description Who decides a hire that waits for approval: the nearest policy that names someone.
+             *     Null: the issue's responsible member.
+             */
+            approver_member_id: components["schemas"]["EffectiveLimit6"];
+            /** @description The counts the limits are checked against. */
+            counts: components["schemas"]["HiringCounts"];
+            /**
+             * @description Seconds a team the team hires may have nothing to do before it is dismissed: the
+             *     nearest policy that sets it, else a day.
+             */
+            idle_dismiss_after_seconds: components["schemas"]["EffectiveLimit3"];
+            /** @description The largest budget one hire may carve, by metric. */
+            max_budget_per_hire: components["schemas"]["EffectiveBudgetCap"];
+            /** @description How many levels below the top of the org chart a hired team may sit. */
+            max_depth: components["schemas"]["EffectiveLimit3"];
+            /** @description The strictest rate of hires any policy sets. */
+            max_hires_per_period: components["schemas"]["EffectiveLimit4"];
+            /** @description The most live teams hired on demand below the team. */
+            max_on_demand_teams: components["schemas"]["EffectiveLimit3"];
+            /** @description What the team may do about hiring. propose when no policy sets it. */
+            mode: components["schemas"]["EffectiveLimit"];
+            /** @description The managing team. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description One limit as it binds a team: the strictest value any policy sets, and where it is set. */
+        EffectiveLimit: {
+            /** @description The policy it comes from. Null for a default or no limit. */
+            source?: components["schemas"]["HiringPolicySource"] | null;
+            /** @description The value. Null: no policy sets it, so there is no limit. */
+            value?: components["schemas"]["HiringMode"] | null;
+        };
+        /** @description One limit as it binds a team: the strictest value any policy sets, and where it is set. */
+        EffectiveLimit2: {
+            /** @description The policy it comes from. Null for a default or no limit. */
+            source?: components["schemas"]["HiringPolicySource"] | null;
+            /** @description The value. Null: no policy sets it, so there is no limit. */
+            value?: boolean | null;
+        };
+        /** @description One limit as it binds a team: the strictest value any policy sets, and where it is set. */
+        EffectiveLimit3: {
+            /** @description The policy it comes from. Null for a default or no limit. */
+            source?: components["schemas"]["HiringPolicySource"] | null;
+            /**
+             * Format: uint32
+             * @description The value. Null: no policy sets it, so there is no limit.
+             */
+            value?: number | null;
+        };
+        /** @description One limit as it binds a team: the strictest value any policy sets, and where it is set. */
+        EffectiveLimit4: {
+            /** @description The policy it comes from. Null for a default or no limit. */
+            source?: components["schemas"]["HiringPolicySource"] | null;
+            /** @description The value. Null: no policy sets it, so there is no limit. */
+            value?: components["schemas"]["HireRate"] | null;
+        };
+        /** @description One limit as it binds a team: the strictest value any policy sets, and where it is set. */
+        EffectiveLimit5: {
+            /** @description The policy it comes from. Null for a default or no limit. */
+            source?: components["schemas"]["HiringPolicySource"] | null;
+            /**
+             * Format: double
+             * @description The value. Null: no policy sets it, so there is no limit.
+             */
+            value?: number | null;
+        };
+        /** @description One limit as it binds a team: the strictest value any policy sets, and where it is set. */
+        EffectiveLimit6: {
+            /** @description The policy it comes from. Null for a default or no limit. */
+            source?: components["schemas"]["HiringPolicySource"] | null;
+            /** @description The value. Null: no policy sets it, so there is no limit. */
+            value?: components["schemas"]["MemberId"] | null;
         };
         /**
          * @description A token that registers machines as workers of the organization without a person, for servers
@@ -3918,6 +4208,305 @@ export interface components {
         GitProvider: "github" | "git";
         /** @description The harness a team runs on: one per team (D17). */
         Harness: "claude_code" | "codex" | "oh_my_pi";
+        /** @description A budget a hire carves for the new team. */
+        HireBudget: {
+            /**
+             * Format: double
+             * @description The limit, a positive number in the metric's unit.
+             */
+            limit: number;
+            /** @description What it counts. */
+            metric: components["schemas"]["BudgetMetric"];
+            /** @description The period its counter covers. */
+            period: components["schemas"]["BudgetPeriod"];
+        };
+        /** @description The largest budget one hire may carve, by metric. A metric left out has no maximum here. */
+        HireBudgetCap: {
+            /**
+             * Format: double
+             * @description US dollars.
+             */
+            cost?: number | null;
+            /**
+             * Format: double
+             * @description Run time, in seconds.
+             */
+            run_seconds?: number | null;
+            /**
+             * Format: double
+             * @description Runs started.
+             */
+            runs?: number | null;
+            /**
+             * Format: double
+             * @description Tokens.
+             */
+            tokens?: number | null;
+        };
+        /** @description A hire to draft. */
+        HireDraftInput: {
+            /**
+             * @description The budgets to carve for the new team, one per metric and period.
+             * @default []
+             */
+            budgets: components["schemas"]["HireBudget"][];
+            /** @description The child entry of the managing team's template to hire. */
+            child_key: string;
+            /** @description The issue the hire is for: an id or a key. */
+            issue?: string | null;
+            /** @description The managing team. A team hires for itself and leaves it out; a person names it. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description The request to read. */
+        HireGetInput: {
+            /** @description The request's identifier. */
+            hire_request_id: components["schemas"]["HireRequestId"];
+        };
+        /** @description Which requests to list. */
+        HireListInput: {
+            /**
+             * Format: uint32
+             * @description How many, 1 to 200, the newest first. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description Only requests in this state. */
+            state?: components["schemas"]["HireState"] | null;
+            /** @description Only the requests of this managing team. A team lists its own by default. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Hire requests. */
+        HireListing: {
+            /** @description The newest first. */
+            items: components["schemas"]["HireRequest"][];
+        };
+        /** @description A number of hires in a period. */
+        HireRate: {
+            /**
+             * Format: uint32
+             * @description The most hires.
+             */
+            count: number;
+            /** @description The period they are counted over. */
+            period: components["schemas"]["HiresPeriod"];
+        };
+        /** @description A managing team's request to hire a child entry of its template (ORG-15). */
+        HireRequest: {
+            /** @description The approval it waits for. */
+            approval_id?: components["schemas"]["ApprovalId"] | null;
+            /** @description The ask it waits for. */
+            ask_id?: components["schemas"]["AskId"] | null;
+            /** @description The budgets the hire carves for the new team. */
+            budgets: components["schemas"]["HireBudget"][];
+            /** @description The child entry of the managing team's template the hire instantiates. */
+            child_key: string;
+            /**
+             * Format: date-time
+             * @description When it was drafted.
+             */
+            created_at: string;
+            /** @description The team it made or brought back. */
+            created_team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * Format: date-time
+             * @description When it became ready, denied, or failed.
+             */
+            decided_at?: string | null;
+            /** @description The request's identifier. */
+            id: components["schemas"]["HireRequestId"];
+            /** @description The issue the hire is for. Its responsible member pays for the new team's runs. */
+            issue_id?: components["schemas"]["IssueId"] | null;
+            /** @description The team that hires: the new team reports to it. */
+            managing_team_id: components["schemas"]["TeamId"];
+            /** @description The resolved result of the hire, stored at submit; the approval card renders it unchanged. */
+            preview?: unknown;
+            /** @description Why it was refused: a code, a message, and what the code names. */
+            refusal?: unknown;
+            /** @description The agent that drafted it, if a team did. */
+            requested_by_agent?: string | null;
+            /** @description The person who drafted it, if a person did. */
+            requested_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Whether it brought back a dismissed team. */
+            revived: boolean;
+            /** @description Where it stands. */
+            state: components["schemas"]["HireState"];
+            /**
+             * Format: date-time
+             * @description When it was submitted.
+             */
+            submitted_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When it last changed.
+             */
+            updated_at: string;
+        };
+        /**
+         * @description A hire request's identifier.
+         * @example hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        HireRequestId: string;
+        /** @description Where a hire request stands (ORG-15). */
+        HireState: "draft" | "pending" | "ready" | "denied" | "withdrawn" | "failed";
+        /** @description The draft to change. */
+        HireUpdateInput: {
+            /** @description The budgets to carve, replacing the draft's. */
+            budgets?: components["schemas"]["HireBudget"][] | null;
+            /** @description The request's identifier. */
+            hire_request_id: components["schemas"]["HireRequestId"];
+            /** @description The issue the hire is for: an id or a key. Null: for no issue. */
+            issue?: string | null;
+        };
+        /** @description The request to withdraw. */
+        HireWithdrawInput: {
+            /** @description The request's identifier. */
+            hire_request_id: components["schemas"]["HireRequestId"];
+        };
+        /**
+         * @description The period a hiring policy counts hires over, in UTC; a week starts on Monday.
+         * @enum {string}
+         */
+        HiresPeriod: "day" | "week" | "month";
+        /** @description What a team's hires are counted at now. */
+        HiringCounts: {
+            /**
+             * Format: int32
+             * @description How far below the top of the org chart the team sits: 0 at the top.
+             */
+            depth: number;
+            /**
+             * Format: int64
+             * @description Hires by the team and the teams below it in the effective period; null without one.
+             */
+            hires_in_period?: number | null;
+            /**
+             * Format: int64
+             * @description Live teams hired on demand below the team.
+             */
+            on_demand_teams: number;
+        };
+        /** @description What a managing team may do about hiring (D62). */
+        HiringMode: "off" | "propose" | "automatic";
+        /**
+         * @description The hiring limits of one scope (ORG-13). Every limit is optional: one left out is not set
+         *     here, and the broader scopes decide it. A hire must hold under every policy that sets a
+         *     limit, so a narrower scope can only tighten.
+         */
+        HiringPolicy: {
+            /** @description Whether teams may be hired into the project. Project scope only. */
+            accepts_hires?: boolean | null;
+            /** @description Who decides a hire that waits for approval. Null: the issue's responsible member. */
+            approver_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The period `max_hires_per_period` counts. */
+            hires_period?: components["schemas"]["HiresPeriod"] | null;
+            /** @description The policy's identifier. */
+            id: components["schemas"]["HiringPolicyId"];
+            /**
+             * Format: uint32
+             * @description How long a team hired on demand may have nothing to do before it is dismissed, in
+             *     seconds. Organization and team scope only.
+             */
+            idle_dismiss_after_seconds?: number | null;
+            /** @description The largest budget one hire may carve, by metric. */
+            max_budget_per_hire?: components["schemas"]["HireBudgetCap"] | null;
+            /**
+             * Format: uint32
+             * @description How many levels below the top of the org chart a hired team may sit, 1 to 16.
+             */
+            max_depth?: number | null;
+            /**
+             * Format: uint32
+             * @description The most hires in a period, counted with `hires_period`.
+             */
+            max_hires_per_period?: number | null;
+            /**
+             * Format: uint32
+             * @description The most live teams hired on demand: in the organization, in the project, or below the
+             *     team.
+             */
+            max_on_demand_teams?: number | null;
+            /** @description What a managing team may do about hiring. Organization and team scope only. */
+            mode?: components["schemas"]["HiringMode"] | null;
+            /** @description Where it applies. */
+            scope: components["schemas"]["HiringScope"];
+            /** @description The organization, project, or team it applies to. */
+            scope_id: string;
+            /**
+             * Format: date-time
+             * @description When it last changed.
+             */
+            updated_at: string;
+            /** @description Who set it last. */
+            updated_by_member_id?: components["schemas"]["MemberId"] | null;
+        };
+        /** @description The team whose effective policy to resolve. */
+        HiringPolicyEffectiveInput: {
+            /** @description The managing team. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /**
+         * @description A hiring policy's identifier.
+         * @example hpol_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        HiringPolicyId: string;
+        /** @description Which policies to list. */
+        HiringPolicyListInput: {
+            /** @description Only the policy of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only the policy of this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Hiring policies. */
+        HiringPolicyListing: {
+            /** @description The organization's first, then the projects', then the teams'. */
+            items: components["schemas"]["HiringPolicy"][];
+        };
+        /** @description The whole policy of one scope. A limit left out or null is not set there. */
+        HiringPolicySetInput: {
+            /** @description Whether teams may be hired into the project. Project scope only. */
+            accepts_hires?: boolean | null;
+            /** @description Who decides a hire that waits for approval. */
+            approver_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The period `max_hires_per_period` counts. */
+            hires_period?: components["schemas"]["HiresPeriod"] | null;
+            /**
+             * Format: uint32
+             * @description Seconds a team hired on demand may have nothing to do before it is dismissed.
+             *     Organization and team scope only.
+             */
+            idle_dismiss_after_seconds?: number | null;
+            /** @description The largest budget one hire may carve, by metric. */
+            max_budget_per_hire?: components["schemas"]["HireBudgetCap"] | null;
+            /**
+             * Format: uint32
+             * @description How many levels below the top of the org chart a hired team may sit, 1 to 16.
+             */
+            max_depth?: number | null;
+            /**
+             * Format: uint32
+             * @description The most hires in a period; needs `hires_period`.
+             */
+            max_hires_per_period?: number | null;
+            /**
+             * Format: uint32
+             * @description The most live teams hired on demand in the scope.
+             */
+            max_on_demand_teams?: number | null;
+            /** @description What a managing team may do about hiring. Organization and team scope only. */
+            mode?: components["schemas"]["HiringMode"] | null;
+            /** @description Set the policy of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Set the policy of this team: it binds the team and every team below it. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description The scope a policy value comes from. */
+        HiringPolicySource: {
+            /** @description Where the policy applies. */
+            scope: components["schemas"]["HiringScope"];
+            /** @description The organization, project, or team. */
+            scope_id: string;
+        };
+        /** @description Where a hiring policy applies (ORG-13). */
+        HiringScope: ("organization" | "project") | "team";
         /**
          * @description A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person
          *     releases the hold.
@@ -6234,6 +6823,18 @@ export interface components {
             /** @description Who can see the team. Defaults to organization. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /** @description The team to dismiss. */
+        TeamDismissInput: {
+            /** @description The team hired on demand to dismiss, with every team below it. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description What a dismissal ended. */
+        TeamDismissal: {
+            /** @description Their carved budgets, ended, which returns them to what they were carved from. */
+            budgets_returned: components["schemas"]["BudgetId"][];
+            /** @description The team and every team below it, now dismissed. */
+            dismissed: components["schemas"]["TeamId"][];
+        };
         /** @description The team to read. */
         TeamGetInput: {
             /** @description The team's identifier. */
@@ -6254,6 +6855,11 @@ export interface components {
          * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         TeamId: string;
+        /** @description The team to keep. */
+        TeamKeepInput: {
+            /** @description The team hired on demand to make standing. */
+            team_id: components["schemas"]["TeamId"];
+        };
         /** @description Which teams to list. */
         TeamListInput: {
             /** @description The next_cursor of the previous page. */
@@ -8011,6 +8617,8 @@ export interface operations {
                 issue?: string | null;
                 /** @description Only the budgets of this project. */
                 project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description Only the subtree budgets of this team. */
+                subtree_team_id?: components["schemas"]["TeamId"] | null;
                 /** @description Only the budgets of this team. */
                 team_id?: components["schemas"]["TeamId"] | null;
             };
@@ -8634,6 +9242,262 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitHubRepositoryListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hire_list: {
+        parameters: {
+            query?: {
+                /** @description How many, 1 to 200, the newest first. Defaults to 50. */
+                limit?: number | null;
+                /**
+                 * @description Only requests in this state.
+                 * @example pending
+                 */
+                state?: components["schemas"]["HireState"] | null;
+                /**
+                 * @description Only the requests of this managing team. A team lists its own by default.
+                 * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List hire requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hire_draft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "budgets": [
+                 *         {
+                 *           "limit": 36000,
+                 *           "metric": "run_seconds",
+                 *           "period": "week"
+                 *         }
+                 *       ],
+                 *       "child_key": "development",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["HireDraftInput"];
+            };
+        };
+        responses: {
+            /** @description Draft a hire */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hire_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The request's identifier. */
+                hire_request_id: components["schemas"]["HireRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a hire request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hire_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The request's identifier. */
+                hire_request_id: components["schemas"]["HireRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "budgets": [
+                 *         {
+                 *           "limit": 20,
+                 *           "metric": "runs",
+                 *           "period": "day"
+                 *         }
+                 *       ],
+                 *       "hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The budgets to carve, replacing the draft's. */
+                    budgets?: components["schemas"]["HireBudget"][] | null;
+                    /** @description The issue the hire is for: an id or a key. Null: for no issue. */
+                    issue?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Change a hire draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hire_withdraw: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The request's identifier. */
+                hire_request_id: components["schemas"]["HireRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Withdraw a hire */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HireRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hiring_policy_list: {
+        parameters: {
+            query?: {
+                /** @description Only the policy of this project. */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /**
+                 * @description Only the policy of this team.
+                 * @example team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List hiring policies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiringPolicyListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hiring_policy_set: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "max_on_demand_teams": 3,
+                 *       "mode": "propose",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["HiringPolicySetInput"];
+            };
+        };
+        responses: {
+            /** @description Set a hiring policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HiringPolicy"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -11589,6 +12453,105 @@ export interface operations {
         };
         responses: {
             /** @description Archive a team */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_dismiss: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team hired on demand to dismiss, with every team below it. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d33"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Dismiss a team hired on demand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDismissal"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hiring_policy_effective: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The managing team. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resolve a team's hiring limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EffectiveHiringPolicy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_keep: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team hired on demand to make standing. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d34"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Keep a team hired on demand */
             200: {
                 headers: {
                     [name: string]: unknown;

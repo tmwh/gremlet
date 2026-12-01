@@ -1591,6 +1591,21 @@
               "null"
             ]
           },
+          "carved": {
+            "$ref": "#/components/schemas/Carved",
+            "description": "The budgets in force carved from this one."
+          },
+          "carved_from_budget_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The budget it was carved from: a subtree ceiling above its team, or its project's\nbudget. Null unless carved."
+          },
           "created_at": {
             "description": "When it was created.",
             "format": "date-time",
@@ -1672,7 +1687,8 @@
           "period_start",
           "held",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "carved"
         ],
         "type": "object"
       },
@@ -1719,6 +1735,17 @@
               }
             ],
             "description": "Only the budgets of this project."
+          },
+          "subtree_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the subtree budgets of this team."
           },
           "team_id": {
             "anyOf": [
@@ -1815,6 +1842,11 @@
             "const": "issue",
             "description": "The runs on one issue.",
             "type": "string"
+          },
+          {
+            "const": "subtree",
+            "description": "The runs of one team and every team below it: the ceiling hires carve from.",
+            "type": "string"
           }
         ]
       },
@@ -1822,6 +1854,11 @@
         "additionalProperties": false,
         "description": "The budget to set.",
         "properties": {
+          "carve": {
+            "default": false,
+            "description": "With team_id: carve the budget from the nearest subtree budget above the team, else from\nits project's budget, of the same metric and period. Refused with budget_exceeds_parent\nwhen the budgets carved from it would sum above its limit.",
+            "type": "boolean"
+          },
           "issue": {
             "description": "Limit one issue: an id or a key.",
             "type": [
@@ -1853,6 +1890,17 @@
             ],
             "description": "Limit every team of a project."
           },
+          "subtree_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Limit a team and every team below it together: the ceiling the budgets of teams hired\nbelow it are carved from."
+          },
           "team_id": {
             "anyOf": [
               {
@@ -1880,6 +1928,26 @@
           "metric",
           "period",
           "limit"
+        ],
+        "type": "object"
+      },
+      "Carved": {
+        "description": "The budgets carved from one budget.",
+        "properties": {
+          "count": {
+            "description": "How many are in force.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "sum_of_limits": {
+            "description": "Their limits, summed; at most this budget's own limit.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "sum_of_limits"
         ],
         "type": "object"
       },
@@ -3157,6 +3225,34 @@
         ],
         "type": "object"
       },
+      "EffectiveBudgetCap": {
+        "description": "The largest budget one hire may carve, metric by metric.",
+        "properties": {
+          "cost": {
+            "$ref": "#/components/schemas/EffectiveLimit5",
+            "description": "The most US dollars one hire may carve."
+          },
+          "run_seconds": {
+            "$ref": "#/components/schemas/EffectiveLimit5",
+            "description": "The most run time, in seconds, one hire may carve."
+          },
+          "runs": {
+            "$ref": "#/components/schemas/EffectiveLimit5",
+            "description": "The most runs one hire may carve."
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/EffectiveLimit5",
+            "description": "The most tokens one hire may carve."
+          }
+        },
+        "required": [
+          "tokens",
+          "run_seconds",
+          "runs",
+          "cost"
+        ],
+        "type": "object"
+      },
       "EffectiveContext": {
         "description": "What a run of the team would receive now, and why.",
         "properties": {
@@ -3214,6 +3310,223 @@
           "bundle_hash",
           "agents"
         ],
+        "type": "object"
+      },
+      "EffectiveHiringPolicy": {
+        "description": "The hiring limits that bind a managing team, each with its source.",
+        "properties": {
+          "accepts_hires": {
+            "$ref": "#/components/schemas/EffectiveLimit2",
+            "description": "Whether the team's project takes hires. true when its policy does not say."
+          },
+          "approver_member_id": {
+            "$ref": "#/components/schemas/EffectiveLimit6",
+            "description": "Who decides a hire that waits for approval: the nearest policy that names someone.\nNull: the issue's responsible member."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/HiringCounts",
+            "description": "The counts the limits are checked against."
+          },
+          "idle_dismiss_after_seconds": {
+            "$ref": "#/components/schemas/EffectiveLimit3",
+            "description": "Seconds a team the team hires may have nothing to do before it is dismissed: the\nnearest policy that sets it, else a day."
+          },
+          "max_budget_per_hire": {
+            "$ref": "#/components/schemas/EffectiveBudgetCap",
+            "description": "The largest budget one hire may carve, by metric."
+          },
+          "max_depth": {
+            "$ref": "#/components/schemas/EffectiveLimit3",
+            "description": "How many levels below the top of the org chart a hired team may sit."
+          },
+          "max_hires_per_period": {
+            "$ref": "#/components/schemas/EffectiveLimit4",
+            "description": "The strictest rate of hires any policy sets."
+          },
+          "max_on_demand_teams": {
+            "$ref": "#/components/schemas/EffectiveLimit3",
+            "description": "The most live teams hired on demand below the team."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/EffectiveLimit",
+            "description": "What the team may do about hiring. propose when no policy sets it."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The managing team."
+          }
+        },
+        "required": [
+          "team_id",
+          "mode",
+          "accepts_hires",
+          "max_on_demand_teams",
+          "max_depth",
+          "max_hires_per_period",
+          "max_budget_per_hire",
+          "approver_member_id",
+          "idle_dismiss_after_seconds",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "EffectiveLimit": {
+        "description": "One limit as it binds a team: the strictest value any policy sets, and where it is set.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringPolicySource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy it comes from. Null for a default or no limit."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value. Null: no policy sets it, so there is no limit."
+          }
+        },
+        "type": "object"
+      },
+      "EffectiveLimit2": {
+        "description": "One limit as it binds a team: the strictest value any policy sets, and where it is set.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringPolicySource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy it comes from. Null for a default or no limit."
+          },
+          "value": {
+            "description": "The value. Null: no policy sets it, so there is no limit.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EffectiveLimit3": {
+        "description": "One limit as it binds a team: the strictest value any policy sets, and where it is set.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringPolicySource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy it comes from. Null for a default or no limit."
+          },
+          "value": {
+            "description": "The value. Null: no policy sets it, so there is no limit.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EffectiveLimit4": {
+        "description": "One limit as it binds a team: the strictest value any policy sets, and where it is set.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringPolicySource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy it comes from. Null for a default or no limit."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HireRate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value. Null: no policy sets it, so there is no limit."
+          }
+        },
+        "type": "object"
+      },
+      "EffectiveLimit5": {
+        "description": "One limit as it binds a team: the strictest value any policy sets, and where it is set.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringPolicySource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy it comes from. Null for a default or no limit."
+          },
+          "value": {
+            "description": "The value. Null: no policy sets it, so there is no limit.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EffectiveLimit6": {
+        "description": "One limit as it binds a team: the strictest value any policy sets, and where it is set.",
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringPolicySource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy it comes from. Null for a default or no limit."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value. Null: no policy sets it, so there is no limit."
+          }
+        },
         "type": "object"
       },
       "EnrollmentToken": {
@@ -4212,6 +4525,826 @@
           {
             "const": "oh_my_pi",
             "description": "oh-my-pi.",
+            "type": "string"
+          }
+        ]
+      },
+      "HireBudget": {
+        "additionalProperties": false,
+        "description": "A budget a hire carves for the new team.",
+        "properties": {
+          "limit": {
+            "description": "The limit, a positive number in the metric's unit.",
+            "format": "double",
+            "type": "number"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/BudgetMetric",
+            "description": "What it counts."
+          },
+          "period": {
+            "$ref": "#/components/schemas/BudgetPeriod",
+            "description": "The period its counter covers."
+          }
+        },
+        "required": [
+          "metric",
+          "period",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "HireBudgetCap": {
+        "additionalProperties": false,
+        "description": "The largest budget one hire may carve, by metric. A metric left out has no maximum here.",
+        "properties": {
+          "cost": {
+            "description": "US dollars.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "run_seconds": {
+            "description": "Run time, in seconds.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "runs": {
+            "description": "Runs started.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tokens": {
+            "description": "Tokens.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "HireDraftInput": {
+        "additionalProperties": false,
+        "description": "A hire to draft.",
+        "properties": {
+          "budgets": {
+            "default": [],
+            "description": "The budgets to carve for the new team, one per metric and period.",
+            "items": {
+              "$ref": "#/components/schemas/HireBudget"
+            },
+            "type": "array"
+          },
+          "child_key": {
+            "description": "The child entry of the managing team's template to hire.",
+            "type": "string"
+          },
+          "issue": {
+            "description": "The issue the hire is for: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The managing team. A team hires for itself and leaves it out; a person names it."
+          }
+        },
+        "required": [
+          "child_key"
+        ],
+        "type": "object"
+      },
+      "HireGetInput": {
+        "additionalProperties": false,
+        "description": "The request to read.",
+        "properties": {
+          "hire_request_id": {
+            "$ref": "#/components/schemas/HireRequestId",
+            "description": "The request's identifier."
+          }
+        },
+        "required": [
+          "hire_request_id"
+        ],
+        "type": "object"
+      },
+      "HireListInput": {
+        "additionalProperties": false,
+        "description": "Which requests to list.",
+        "properties": {
+          "limit": {
+            "description": "How many, 1 to 200, the newest first. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HireState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only requests in this state."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the requests of this managing team. A team lists its own by default."
+          }
+        },
+        "type": "object"
+      },
+      "HireListing": {
+        "description": "Hire requests.",
+        "properties": {
+          "items": {
+            "description": "The newest first.",
+            "items": {
+              "$ref": "#/components/schemas/HireRequest"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "HireRate": {
+        "description": "A number of hires in a period.",
+        "properties": {
+          "count": {
+            "description": "The most hires.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "period": {
+            "$ref": "#/components/schemas/HiresPeriod",
+            "description": "The period they are counted over."
+          }
+        },
+        "required": [
+          "count",
+          "period"
+        ],
+        "type": "object"
+      },
+      "HireRequest": {
+        "description": "A managing team's request to hire a child entry of its template (ORG-15).",
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The approval it waits for."
+          },
+          "ask_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ask it waits for."
+          },
+          "budgets": {
+            "description": "The budgets the hire carves for the new team.",
+            "items": {
+              "$ref": "#/components/schemas/HireBudget"
+            },
+            "type": "array"
+          },
+          "child_key": {
+            "description": "The child entry of the managing team's template the hire instantiates.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was drafted.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team it made or brought back."
+          },
+          "decided_at": {
+            "description": "When it became ready, denied, or failed.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/HireRequestId",
+            "description": "The request's identifier."
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue the hire is for. Its responsible member pays for the new team's runs."
+          },
+          "managing_team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team that hires: the new team reports to it."
+          },
+          "preview": {
+            "description": "The resolved result of the hire, stored at submit; the approval card renders it unchanged."
+          },
+          "refusal": {
+            "description": "Why it was refused: a code, a message, and what the code names."
+          },
+          "requested_by_agent": {
+            "description": "The agent that drafted it, if a team did.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person who drafted it, if a person did."
+          },
+          "revived": {
+            "description": "Whether it brought back a dismissed team.",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/HireState",
+            "description": "Where it stands."
+          },
+          "submitted_at": {
+            "description": "When it was submitted.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "managing_team_id",
+          "child_key",
+          "budgets",
+          "revived",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "HireRequestId": {
+        "description": "A hire request's identifier.",
+        "examples": [
+          "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^hire_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "HireState": {
+        "description": "Where a hire request stands (ORG-15).",
+        "oneOf": [
+          {
+            "const": "draft",
+            "description": "Being written; nothing is checked yet.",
+            "type": "string"
+          },
+          {
+            "const": "pending",
+            "description": "Submitted and waiting for a person: an approval or an ask.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "The team exists.",
+            "type": "string"
+          },
+          {
+            "const": "denied",
+            "description": "Refused by a limit or by a person.",
+            "type": "string"
+          },
+          {
+            "const": "withdrawn",
+            "description": "Withdrawn before it was decided.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "Approved, but the team could not be made.",
+            "type": "string"
+          }
+        ]
+      },
+      "HireUpdateInput": {
+        "additionalProperties": false,
+        "description": "The draft to change.",
+        "properties": {
+          "budgets": {
+            "description": "The budgets to carve, replacing the draft's.",
+            "items": {
+              "$ref": "#/components/schemas/HireBudget"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "hire_request_id": {
+            "$ref": "#/components/schemas/HireRequestId",
+            "description": "The request's identifier."
+          },
+          "issue": {
+            "description": "The issue the hire is for: an id or a key. Null: for no issue.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "hire_request_id"
+        ],
+        "type": "object"
+      },
+      "HireWithdrawInput": {
+        "additionalProperties": false,
+        "description": "The request to withdraw.",
+        "properties": {
+          "hire_request_id": {
+            "$ref": "#/components/schemas/HireRequestId",
+            "description": "The request's identifier."
+          }
+        },
+        "required": [
+          "hire_request_id"
+        ],
+        "type": "object"
+      },
+      "HiresPeriod": {
+        "description": "The period a hiring policy counts hires over, in UTC; a week starts on Monday.",
+        "enum": [
+          "day",
+          "week",
+          "month"
+        ],
+        "type": "string"
+      },
+      "HiringCounts": {
+        "description": "What a team's hires are counted at now.",
+        "properties": {
+          "depth": {
+            "description": "How far below the top of the org chart the team sits: 0 at the top.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "hires_in_period": {
+            "description": "Hires by the team and the teams below it in the effective period; null without one.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "on_demand_teams": {
+            "description": "Live teams hired on demand below the team.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on_demand_teams",
+          "depth"
+        ],
+        "type": "object"
+      },
+      "HiringMode": {
+        "description": "What a managing team may do about hiring (D62).",
+        "oneOf": [
+          {
+            "const": "off",
+            "description": "It may not hire.",
+            "type": "string"
+          },
+          {
+            "const": "propose",
+            "description": "Every hire waits for a person's approval.",
+            "type": "string"
+          },
+          {
+            "const": "automatic",
+            "description": "A hire within every limit goes ahead; one beyond a limit waits for approval.",
+            "type": "string"
+          }
+        ]
+      },
+      "HiringPolicy": {
+        "description": "The hiring limits of one scope (ORG-13). Every limit is optional: one left out is not set\nhere, and the broader scopes decide it. A hire must hold under every policy that sets a\nlimit, so a narrower scope can only tighten.",
+        "properties": {
+          "accepts_hires": {
+            "description": "Whether teams may be hired into the project. Project scope only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "approver_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decides a hire that waits for approval. Null: the issue's responsible member."
+          },
+          "hires_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiresPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period `max_hires_per_period` counts."
+          },
+          "id": {
+            "$ref": "#/components/schemas/HiringPolicyId",
+            "description": "The policy's identifier."
+          },
+          "idle_dismiss_after_seconds": {
+            "description": "How long a team hired on demand may have nothing to do before it is dismissed, in\nseconds. Organization and team scope only.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_budget_per_hire": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HireBudgetCap"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The largest budget one hire may carve, by metric."
+          },
+          "max_depth": {
+            "description": "How many levels below the top of the org chart a hired team may sit, 1 to 16.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_hires_per_period": {
+            "description": "The most hires in a period, counted with `hires_period`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_on_demand_teams": {
+            "description": "The most live teams hired on demand: in the organization, in the project, or below the\nteam.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a managing team may do about hiring. Organization and team scope only."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/HiringScope",
+            "description": "Where it applies."
+          },
+          "scope_id": {
+            "description": "The organization, project, or team it applies to.",
+            "type": "string"
+          },
+          "updated_at": {
+            "description": "When it last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who set it last."
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "scope_id",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "HiringPolicyEffectiveInput": {
+        "additionalProperties": false,
+        "description": "The team whose effective policy to resolve.",
+        "properties": {
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The managing team."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "HiringPolicyId": {
+        "description": "A hiring policy's identifier.",
+        "examples": [
+          "hpol_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^hpol_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "HiringPolicyListInput": {
+        "additionalProperties": false,
+        "description": "Which policies to list.",
+        "properties": {
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the policy of this project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the policy of this team."
+          }
+        },
+        "type": "object"
+      },
+      "HiringPolicyListing": {
+        "description": "Hiring policies.",
+        "properties": {
+          "items": {
+            "description": "The organization's first, then the projects', then the teams'.",
+            "items": {
+              "$ref": "#/components/schemas/HiringPolicy"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "HiringPolicySetInput": {
+        "additionalProperties": false,
+        "description": "The whole policy of one scope. A limit left out or null is not set there.",
+        "properties": {
+          "accepts_hires": {
+            "description": "Whether teams may be hired into the project. Project scope only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "approver_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who decides a hire that waits for approval."
+          },
+          "hires_period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiresPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period `max_hires_per_period` counts."
+          },
+          "idle_dismiss_after_seconds": {
+            "description": "Seconds a team hired on demand may have nothing to do before it is dismissed.\nOrganization and team scope only.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_budget_per_hire": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HireBudgetCap"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The largest budget one hire may carve, by metric."
+          },
+          "max_depth": {
+            "description": "How many levels below the top of the org chart a hired team may sit, 1 to 16.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_hires_per_period": {
+            "description": "The most hires in a period; needs `hires_period`.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_on_demand_teams": {
+            "description": "The most live teams hired on demand in the scope.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HiringMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a managing team may do about hiring. Organization and team scope only."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set the policy of this project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set the policy of this team: it binds the team and every team below it."
+          }
+        },
+        "type": "object"
+      },
+      "HiringPolicySource": {
+        "description": "The scope a policy value comes from.",
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/HiringScope",
+            "description": "Where the policy applies."
+          },
+          "scope_id": {
+            "description": "The organization, project, or team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "scope_id"
+        ],
+        "type": "object"
+      },
+      "HiringScope": {
+        "description": "Where a hiring policy applies (ORG-13).",
+        "oneOf": [
+          {
+            "enum": [
+              "organization",
+              "project"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "A managing team and every team below it.",
             "type": "string"
           }
         ]
@@ -10673,6 +11806,44 @@
         ],
         "type": "object"
       },
+      "TeamDismissInput": {
+        "additionalProperties": false,
+        "description": "The team to dismiss.",
+        "properties": {
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team hired on demand to dismiss, with every team below it."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "TeamDismissal": {
+        "description": "What a dismissal ended.",
+        "properties": {
+          "budgets_returned": {
+            "description": "Their carved budgets, ended, which returns them to what they were carved from.",
+            "items": {
+              "$ref": "#/components/schemas/BudgetId"
+            },
+            "type": "array"
+          },
+          "dismissed": {
+            "description": "The team and every team below it, now dismissed.",
+            "items": {
+              "$ref": "#/components/schemas/TeamId"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dismissed",
+          "budgets_returned"
+        ],
+        "type": "object"
+      },
       "TeamGetInput": {
         "additionalProperties": false,
         "description": "The team to read.",
@@ -10713,6 +11884,20 @@
         ],
         "pattern": "^team_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "TeamKeepInput": {
+        "additionalProperties": false,
+        "description": "The team to keep.",
+        "properties": {
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team hired on demand to make standing."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
       },
       "TeamListInput": {
         "additionalProperties": false,
@@ -15063,6 +16248,23 @@
             }
           },
           {
+            "description": "Only the subtree budgets of this team.",
+            "in": "query",
+            "name": "subtree_team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the subtree budgets of this team."
+            }
+          },
+          {
             "description": "Only the budgets of this team.",
             "in": "query",
             "name": "team_id",
@@ -16189,6 +17391,494 @@
         ],
         "x-gremlet-capability": "projects.manage",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/hires": {
+      "get": {
+        "description": "Lists hire requests, the newest first: a managing team's, or every one the             caller can see. A team lists its own unless it names a team below it.",
+        "operationId": "hire_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "How many, 1 to 200, the newest first. Defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many, 1 to 200, the newest first. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only requests in this state.",
+            "example": "pending",
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/HireState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only requests in this state."
+            }
+          },
+          {
+            "description": "Only the requests of this managing team. A team lists its own by default.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the requests of this managing team. A team lists its own by default."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HireListing"
+                }
+              }
+            },
+            "description": "List hire requests"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List hire requests",
+        "tags": [
+          "hire"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Drafts a request to hire a child entry of the managing team's template, for             an issue, with the budgets to carve for the new team. Nothing is checked against the             hiring limits until it is submitted, except the largest budget one hire may carve. A             retry by the same caller for the same entry and issue returns the same request.",
+        "operationId": "hire_draft",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "budgets": [
+                  {
+                    "limit": 36000,
+                    "metric": "run_seconds",
+                    "period": "week"
+                  }
+                ],
+                "child_key": "development",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/HireDraftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HireRequest"
+                }
+              }
+            },
+            "description": "Draft a hire"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Draft a hire",
+        "tags": [
+          "hire"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/hires/{hire_request_id}": {
+      "get": {
+        "description": "Reads a hire request: its state, budgets, and, once submitted, its preview             or why it was refused. A team reads its own requests and those of the teams below it.",
+        "operationId": "hire_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The request's identifier.",
+            "in": "path",
+            "name": "hire_request_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HireRequestId",
+              "description": "The request's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HireRequest"
+                }
+              }
+            },
+            "description": "Read a hire request"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a hire request",
+        "tags": [
+          "hire"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/hires/{hire_request_id}/update": {
+      "post": {
+        "description": "Changes a draft's budgets or issue. A submitted request does not change;             withdraw it and draft another.",
+        "operationId": "hire_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The request's identifier.",
+            "in": "path",
+            "name": "hire_request_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HireRequestId",
+              "description": "The request's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "budgets": [
+                  {
+                    "limit": 20,
+                    "metric": "runs",
+                    "period": "day"
+                  }
+                ],
+                "hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The draft to change.",
+                "properties": {
+                  "budgets": {
+                    "description": "The budgets to carve, replacing the draft's.",
+                    "items": {
+                      "$ref": "#/components/schemas/HireBudget"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "issue": {
+                    "description": "The issue the hire is for: an id or a key. Null: for no issue.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HireRequest"
+                }
+              }
+            },
+            "description": "Change a hire draft"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Change a hire draft",
+        "tags": [
+          "hire"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/hires/{hire_request_id}/withdraw": {
+      "post": {
+        "description": "Withdraws a draft or a request still waiting for a person; a decided one             stays as it is. Withdrawing a withdrawn request changes nothing.",
+        "operationId": "hire_withdraw",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The request's identifier.",
+            "in": "path",
+            "name": "hire_request_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HireRequestId",
+              "description": "The request's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "hire_request_id": "hire_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The request to withdraw.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HireRequest"
+                }
+              }
+            },
+            "description": "Withdraw a hire"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Withdraw a hire",
+        "tags": [
+          "hire"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/hiring-policies": {
+      "get": {
+        "description": "Lists the hiring policies set in the organization, or the one of a project or             a team. A scope with no policy has none in the list; the broader scopes decide for it.",
+        "operationId": "hiring_policy_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only the policy of this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the policy of this project."
+            }
+          },
+          {
+            "description": "Only the policy of this team.",
+            "example": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the policy of this team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiringPolicyListing"
+                }
+              }
+            },
+            "description": "List hiring policies"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List hiring policies",
+        "tags": [
+          "hiring_policy"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Sets the whole hiring policy of the organization, a project, or a team: the             organization when no scope is named. A hire is checked against the organization's             policy, its project's, and those of the managing team and every team above it, and             must hold under each, so a narrower scope can only tighten. A value looser than one a             broader scope sets is refused with policy_looser_than_parent. Owners and admins set             policies; no team does.",
+        "operationId": "hiring_policy_set",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "max_on_demand_teams": 3,
+                "mode": "propose",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/HiringPolicySetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HiringPolicy"
+                }
+              }
+            },
+            "description": "Set a hiring policy"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set a hiring policy",
+        "tags": [
+          "hiring_policy"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/holds": {
@@ -22278,6 +23968,190 @@
           }
         ],
         "summary": "Archive a team",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/dismiss": {
+      "post": {
+        "description": "Dismisses a team hired on demand and every team below it: they are archived             with their agents, and their carved budgets return to what they were carved from. A             later hire of the same entry brings the team back with its memory. Refused with             team_busy while any of them has an open issue or a run, and with standing_below when             a standing team sits below it; both name what blocks it. A managing team dismisses             the teams below it; owners and admins dismiss any.",
+        "operationId": "team_dismiss",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team hired on demand to dismiss, with every team below it.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team hired on demand to dismiss, with every team below it."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d33"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The team to dismiss.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamDismissal"
+                }
+              }
+            },
+            "description": "Dismiss a team hired on demand"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Dismiss a team hired on demand",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/hiring-policy": {
+      "get": {
+        "description": "Resolves the hiring limits that bind a managing team: for each, the strictest             value any policy above the team sets and where it is set, with the counts a hire is             checked against. A team reads its own limits before it drafts a hire.",
+        "operationId": "hiring_policy_effective",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The managing team.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The managing team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectiveHiringPolicy"
+                }
+              }
+            },
+            "description": "Resolve a team's hiring limits"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Resolve a team's hiring limits",
+        "tags": [
+          "hiring_policy"
+        ],
+        "x-gremlet-capability": "staffing",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/teams/{team_id}/keep": {
+      "post": {
+        "description": "Makes a team hired on demand a standing one: it is no longer dismissed when             idle, and no managing team can dismiss it. Owners and admins keep teams.",
+        "operationId": "team_keep",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team hired on demand to make standing.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team hired on demand to make standing."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d34"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The team to keep.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Team"
+                }
+              }
+            },
+            "description": "Keep a team hired on demand"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Keep a team hired on demand",
         "tags": [
           "team"
         ],

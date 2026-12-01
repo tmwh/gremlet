@@ -80,12 +80,12 @@ pub use pull_request::{
 pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
-pub(crate) use team::compaction_threshold_tokens;
 pub use staffing::{
     EffectiveHiringPolicy, HireDraft, HireGet, HireList, HireRequest, HireUpdate, HireWithdraw,
     HiringPolicy, HiringPolicyEffective, HiringPolicyList, HiringPolicySet, TeamDismiss,
     TeamDismissal, TeamKeep,
 };
+pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use template::{
     TemplateArchive, TemplateCreate, TemplateExport, TemplateGet, TemplateImportApply,
