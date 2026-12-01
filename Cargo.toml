@@ -71,6 +71,7 @@ tokio-util = "0.7"
 tower = { version = "0.5.3", features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+unicode-normalization = "0.1"
 url = "2"
 uuid = { version = "1", features = ["serde", "v7"] }
 zeroize = "1"

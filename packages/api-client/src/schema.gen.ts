@@ -377,7 +377,7 @@ export interface paths {
         };
         /**
          * List a Drive's files
-         * @description Lists the files of a Drive by path, with their current versions and without their content. Every member reads the organization's Drive, a project's or a team's Drive as visible as the project or team, and their own member Drive; no one else reads a member's Drive, but a team you are responsible for can read it, and its runs' transcripts show what it read. A team reads the four Drives of its run: the organization's, its project's, its own, and its responsible member's.
+         * @description Lists the files of a Drive by path, with their current versions and without their content. Every member reads the organization's Drive, a project's or a team's Drive as visible as the project or team, and their own member Drive; no one else reads a member's Drive, owners, admins, and teams included. A team reads three Drives: the organization's, its project's, and its own.
          */
         get: operations["drive_list"];
         put?: never;
@@ -397,7 +397,7 @@ export interface paths {
         };
         /**
          * Read a Drive file
-         * @description Returns a Drive file with its content, at its current version or the version asked for: as text when it is UTF-8, otherwise base64 encoded. Who reads which Drive is as for drive.list; a team you are responsible for can read your member Drive. A deleted file is read by naming one of its versions. A team reads files of at most 1 MiB this way.
+         * @description Returns a Drive file with its content, at its current version or the version asked for: as text when it is UTF-8, otherwise base64 encoded. Who reads which Drive is as for drive.list. A deleted file is read by naming one of its versions. A team reads files of at most 1 MiB this way.
          */
         get: operations["drive_read"];
         put?: never;
@@ -481,7 +481,7 @@ export interface paths {
         };
         /**
          * Read how full the Drives are
-         * @description Returns the bytes the organization's Drives keep and the quota the operator set, if any. Content is counted once however many versions or files hold it, and deleting a file frees nothing, because its versions stay restorable; a restore, or a write of content already kept, adds nothing. A write that would add more than the quota leaves is refused with drive_full.
+         * @description Returns the bytes a Drive keeps, to anyone who may read it, or with no scope the bytes every Drive of the organization keeps, to owners and admins, with the quota the operator set for them together, if any. Content is counted once per Drive however many versions or files in it hold it, and deleting a file frees nothing, because its versions stay restorable; a restore, or a write of content the same Drive already keeps, adds nothing. A write that would take the organization past the quota is refused with drive_full.
          */
         get: operations["drive_usage"];
         put?: never;
@@ -4322,8 +4322,8 @@ export interface components {
             scope: components["schemas"]["DriveScope"];
             /**
              * @description The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's
-             *     Drive; a team leaves it out to name its own project, itself, or its responsible member,
-             *     and a person to name their own member Drive.
+             *     Drive; a team leaves it out to name its own project or itself, and a person to name
+             *     their own member Drive.
              */
             scope_id?: string | null;
         };
@@ -4378,22 +4378,33 @@ export interface components {
         };
         /** @description Whose Drive a call reaches. */
         DriveScope: "organization" | "project" | "team" | "member";
-        /** @description How full the organization's Drives are. */
+        /** @description How full a Drive, or the organization's Drives, are. */
         DriveUsage: {
+            /** @description The Drive the figure is for. Null for the organization's total. */
+            drive?: components["schemas"]["DriveRef"] | null;
             /**
              * Format: int64
-             * @description The most they may hold, as the operator set it. Null when there is no limit.
+             * @description The most the organization's Drives may hold together, as the operator set it. Null
+             *     when there is no limit.
              */
             quota_bytes?: number | null;
             /**
              * Format: int64
-             * @description The bytes of the content every Drive of the organization keeps, in every version, each
-             *     content counted once however many versions hold it.
+             * @description The bytes of the content the Drive keeps, or every Drive of the organization keeps, in
+             *     every version, each content counted once per Drive however many versions in it hold it.
              */
             used_bytes: number;
         };
-        /** @description No input: the organization's figures. */
-        DriveUsageInput: Record<string, never>;
+        /** @description Which Drive's figure to read; nothing for the organization's total. */
+        DriveUsageInput: {
+            /**
+             * @description Whose Drive: organization, project, team, or member. Left out for the total of every
+             *     Drive of the organization, which only owners and admins read.
+             */
+            scope?: components["schemas"]["DriveScope"] | null;
+            /** @description The project (prj_…), team (team_…), or member (mem_…), as for drive.list. */
+            scope_id?: string | null;
+        };
         /** @description The file to write, as its next version. */
         DriveWriteInput: {
             /** @description The content base64 encoded (standard alphabet), for a file that is not text. */
@@ -10207,8 +10218,8 @@ export interface operations {
                 scope: components["schemas"]["DriveScope"];
                 /**
                  * @description The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's
-                 *     Drive; a team leaves it out to name its own project, itself, or its responsible member,
-                 *     and a person to name their own member Drive.
+                 *     Drive; a team leaves it out to name its own project or itself, and a person to name
+                 *     their own member Drive.
                  */
                 scope_id?: string | null;
             };
@@ -10419,7 +10430,16 @@ export interface operations {
     };
     drive_usage: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Whose Drive: organization, project, team, or member. Left out for the total of every
+                 *     Drive of the organization, which only owners and admins read.
+                 * @example organization
+                 */
+                scope?: components["schemas"]["DriveScope"] | null;
+                /** @description The project (prj_…), team (team_…), or member (mem_…), as for drive.list. */
+                scope_id?: string | null;
+            };
             header: {
                 /** @description The organization the request is made in, as its identifier. */
                 "Gremlet-Organization": components["parameters"]["Organization"];

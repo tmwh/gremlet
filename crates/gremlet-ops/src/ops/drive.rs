@@ -1,7 +1,7 @@
 //! Drives (architecture section 8.8, DRV-1): one Drive per organization, project, team, and
 //! member, holding versioned files outside git. People read the Drives they can see and
-//! restore versions; a team reads the four Drives of its run, and its lead writes its own
-//! team's Drive and its project's. The read rule is the SQL function `drive_readable`, the same
+//! restore versions; a team reads the organization's Drive, its project's and its own, and its
+//! lead writes its own team's Drive and its project's. No team reads a member's Drive. The read rule is the SQL function `drive_readable`, the same
 //! for both.
 
 use base64::Engine;
@@ -16,6 +16,7 @@ use gremlet_core::{Error, Result};
 use gremlet_db::{DriveDeleter, DriveFileRow, DriveReader, DriveRow, NewDriveVersion};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
 use super::attachment::storable_media_type;
@@ -113,8 +114,9 @@ fn bad_id(scope: DriveScope) -> Error {
     Error::invalid_input(format!("scope_id is not a {} id", scope.as_str()))
 }
 
-/// Resolves the Drive a call names. A team reaches only the four Drives of its run; a person
-/// reaches the organization's, a project's or a team's they can see, and their own.
+/// Resolves the Drive a call names. A team reaches only the organization's Drive, its
+/// project's, and its own; a person reaches the organization's, a project's or a team's they
+/// can see, and their own.
 async fn resolve(cx: &mut Cx, scope: DriveScope, scope_id: Option<&str>) -> Result<Target> {
     if scope == DriveScope::Organization {
         if scope_id.is_some() {
@@ -145,12 +147,17 @@ async fn resolve(cx: &mut Cx, scope: DriveScope, scope_id: Option<&str>) -> Resu
                     .project_id
             }
             DriveScope::Team => caller.team_id.uuid(),
-            _ => caller.member_id.uuid(),
+            _ => {
+                return Err(Error::forbidden(
+                    "a team reads no member's Drive; ask the member in a comment to put what \
+                     you need in your team's or your project's Drive",
+                ));
+            }
         };
         if given.is_some_and(|given| given != own) {
             return Err(Error::forbidden(
-                "a team reaches only the Drives of its run: the organization's, its project's, \
-                 its own, and its responsible member's; leave scope_id out to name them",
+                "a team reaches only the organization's Drive, its project's, and its own; \
+                 leave scope_id out to name them",
             ));
         }
         return Ok(Target {
@@ -228,8 +235,39 @@ fn reader(cx: &Cx) -> DriveReader {
     }
 }
 
-/// Checks a path: relative, separated by `/`, without empty, `.` or `..` segments, outside the
-/// reserved folders.
+/// Whether a character is Unicode's Default_Ignorable_Code_Point: it shows as nothing, such as
+/// a zero-width space, a soft hyphen, or a direction mark.
+fn default_ignorable(c: char) -> bool {
+    matches!(
+        u32::from(c),
+        0xAD | 0x34F
+            | 0x61C
+            | 0x115F..=0x1160
+            | 0x17B4..=0x17B5
+            | 0x180B..=0x180F
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x206F
+            | 0x3164
+            | 0xFE00..=0xFE0F
+            | 0xFEFF
+            | 0xFFA0
+            | 0xFFF0..=0xFFF8
+            | 0x1BCA0..=0x1BCA3
+            | 0x1D173..=0x1D17A
+            | 0xE0000..=0xE0FFF
+    )
+}
+
+/// A path segment as a reader and a case-insensitive file system tell it apart: NFKC,
+/// case-folded, without default-ignorable characters.
+fn segment_key(segment: &str) -> String {
+    let folded: String = segment.nfkc().flat_map(char::to_lowercase).collect();
+    folded.nfkc().filter(|c| !default_ignorable(*c)).collect()
+}
+
+/// Checks a path: relative, separated by "/", without empty, "." or ".." segments, outside the
+/// reserved folders however they are spelled.
 fn check_path(path: &str) -> Result<&str> {
     let invalid = |reason: &str| Err(Error::invalid_input(format!("path {reason}")));
     let length = path.chars().count();
@@ -244,17 +282,19 @@ fn check_path(path: &str) -> Result<&str> {
         return invalid("must have at most 32 segments");
     }
     for segment in &segments {
-        if segment.is_empty() || *segment == "." || *segment == ".." {
+        let key = segment_key(segment);
+        if key.is_empty() || key == "." || key == ".." {
             return invalid(
-                "must be relative, with segments separated by single slashes and no . or .. \
-                 segment",
+                "must be relative, with segments separated by single slashes and no ., .. or \
+                 invisible segment",
             );
         }
         if segment.chars().count() > 255 {
             return invalid("must have segments of at most 255 characters");
         }
     }
-    let reserved = match segments[0] {
+    let first = segment_key(segments[0]);
+    let reserved = match first.as_str() {
         "rules" => Some("rules are changed with rule_upsert"),
         "memory" => Some("team memory is written with memory_write"),
         "skills" => Some("skills are not written through a Drive yet"),
@@ -262,11 +302,50 @@ fn check_path(path: &str) -> Result<&str> {
     };
     if let Some(instead) = reserved {
         return Err(Error::invalid_input(format!(
-            "reserved_path: {}/ is reserved for context items; {instead}",
-            segments[0]
+            "reserved_path: {first}/ is reserved for context items, however it is spelled; \
+             {instead}"
         )));
     }
     Ok(path)
+}
+
+/// Refuses a new path with a segment that differs from the segment of an existing path at the
+/// same place only by case, compatibility form, or invisible characters: a case-insensitive
+/// file system would merge them, and a reader cannot tell them apart.
+async fn refuse_lookalike(cx: &mut Cx, drive: Uuid, path: &str) -> Result<()> {
+    let segments: Vec<&str> = path.split('/').collect();
+    let keys: Vec<String> = segments
+        .iter()
+        .map(|segment| segment_key(segment))
+        .collect();
+    for existing in cx
+        .tenant()
+        .lock_drive_paths(drive)
+        .await
+        .map_err(internal)?
+    {
+        for (depth, other) in existing.split('/').enumerate() {
+            let Some(segment) = segments.get(depth) else {
+                break;
+            };
+            if *segment == other {
+                continue;
+            }
+            if keys[depth] == segment_key(other) {
+                let taken = existing
+                    .split('/')
+                    .take(depth + 1)
+                    .collect::<Vec<_>>()
+                    .join("/");
+                return Err(Error::invalid_input(format!(
+                    "lookalike_path: {path} differs from {taken} only by case, character \
+                     width, or invisible characters; use the spelling of {taken} or another name"
+                )));
+            }
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Bytes as MiB with one decimal, rounded up.
@@ -276,28 +355,45 @@ fn mib(bytes: i64) -> String {
 }
 
 /// Refuses content that would take the organization's Drives past the quota. Content is
-/// counted once however many versions hold it, so a restore, or a write of content the Drives
-/// already hold, adds nothing and always fits. The count is taken under a lock, so two writes
-/// cannot both pass it.
-async fn room_for(cx: &mut Cx, size: i64, hash: BlobHash) -> Result<()> {
+/// counted once per Drive however many versions in it hold it, so a restore, or a write of
+/// content the same Drive already holds, adds nothing and always fits; content another Drive
+/// holds counts in full, so the quota tells nothing about Drives the caller cannot read. The
+/// count is taken under a lock, so two writes cannot both pass it. Only owners and admins are
+/// told the organization's total.
+async fn room_for(cx: &mut Cx, drive: Uuid, size: i64, hash: BlobHash) -> Result<()> {
     let Some(quota) = cx.drive_quota else {
         return Ok(());
     };
     let (used, held) = cx
         .tenant()
-        .lock_drive_usage(Some(hash))
+        .lock_drive_usage(drive, hash)
         .await
         .map_err(internal)?;
-    if !held && used.saturating_add(size) > quota {
-        return Err(Error::conflict(format!(
+    if held || used.saturating_add(size) <= quota {
+        return Ok(());
+    }
+    Err(Error::conflict(if manages(cx) {
+        format!(
             "drive_full: the organization's Drives hold {} of their {} MiB of stored content, \
              and this file adds {} MiB; ask the operator to raise GREMLET_DRIVE_QUOTA_MIB",
             mib(used),
             quota / MIB,
             mib(size)
-        )));
-    }
-    Ok(())
+        )
+    } else {
+        format!(
+            "drive_full: the organization's Drives have no room for this file's {} MiB within \
+             their {} MiB; ask an owner or admin, who can have the operator raise \
+             GREMLET_DRIVE_QUOTA_MIB",
+            mib(size),
+            quota / MIB
+        )
+    }))
+}
+
+/// Whether the caller is a person who is an owner or admin.
+fn manages(cx: &Cx) -> bool {
+    cx.principal().team().is_none() && matches!(cx.principal().role(), Role::Owner | Role::Admin)
 }
 
 fn storage(error: impl std::fmt::Display) -> Error {
@@ -406,7 +502,26 @@ impl DriveFile {
         }
     }
 
-    fn changed(&self, cx: &mut Cx, target: Target, kind: ChangeKind) -> Result<()> {
+    /// Records the change. The organization's feed shows it only when every member may read
+    /// the Drive: a member's Drive shows to that member, and a private project's or team's to
+    /// nobody, until the feed can address the people who see them.
+    async fn changed(&self, cx: &mut Cx, target: Target, kind: ChangeKind) -> Result<()> {
+        let open = target.scope != DriveScope::Member
+            && match self.drive.id {
+                Some(drive) => cx
+                    .tenant()
+                    .drive_readable(
+                        drive.uuid(),
+                        DriveReader {
+                            member_id: Uuid::nil(),
+                            see_private: false,
+                            team_id: None,
+                        },
+                    )
+                    .await
+                    .map_err(internal)?,
+                None => false,
+            };
         let change = Change::new(
             "drive_file",
             self.id.uuid(),
@@ -416,7 +531,8 @@ impl DriveFile {
         )?;
         cx.changed(match (target.scope, target.owner) {
             (DriveScope::Member, Some(member)) => change.for_member(MemberId::from_uuid(member)),
-            _ => change,
+            _ if open => change,
+            _ => change.unannounced(),
         });
         Ok(())
     }
@@ -506,8 +622,8 @@ pub struct DriveListInput {
     /// Whose Drive: organization, project, team, or member.
     pub scope: DriveScope,
     /// The project (prj_…), team (team_…), or member (mem_…). Left out for the organization's
-    /// Drive; a team leaves it out to name its own project, itself, or its responsible member,
-    /// and a person to name their own member Drive.
+    /// Drive; a team leaves it out to name its own project or itself, and a person to name
+    /// their own member Drive.
     pub scope_id: Option<String>,
     /// Only files whose path starts with this, such as notes/.
     pub prefix: Option<String>,
@@ -538,9 +654,8 @@ impl Operation for DriveList {
         description: "Lists the files of a Drive by path, with their current versions and \
             without their content. Every member reads the organization's Drive, a project's or \
             a team's Drive as visible as the project or team, and their own member Drive; no \
-            one else reads a member's Drive, but a team you are responsible for can read it, \
-            and its runs' transcripts show what it read. A team reads the four Drives of its \
-            run: the organization's, its project's, its own, and its responsible member's.",
+            one else reads a member's Drive, owners, admins, and teams included. A team reads \
+            three Drives: the organization's, its project's, and its own.",
         http: HttpBinding::get("/v1/drive"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -625,8 +740,7 @@ impl Operation for DriveRead {
         summary: "Read a Drive file",
         description: "Returns a Drive file with its content, at its current version or the \
             version asked for: as text when it is UTF-8, otherwise base64 encoded. Who reads \
-            which Drive is as for drive.list; a team you are responsible for can read your \
-            member Drive. A deleted file is read by naming one of its versions. A team reads \
+            which Drive is as for drive.list. A deleted file is read by naming one of its versions. A team reads \
             files of at most 1 MiB this way.",
         http: HttpBinding::get("/v1/drive/file"),
         capability: Capability::Issues,
@@ -809,7 +923,7 @@ impl Operation for DriveWrite {
             }
         }
         let hash = BlobHash::digest(&bytes);
-        room_for(cx, size, hash).await?;
+        room_for(cx, drive.id, size, hash).await?;
         let org_id = cx.principal().org_id();
         cx.blobs()?
             .put(org_id, hash, bytes.into())
@@ -831,7 +945,7 @@ impl Operation for DriveWrite {
         };
         let kind = add_version(cx, drive.id, path, existing, &version).await?;
         let file = DriveFile::from_row(target, &find_file(cx, target, path, None).await?);
-        file.changed(cx, target, kind)?;
+        file.changed(cx, target, kind).await?;
         Ok(file)
     }
 }
@@ -847,6 +961,7 @@ async fn add_version(
     let existing = match existing {
         Some(row) => row,
         None => {
+            refuse_lookalike(cx, drive, path).await?;
             let created = cx
                 .tenant()
                 .create_drive_file(Uuid::now_v7(), drive, path, version)
@@ -929,7 +1044,7 @@ impl Operation for DriveDelete {
             .await
             .map_err(internal)?;
         let file = DriveFile::from_row(target, &find_file(cx, target, path, None).await?);
-        file.changed(cx, target, ChangeKind::Deleted)?;
+        file.changed(cx, target, ChangeKind::Deleted).await?;
         Ok(file)
     }
 }
@@ -1064,7 +1179,7 @@ impl Operation for DriveRestore {
             .map_err(internal)?
             .ok_or_else(|| no_file(path))?;
         let earlier = find_file(cx, target, path, Some(input.version)).await?;
-        room_for(cx, earlier.size, hash_of(&earlier)?).await?;
+        room_for(cx, drive.id, earlier.size, hash_of(&earlier)?).await?;
         let version = NewDriveVersion {
             id: Uuid::now_v7(),
             blob_hash: hash_of(&earlier)?,
@@ -1083,23 +1198,32 @@ impl Operation for DriveRestore {
             .await
             .map_err(internal)?;
         let file = DriveFile::from_row(target, &find_file(cx, target, path, None).await?);
-        file.changed(cx, target, ChangeKind::Updated)?;
+        file.changed(cx, target, ChangeKind::Updated).await?;
         Ok(file)
     }
 }
 
-/// No input: the organization's figures.
+/// Which Drive's figure to read; nothing for the organization's total.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct DriveUsageInput {}
+pub struct DriveUsageInput {
+    /// Whose Drive: organization, project, team, or member. Left out for the total of every
+    /// Drive of the organization, which only owners and admins read.
+    pub scope: Option<DriveScope>,
+    /// The project (prj_…), team (team_…), or member (mem_…), as for drive.list.
+    pub scope_id: Option<String>,
+}
 
-/// How full the organization's Drives are.
+/// How full a Drive, or the organization's Drives, are.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct DriveUsage {
-    /// The bytes of the content every Drive of the organization keeps, in every version, each
-    /// content counted once however many versions hold it.
+    /// The Drive the figure is for. Null for the organization's total.
+    pub drive: Option<DriveRef>,
+    /// The bytes of the content the Drive keeps, or every Drive of the organization keeps, in
+    /// every version, each content counted once per Drive however many versions in it hold it.
     pub used_bytes: i64,
-    /// The most they may hold, as the operator set it. Null when there is no limit.
+    /// The most the organization's Drives may hold together, as the operator set it. Null
+    /// when there is no limit.
     pub quota_bytes: Option<i64>,
 }
 
@@ -1112,27 +1236,55 @@ impl Operation for DriveUsageGet {
     const DEF: OperationDef = OperationDef {
         name: "drive.usage",
         summary: "Read how full the Drives are",
-        description: "Returns the bytes the organization's Drives keep and the quota the \
-            operator set, if any. Content is counted once however many versions or files hold \
-            it, and deleting a file frees nothing, because its versions stay restorable; a \
-            restore, or a write of content already kept, adds nothing. A write that would add \
-            more than the quota leaves is refused with drive_full.",
+        description: "Returns the bytes a Drive keeps, to anyone who may read it, or with no \
+            scope the bytes every Drive of the organization keeps, to owners and admins, with \
+            the quota the operator set for them together, if any. Content is counted once per \
+            Drive however many versions or files in it hold it, and deleting a file frees \
+            nothing, because its versions stay restorable; a restore, or a write of content \
+            the same Drive already keeps, adds nothing. A write that would take the \
+            organization past the quota is refused with drive_full.",
         http: HttpBinding::get("/v1/drive/usage"),
         capability: Capability::Issues,
         effect: Effect::Read,
         exposure: Exposure::ALL,
-        example: "{}",
+        example: r#"{"scope": "organization"}"#,
     };
 
-    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let Some(scope) = input.scope else {
+            return Ok(if manages(cx) {
+                Decision::Allow
+            } else {
+                Decision::Deny(
+                    "only owners and admins read the total of the organization's Drives; name \
+                     a Drive with scope to read its figure"
+                        .to_owned(),
+                )
+            });
+        };
+        resolve(cx, scope, input.scope_id.as_deref()).await?;
         Ok(Decision::Allow)
     }
 
-    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
-        let (used_bytes, _) = cx.tenant().drive_usage(None).await.map_err(internal)?;
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let quota_bytes = cx.drive_quota;
+        let Some(scope) = input.scope else {
+            return Ok(DriveUsage {
+                drive: None,
+                used_bytes: cx.tenant().drive_usage(None).await.map_err(internal)?,
+                quota_bytes,
+            });
+        };
+        let target = resolve(cx, scope, input.scope_id.as_deref()).await?;
+        let drive = existing_drive(cx, target).await?.map(|row| row.id);
+        let used_bytes = match drive {
+            Some(id) => cx.tenant().drive_usage(Some(id)).await.map_err(internal)?,
+            None => 0,
+        };
         Ok(DriveUsage {
+            drive: Some(target.reference(drive)),
             used_bytes,
-            quota_bytes: cx.drive_quota,
+            quota_bytes,
         })
     }
 }

@@ -31,8 +31,8 @@ pub struct DriveScope<'a> {
     pub member_id: Option<Uuid>,
 }
 
-/// Who reads: a person, with whether they see private projects and teams, or a team acting
-/// for its run's responsible member.
+/// Who reads: a person, with whether they see private projects and teams, or a team, which
+/// reads its run's organization, project, and team Drives and no member's.
 #[derive(Debug, Clone, Copy)]
 pub struct DriveReader {
     pub member_id: Uuid,
@@ -409,11 +409,15 @@ impl Tenant {
         Ok(())
     }
 
-    /// The bytes of the content the organization's Drives keep, each content counted once
-    /// however many versions hold it, and whether they already hold content with this hash.
-    /// Counted under a lock that one writer of the organization holds at a time until its
-    /// transaction ends.
-    pub async fn lock_drive_usage(&mut self, hash: Option<BlobHash>) -> Result<(i64, bool), Error> {
+    /// The bytes of the content the organization's Drives keep, each content counted once per
+    /// Drive however many versions in it hold it, and whether drive already holds content with
+    /// this hash. Counted under a lock that one writer of the organization holds at a time
+    /// until its transaction ends.
+    pub async fn lock_drive_usage(
+        &mut self,
+        drive: Uuid,
+        hash: BlobHash,
+    ) -> Result<(i64, bool), Error> {
         let org = self.org_id;
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.drive_usage:' || $1::uuid::text, 0))",
@@ -421,22 +425,52 @@ impl Tenant {
         )
         .execute(self.conn())
         .await?;
-        self.drive_usage(hash).await
-    }
-
-    /// The bytes of the content the organization's Drives keep, each content counted once, and
-    /// whether they hold content with this hash.
-    pub async fn drive_usage(&mut self, hash: Option<BlobHash>) -> Result<(i64, bool), Error> {
         let row = sqlx::query!(
             r#"
             SELECT coalesce(sum(size), 0)::bigint AS "bytes!",
-                coalesce(bool_or(blob_hash = $1), false) AS "held!"
-            FROM (SELECT DISTINCT blob_hash, size FROM drive_file_version) content
+                coalesce(bool_or(drive_id = $1 AND blob_hash = $2), false) AS "held!"
+            FROM (
+                SELECT DISTINCT f.drive_id, v.blob_hash, v.size
+                FROM drive_file_version v JOIN drive_file f ON f.id = v.file_id
+            ) content
             "#,
-            hash.map(|hash| hash.as_bytes().to_vec()),
+            drive,
+            hash.as_bytes().to_vec(),
         )
         .fetch_one(self.conn())
         .await?;
         Ok((row.bytes, row.held))
+    }
+
+    /// The bytes of the content one Drive keeps, or with no Drive every Drive of the
+    /// organization, each content counted once per Drive.
+    pub async fn drive_usage(&mut self, drive: Option<Uuid>) -> Result<i64, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT coalesce(sum(size), 0)::bigint AS "bytes!"
+            FROM (
+                SELECT DISTINCT f.drive_id, v.blob_hash, v.size
+                FROM drive_file_version v JOIN drive_file f ON f.id = v.file_id
+                WHERE $1::uuid IS NULL OR f.drive_id = $1
+            ) content
+            "#,
+            drive,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Every path of a Drive, deleted files included, under a lock that one creator of a file
+    /// in the Drive holds at a time until its transaction ends.
+    pub async fn lock_drive_paths(&mut self, drive: Uuid) -> Result<Vec<String>, Error> {
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.drive_paths:' || $1::uuid::text, 0))",
+            drive,
+        )
+        .execute(self.conn())
+        .await?;
+        sqlx::query_scalar!("SELECT path FROM drive_file WHERE drive_id = $1", drive)
+            .fetch_all(self.conn())
+            .await
     }
 }

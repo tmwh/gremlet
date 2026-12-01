@@ -85,9 +85,10 @@ CREATE TABLE drive_file_version (
 -- Whether a reader may see a Drive: the read rule for people and for teams alike. A person
 -- ($4 null) reads the organization's Drive, a project's and a team's as the project and the
 -- team are visible to them, and their own member Drive only; an owner or admin ($3) sees
--- private projects and teams, and no other member's Drive. A team ($4) reads only the four
--- Drives of its run: the organization's, its project's, its own, and its run's responsible
--- member's ($2).
+-- private projects and teams, and no other member's Drive. A team ($4) reads only the three
+-- Drives of its run: the organization's, its project's, and its own. No team reads a member's
+-- Drive: the run's responsible member is whoever the issue was handed to, without their
+-- consent.
 CREATE FUNCTION drive_readable(drive_id uuid, viewer_member_id uuid, see_private boolean,
     reader_team_id uuid)
 RETURNS boolean
@@ -101,7 +102,6 @@ AS $$
                 OR (d.scope_type = 'project'
                     AND d.project_id = (SELECT t.project_id FROM team t WHERE t.id = $4))
                 OR (d.scope_type = 'team' AND d.team_id = $4)
-                OR (d.scope_type = 'member' AND d.member_id = $2)
             ELSE
                 d.scope_type = 'organization'
                 OR (d.scope_type = 'project' AND ($3 OR EXISTS (

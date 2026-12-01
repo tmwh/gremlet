@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT coalesce(sum(size), 0)::bigint AS \"bytes!\"\n            FROM (\n                SELECT DISTINCT f.drive_id, v.blob_hash, v.size\n                FROM drive_file_version v JOIN drive_file f ON f.id = v.file_id\n                WHERE $1::uuid IS NULL OR f.drive_id = $1\n            ) content\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a59cf86a140f09efad95a5aac88dfb85ab9c771ce28df0cc40964bc0951584e8"
+}

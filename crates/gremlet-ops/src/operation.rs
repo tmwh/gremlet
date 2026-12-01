@@ -233,8 +233,8 @@ pub struct Change {
     /// A short human description for the audit log, such as the issue key and title.
     pub label: String,
     pub data: serde_json::Value,
-    /// Who the change feed shows it to: "organization", or "member:<member id>" for what
-    /// only that member may see, which the organization's stream leaves out.
+    /// Who the change feed shows it to: "organization", "member:<member id>" for what only
+    /// that member may see, which the organization's stream leaves out, or "none".
     pub audience: String,
 }
 
@@ -262,6 +262,14 @@ impl Change {
     #[must_use]
     pub fn for_member(mut self, member: MemberId) -> Self {
         self.audience = format!("member:{member}");
+        self
+    }
+
+    /// Shown in no change feed, such as a change to a private project's Drive, until the feed
+    /// can show it to just the people who may see it. The audit log still records it.
+    #[must_use]
+    pub fn unannounced(mut self) -> Self {
+        self.audience = "none".to_owned();
         self
     }
 }

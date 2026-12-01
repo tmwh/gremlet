@@ -220,6 +220,23 @@ async fn people_read_and_write_each_scope_as_its_rule_says() {
         Value::Null,
         "nothing was written to it yet"
     );
+    let audiences: Vec<(String, String)> = sqlx::query_as(
+        "SELECT DISTINCT data->>'path', audience FROM change_event \
+         WHERE entity_type = 'drive_file' ORDER BY 1, 2",
+    )
+    .fetch_all(test.database().pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        audiences,
+        [
+            ("handbook.md".to_owned(), "organization".to_owned()),
+            ("notes/a.txt".to_owned(), "organization".to_owned()),
+            ("secret.md".to_owned(), "none".to_owned()),
+            ("todo.md".to_owned(), format!("member:{}", mia.member_id())),
+        ],
+        "a private project's or team's Drive and a member's Drive are not in the organization's feed"
+    );
     test.drop().await;
 }
 
@@ -283,6 +300,78 @@ async fn paths_are_checked_and_the_reserved_folders_are_refused() {
         assert!(
             message.starts_with("reserved_path:") && message.contains(instead),
             "{message}"
+        );
+    }
+    for path in [
+        "Rules/x.md",
+        "RULES/x.md",
+        "Memory/x.md",
+        "skills\u{200B}/x.md",
+        "\u{FF52}ules/x.md",
+        "ru\u{00AD}les/x.md",
+    ] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": path, "text": "x" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{path:?}: {message}");
+        assert!(message.starts_with("reserved_path:"), "{path:?}: {message}");
+    }
+    for path in [
+        "\u{200B}/x.md",
+        "a/\u{FEFF}\u{200D}/x.md",
+        "\u{200B}..\u{200B}/x.md",
+    ] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": path, "text": "x" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{path:?}: {message}");
+    }
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "organization", "path": "Notes/plan.md", "text": "x" }),
+    )
+    .await;
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "organization", "path": "Notes/other.md", "text": "x" }),
+    )
+    .await;
+    for (path, taken) in [
+        ("notes/b.md", "Notes"),
+        ("Notes\u{200B}/b.md", "Notes"),
+        ("\u{FF2E}otes/b.md", "Notes"),
+        ("Notes/PLAN.md", "Notes/plan.md"),
+        ("Notes/pla\u{2060}n.md", "Notes/plan.md"),
+    ] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": path, "text": "x" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{path:?}: {message}");
+        assert!(
+            message.starts_with("lookalike_path:") && message.contains(taken),
+            "{path:?}: {message}"
         );
     }
     let (code, _) = refused(call(platform, owner, "drive.write",
@@ -515,7 +604,7 @@ async fn the_quota_counts_content_once_and_a_restore_on_a_full_drive_succeeds() 
     let usage = ok(&platform, owner, "drive.usage", json!({})).await;
     assert_eq!(
         usage,
-        json!({ "used_bytes": 600 * 1024, "quota_bytes": 1024 * 1024 })
+        json!({ "drive": null, "used_bytes": 600 * 1024, "quota_bytes": 1024 * 1024 })
     );
     let (code, message) = refused(
         call(
@@ -561,6 +650,77 @@ async fn the_quota_counts_content_once_and_a_restore_on_a_full_drive_succeeds() 
     assert_eq!(usage["used_bytes"], 600 * 1024, "content is counted once");
     let unlimited = ok(&test.platform, owner, "drive.usage", json!({})).await;
     assert_eq!(unlimited["quota_bytes"], Value::Null);
+
+    let diary = "s".repeat(100 * 1024);
+    ok(
+        &platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "member", "path": "diary.md", "text": diary }),
+    )
+    .await;
+    let mia = &member(&test, &org, "mia").await;
+    let (code, message) = refused(call(&platform, mia, "drive.usage", json!({})).await);
+    assert_eq!(
+        code,
+        ErrorCode::Forbidden,
+        "only owners and admins read the total: {message}"
+    );
+    let shared = ok(
+        &platform,
+        mia,
+        "drive.usage",
+        json!({ "scope": "organization" }),
+    )
+    .await;
+    assert_eq!(shared["used_bytes"], 600 * 1024);
+    let (code, _) = refused(
+        call(
+            &platform,
+            mia,
+            "drive.usage",
+            json!({ "scope": "member", "scope_id": owner.member_id() }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden, "another member's figure");
+    ok(
+        &platform,
+        mia,
+        "drive.write",
+        json!({ "scope": "member", "path": "guess.md", "text": diary }),
+    )
+    .await;
+    let mine = ok(&platform, mia, "drive.usage", json!({ "scope": "member" })).await;
+    assert_eq!(
+        mine["used_bytes"],
+        100 * 1024,
+        "a right guess of another Drive's content adds its full size"
+    );
+    assert_eq!(mine["drive"]["scope_id"], json!(mia.member_id()));
+    let total = ok(&platform, owner, "drive.usage", json!({})).await;
+    assert_eq!(
+        total["used_bytes"],
+        800 * 1024,
+        "content is counted once per Drive"
+    );
+    let (code, message) = refused(
+        call(
+            &platform,
+            mia,
+            "drive.write",
+            json!({ "scope": "member", "path": "copy.txt", "text": big("a") }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Conflict, "{message}");
+    assert_eq!(
+        message,
+        "drive_full: the organization's Drives have no room for this file's 0.6 MiB within \
+         their 1 MiB; ask an owner or admin, who can have the operator raise \
+         GREMLET_DRIVE_QUOTA_MIB",
+        "content another Drive holds counts in full, and a member is not told the total"
+    );
     test.drop().await;
 }
 
@@ -576,6 +736,12 @@ struct World {
 
 /// A project with two teams, and a run of the first on an issue.
 async fn world() -> Option<World> {
+    world_where(false).await
+}
+
+/// As world, and when handed_on, the issue is made by the member mia, who hands it to the
+/// owner, so the run is the owner's.
+async fn world_where(handed_on: bool) -> Option<World> {
     let test = TestPlatform::new().await?;
     let org = test.organization("acme", "ACME").await;
     let worker = test.online_worker(&org).await;
@@ -618,14 +784,28 @@ async fn world() -> Option<World> {
             "lead": { "name": "Dot" } }),
     )
     .await;
+    let creator = if handed_on {
+        member(&test, &org, "mia").await
+    } else {
+        owner.clone()
+    };
     let issue = ok(
         platform,
-        owner,
+        &creator,
         "issue.create",
         json!({ "title": "Write the plan", "project_id": project["id"],
             "assignee_team_id": management["id"] }),
     )
     .await;
+    if handed_on {
+        ok(
+            platform,
+            &creator,
+            "issue.update",
+            json!({ "issue": issue["id"], "responsible_member_id": owner.member_id() }),
+        )
+        .await;
+    }
     platform
         .orchestrate(org.id, &OneWorker(worker.worker_id), platform.runs())
         .await
@@ -667,11 +847,12 @@ impl World {
     }
 }
 
-/// Each scope's read and write rule for a team: it reads the four Drives of its run, its lead
-/// writes its own team's Drive and its project's, a subagent reads, and restoring is a
-/// person's.
+/// Each scope's read and write rule for a team: it reads the organization's Drive, its
+/// project's and its own and no member's, its lead writes its own team's Drive and its
+/// project's, a subagent reads, restoring is a person's, and another organization's Drives
+/// are out of reach.
 #[tokio::test]
-async fn a_team_reads_its_runs_four_drives_and_its_lead_writes_its_own_and_its_projects() {
+async fn a_team_reads_its_runs_three_drives_and_its_lead_writes_its_own_and_its_projects() {
     let Some(w) = world().await else {
         return;
     };
@@ -733,7 +914,7 @@ async fn a_team_reads_its_runs_four_drives_and_its_lead_writes_its_own_and_its_p
         .await,
     );
     assert_eq!(code, ErrorCode::Conflict, "{message}");
-    for scope in ["organization", "member"] {
+    for scope in ["organization"] {
         let (code, message) = refused(
             w.tool(
                 "lead",
@@ -757,19 +938,26 @@ async fn a_team_reads_its_runs_four_drives_and_its_lead_writes_its_own_and_its_p
         .await
         .unwrap();
     assert_eq!(handbook["text"], "Be kind.");
-    let prefs = w
-        .tool(
-            "lead",
+    for (call_id, tool, arguments) in [
+        (
             "r-2",
             "drive_read",
             json!({ "scope": "member", "path": "prefs.md" }),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        prefs["text"], "Short answers.",
-        "a team reads its responsible member's Drive"
-    );
+        ),
+        ("r-2b", "drive_list", json!({ "scope": "member" })),
+        (
+            "r-2c",
+            "drive_write",
+            json!({ "scope": "member", "path": "x.md", "text": "x" }),
+        ),
+    ] {
+        let (code, message) = refused(w.tool("lead", call_id, tool, arguments).await);
+        assert_eq!(
+            code,
+            ErrorCode::Forbidden,
+            "a team reads no member's Drive: {tool}: {message}"
+        );
+    }
     let (code, message) = refused(
         w.tool(
             "lead",
@@ -863,5 +1051,122 @@ async fn a_team_reads_its_runs_four_drives_and_its_lead_writes_its_own_and_its_p
         message.starts_with("file_too_large: big.txt is 1.1 MiB"),
         "{message}"
     );
+
+    let before = ok(platform, owner, "drive.usage", json!({})).await;
+    let bravo = w.test.organization("bravo", "BRAVO").await;
+    let theirs = &bravo.principal;
+    let their_project = ok(
+        platform,
+        theirs,
+        "project.create",
+        json!({ "name": "Core", "key": "CORE" }),
+    )
+    .await;
+    let their_team = ok(
+        platform,
+        theirs,
+        "team.create",
+        json!({ "project_id": their_project["id"], "name": "Ops", "harness": "codex",
+            "lead": { "name": "Oz" } }),
+    )
+    .await;
+    for (scope, scope_id) in [
+        ("organization", None),
+        ("project", Some(id(&their_project))),
+        ("team", Some(id(&their_team))),
+        ("member", None),
+    ] {
+        let mut input = json!({ "scope": scope, "path": "bravo.md", "text": "b".repeat(5000) });
+        if let Some(scope_id) = &scope_id {
+            input["scope_id"] = json!(scope_id);
+        }
+        ok(platform, theirs, "drive.write", input).await;
+    }
+    for (scope, scope_id) in [
+        ("project", id(&their_project)),
+        ("team", id(&their_team)),
+        ("member", theirs.member_id().to_string()),
+    ] {
+        for tool in ["drive_list", "drive_read", "drive_write", "drive_history"] {
+            let (code, message) = refused(
+                w.tool(
+                    "lead",
+                    &format!("x-{scope}-{tool}"),
+                    tool,
+                    json!({ "scope": scope, "scope_id": scope_id, "path": "bravo.md",
+                        "text": "x" }),
+                )
+                .await,
+            );
+            assert!(
+                matches!(code, ErrorCode::Forbidden | ErrorCode::InvalidInput),
+                "{tool} on bravo's {scope}: {code:?} {message}"
+            );
+            assert!(!message.contains("bbbb"), "{message}");
+        }
+    }
+    let listed = w
+        .tool(
+            "lead",
+            "x-org",
+            "drive_list",
+            json!({ "scope": "organization" }),
+        )
+        .await
+        .unwrap();
+    assert!(
+        listed["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|file| file["path"] != "bravo.md"),
+        "{listed}"
+    );
+    let after = ok(platform, owner, "drive.usage", json!({})).await;
+    assert_eq!(
+        after["used_bytes"], before["used_bytes"],
+        "another organization's writes leave the usage alone"
+    );
+    w.test.drop().await;
+}
+
+/// A member makes an issue for a team and hands it to the owner, so the team runs for the
+/// owner: the team still reads no member's Drive, and the owner's private files stay theirs.
+#[tokio::test]
+async fn a_team_reads_no_member_drive_when_an_issue_is_handed_to_that_member() {
+    let Some(w) = world_where(true).await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let owner = &w.org.principal;
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "member", "path": "diary.md", "text": "Private." }),
+    )
+    .await;
+    for (call_id, tool, arguments) in [
+        (
+            "m-1",
+            "drive_read",
+            json!({ "scope": "member", "path": "diary.md" }),
+        ),
+        ("m-2", "drive_list", json!({ "scope": "member" })),
+        (
+            "m-3",
+            "drive_history",
+            json!({ "scope": "member", "path": "diary.md" }),
+        ),
+        (
+            "m-4",
+            "drive_read",
+            json!({ "scope": "member", "scope_id": owner.member_id(), "path": "diary.md" }),
+        ),
+    ] {
+        let (code, message) = refused(w.tool("lead", call_id, tool, arguments).await);
+        assert_eq!(code, ErrorCode::Forbidden, "{tool}: {message}");
+        assert!(!message.contains("Private."), "{message}");
+    }
     w.test.drop().await;
 }
