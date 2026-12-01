@@ -201,6 +201,12 @@ impl Registry {
             .with::<crate::ops::AccountSignIn>()
             .with::<crate::ops::AccountDelete>()
             .with::<crate::ops::TeamWaitsList>()
+            .with::<crate::ops::RuleList>()
+            .with::<crate::ops::RuleGet>()
+            .with::<crate::ops::RuleUpsert>()
+            .with::<crate::ops::RuleArchive>()
+            .with::<crate::ops::RuleRollback>()
+            .with::<crate::ops::ContextEffective>()
     }
 
     /// Adds an operation. Panics on a duplicate name, which is a programming error.

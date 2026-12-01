@@ -8,6 +8,7 @@ mod issue;
 mod orchestration;
 mod organization;
 mod project;
+mod rule;
 mod secret;
 mod structure;
 mod team;
@@ -38,6 +39,7 @@ pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectRepository,
     ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove, ProjectUpdate,
 };
+pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};

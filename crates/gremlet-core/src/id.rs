@@ -240,6 +240,13 @@ id_type!(
     "A workspace checkpoint's identifier."
 );
 
+id_type!(
+    /// A rule, skill, or memory entry: one addressed piece of context (section 20.1).
+    RuleId,
+    "rule",
+    "A rule's identifier."
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

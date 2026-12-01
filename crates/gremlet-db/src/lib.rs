@@ -9,6 +9,7 @@
 mod account;
 mod attachment;
 mod blob;
+mod context;
 mod enrollment;
 mod identity;
 mod issue;
@@ -40,6 +41,7 @@ pub use account::{
 };
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
+pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use issue::{

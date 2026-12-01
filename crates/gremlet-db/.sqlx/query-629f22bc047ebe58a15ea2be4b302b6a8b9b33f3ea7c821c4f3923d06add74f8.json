@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE context_item\n            SET current_version = current_version + 1, archived_at = NULL, updated_at = now()\n            WHERE id = $1\n            RETURNING current_version\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "current_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "current_version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "629f22bc047ebe58a15ea2be4b302b6a8b9b33f3ea7c821c4f3923d06add74f8"
+}

@@ -1,0 +1,176 @@
+//! Compiling a team's context (architecture sections 20.4 and 20.5): the candidates and facts
+//! the pure compiler in [`gremlet_core::context`] reads, and the bundle a run records.
+//!
+//! [`context_for_attempt`] is the one call the run assignment makes: it compiles the context
+//! of the run's team for the run's issue and responsible member, stores the bundle once by its
+//! hash, and names it on the attempt. The effective-context operation runs the same
+//! [`compile_team`], so the view cannot disagree with what a run receives.
+
+use gremlet_core::context::{self, AgentFacts, Bundle, Candidate, Compilation, Facts, LEAD};
+use gremlet_core::id::{RuleId, RunId, TeamId};
+use gremlet_core::model::AgentKind;
+use gremlet_core::{Error, Result};
+use gremlet_db::{RuleRow, TeamRow, Tenant};
+use uuid::Uuid;
+
+use crate::platform::internal;
+
+/// A compiled bundle and its content address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunContext {
+    pub hash: [u8; 32],
+    pub bundle: Bundle,
+}
+
+fn candidate(row: RuleRow) -> Result<Candidate> {
+    Ok(Candidate {
+        rule_id: Some(RuleId::from_uuid(row.id)),
+        kind: row.kind.parse().map_err(internal)?,
+        owner: row.owner_type.parse().map_err(internal)?,
+        key: row.key,
+        source: row.source.parse().map_err(internal)?,
+        version: row.version,
+        description: row.description,
+        selector: row.selector,
+        load_mode: row.load_mode.parse().map_err(internal)?,
+        enabled: row.enabled,
+        body: row.body,
+    })
+}
+
+/// Compiles the context of a team's lead and roster: the rules of the organization, the team's
+/// project, the team, and `member_id`, with the roster's own instructions, matched against
+/// `labels` (none: no issue).
+pub(crate) async fn compile_team(
+    tenant: &mut Tenant,
+    team: &TeamRow,
+    member_id: Uuid,
+    labels: Option<Vec<String>>,
+) -> Result<Compilation> {
+    let project = tenant
+        .get_project(team.project_id, true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::internal("the team's project is missing"))?;
+    let roster = tenant
+        .list_agents(&[team.id], false)
+        .await
+        .map_err(internal)?;
+    let handle = |kind: &str, handle: &str| {
+        if kind == AgentKind::Lead.as_str() {
+            LEAD.to_owned()
+        } else {
+            handle.to_owned()
+        }
+    };
+    let mut agents = vec![AgentFacts {
+        handle: LEAD.to_owned(),
+        disciplines: team.disciplines.clone(),
+    }];
+    agents.extend(
+        roster
+            .iter()
+            .filter(|agent| agent.kind != AgentKind::Lead.as_str())
+            .map(|agent| AgentFacts {
+                handle: agent.handle.clone(),
+                disciplines: team.disciplines.clone(),
+            }),
+    );
+    let instructions: Vec<(String, &str)> = roster
+        .iter()
+        .map(|agent| (handle(&agent.kind, &agent.handle), agent.instructions.as_str()))
+        .collect();
+    let instructions: Vec<(&str, &str)> = instructions
+        .iter()
+        .map(|(handle, text)| (handle.as_str(), *text))
+        .collect();
+    let mut candidates =
+        context::roster_candidates(&project.instructions, &team.instructions, &instructions);
+    for row in tenant
+        .context_candidates(project.id, team.id, member_id)
+        .await
+        .map_err(internal)?
+    {
+        candidates.push(candidate(row)?);
+    }
+    let facts = Facts {
+        team_id: TeamId::from_uuid(team.id),
+        labels,
+        agents,
+    };
+    Ok(context::compile(&candidates, &facts))
+}
+
+/// Compiles a run's context and stores the bundle by its hash; compiling unchanged inputs
+/// again stores nothing new and returns the same hash.
+pub async fn compile_run(tenant: &mut Tenant, run_id: RunId) -> Result<RunContext> {
+    let run = tenant
+        .get_run(run_id.uuid())
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no run has this id"))?;
+    let team = tenant
+        .get_team(run.team_id, true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::internal("the run's team is missing"))?;
+    let issue = tenant
+        .get_issue(run.issue_id, run.responsible_member_id, true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::internal("the run's issue is missing"))?;
+    let compilation =
+        compile_team(tenant, &team, run.responsible_member_id, Some(issue.labels)).await?;
+    let bundle = compilation.bundle;
+    let hash = bundle.hash();
+    let content = serde_json::to_value(&bundle).map_err(internal)?;
+    let size = i32::try_from(content.to_string().len()).map_err(internal)?;
+    tenant
+        .put_context_bundle(&hash, team.id, &content, size)
+        .await
+        .map_err(internal)?;
+    Ok(RunContext { hash, bundle })
+}
+
+/// The call the run assignment makes for an attempt it has recorded: compiles the run's
+/// context, stores the bundle, and names it on the attempt.
+pub async fn context_for_attempt(
+    tenant: &mut Tenant,
+    run_id: RunId,
+    attempt: i32,
+) -> Result<RunContext> {
+    let context = compile_run(tenant, run_id).await?;
+    if !tenant
+        .set_attempt_context(run_id.uuid(), attempt, &context.hash)
+        .await
+        .map_err(internal)?
+    {
+        return Err(Error::not_found("the run has no attempt with this number"));
+    }
+    Ok(context)
+}
+
+/// The bundle an attempt was recorded with, if any.
+pub async fn recorded_context(
+    tenant: &mut Tenant,
+    run_id: RunId,
+    attempt: i32,
+) -> Result<Option<RunContext>> {
+    let Some(hash) = tenant
+        .attempt_context(run_id.uuid(), attempt)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(None);
+    };
+    let content = tenant
+        .get_context_bundle(&hash)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::internal("an attempt names a bundle that is not stored"))?;
+    let bundle: Bundle = serde_json::from_value(content).map_err(internal)?;
+    let hash = hash
+        .try_into()
+        .map_err(|_| Error::internal("a stored bundle hash is not 32 bytes"))?;
+    Ok(Some(RunContext { hash, bundle }))
+}

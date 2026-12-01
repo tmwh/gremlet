@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT context_bundle_hash FROM run_attempt WHERE run_id = $1 AND attempt = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "context_bundle_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "run_attempt",
+            "name": "context_bundle_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "e12181346c5efa45e86a2df2ee56d7fe2afb3ae00365eca59539050c2749c0eb"
+}

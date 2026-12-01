@@ -526,6 +526,64 @@ vocabulary!(
     }
 );
 
+vocabulary!(
+    /// What a piece of context is (section 20.1).
+    ContextKind, "context kind" {
+        /// An instruction.
+        Rule => "rule",
+        /// A team's, project's, or organization's memory entry, loaded by index (section 20.9).
+        Memory => "memory",
+    }
+);
+
+vocabulary!(
+    /// Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6).
+    OwnerType, "owner type" {
+        /// The organization: owners and admins edit it.
+        Organization => "organization",
+        /// A project: whoever may change the project edits it.
+        Project => "project",
+        /// A team: its responsible member and admins edit it.
+        Team => "team",
+        /// A member: only that member edits it, and it applies to the runs they are responsible for.
+        Member => "member",
+    }
+);
+
+impl OwnerType {
+    /// The place in the order organization, project, team, member: broader owners come first.
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Organization => 0,
+            Self::Project => 1,
+            Self::Team => 2,
+            Self::Member => 3,
+        }
+    }
+}
+
+vocabulary!(
+    /// How a rule reaches an agent (CTX-5).
+    LoadMode, "load mode" {
+        /// Its text is in the system text of every run.
+        Always => "always",
+        /// The agent sees a one-line description and loads the text when it becomes relevant.
+        Index => "index",
+        /// Its text is delivered when the issue has a matching label or files match its paths.
+        Trigger => "trigger",
+    }
+);
+
+vocabulary!(
+    /// Where a rule comes from (section 20.3).
+    RuleSource, "rule source" {
+        /// Written on the platform through the rule operations.
+        Platform => "platform",
+        /// The instructions of a project, a team, or a roster entry, compiled as one rule each.
+        Roster => "roster",
+    }
+);
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -420,6 +420,54 @@ impl TestPlatform {
             .expect("a secret is set");
     }
 
+    /// The rules in the rule operations' examples: rule_..6d30, an organization rule, and
+    /// rule_..6d31, a rule of team team_..6d30 of [Self::structure_fixtures].
+    pub async fn context_fixtures(&self, org: &TestOrganization) {
+        use gremlet_core::id::{RuleId, TeamId};
+        use gremlet_db::{NewRuleVersion, RuleOwner};
+        let Principal::Member { member_id, .. } = org.principal;
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let team: TeamId = "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a team id");
+        let selector = serde_json::json!({});
+        for (suffix, key, team_id) in [("30", "fixture", None), ("31", "fixture-team", Some(team))] {
+            let id: RuleId = format!("rule_019ad6a0c3e47b2a9f1d5e8c4b7a6d{suffix}")
+                .parse()
+                .expect("a rule id");
+            let owner = RuleOwner {
+                owner_type: if team_id.is_some() { "team" } else { "organization" },
+                project_id: None,
+                team_id: team_id.map(TeamId::uuid),
+                member_id: None,
+            };
+            tenant
+                .insert_rule(
+                    id.uuid(),
+                    "rule",
+                    owner,
+                    key,
+                    &NewRuleVersion {
+                        description: "A fixture rule",
+                        selector: &selector,
+                        load_mode: "always",
+                        enabled: true,
+                        body: "Follow the fixture.",
+                        restored_from_version: None,
+                        author_member_id: member_id.uuid(),
+                    },
+                )
+                .await
+                .expect("a rule is stored");
+        }
+        tenant.commit().await.expect("commit");
+    }
+
     /// Another platform on the same database with its own connections, as a second replica
     /// would be.
     pub async fn replica(&self) -> Platform {

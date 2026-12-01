@@ -5,6 +5,7 @@
 pub mod accounts;
 mod auth;
 mod blobs;
+pub mod context;
 pub mod feed;
 mod keys;
 pub mod lease;

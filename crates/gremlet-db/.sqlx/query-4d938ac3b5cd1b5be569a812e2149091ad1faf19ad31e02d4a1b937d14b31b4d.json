@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO context_bundle (org_id, hash, team_id, content, size_bytes)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (org_id, hash) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Uuid",
+        "Jsonb",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4d938ac3b5cd1b5be569a812e2149091ad1faf19ad31e02d4a1b937d14b31b4d"
+}

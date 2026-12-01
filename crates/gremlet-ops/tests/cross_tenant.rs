@@ -150,6 +150,19 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo creates a team");
+    // The rules in the rule operations' examples.
+    test.context_fixtures(&alpha).await;
+    let bravo_rule = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "rule.upsert",
+            json!({ "owner_type": "team", "team_id": bravo_team["id"], "key": "vault-rule",
+                "description": "Bravo's rule", "load_mode": "always",
+                "body": "bravo-rule-body-marker" }),
+        )
+        .await
+        .expect("bravo writes a rule");
     // The secret in secret.delete's example, for alpha to delete.
     test.secret_fixtures(&alpha).await;
     // The worker and accounts in the account operations' examples.
@@ -228,6 +241,8 @@ async fn no_operation_reads_or_changes_another_organization() {
             .expect("id")
             .to_owned(),
         "Bravo Vault".to_owned(),
+        bravo_rule["id"].as_str().expect("id").to_owned(),
+        "bravo-rule-body-marker".to_owned(),
         "Bravo Warden".to_owned(),
         "BRV".to_owned(),
         "bravo".to_owned(),
