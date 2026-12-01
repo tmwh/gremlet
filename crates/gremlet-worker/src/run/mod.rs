@@ -1568,12 +1568,28 @@ async fn run(
             inner.config.checkpoint_interval,
         )
     });
+    let mut team_cx = convert::team(&team);
+    if let Some(text) =
+        workspace::checkouts_text(&spec, &runtime.paths(&handle).outside, &team.repo_access)
+    {
+        for instructions in std::iter::once(&mut team_cx.lead.instructions).chain(
+            team_cx
+                .roster
+                .iter_mut()
+                .map(|agent| &mut agent.instructions),
+        ) {
+            if !instructions.is_empty() {
+                instructions.push_str("\n\n");
+            }
+            instructions.push_str(&text);
+        }
+    }
     let cx = RunCx {
         session: session.clone(),
         run_dir: meta_dir
             .join("runs")
             .join(format!("{}.{}", assign.run_id, assign.attempt)),
-        team: convert::team(&team),
+        team: team_cx,
         mcp_servers: vec![McpServer {
             key: "gremlet".into(),
             command: inner.config.shim_program.clone(),

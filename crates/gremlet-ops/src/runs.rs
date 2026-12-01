@@ -119,6 +119,9 @@ pub struct TeamSnapshot {
     pub roster: Vec<AgentSnapshot>,
     /// Instruction layers in order: (scope, text).
     pub instructions: Vec<(String, String)>,
+    /// The team's access to the project's repositories: "write", "read", or "none".
+    #[serde(default)]
+    pub repo_access: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -955,6 +958,7 @@ impl RunService {
                     .into_iter()
                     .filter(|(_, text)| !text.is_empty())
                     .collect(),
+                repo_access: team.repo_access.clone(),
             },
             workspace,
             session: SessionReference {

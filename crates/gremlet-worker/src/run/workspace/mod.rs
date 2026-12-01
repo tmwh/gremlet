@@ -796,6 +796,53 @@ fn checkouts_of(spec: &v1::WorkspaceSpec) -> Result<Vec<Checkout>, PrepareError>
         .collect()
 }
 
+/// What every agent of a run is told about its workspace: one line per checkout present under
+/// `root`, with its directory relative to the root, its repository, its branch, and whether the
+/// team may change it. `None` when no checkout is there.
+pub(crate) fn checkouts_text(
+    spec: &v1::WorkspaceSpec,
+    root: &Path,
+    repo_access: &str,
+) -> Option<String> {
+    let access = match repo_access {
+        "write" => "this team may commit to it",
+        "read" | "none" => "this team may read it but must not change it",
+        _ => "",
+    };
+    let lines: Vec<String> = checkouts_of(spec)
+        .ok()?
+        .iter()
+        .filter(|checkout| root.join(&checkout.path).join(".git").exists())
+        .map(|checkout| {
+            let name = checkout
+                .url
+                .trim_end_matches('/')
+                .rsplit(['/', ':'])
+                .next()
+                .unwrap_or_default();
+            let name = name.strip_suffix(".git").unwrap_or(name);
+            let line = format!(
+                "- `{}/`: the repository {name}, on the branch `{}`",
+                checkout.path.display(),
+                checkout.branch
+            );
+            if access.is_empty() {
+                format!("{line}.")
+            } else {
+                format!("{line}; {access}.")
+            }
+        })
+        .collect();
+    if lines.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "# Workspace\n\nYou start in the workspace root, which is not itself a repository. Its \
+         checkouts, relative to it:\n\n{}",
+        lines.join("\n")
+    ))
+}
+
 fn check_spec(spec: &v1::WorkspaceSpec) -> Result<(), PrepareError> {
     if !matches!(spec.runtime.as_str(), "" | "host_dir") {
         return Err(PrepareError::Invalid(format!(
@@ -1290,6 +1337,47 @@ async fn git(dir: &Path, args: &[&str]) -> Result<(), PrepareError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_checkouts_text_names_each_checkout_present_and_the_teams_access() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("app/.git")).unwrap();
+        let spec = v1::WorkspaceSpec {
+            workspace_id: "ws-1".into(),
+            repositories: vec![
+                v1::RepositorySpec {
+                    url: "git@example.test:acme/app.git".into(),
+                    path: "app".into(),
+                    ..Default::default()
+                },
+                v1::RepositorySpec {
+                    url: "https://example.test/acme/absent".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let text = checkouts_text(&spec, dir.path(), "write").unwrap();
+        assert!(text.starts_with("# Workspace\n"));
+        assert!(text.ends_with(
+            "- `app/`: the repository app, on the branch `gremlet/ws-1`; this team may commit to it."
+        ));
+        assert!(!text.contains("absent"));
+        assert!(
+            checkouts_text(&spec, dir.path(), "read")
+                .unwrap()
+                .ends_with("; this team may read it but must not change it.")
+        );
+        assert!(
+            checkouts_text(&spec, dir.path(), "")
+                .unwrap()
+                .ends_with("on the branch `gremlet/ws-1`.")
+        );
+        assert_eq!(
+            checkouts_text(&spec, &dir.path().join("none"), "write"),
+            None
+        );
+    }
 
     #[test]
     fn checkouts_go_under_the_workspace_root_only() {

@@ -46,6 +46,9 @@ message TeamSnapshot {
   // Instruction layers in the order of AGT-7: instance, organization, project,
   // member, team, lead role.
   repeated InstructionLayer instructions = 5;
+  // The team's access to the project's repositories: "write", "read", or
+  // "none". Empty from an older platform.
+  string repo_access = 6;
 }
 
 message AgentSpec {

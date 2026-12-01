@@ -363,6 +363,7 @@ fn encode(
                         .into_iter()
                         .map(|(scope, text)| v1::InstructionLayer { scope, text })
                         .collect(),
+                    repo_access: assign.team.repo_access,
                 }),
                 workspace: Some(v1::WorkspaceSpec {
                     workspace_id: workspace.workspace_id,

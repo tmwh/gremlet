@@ -64,6 +64,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "read", "input": {"path": "app/notes.txt"}},
       {"do": "say", "text": "session began with: {{first_prompt}}"}
     ]},
+    {"when": "where", "steps": [
+      {"do": "subagent", "handle": "helper", "task": "Where am I?"},
+      {"do": "say", "text": "lead: {{instructions}}"}
+    ]},
     {"when": "ruled", "steps": [
       {"do": "tool", "name": "Bash", "input": {"command": "echo ruled"}, "ask": true},
       {"do": "tool", "name": "Write", "input": {"file_path": "../outside.txt", "content": "x"}, "ask": true},
@@ -74,7 +78,9 @@ const SCRIPT: &str = r#"{
       {"do": "say", "text": "ran it"}
     ]}
   ],
-  "subagents": []
+  "subagents": [
+    {"when": "Where am I?", "steps": [{"do": "say", "text": "helper: {{instructions}}"}]}
+  ]
 }"#;
 
 /// A binary of this workspace, built once. `env` names a prebuilt one.
@@ -1032,6 +1038,59 @@ async fn a_permission_prompt_is_answered_by_the_platform() {
         })
         .await;
     assert_eq!(platform.ended("run-1").await.reason, "completed");
+}
+
+/// Section 7.2: every agent of a run is told where its checkouts are, on which branch, and whether
+/// the team may change them.
+#[tokio::test]
+async fn every_agent_is_told_where_its_checkouts_are() {
+    let fixture = Fixture::new().await;
+    let seed = fixture.root.parent().unwrap().join("seed");
+    std::fs::create_dir_all(&seed).unwrap();
+    git(&seed, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(seed.join("README.md"), "hello\n").unwrap();
+    git(&seed, &["add", "README.md"]);
+    git(&seed, &["commit", "--quiet", "-m", "Seed"]);
+    git(
+        seed.parent().unwrap(),
+        &["clone", "--quiet", "--bare", "seed", "product.git"],
+    );
+    let origin = seed.parent().unwrap().join("product.git");
+    let mut where_am_i = assign("run-1", "ws-1", "where");
+    if let Some(team) = where_am_i.team.as_mut() {
+        team.repo_access = "write".into();
+        team.roster = vec![v1::AgentSpec {
+            handle: "helper".into(),
+            model: "stub-helper".into(),
+            instructions: "Help.".into(),
+            ..Default::default()
+        }];
+    }
+    if let Some(workspace) = where_am_i.workspace.as_mut() {
+        workspace.repositories = vec![v1::RepositorySpec {
+            url: origin.display().to_string(),
+            base_ref: "main".into(),
+            ..Default::default()
+        }];
+    }
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send("cmd-1", platform_frame::Frame::Assign(where_am_i))
+        .await;
+    assert_eq!(platform.ended("run-1").await.reason, "completed");
+    let line = "- `product/`: the repository product, on the branch `gremlet/ws-1`; this team may commit to it.";
+    for speaker in ["lead: ", "helper: Help.\n\n# Workspace"] {
+        assert!(
+            platform.events("run-1").iter().any(|e| {
+                let payload: Value = serde_json::from_slice(&e.payload_json).unwrap_or_default();
+                e.kind == "message"
+                    && payload["text"]
+                        .as_str()
+                        .is_some_and(|text| text.starts_with(speaker) && text.contains(line))
+            }),
+            "{speaker}"
+        );
+    }
 }
 
 /// Section 3.8: the worker's rules answer the prompts they cover without asking the platform, and
