@@ -239,6 +239,8 @@ pub(crate) struct CallRequest {
     pub definition_hash: String,
     /// What the call changes as it stands now, for the person's diff.
     pub base: Option<Value>,
+    /// Who decides it, when not the issue's responsible member: a hiring policy's approver.
+    pub approver: Option<MemberId>,
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -283,6 +285,7 @@ pub(crate) async fn request_approval(
             summary: &summary,
             expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
             base: request.base.as_ref(),
+            approver_member_id: request.approver.map(MemberId::uuid),
         })
         .await
         .map_err(internal)?;
@@ -298,8 +301,12 @@ pub(crate) async fn request_approval(
             ChangeKind::Updated
         },
     )?);
+    let approver = row.approver_member_id;
     let approval = Approval::from_row(row, None)?;
-    let next = if created {
+    let next = if created && approver.is_some() {
+        "Stored for the hiring policy's approver to approve. End your turn now: the issue wakes \
+         with the decision, and an approved call runs once, exactly as stored, as this team."
+    } else if created {
         "Stored for the issue's responsible member to approve. End your turn now: the issue \
          wakes with the decision, and an approved call runs once, exactly as stored, as this \
          team."
@@ -498,6 +505,7 @@ impl Platform {
                 summary: &summary,
                 expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
                 base: None,
+                approver_member_id: None,
             })
             .await
             .map_err(internal)?;

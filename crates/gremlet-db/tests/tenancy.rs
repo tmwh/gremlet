@@ -878,6 +878,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             summary: "seed",
             expires_at: OffsetDateTime::now_utc() + Duration::days(1),
             base: None,
+            approver_member_id: None,
         })
         .await
         .expect("approval");

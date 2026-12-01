@@ -622,7 +622,7 @@
           },
           "decidable_by_member_id": {
             "$ref": "#/components/schemas/MemberId",
-            "description": "The member who may decide: the issue's responsible member."
+            "description": "The member who may decide: the hiring policy's approver for a hire it names one for,\notherwise the issue's responsible member."
           },
           "decided_at": {
             "description": "When it was decided.",
@@ -16369,7 +16369,7 @@
     },
     "/v1/approvals/{id}/decide": {
       "post": {
-        "description": "Decides a pending approval. Approved, the stored call runs at once, exactly as stored, as the team that made it, and the approval returns with what it returned; a harness prompt is allowed once, the next time the team makes the same call. Rejected, the call never runs. Either way the issue wakes with the decision. Only the issue's responsible member decides; an owner or admin takes the issue over with issue.update first.",
+        "description": "Decides a pending approval. Approved, the stored call runs at once, exactly as stored, as the team that made it, and the approval returns with what it returned; a harness prompt is allowed once, the next time the team makes the same call. Rejected, the call never runs. Either way the issue wakes with the decision; a rejected hire also names the hire request and its child entry. Only the issue's responsible member decides, or the hiring policy's approver when it names one; an owner or admin takes the issue over with issue.update first.",
         "operationId": "approval_decide",
         "parameters": [
           {
@@ -17907,7 +17907,7 @@
     },
     "/v1/hires": {
       "get": {
-        "description": "Lists hire requests, the newest first: a managing team's, or every one the             caller can see. A team lists its own unless it names a team below it.",
+        "description": "Lists hire requests, the newest first: a managing team's, or every one the caller can see. A team lists its own unless it names a team below it.",
         "operationId": "hire_list",
         "parameters": [
           {
@@ -17997,7 +17997,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Drafts a request to hire a child entry of the managing team's template, for             an issue, with the budgets to carve for the new team. Nothing is checked against the             hiring limits until it is submitted, except the largest budget one hire may carve. A             retry by the same caller for the same entry and issue returns the same request.",
+        "description": "Drafts a request to hire a child entry of the managing team's template, for an issue, with the budgets to carve for the new team. Nothing is checked against the hiring limits until it is submitted, except the largest budget one hire may carve. A retry by the same caller for the same entry and issue returns the same request.",
         "operationId": "hire_draft",
         "parameters": [
           {
@@ -18058,7 +18058,7 @@
     },
     "/v1/hires/{hire_request_id}": {
       "get": {
-        "description": "Reads a hire request: its state, budgets, and, once submitted, its preview             or why it was refused. A team reads its own requests and those of the teams below it.",
+        "description": "Reads a hire request: its state, budgets, and, once submitted, its preview or why it was refused. A team reads its own requests and those of the teams below it.",
         "operationId": "hire_get",
         "parameters": [
           {
@@ -18175,7 +18175,7 @@
     },
     "/v1/hires/{hire_request_id}/update": {
       "post": {
-        "description": "Changes a draft's budgets or issue. A submitted request does not change;             withdraw it and draft another.",
+        "description": "Changes a draft's budgets or issue. A submitted request does not change; withdraw it and draft another.",
         "operationId": "hire_update",
         "parameters": [
           {
@@ -18267,7 +18267,7 @@
     },
     "/v1/hires/{hire_request_id}/withdraw": {
       "post": {
-        "description": "Withdraws a draft or a request still waiting for a person; a decided one             stays as it is. Withdrawing a withdrawn request changes nothing.",
+        "description": "Withdraws a draft or a request still waiting for a person; a decided one stays as it is. Withdrawing a withdrawn request changes nothing.",
         "operationId": "hire_withdraw",
         "parameters": [
           {
@@ -18334,7 +18334,7 @@
     },
     "/v1/hiring-policies": {
       "get": {
-        "description": "Lists the hiring policies set in the organization, or the one of a project or             a team. A scope with no policy has none in the list; the broader scopes decide for it.",
+        "description": "Lists the hiring policies set in the organization, or the one of a project or a team. A scope with no policy has none in the list; the broader scopes decide for it.",
         "operationId": "hiring_policy_list",
         "parameters": [
           {
@@ -18407,7 +18407,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Sets the whole hiring policy of the organization, a project, or a team: the             organization when no scope is named. A hire is checked against the organization's             policy, its project's, and those of the managing team and every team above it, and             must hold under each, so a narrower scope can only tighten. A value looser than one a             broader scope sets is refused with policy_looser_than_parent. Owners and admins set             policies; no team does.",
+        "description": "Sets the whole hiring policy of the organization, a project, or a team: the organization when no scope is named. A hire is checked against the organization's policy, its project's, and those of the managing team and every team above it, and must hold under each, so a narrower scope can only tighten. A value looser than one a broader scope sets is refused with policy_looser_than_parent. Owners and admins set policies; no team does.",
         "operationId": "hiring_policy_set",
         "parameters": [
           {
@@ -24754,7 +24754,7 @@
     },
     "/v1/teams/{team_id}/dismiss": {
       "post": {
-        "description": "Dismisses a team hired on demand and every team below it: they are archived             with their agents, and their carved budgets return to what they were carved from. A             later hire of the same entry brings the team back with its memory. Refused with             team_busy while any of them has an open issue or a run, and with standing_below when             a standing team sits below it; both name what blocks it. A managing team dismisses             the teams below it; owners and admins dismiss any.",
+        "description": "Dismisses a team hired on demand and every team below it: they are archived with their agents, and their carved budgets return to what they were carved from. A later hire of the same entry brings the team back with its memory. Refused with team_busy while any of them has an open issue or a run, and with standing_below when a standing team sits below it; both name what blocks it. A managing team dismisses the teams below it; owners and admins dismiss any.",
         "operationId": "team_dismiss",
         "parameters": [
           {
@@ -24821,7 +24821,7 @@
     },
     "/v1/teams/{team_id}/hiring-policy": {
       "get": {
-        "description": "Resolves the hiring limits that bind a managing team: for each, the strictest             value any policy above the team sets and where it is set, with the counts a hire is             checked against. A team reads its own limits before it drafts a hire.",
+        "description": "Resolves the hiring limits that bind a managing team: for each, the strictest value any policy above the team sets and where it is set, with the counts a hire is checked against. A team reads its own limits before it drafts a hire.",
         "operationId": "hiring_policy_effective",
         "parameters": [
           {
@@ -24871,7 +24871,7 @@
     },
     "/v1/teams/{team_id}/keep": {
       "post": {
-        "description": "Makes a team hired on demand a standing one: it is no longer dismissed when             idle, and no managing team can dismiss it. Owners and admins keep teams.",
+        "description": "Makes a team hired on demand a standing one: it is no longer dismissed when idle, and no managing team can dismiss it. Owners and admins keep teams.",
         "operationId": "team_keep",
         "parameters": [
           {

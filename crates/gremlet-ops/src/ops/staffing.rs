@@ -9,14 +9,14 @@ use gremlet_core::id::{
     ProjectId, TeamId,
 };
 use gremlet_core::model::{
-    ApprovalState, AskKind, BudgetMetric, BudgetPeriod, ChildProject, Gate, HireState, HiresPeriod,
-    HiringMode, HiringScope, RunBlockedReason, TeamOrigin,
+    AgentKind, ApprovalState, AskKind, BudgetMetric, BudgetPeriod, ChildProject, Gate, HireState,
+    HiresPeriod, HiringMode, HiringScope, RunBlockedReason, TeamOrigin,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, ErrorCode, Result};
 use gremlet_db::{
-    HireRequestRow, HiringPolicyRow, NewBudget, NewHireRequest, NewHiringPolicy, PlacementRunRow,
-    TeamRow,
+    ApprovalRow, HireRequestRow, HiringPolicyRow, NewBudget, NewHireRequest, NewHiringPolicy,
+    PlacementRunRow, TeamRow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -209,7 +209,8 @@ impl Operation for HiringPolicyList {
     const DEF: OperationDef = OperationDef {
         name: "hiring_policy.list",
         summary: "List hiring policies",
-        description: "Lists the hiring policies set in the organization, or the one of a project or             a team. A scope with no policy has none in the list; the broader scopes decide for it.",
+        description: "Lists the hiring policies set in the organization, or the one of a project or \
+            a team. A scope with no policy has none in the list; the broader scopes decide for it.",
         http: HttpBinding::get("/v1/hiring-policies"),
         capability: Capability::Teams,
         effect: Effect::Read,
@@ -351,7 +352,12 @@ impl Operation for HiringPolicySet {
     const DEF: OperationDef = OperationDef {
         name: "hiring_policy.set",
         summary: "Set a hiring policy",
-        description: "Sets the whole hiring policy of the organization, a project, or a team: the             organization when no scope is named. A hire is checked against the organization's             policy, its project's, and those of the managing team and every team above it, and             must hold under each, so a narrower scope can only tighten. A value looser than one a             broader scope sets is refused with policy_looser_than_parent. Owners and admins set             policies; no team does.",
+        description: "Sets the whole hiring policy of the organization, a project, or a team: the \
+            organization when no scope is named. A hire is checked against the organization's \
+            policy, its project's, and those of the managing team and every team above it, and \
+            must hold under each, so a narrower scope can only tighten. A value looser than one a \
+            broader scope sets is refused with policy_looser_than_parent. Owners and admins set \
+            policies; no team does.",
         http: HttpBinding::post("/v1/hiring-policies"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -722,7 +728,9 @@ impl Operation for HiringPolicyEffective {
     const DEF: OperationDef = OperationDef {
         name: "hiring_policy.effective",
         summary: "Resolve a team's hiring limits",
-        description: "Resolves the hiring limits that bind a managing team: for each, the strictest             value any policy above the team sets and where it is set, with the counts a hire is             checked against. A team reads its own limits before it drafts a hire.",
+        description: "Resolves the hiring limits that bind a managing team: for each, the strictest \
+            value any policy above the team sets and where it is set, with the counts a hire is \
+            checked against. A team reads its own limits before it drafts a hire.",
         http: HttpBinding::get("/v1/teams/{team_id}/hiring-policy"),
         capability: Capability::Staffing,
         effect: Effect::Read,
@@ -824,17 +832,26 @@ impl HireRequest {
         if hire.state == HireState::Pending
             && let Some(approval) = hire.approval_id
         {
-            let state = cx
+            let row = cx
                 .tenant()
                 .get_approval(approval.uuid())
                 .await
-                .map_err(internal)?
-                .map(|row| row.state);
-            if state.as_deref() == Some(ApprovalState::Rejected.as_str())
-                || state.as_deref() == Some(ApprovalState::Expired.as_str())
-            {
+                .map_err(internal)?;
+            let state = row.as_ref().map(|row| row.state.as_str());
+            if state == Some(ApprovalState::Rejected.as_str()) {
                 hire.state = HireState::Denied;
-            } else if state.as_deref() == Some(ApprovalState::Failed.as_str()) {
+                hire.refusal = Some(refusal(
+                    "approval_rejected",
+                    row.and_then(|row| row.note)
+                        .unwrap_or_else(|| "A person rejected the hire.".to_owned()),
+                ));
+            } else if state == Some(ApprovalState::Expired.as_str()) {
+                hire.state = HireState::Denied;
+                hire.refusal = Some(refusal(
+                    "approval_expired",
+                    "Nobody decided the hire before its approval expired.",
+                ));
+            } else if state == Some(ApprovalState::Failed.as_str()) {
                 hire.state = HireState::Failed;
             }
         }
@@ -851,6 +868,30 @@ impl HireRequest {
         )?);
         Ok(())
     }
+}
+
+/// The hire request an approval stores the call of, and its child entry.
+pub(crate) async fn hire_of(
+    cx: &mut Cx,
+    approval: &ApprovalRow,
+) -> Result<Option<(HireRequestId, String)>> {
+    if approval.operation != HireExecute::DEF.name {
+        return Ok(None);
+    }
+    let Some(id) = approval
+        .arguments
+        .get("hire_request_id")
+        .and_then(Value::as_str)
+        .and_then(|id| id.parse::<HireRequestId>().ok())
+    else {
+        return Ok(None);
+    };
+    Ok(cx
+        .tenant()
+        .hire_request(id.uuid())
+        .await
+        .map_err(internal)?
+        .map(|row| (id, row.child_key)))
 }
 
 /// A person may act on hires as an owner or admin; a team only as the managing team.
@@ -985,7 +1026,10 @@ impl Operation for HireDraft {
     const DEF: OperationDef = OperationDef {
         name: "hire.draft",
         summary: "Draft a hire",
-        description: "Drafts a request to hire a child entry of the managing team's template, for             an issue, with the budgets to carve for the new team. Nothing is checked against the             hiring limits until it is submitted, except the largest budget one hire may carve. A             retry by the same caller for the same entry and issue returns the same request.",
+        description: "Drafts a request to hire a child entry of the managing team's template, for \
+            an issue, with the budgets to carve for the new team. Nothing is checked against the \
+            hiring limits until it is submitted, except the largest budget one hire may carve. A \
+            retry by the same caller for the same entry and issue returns the same request.",
         http: HttpBinding::post("/v1/hires").created(),
         capability: Capability::Staffing,
         effect: Effect::Write,
@@ -1070,7 +1114,8 @@ impl Operation for HireUpdate {
     const DEF: OperationDef = OperationDef {
         name: "hire.update",
         summary: "Change a hire draft",
-        description: "Changes a draft's budgets or issue. A submitted request does not change;             withdraw it and draft another.",
+        description: "Changes a draft's budgets or issue. A submitted request does not change; \
+            withdraw it and draft another.",
         http: HttpBinding::post("/v1/hires/{hire_request_id}/update"),
         capability: Capability::Staffing,
         effect: Effect::Write,
@@ -1133,7 +1178,8 @@ impl Operation for HireWithdraw {
     const DEF: OperationDef = OperationDef {
         name: "hire.withdraw",
         summary: "Withdraw a hire",
-        description: "Withdraws a draft or a request still waiting for a person; a decided one             stays as it is. Withdrawing a withdrawn request changes nothing.",
+        description: "Withdraws a draft or a request still waiting for a person; a decided one \
+            stays as it is. Withdrawing a withdrawn request changes nothing.",
         http: HttpBinding::post("/v1/hires/{hire_request_id}/withdraw"),
         capability: Capability::Staffing,
         effect: Effect::Write,
@@ -1207,7 +1253,8 @@ impl Operation for HireGet {
     const DEF: OperationDef = OperationDef {
         name: "hire.get",
         summary: "Read a hire request",
-        description: "Reads a hire request: its state, budgets, and, once submitted, its preview             or why it was refused. A team reads its own requests and those of the teams below it.",
+        description: "Reads a hire request: its state, budgets, and, once submitted, its preview \
+            or why it was refused. A team reads its own requests and those of the teams below it.",
         http: HttpBinding::get("/v1/hires/{hire_request_id}"),
         capability: Capability::Staffing,
         effect: Effect::Read,
@@ -1254,7 +1301,8 @@ impl Operation for HireList {
     const DEF: OperationDef = OperationDef {
         name: "hire.list",
         summary: "List hire requests",
-        description: "Lists hire requests, the newest first: a managing team's, or every one the             caller can see. A team lists its own unless it names a team below it.",
+        description: "Lists hire requests, the newest first: a managing team's, or every one the \
+            caller can see. A team lists its own unless it names a team below it.",
         http: HttpBinding::get("/v1/hires"),
         capability: Capability::Staffing,
         effect: Effect::Read,
@@ -1337,7 +1385,12 @@ impl Operation for TeamDismiss {
     const DEF: OperationDef = OperationDef {
         name: "team.dismiss",
         summary: "Dismiss a team hired on demand",
-        description: "Dismisses a team hired on demand and every team below it: they are archived             with their agents, and their carved budgets return to what they were carved from. A             later hire of the same entry brings the team back with its memory. Refused with             team_busy while any of them has an open issue or a run, and with standing_below when             a standing team sits below it; both name what blocks it. A managing team dismisses             the teams below it; owners and admins dismiss any.",
+        description: "Dismisses a team hired on demand and every team below it: they are archived \
+            with their agents, and their carved budgets return to what they were carved from. A \
+            later hire of the same entry brings the team back with its memory. Refused with \
+            team_busy while any of them has an open issue or a run, and with standing_below when \
+            a standing team sits below it; both name what blocks it. A managing team dismisses \
+            the teams below it; owners and admins dismiss any.",
         http: HttpBinding::post("/v1/teams/{team_id}/dismiss"),
         capability: Capability::Staffing,
         effect: Effect::Write,
@@ -1363,76 +1416,118 @@ impl Operation for TeamDismiss {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let team = visible_team(cx, input.team_id).await?;
-        if team.archived_at.is_some() {
-            return Err(Error::conflict("this team is already archived"));
-        }
-        if team.origin != TeamOrigin::OnDemand.as_str() {
-            return Err(Error::conflict(
-                "a standing team is not dismissed; archive it with team.archive",
-            ));
-        }
-        let subtree = cx.tenant().team_subtree(team.id).await.map_err(internal)?;
-        let standing: Vec<String> = subtree
-            .iter()
-            .skip(1)
-            .filter(|row| row.origin != TeamOrigin::OnDemand.as_str())
-            .map(|row| format!("{} ({})", row.name, TeamId::from_uuid(row.id)))
-            .collect();
-        if !standing.is_empty() {
-            return Err(Error::conflict(format!(
-                "standing_below: standing teams sit below this one: {}",
-                standing.join(", ")
-            )));
-        }
-        let busy: Vec<String> = subtree
-            .iter()
-            .filter(|row| row.open_issues > 0 || row.active_runs > 0)
-            .map(|row| {
-                format!(
-                    "{} ({}): {} open issues, {} runs",
-                    row.name,
-                    TeamId::from_uuid(row.id),
-                    row.open_issues,
-                    row.active_runs
-                )
-            })
-            .collect();
-        if !busy.is_empty() {
-            return Err(Error::conflict(format!("team_busy: {}", busy.join("; "))));
-        }
-        let ids: Vec<Uuid> = subtree.iter().map(|row| row.id).collect();
-        cx.tenant().dismiss_teams(&ids).await.map_err(internal)?;
-        let returned = cx
-            .tenant()
-            .return_carved_budgets(&ids)
-            .await
-            .map_err(internal)?;
-        let member = cx.principal().member_id().uuid();
-        let mut changes = Vec::new();
-        for row in &returned {
-            budgets::reconcile(
-                cx.tenant(),
-                &mut changes,
-                row,
-                Some(member),
-                OffsetDateTime::now_utc(),
-            )
-            .await?;
-        }
-        for change in changes {
-            cx.changed(change);
-        }
-        for id in &ids {
-            record_revision(cx, TeamId::from_uuid(*id)).await?;
-        }
-        Ok(TeamDismissal {
-            dismissed: ids.into_iter().map(TeamId::from_uuid).collect(),
-            budgets_returned: returned
-                .into_iter()
-                .map(|row| BudgetId::from_uuid(row.id))
-                .collect(),
-        })
+        dismiss(cx, &team).await
     }
+}
+
+/// Dismisses an on-demand team and every team below it (section 9.11): refused while any of
+/// them is busy or a standing team sits below it.
+async fn dismiss(cx: &mut Cx, team: &gremlet_db::TeamRow) -> Result<TeamDismissal> {
+    if team.archived_at.is_some() {
+        return Err(Error::conflict("this team is already archived"));
+    }
+    if team.origin != TeamOrigin::OnDemand.as_str() {
+        return Err(Error::conflict(
+            "a standing team is not dismissed; archive it with team.archive",
+        ));
+    }
+    let subtree = cx.tenant().team_subtree(team.id).await.map_err(internal)?;
+    let standing: Vec<String> = subtree
+        .iter()
+        .skip(1)
+        .filter(|row| row.origin != TeamOrigin::OnDemand.as_str())
+        .map(|row| format!("{} ({})", row.name, TeamId::from_uuid(row.id)))
+        .collect();
+    if !standing.is_empty() {
+        return Err(Error::conflict(format!(
+            "standing_below: standing teams sit below this one: {}",
+            standing.join(", ")
+        )));
+    }
+    let busy: Vec<String> = subtree
+        .iter()
+        .filter(|row| row.open_issues > 0 || row.active_runs > 0)
+        .map(|row| {
+            format!(
+                "{} ({}): {} open issues, {} runs",
+                row.name,
+                TeamId::from_uuid(row.id),
+                row.open_issues,
+                row.active_runs
+            )
+        })
+        .collect();
+    if !busy.is_empty() {
+        return Err(Error::conflict(format!("team_busy: {}", busy.join("; "))));
+    }
+    let ids: Vec<Uuid> = subtree.iter().map(|row| row.id).collect();
+    cx.tenant().dismiss_teams(&ids).await.map_err(internal)?;
+    let returned = cx
+        .tenant()
+        .return_carved_budgets(&ids)
+        .await
+        .map_err(internal)?;
+    let member = cx.principal().member_id().uuid();
+    let mut changes = Vec::new();
+    for row in &returned {
+        budgets::reconcile(
+            cx.tenant(),
+            &mut changes,
+            row,
+            Some(member),
+            OffsetDateTime::now_utc(),
+        )
+        .await?;
+    }
+    for change in changes {
+        cx.changed(change);
+    }
+    for id in &ids {
+        record_revision(cx, TeamId::from_uuid(*id)).await?;
+    }
+    Ok(TeamDismissal {
+        dismissed: ids.into_iter().map(TeamId::from_uuid).collect(),
+        budgets_returned: returned
+            .into_iter()
+            .map(|row| BudgetId::from_uuid(row.id))
+            .collect(),
+    })
+}
+
+/// Dismisses a team hired on demand once it has been idle for its managing team's
+/// idle_dismiss_after (section 9.11, D62), the way team.dismiss does. Returns the audit summary
+/// when it dismissed the team, and nothing when the time has not come or the team is busy.
+pub(crate) async fn dismiss_if_idle(
+    cx: &mut Cx,
+    idle: &gremlet_db::IdleTeamRow,
+) -> Result<Option<String>> {
+    let Some(parent) = idle.parent_team_id else {
+        return Ok(None);
+    };
+    let managing = visible_team(cx, TeamId::from_uuid(parent)).await?;
+    let after = effective_policy(cx, &managing)
+        .await?
+        .idle_dismiss_after_seconds
+        .value
+        .unwrap_or(DEFAULT_IDLE_DISMISS_SECONDS);
+    if idle.idle_since + time::Duration::seconds(i64::from(after)) > OffsetDateTime::now_utc() {
+        return Ok(None);
+    }
+    let team = visible_team(cx, TeamId::from_uuid(idle.id)).await?;
+    match dismiss(cx, &team).await {
+        Ok(_) => {}
+        Err(error) if error.code == ErrorCode::Conflict => return Ok(None),
+        Err(error) => return Err(error),
+    }
+    let since = idle
+        .idle_since
+        .format(&time::format_description::well_known::Rfc3339)
+        .map_err(internal)?;
+    Ok(Some(format!(
+        "team.dismiss {} ({}): idle since {since}, dismissed after {after} seconds",
+        team.name,
+        TeamId::from_uuid(team.id)
+    )))
 }
 
 /// The team to keep.
@@ -1452,7 +1547,8 @@ impl Operation for TeamKeep {
     const DEF: OperationDef = OperationDef {
         name: "team.keep",
         summary: "Keep a team hired on demand",
-        description: "Makes a team hired on demand a standing one: it is no longer dismissed when             idle, and no managing team can dismiss it. Owners and admins keep teams.",
+        description: "Makes a team hired on demand a standing one: it is no longer dismissed when \
+            idle, and no managing team can dismiss it. Owners and admins keep teams.",
         http: HttpBinding::post("/v1/teams/{team_id}/keep"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -1556,8 +1652,9 @@ fn refusal_of(error: &Error) -> Option<Value> {
         .then(|| refusal(code, error.message.clone()))
 }
 
-/// Why no worker could run a team of this harness for this payer, if none could: the
-/// scheduler's predicate with a run that does not exist yet, reserving nothing (section 9.11).
+/// Why no worker could run the planned team for this payer, if none could: the scheduler's
+/// predicate with a run that does not exist yet and the planned team's own models, reserving
+/// nothing (section 9.11).
 async fn capacity_gap(
     cx: &mut Cx,
     managing: &TeamRow,
@@ -1581,8 +1678,19 @@ async fn capacity_gap(
         .await
         .map_err(internal)?;
     let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
+    let lead_model = team
+        .agents
+        .iter()
+        .find(|agent| agent.kind == AgentKind::Lead)
+        .and_then(|agent| agent.model.as_deref());
+    let models: Vec<String> = team
+        .agents
+        .iter()
+        .filter_map(|agent| agent.model.clone())
+        .collect();
     let credentials =
-        crate::accounts::credentials(cx.tenant(), node.harness, managing.id, &ids).await?;
+        crate::accounts::credentials_for(cx.tenant(), node.harness, lead_model, &models, &ids)
+            .await?;
     let policies = super::workspace::placement_policies(
         cx.tenant(),
         ProjectId::from_uuid(project),
@@ -2111,6 +2219,12 @@ impl Operation for HireSubmit {
             } => match &caller {
                 Some(caller) if needs_approval => {
                     let stored = serde_json::to_value(&*preview).map_err(internal)?;
+                    let managing =
+                        visible_team(cx, TeamId::from_uuid(row.managing_team_id)).await?;
+                    let approver = effective_policy(cx, &managing)
+                        .await?
+                        .approver_member_id
+                        .value;
                     let output = crate::guardrails::request_approval(
                         cx,
                         caller,
@@ -2125,6 +2239,7 @@ impl Operation for HireSubmit {
                             definition_hash: crate::Registry::standard()
                                 .definition_hash(&HireExecute::DEF),
                             base: Some(stored.clone()),
+                            approver,
                         },
                     )
                     .await?;

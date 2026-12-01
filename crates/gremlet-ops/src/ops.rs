@@ -80,6 +80,7 @@ pub use pull_request::{
 pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
+pub(crate) use staffing::dismiss_if_idle;
 pub use staffing::{
     EffectiveHiringPolicy, HireDraft, HireExecute, HireGet, HireList, HirePreview, HireRequest,
     HireSubmit, HireUpdate, HireWithdraw, HiringPolicy, HiringPolicyEffective, HiringPolicyList,

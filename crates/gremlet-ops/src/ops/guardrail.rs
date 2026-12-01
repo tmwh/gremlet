@@ -101,6 +101,19 @@ fn may_act(viewer: Viewer, responsible: Uuid, what: &str) -> (bool, Option<Strin
     }
 }
 
+/// Whether the viewer decides this approval: the hiring policy's approver when it names one,
+/// otherwise the issue's responsible member.
+fn may_decide(viewer: Viewer, row: &ApprovalRow) -> (bool, Option<String>) {
+    match (row.approver_member_id, viewer) {
+        (None, _) => may_act(viewer, row.responsible_member_id, "decides its approvals"),
+        (Some(approver), Some((member, _))) if member.uuid() == approver => (true, None),
+        (Some(_), _) => (
+            false,
+            Some("Only the hiring policy's approver decides this approval.".to_owned()),
+        ),
+    }
+}
+
 /// One answer a question offers, and what choosing it will do.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -230,7 +243,8 @@ pub struct Approval {
     pub state: ApprovalState,
     /// When a pending approval expires: after it, the call never runs.
     pub expires_at: Timestamp,
-    /// The member who may decide: the issue's responsible member.
+    /// The member who may decide: the hiring policy's approver for a hire it names one for,
+    /// otherwise the issue's responsible member.
     pub decidable_by_member_id: MemberId,
     /// Whether the caller may decide it now.
     pub can_decide: bool,
@@ -260,9 +274,7 @@ impl Approval {
                 false,
                 Some("This approval expired; the call will not run.".to_owned()),
             ),
-            ApprovalState::Pending => {
-                may_act(viewer, row.responsible_member_id, "decides its approvals")
-            }
+            ApprovalState::Pending => may_decide(viewer, &row),
             ApprovalState::Expired => (
                 false,
                 Some("This approval expired; the call will not run.".to_owned()),
@@ -287,7 +299,9 @@ impl Approval {
             summary: row.summary,
             state,
             expires_at: row.expires_at.into(),
-            decidable_by_member_id: MemberId::from_uuid(row.responsible_member_id),
+            decidable_by_member_id: MemberId::from_uuid(
+                row.approver_member_id.unwrap_or(row.responsible_member_id),
+            ),
             can_decide,
             cannot_decide_reason,
             decided_by_member_id: row.decided_by_member_id.map(MemberId::from_uuid),
@@ -1184,9 +1198,10 @@ impl Operation for ApprovalDecide {
         description: "Decides a pending approval. Approved, the stored call runs at once, \
             exactly as stored, as the team that made it, and the approval returns with what it \
             returned; a harness prompt is allowed once, the next time the team makes the same \
-            call. Rejected, the call never runs. Either way the issue wakes with the decision. \
-            Only the issue's responsible member decides; an owner or admin takes the issue over \
-            with issue.update first.",
+            call. Rejected, the call never runs. Either way the issue wakes with the decision; a \
+            rejected hire also names the hire request and its child entry. Only the issue's \
+            responsible member decides, or the hiring policy's approver when it names one; an \
+            owner or admin takes the issue over with issue.update first.",
         http: HttpBinding::post("/v1/approvals/{id}/decide"),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -1208,16 +1223,10 @@ impl Operation for ApprovalDecide {
         else {
             return Ok(Decision::Allow);
         };
-        Ok(
-            match may_act(
-                viewer(cx),
-                row.responsible_member_id,
-                "decides its approvals",
-            ) {
-                (true, _) => Decision::Allow,
-                (false, reason) => Decision::Deny(reason.unwrap_or_default()),
-            },
-        )
+        Ok(match may_decide(viewer(cx), &row) {
+            (true, _) => Decision::Allow,
+            (false, reason) => Decision::Deny(reason.unwrap_or_default()),
+        })
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -1250,12 +1259,17 @@ impl Operation for ApprovalDecide {
         let harness = row.gate.as_deref() == Some(Gate::HarnessPermission.as_str());
         if state == ApprovalState::Rejected || harness {
             let id = ApprovalId::from_uuid(row.id);
+            let mut detail = json!({ "approval_id": id, "state": state, "note": note });
+            if let Some((hire, child_key)) = super::staffing::hire_of(cx, &row).await? {
+                detail["hire_request_id"] = json!(hire);
+                detail["child_key"] = json!(child_key);
+            }
             resolve_waits_on(
                 cx.tenant(),
                 WaitKind::Approval,
                 None,
                 Some(&id.to_string()),
-                json!({ "approval_id": id, "state": state, "note": note }),
+                detail,
             )
             .await?;
         }

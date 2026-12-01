@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            WHERE a.id = $1\n            ",
+  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                a.approver_member_id, i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            WHERE ($1::uuid IS NULL OR a.issue_id = $1)\n              AND ($2::text IS NULL OR a.state = $2)\n            ORDER BY a.created_at DESC, a.id DESC\n            LIMIT 200\n            ",
   "describe": {
     "columns": [
       {
@@ -236,6 +236,17 @@
       },
       {
         "ordinal": 21,
+        "name": "approver_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "approver_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
         "name": "responsible_member_id",
         "type_info": "Uuid",
         "origin": {
@@ -248,7 +259,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -273,8 +285,9 @@
       true,
       true,
       false,
+      true,
       false
     ]
   },
-  "hash": "b7f5dfd96722fe650c03ab60e25fc61af3d46547b3393e31b47b3b455afd1373"
+  "hash": "4236715e8efbdd927564a6d083eeed764f2b2a0c8937e0d89ed1d87dbe3a4787"
 }

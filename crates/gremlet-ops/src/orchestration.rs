@@ -891,6 +891,7 @@ impl Platform {
         self.sweep_waits(org).await?;
         self.sweep_approvals(org).await?;
         self.sweep_budgets(org).await?;
+        self.sweep_idle_teams(org).await?;
         self.reclaim_lost_attempts(org).await?;
         self.mark_needs_recovery(org).await?;
         self.poll_pull_requests(org).await?;

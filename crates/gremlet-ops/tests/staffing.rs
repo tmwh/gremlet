@@ -1,14 +1,16 @@
 //! Staffing (architecture section 9.11; toward US-18): hiring policies that a narrower scope can
 //! only tighten, budgets carved from a subtree ceiling or the project's budget, hire request
-//! drafts, and the dismissal and keeping of teams hired on demand.
+//! drafts, submitting and approving hires, and the dismissal and keeping of teams hired on
+//! demand, by hand or once they are idle.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use std::time::SystemTime;
 
 use gremlet_core::Error;
-use gremlet_core::id::{IssueId, RunId};
-use gremlet_core::model::{Harness, Via};
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
+use gremlet_core::model::{Harness, Role, Via};
+use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerStore};
 use gremlet_ops::runs::ToolCallRequest;
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
@@ -747,4 +749,303 @@ async fn a_team_hire_waits_for_capacity_then_for_approval_and_runs_once_approved
     assert_eq!(team["origin"], "on_demand");
     assert_eq!(team["parent_team_id"], manager.as_str());
     assert_eq!(team["slug"], "dev");
+}
+
+/// A member of the organization besides its owner.
+async fn member(w: &World, name: &str) -> Principal {
+    let (user_id, member_id) = (UserId::new(), MemberId::new());
+    let system = w.test.database().system();
+    system
+        .create_user(user_id.uuid(), &format!("{name}@example.com"), name, None)
+        .await
+        .unwrap();
+    system
+        .add_member(
+            member_id.uuid(),
+            w.org.id.uuid(),
+            user_id.uuid(),
+            Role::Member.as_str(),
+        )
+        .await
+        .unwrap();
+    Principal::Member {
+        org_id: w.org.id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    }
+}
+
+/// A shared worker that offers `harness`.
+async fn builder(w: &World, harness: Harness) {
+    let (builder, connection) = w.test.enrolled_worker(w.org.id, "builder", None).await;
+    let credential = w
+        .test
+        .database()
+        .credential(builder)
+        .await
+        .unwrap()
+        .unwrap();
+    w.test
+        .database()
+        .set_capabilities(
+            &credential,
+            connection,
+            Capabilities {
+                harnesses: vec![HarnessInstallation {
+                    harness,
+                    version: "0.9.0".to_owned(),
+                }],
+                max_attempts: Some(8),
+            },
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+}
+
+/// A management team made from a template whose child entries are `children`, each
+/// `(key, node)` of a template of its own.
+async fn manager(w: &World, children: &[(&str, Value)]) -> String {
+    let mut entries = Vec::new();
+    for (key, node) in children {
+        w.call(
+            "template.create",
+            json!({ "slug": format!("{key}-template"), "name": key, "version": { "node": node } }),
+        )
+        .await;
+        entries.push(
+            json!({ "key": key, "template": format!("{key}-template"), "version": 1,
+            "min_standing": 0, "max_total": 2 }),
+        );
+    }
+    w.call(
+        "template.create",
+        json!({ "slug": "manager", "name": "Management",
+            "version": { "node": { "name": "Management", "harness": "codex",
+                "grants": [{ "capability": "staffing" }], "lead": { "name": "Lead" } },
+            "children": entries } }),
+    )
+    .await;
+    let placement = json!({ "template": "manager", "project_id": w.project });
+    let preview = w
+        .call("template.instantiate_preview", placement.clone())
+        .await;
+    let mut instantiate = placement;
+    instantiate["preview_hash"] = preview["hash"].clone();
+    w.call("template.instantiate", instantiate).await["teams"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_hire_approval_goes_to_the_policy_approver_and_a_rejection_wakes_the_team_with_the_reply()
+{
+    let Some(w) = world().await else { return };
+    let worker = w.test.online_worker(&w.org).await;
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    builder(&w, Harness::Codex).await;
+    let manager = manager(
+        &w,
+        &[(
+            "dev",
+            json!({ "name": "Development", "harness": "codex", "lead": { "name": "Lead" } }),
+        )],
+    )
+    .await;
+    let approver = member(&w, "approver").await;
+    w.call(
+        "hiring_policy.set",
+        json!({ "team_id": manager, "approver_member_id": approver.member_id() }),
+    )
+    .await;
+
+    let issue = w
+        .call(
+            "issue.create",
+            json!({ "title": "More hands", "project_id": w.project,
+                "assignee_team_id": manager }),
+        )
+        .await;
+    w.test
+        .platform
+        .orchestrate(
+            w.org.id,
+            &OneWorker(worker.worker_id),
+            w.test.platform.runs(),
+        )
+        .await
+        .unwrap();
+    let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    let runs = w.call("run.list", json!({ "issue": issue_id })).await;
+    let run_id: RunId = runs["items"][0]["id"].as_str().unwrap().parse().unwrap();
+    let tool = |call_id: &'static str, tool: &'static str, arguments: Value| {
+        let w = &w;
+        async move {
+            w.test
+                .platform
+                .route_tool_call(&ToolCallRequest {
+                    org_id: w.org.id,
+                    issue_id,
+                    run_id,
+                    attempt: 1,
+                    responsible_member_id: w.org.principal.member_id(),
+                    call_id: call_id.to_owned(),
+                    agent: "lead".to_owned(),
+                    tool: tool.to_owned(),
+                    arguments,
+                })
+                .await
+                .unwrap_or_else(|error| panic!("{tool}: {error}"))
+        }
+    };
+    let draft = tool(
+        "d-1",
+        "hire_draft",
+        json!({ "child_key": "dev", "issue": issue_id }),
+    )
+    .await;
+    let proposed = tool(
+        "s-1",
+        "hire_submit",
+        json!({ "hire_request_id": draft["id"] }),
+    )
+    .await;
+    assert_eq!(proposed["state"], "pending", "{proposed}");
+
+    let approval = w
+        .call("approval.get", json!({ "id": proposed["approval_id"] }))
+        .await;
+    assert_eq!(
+        approval["decidable_by_member_id"],
+        json!(approver.member_id())
+    );
+    assert_eq!(approval["can_decide"], false, "{approval}");
+    let refused = w
+        .refused(
+            "approval.decide",
+            json!({ "id": proposed["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert!(refused.contains("hiring policy's approver"), "{refused}");
+
+    let rejected = w
+        .test
+        .platform
+        .call(
+            approver,
+            Via::Api,
+            "approval.decide",
+            json!({ "id": proposed["approval_id"], "decision": "reject",
+                "note": "Give the work to the standing team." }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rejected["state"], "rejected", "{rejected}");
+    let denied = w
+        .call("hire.get", json!({ "hire_request_id": draft["id"] }))
+        .await;
+    assert_eq!(denied["state"], "denied");
+    assert_eq!(
+        denied["refusal"],
+        json!({ "code": "approval_rejected", "message": "Give the work to the standing team." })
+    );
+    let woke: Vec<Value> =
+        sqlx::query_scalar("SELECT payload FROM trigger WHERE kind = 'approval_decided'")
+            .fetch_all(w.test.database().pool())
+            .await
+            .unwrap();
+    assert_eq!(woke.len(), 1, "{woke:?}");
+    let detail = &woke[0]["detail"];
+    assert_eq!(detail["hire_request_id"], draft["id"], "{woke:?}");
+    assert_eq!(detail["child_key"], "dev");
+    assert_eq!(detail["note"], "Give the work to the standing team.");
+}
+
+#[tokio::test]
+async fn a_team_hired_on_demand_is_dismissed_once_idle_for_its_managing_team_policy() {
+    let Some(w) = world().await else { return };
+    let manager = w.team("Management", None, false).await;
+    let idle = w.team("Idle", Some(&manager), true).await;
+    let busy = w.team("Busy", Some(&manager), true).await;
+    let patient = w.team("Patient", None, false).await;
+    let waiting = w.team("Waiting", Some(&patient), true).await;
+    w.call(
+        "issue.create",
+        json!({ "title": "Still open", "assignee_team_id": busy, "project_id": w.project }),
+    )
+    .await;
+    w.call(
+        "hiring_policy.set",
+        json!({ "team_id": manager, "idle_dismiss_after_seconds": 1 }),
+    )
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+
+    assert_eq!(w.test.platform.sweep_idle_teams(w.org.id).await.unwrap(), 1);
+    let team = w.call("team.get", json!({ "team_id": idle })).await;
+    assert!(team["dismissed_at"].is_string(), "{team}");
+    for kept in [&busy, &waiting] {
+        let team = w.call("team.get", json!({ "team_id": kept })).await;
+        assert!(team["dismissed_at"].is_null(), "{team}");
+    }
+    let (via, summary): (String, String) =
+        sqlx::query_as("SELECT via, summary FROM audit_event WHERE operation = 'team.dismiss'")
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap();
+    assert_eq!(via, "system");
+    assert!(
+        summary.contains(&idle) && summary.contains("dismissed after 1 seconds"),
+        "{summary}"
+    );
+    assert_eq!(w.test.platform.sweep_idle_teams(w.org.id).await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn the_capacity_check_reads_the_hired_team_models_not_the_managing_team() {
+    let Some(w) = world().await else { return };
+    builder(&w, Harness::OhMyPi).await;
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "oh_my_pi", "provider": "openai", "api_key": "[redacted]" }),
+    )
+    .await;
+    let pi = |model: &str| {
+        json!({ "name": "Development", "harness": "oh_my_pi", "lead": { "name": "Lead",
+            "model": model } })
+    };
+    let manager = manager(
+        &w,
+        &[
+            ("google", pi("google/gemini-2.5-pro")),
+            ("openai", pi("openai/gpt-5")),
+        ],
+    )
+    .await;
+
+    let submit = |key: &'static str| {
+        let w = &w;
+        let manager = manager.clone();
+        async move {
+            let draft = w
+                .call(
+                    "hire.draft",
+                    json!({ "team_id": manager, "child_key": key }),
+                )
+                .await;
+            w.call("hire.submit", json!({ "hire_request_id": draft["id"] }))
+                .await
+        }
+    };
+    let refused = submit("google").await;
+    assert_eq!(refused["state"], "denied", "{refused}");
+    assert_eq!(refused["refusal"]["code"], "staffing_capacity", "{refused}");
+    let hired = submit("openai").await;
+    assert_eq!(hired["state"], "ready", "{hired}");
 }

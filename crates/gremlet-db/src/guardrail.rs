@@ -66,7 +66,9 @@ pub struct ApprovalRow {
     pub base: Option<Value>,
     pub finished_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
-    /// The issue's responsible member: the one person who decides.
+    /// The member the approval goes to, when a hiring policy names one.
+    pub approver_member_id: Option<Uuid>,
+    /// The issue's responsible member, who decides when no approver is named.
     pub responsible_member_id: Uuid,
 }
 
@@ -87,6 +89,8 @@ pub struct NewApproval<'a> {
     pub expires_at: OffsetDateTime,
     /// What the call changes as it stood when the call was stored, for a diff.
     pub base: Option<&'a Value>,
+    /// The member the approval goes to instead of the issue's responsible member.
+    pub approver_member_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,8 +234,8 @@ impl Tenant {
             r#"
             INSERT INTO approval (id, org_id, issue_id, run_id, requested_by_team_id,
                 requested_by_agent_id, requested_by_agent, gate, operation, arguments,
-                arguments_hash, definition_hash, summary, expires_at, base)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                arguments_hash, definition_hash, summary, expires_at, base, approver_member_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
             ON CONFLICT (issue_id, operation, arguments_hash) WHERE state = 'pending' DO NOTHING
             RETURNING id
             "#,
@@ -250,6 +254,7 @@ impl Tenant {
             new.summary,
             new.expires_at,
             new.base,
+            new.approver_member_id,
         )
         .fetch_optional(self.conn())
         .await?;
@@ -283,7 +288,7 @@ impl Tenant {
                 a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,
                 a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,
                 a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
-                i.responsible_member_id
+                a.approver_member_id, i.responsible_member_id
             FROM approval a JOIN issue i ON i.id = a.issue_id
             WHERE a.id = $1
             "#,
@@ -313,7 +318,7 @@ impl Tenant {
                 a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,
                 a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,
                 a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
-                i.responsible_member_id
+                a.approver_member_id, i.responsible_member_id
             FROM approval a JOIN issue i ON i.id = a.issue_id
             WHERE ($1::uuid IS NULL OR a.issue_id = $1)
               AND ($2::text IS NULL OR a.state = $2)

@@ -720,6 +720,7 @@ impl TestPlatform {
                 summary: prompt,
                 expires_at: OffsetDateTime::now_utc() + Duration::days(1),
                 base: None,
+                approver_member_id: None,
             })
             .await
             .expect("an approval is stored");

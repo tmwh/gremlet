@@ -540,6 +540,31 @@ impl Platform {
         Ok(())
     }
 
+    /// Dismisses the teams hired on demand that have been idle for their managing team's
+    /// idle_dismiss_after (section 9.11). Returns how many it dismissed.
+    pub async fn sweep_idle_teams(&self, org: OrganizationId) -> Result<usize> {
+        let idle = self
+            .tenant(org.uuid())
+            .await?
+            .idle_on_demand_teams()
+            .await
+            .map_err(internal)?;
+        let mut dismissed = 0;
+        for team in &idle {
+            if self
+                .registry
+                .dismiss_idle_team(self.services(), org, team)
+                .await?
+            {
+                dismissed += 1;
+            }
+        }
+        if dismissed > 0 {
+            self.notify_changes();
+        }
+        Ok(dismissed)
+    }
+
     pub(crate) fn database(&self) -> &Db {
         &self.db
     }

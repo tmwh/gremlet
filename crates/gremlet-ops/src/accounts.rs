@@ -336,6 +336,25 @@ pub async fn credentials(
     team: Uuid,
     workers: &[WorkerId],
 ) -> Result<Credentials> {
+    let lead_model = tenant
+        .lead_models(&[team])
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .find_map(|(_, model)| model);
+    let models = tenant.team_models(team).await.map_err(internal)?;
+    credentials_for(tenant, harness, lead_model.as_deref(), &models, workers).await
+}
+
+/// The credentials of `credentials` for a team that does not exist yet, from its lead's model and
+/// the models of all its agents.
+pub(crate) async fn credentials_for(
+    tenant: &mut Tenant,
+    harness: Harness,
+    lead_model: Option<&str>,
+    models: &[String],
+    workers: &[WorkerId],
+) -> Result<Credentials> {
     let ids: Vec<Uuid> = workers.iter().map(|w| w.uuid()).collect();
     let logins = tenant
         .harness_logins(harness.as_str(), &ids)
@@ -362,14 +381,8 @@ pub async fn credentials(
             },
         );
     }
-    let lead_model = tenant
-        .lead_models(&[team])
-        .await
-        .map_err(internal)?
-        .into_iter()
-        .find_map(|(_, model)| model);
     if harness.login_provider().is_none() {
-        out.model_providers = model_providers(tenant, team).await?;
+        out.model_providers = providers_of(models);
     }
     let keys = tenant
         .harness_keys_for(harness.as_str())
@@ -381,23 +394,27 @@ pub async fn credentials(
             provider: key.provider,
         })
         .collect();
-    (out.key, out.key_missing) = key_for(harness, lead_model.as_deref(), keys);
+    (out.key, out.key_missing) = key_for(harness, lead_model, keys);
     Ok(out)
 }
 
 /// The providers the models of `team`'s agents name, each once, in order.
 pub(crate) async fn model_providers(tenant: &mut Tenant, team: Uuid) -> Result<Vec<String>> {
-    let mut providers: Vec<String> = tenant
-        .team_models(team)
-        .await
-        .map_err(internal)?
+    Ok(providers_of(
+        &tenant.team_models(team).await.map_err(internal)?,
+    ))
+}
+
+/// The providers `models` name, each once, in order.
+fn providers_of(models: &[String]) -> Vec<String> {
+    let mut providers: Vec<String> = models
         .iter()
         .filter_map(|model| model_provider(model))
         .map(str::to_owned)
         .collect();
     providers.sort();
     providers.dedup();
-    Ok(providers)
+    providers
 }
 
 impl Platform {

@@ -3,7 +3,9 @@ use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
 
-use gremlet_core::id::{AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId};
+use gremlet_core::id::{
+    AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId, UserId,
+};
 use gremlet_core::model::{ApprovalState, Gate, Via};
 use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_core::{Error, ErrorCode, Result};
@@ -540,6 +542,7 @@ impl Registry {
                 gate: gate.filter(|_| gated),
                 definition_hash: self.definition_hash(&def),
                 base,
+                approver: None,
             },
         )
         .await?;
@@ -743,6 +746,70 @@ impl Registry {
             Err(error) if error.code == ErrorCode::Internal => return Err(error),
             Err(error) => Attempt::Failed(error.message),
         })
+    }
+
+    /// Dismisses an idle team hired on demand (section 9.11) when its managing team's idle time
+    /// has passed: as the platform, on behalf of the managing team's responsible member, and
+    /// audited like team.dismiss. True when it dismissed the team.
+    pub(crate) async fn dismiss_idle_team(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        idle: &gremlet_db::IdleTeamRow,
+    ) -> Result<bool> {
+        let mut tenant = services
+            .db
+            .begin_tenant(org.uuid())
+            .await
+            .map_err(internal)?;
+        let Some(parent) = idle.parent_team_id else {
+            return Ok(false);
+        };
+        let Some(managing) = tenant.get_team(parent, true).await.map_err(internal)? else {
+            return Ok(false);
+        };
+        let Some(member) = tenant
+            .member_by_id(managing.responsible_member_id)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(false);
+        };
+        let mut cx = Cx {
+            principal: Principal::Member {
+                org_id: org,
+                member_id: MemberId::from_uuid(member.id),
+                user_id: UserId::from_uuid(member.user_id),
+                role: member.role.parse().map_err(internal)?,
+            },
+            tenant,
+            keys: services.keys.clone(),
+            changes: Vec::new(),
+            blobs: services.blobs.cloned(),
+            terminals: services.terminals,
+            pairing_lookups: services.pairing_lookups.clone(),
+            github: services.github.cloned(),
+        };
+        let Some(summary) = crate::ops::dismiss_if_idle(&mut cx, idle).await? else {
+            return Ok(false);
+        };
+        let Cx {
+            mut tenant,
+            principal,
+            changes,
+            ..
+        } = cx;
+        record(
+            &mut tenant,
+            &principal,
+            Via::System,
+            &crate::ops::TeamDismiss::DEF,
+            &changes,
+            &summary,
+        )
+        .await?;
+        tenant.commit().await.map_err(internal)?;
+        Ok(true)
     }
 
     fn entry(&self, name: &str) -> Result<&dyn Entry> {
