@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/large-repository.yml"
       - "e2e/large-repository.py"
+      - "crates/gremlet-gateway/tests/runs/w7.rs"
 
 concurrency:
   group: large-repository-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -22,7 +23,26 @@ jobs:
   fixture:
     name: Large repository (W7)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gremlet
+          POSTGRES_PASSWORD: gremlet
+          POSTGRES_DB: gremlet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gremlet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,3 +69,29 @@ jobs:
             exit 1
           fi
           git -C "$checkout" rev-list --objects --all --missing=print | awk '/^\?/ {missing++} END {print missing, "promised objects"; exit !missing}'
+      - name: Build the real worker and stub harness
+        run: cargo build --locked -p gremlet-cli --bin gremlet -p gremlet-harness --bin gremlet-stub-harness
+      - name: Measure workspace lifecycle through a real worker
+        run: |
+          export GREMLET_W7_FIXTURE="$RUNNER_TEMP/large-repository.git"
+          export GREMLET_BIN="$GITHUB_WORKSPACE/target/debug/gremlet"
+          export GREMLET_STUB_HARNESS_BIN="$GITHUB_WORKSPACE/target/debug/gremlet-stub-harness"
+          cargo test --locked -p gremlet-gateway --test runs us_19_1_workspace_phases -- --nocapture \
+            | tee "$RUNNER_TEMP/w7.log"
+          sed -n 's/^.*W7 sample [0-9]*: //p' "$RUNNER_TEMP/w7.log" | jq -s . > "$RUNNER_TEMP/w7-samples.json"
+          jq -e 'length == 3' "$RUNNER_TEMP/w7-samples.json"
+          jq -r '
+            "### US-19.1 workspace timings (seconds)",
+            "",
+            "| Sample | Warm ready | Incremental checkpoint | Shared hand-over | Parking | Replacement ready | Parked restore | Checkpoint bytes |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            (to_entries[] | .key + 1 as $n | .value |
+             "| \($n) | \(.warm_ready_s) | \(.incremental_checkpoint_s) | \(.hand_over_s) | \(.parking_s) | \(.replacement_ready_s) | \(.parked_restore_s) | \(.checkpoint_bytes) |")
+          ' "$RUNNER_TEMP/w7-samples.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload timing samples
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: large-repository-timings
+          path: |
+            ${{ runner.temp }}/fixture.json
+            ${{ runner.temp }}/w7-samples.json

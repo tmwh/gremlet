@@ -43,9 +43,12 @@ use gremlet_proto::v1::{
 };
 use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
 use gremlet_worker::{
-    Api, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker,
-    enroll, pair,
+    Api, ApiRemote, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig,
+    Worker, enroll, pair,
 };
+
+#[path = "runs/w7.rs"]
+mod w7;
 
 /// How long any condition may take. Generous: CI runners are small and busy.
 const WAIT: Duration = Duration::from_secs(60);
@@ -77,6 +80,11 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "git branch --show-current; echo b > b-notes.txt"}},
       {"do": "say", "text": "took"}
     ]},
+    {"when": "W7 hold", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "touch .w7-ready; while test ! -f .w7-release; do sleep 0.1; done; rm .w7-ready .w7-release"}},
+      {"do": "say", "text": "held"}
+    ]},
+    {"when": "W7 inspect", "steps": [{"do": "say", "text": "w7-ready"}]},
     {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]},
     {"when": "look around", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "ls -A"}},
@@ -183,12 +191,25 @@ impl Served {
 }
 
 async fn serve(platform: &Arc<Platform>, addr: SocketAddr) -> Served {
+    serve_gateway(platform, addr, false).await
+}
+
+async fn serve_gateway(platform: &Arc<Platform>, addr: SocketAddr, sessions: bool) -> Served {
     let instance = platform.instance_id().await.unwrap().to_string();
     let mut config = GatewayConfig::new(instance, Some(format!("http://{addr}")));
     config.heartbeat_interval = Duration::from_millis(200);
     config.command_poll_interval = Duration::from_millis(200);
     config.pairing_poll_interval = Duration::from_millis(20);
-    let gateway = Gateway::new(config, platform.worker_store()).with_runs(platform.clone());
+    let gateway = if sessions {
+        Gateway::with_sessions(
+            config,
+            platform.worker_store(),
+            platform.sessions().unwrap().clone(),
+        )
+    } else {
+        Gateway::new(config, platform.worker_store())
+    }
+    .with_runs(platform.clone());
     let listener = eventually("the address to be free", || async {
         tokio::net::TcpListener::bind(addr).await.ok()
     })
@@ -277,6 +298,7 @@ struct RealWorker {
     dir: tempfile::TempDir,
     id: WorkerId,
     stop: CancellationToken,
+    supervisor: Supervisor,
 }
 
 impl Drop for RealWorker {
@@ -288,6 +310,15 @@ impl Drop for RealWorker {
 /// A personal worker of the organization's owner, paired and confirmed, running attempts on the
 /// host.
 async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) -> RealWorker {
+    real_worker_with_sessions(platform, org, origin, false).await
+}
+
+async fn real_worker_with_sessions(
+    platform: &Platform,
+    org: &TestOrganization,
+    origin: &str,
+    sessions: bool,
+) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
     let (code_tx, code_rx) = tokio::sync::oneshot::channel();
@@ -310,7 +341,14 @@ async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) 
     .await;
     assert!(confirmed["owner_member_id"].is_string(), "{confirmed}");
     let registration = pairing.await.unwrap().unwrap();
-    start_worker(dir, state, registration.worker_id.parse().unwrap(), None).await
+    start_worker(
+        dir,
+        state,
+        registration.worker_id.parse().unwrap(),
+        None,
+        sessions,
+    )
+    .await
 }
 
 /// A shared worker of the organization, enrolled with a token, running every process in a
@@ -324,6 +362,7 @@ async fn container_worker(token: &str, origin: &str, container: ContainerConfig)
         state,
         registration.worker_id.parse().unwrap(),
         Some(container),
+        false,
     )
     .await
 }
@@ -333,6 +372,7 @@ async fn start_worker(
     state: StateDir,
     id: WorkerId,
     container: Option<ContainerConfig>,
+    sessions: bool,
 ) -> RealWorker {
     let root = dir.path().join("runs");
     let script = dir.path().join("script.json");
@@ -356,7 +396,7 @@ async fn start_worker(
         .unwrap();
     assert!(login.wait().await.unwrap().success());
     let path = std::env::var("PATH").unwrap_or_default();
-    let config = match container {
+    let mut config = match container {
         Some(container) => SupervisorConfig::container(&root, gremlet_bin(), container),
         None => SupervisorConfig::host(
             &root,
@@ -365,6 +405,12 @@ async fn start_worker(
         ),
     }
     .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)));
+    if sessions {
+        let registration = state.load().unwrap().unwrap();
+        let key = state.load_key(registration.key_store).unwrap();
+        let api = Api::new(&registration.server_url).unwrap();
+        config = config.with_sessions(Arc::new(ApiRemote::signed(api, registration, key)));
+    }
     let supervisor = Supervisor::new(config).unwrap();
     let options = RunOptions {
         reconnect_min: Duration::from_millis(50),
@@ -372,10 +418,15 @@ async fn start_worker(
     };
     let worker = Worker::load(state, options)
         .unwrap()
-        .with_supervisor(supervisor);
+        .with_supervisor(supervisor.clone());
     let stop = CancellationToken::new();
     tokio::spawn(worker.run(stop.clone()));
-    RealWorker { dir, id, stop }
+    RealWorker {
+        dir,
+        id,
+        stop,
+        supervisor,
+    }
 }
 
 /// Assigns the issue to the team and runs one orchestration pass: the dispatcher starts a run on
