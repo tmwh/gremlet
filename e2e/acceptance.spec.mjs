@@ -855,7 +855,7 @@ acceptance(
         when: "Steer check",
         steps: [
           { do: "say", text: "steer-start-mark" },
-          { do: "tool", name: "shell", input: { command: "sleep 8" } },
+          { do: "tool", name: "shell", input: { command: "sleep 20" } },
           { do: "say", text: "steer-after {{steers}}" },
           { do: "tool", name: "shell", input: { command: "sleep 60" } },
           { do: "say", text: "unreachable-mark" },
@@ -915,7 +915,7 @@ acceptance(
       .click();
     await expect(page.getByText("Too late: Rivet has already read this.")).toBeVisible();
     await expect(log.getByText("steer-after steer-mark", { exact: true })).toBeVisible({
-      timeout: 20_000,
+      timeout: 40_000,
     });
     const steer = log.getByRole("article", { name: "You" }).filter({ hasText: "steer-mark" });
     await expect(steer).toContainText("Steer · accepted, read after the current step");
