@@ -280,6 +280,8 @@ Requirements: ISS-9, GOV-3, GOV-10, NCW-3, MCP-5, SEC-1.
 2. [E2E stub] A secret given in an ask is stored as a secret and never appears in the transcript or a client response.
 3. [E2E stub] A guarded call (for example a deploy command, or spending above a limit) is stored and executed unchanged only after approval; a team cannot raise its own permissions or budget, and no approval can be requested for that.
 4. [E2E stub] Inside its workspace an agent acts without asking; an external-facing action asks by default.
+5. [E2E stub] The worker decides the prompts its rules cover without asking the platform: a read or a write inside the workspace is allowed and one outside is denied, also through `..` and a symbolic link; a call to the run's own toolset server is allowed, and a call to any other MCP server goes to the platform; each decision is a `permission.decided` event that names the rule, the tool, the agent, and what was judged.
+6. [Mac] On each of the three pinned harnesses, a real run's write outside the workspace is denied by the worker's rules and a prompt they leave becomes a `harness_permission` approval; on oh-my-pi a subagent's tool call goes through the same gate as the lead's (D72).
 
 ### US-18. Staff on demand within limits
 
@@ -348,7 +350,7 @@ A subscription limit on a worker's login makes the runs that need it wait for th
 
 Requirements: AGT-9, AGT-10, AGT-17.
 
-1. [E2E stub] A limit error ends the attempt and marks the worker's login limited until the reported reset, or for a backoff when none is reported; the run waits as `account_limited` with the reset time and a note on the issue, the team takes other work, and the run starts again by itself when the login clears.
+1. [E2E stub] A limit error ends the attempt and marks the worker's login limited until the reported reset, or for a backoff when none is reported; the run ends as waiting, and the issue waits on a timer until the limit lifts, with an `account_limited` notice that names the login and the reset time; the team takes other work, and at the timer the issue starts a new run by itself that continues the team's session.
 2. [E2E stub] The organization's key is not used as an automatic fallback for a limited login, and a run that waited on a limited subscription login is not moved to another subscription login of the same provider (D31, D67).
 3. [E2E stub] Usage is recorded per run with tokens, run time, and cost or an estimate, attributed to issue, agent, team, project, member, and organization, and the attempt records which credential paid.
 
@@ -594,7 +596,7 @@ D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among la
 
 ### 6.1 Work packages
 
-Sixty-three packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
+Sixty-four packages, each sized for one agent thread (one pull request, or a short stack). W1 to W7 and G1 to G7 are as the architecture sets them. **Tier** is the model the thread needs: *hard* is the run state machine, the protocol, the adapters, security, and other code where a subtle mistake costs days; *routine* is code with a clear pattern on master to follow. **Builds** says whether the thread compiles the Rust workspace, which matters for parallelism (section 6.4).
 
 | Package | Delivers | Stories | Depends on | Estimate (weeks) | Tier | Builds |
 | - | - | - | - | - | - | - |
@@ -647,6 +649,7 @@ Sixty-three packages, each sized for one agent thread (one pull request, or a sh
 | WP-47 | Project intake and routing rules (D68): the project's intake team and ordered routing rules with their operations and cross-tenant tests; routing a ready issue without an assignee in the transaction that makes it so; how each assignment was made, on the issue and in its history line; sending an issue back to intake; the routing instruction in the intake lead's run input | US-12 | WP-01, WP-02, WP-05 (all on master) | 1 | routine | Rust |
 | WP-48 | Compaction (D69): the live check S14 on the three pinned harnesses; the compaction event in the transcript and the count per run; the adapter contract's check of the standing context by the bundle's hash after a compaction and its redelivery, with contract tests on the stub and live; the team's compaction threshold where the harness offers one | US-20 | WP-23 | 1.5 | hard | Rust |
 | WP-49 | Workspace terminal (D71): the operation that opens a terminal into an issue's workspace with a single-use ticket; the worker's PTY in the workspace, a shell as the worker's user on a host workspace and in a container over the workspace without any harness login on a container workspace; the relay generalized from the sign-in terminal; who may open one; idle time, grace, and limits per person and per worker; the audit rows; tests through the real gateway and worker | US-13 | WP-15, WP-08; WP-09 for container workspaces | 1.5 | hard | Rust |
+| WP-50 | Worker permission rules (architecture section 3.8; built as TMW-91, TMW-93, and with WP-20): the worker's rules that allow reads and writes inside the workspace and deny them outside after the operating system's resolution of `..` and symbolic links, also through a container's mount; shells by the runtime's isolation level; the run's own toolset server and its reserved key; oh-my-pi's coordination tools and help pages; oh-my-pi's gate extension for the lead and every subagent (D72); every decision recorded on the run as `permission.decided` with what was asked; the prompts the rules leave sent to the platform as `harness_permission` approvals | US-17 | WP-10, WP-11, WP-12, WP-20 | 1.5 | hard | Rust |
 | W1 | Workspace policy and the worktree mode with parking (architecture 17.4) | US-08, US-19 | WP-01 | 2 | hard | Rust |
 | W2 | Checkpoints on a large tree | US-19, US-22 | W1 | 0.5 | hard | Rust |
 | W3 | Clone in a container | US-06, US-19 | W1, WP-09 | 0.5 | routine | Rust |
@@ -662,7 +665,7 @@ Sixty-three packages, each sized for one agent thread (one pull request, or a sh
 | G6 | Unknown usage and late reports | US-24 | WP-17 | 0.2 | routine | Rust |
 | G7 | A contract test with input larger than the argument limit, per adapter | US-15 | WP-10, WP-11, WP-12 | 0.6 | routine | Rust |
 
-Totals: 63 packages and about 82 weeks (82.2): 36 hard packages (48.9 weeks) and 27 routine ones (33.3 weeks).
+Totals: 64 packages and about 84 weeks (83.7): 37 hard packages (50.4 weeks) and 27 routine ones (33.3 weeks).
 
 ### 6.2 Dependencies
 
@@ -720,6 +723,7 @@ flowchart LR
   WP47[WP-47 intake]
   WP48[WP-48 compaction]
   WP49[WP-49 workspace terminal]
+  WP50[WP-50 worker permission rules]
   W1[W1 policy]
   W2[W2 checkpoints]
   W3[W3 container clone]
@@ -794,6 +798,7 @@ flowchart LR
   WP08 --> WP49
   WP09 --> WP49
   WP15 --> WP49
+  WP10 & WP11 & WP12 & WP20 --> WP50
   WP02 --> WP36
   WP01 --> WP37
   WP05 --> WP37
@@ -839,7 +844,7 @@ flowchart LR
   WP01 --> WP47
   WP02 --> WP47
   WP05 --> WP47
-  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & WP48 & WP49 & W5 & G5 & G7 --> WP46
+  WP14 & WP25 & WP27 & WP32 & WP35 & WP39 & WP41 & WP42 & WP43 & WP44 & WP47 & WP48 & WP49 & WP50 & W5 & G5 & G7 --> WP46
   classDef crit stroke-width:3px
   class WP01,WP02,WP07,WP18,WP20,WP25,WP39,WP46 crit
 ```
