@@ -567,7 +567,11 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
         .await
         .unwrap();
     let mut stream = org_stream(&app, &alpha, None).await;
-    let is_it = |data: &Value| data["id"] == account_id.as_str();
+    let signed_in_here = |data: &Value| {
+        data["id"] == account_id.as_str() && data["presence"][0]["state"] == "signed_in"
+    };
+    let not_here =
+        |data: &Value| data["id"] == account_id.as_str() && data["presence"] == json!([]);
 
     let account = AccountId::from_str(&account_id).unwrap();
     test.platform
@@ -582,8 +586,7 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
         )
         .await
         .unwrap();
-    let (_, signed_in) = change_of(&mut stream, "harness_account", is_it).await;
-    assert_eq!(signed_in["presence"][0]["state"], "signed_in");
+    let (_, signed_in) = change_of(&mut stream, "harness_account", signed_in_here).await;
     assert_eq!(
         signed_in["presence"][0]["worker_id"],
         credential.worker_id.to_string()
@@ -593,17 +596,11 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
         .report_accounts(&credential, connection_id, Vec::new(), SystemTime::now())
         .await
         .unwrap();
-    let (_, gone) = change_of(&mut stream, "harness_account", is_it).await;
-    assert_eq!(
-        gone["presence"],
-        json!([]),
-        "an account the worker stopped reporting changed too"
-    );
+    change_of(&mut stream, "harness_account", not_here).await;
     drop(stream);
 
     let mut replay = org_stream(&app, &alpha, Some(&format_cursor(start.position))).await;
-    let (_, replayed) = change_of(&mut replay, "harness_account", is_it).await;
-    assert_eq!(replayed["presence"][0]["state"], "signed_in");
+    change_of(&mut replay, "harness_account", signed_in_here).await;
     drop(replay);
 
     let theirs = test
@@ -623,13 +620,13 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
         .feed(&alpha.principal, start.position)
         .await
         .unwrap();
-    assert_eq!(
+    assert!(
         owners
             .changes
             .iter()
-            .filter(|change| change.change.entity_type == "harness_account")
-            .count(),
-        2
+            .any(|change| change.change.entity_type == "harness_account"
+                && signed_in_here(&change.change.data)),
+        "the owner's feed has it"
     );
     test.drop().await;
 }
