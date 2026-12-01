@@ -139,7 +139,7 @@ test("forwards resize and keyboard frames, renders binary output, and refetches 
   expect(emulator.write).toHaveBeenCalledWith(output);
   expect(screen.getByRole("alert").textContent).toContain("exited with code 9");
   expect(invalidate).toHaveBeenCalledWith({
-    queryKey: [...companyKey(new URL(session.origin), session), "accounts"],
+    queryKey: [...companyKey(new URL(session.origin), session), "worker-logins", "wrk_test"],
   });
   expect(cache.getMutationCache().getAll()).toEqual([]);
   expect(cache.getQueriesData({})).toEqual([]);

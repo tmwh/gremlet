@@ -207,6 +207,8 @@ export async function runIssueStream({
                     "workspace_policy",
                     "organization",
                     "worker",
+                    "harness_account",
+                    "organization_key",
                   ].includes(payload.entity_type)
                 ) {
                   void invalidateCompany();

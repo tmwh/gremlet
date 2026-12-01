@@ -450,66 +450,99 @@ acceptance(
   },
 );
 
-test("smoke/US-05.3 shows a personal worker online after pairing and reconnecting across a restart", async ({
-  page,
-  platform,
-}) => {
-  const api = await platform.setup();
-  const worker = platform.worker("paired");
-  const pairing = worker.pair();
-  await expect
-    .poll(() => pairing.stdout.includes("Pairing code:"), {
-      message: "Worker did not offer a code",
-    })
-    .toBe(true);
-  const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
-  const { id, hostname, owner_member_id } = await api("/v1/worker-pairings/confirm", {
-    method: "POST",
-    status: 201,
-    data: { code },
-  });
-  expect(owner_member_id).toBeTruthy();
-  await expect.poll(() => pairing.status).toBe(0);
-  let daemon = worker.run();
-  const connection = async () => (await worker.cli("status")).match(/connected \(([^)]+)\)/)?.[1];
-  const status = async () => (await api("/v1/workers")).items.find((worker) => worker.id === id);
-  await expect.poll(async () => (await status())?.status).toBe("online");
-  await expect.poll(connection).toBeTruthy();
-  await page.goto(`${platform.origin}/sign-in`);
-  await page.getByLabel("Email").fill(admin.email);
-  await page.getByLabel("Password", { exact: true }).fill(admin.password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(`${platform.origin}/issues`);
-  await page.goto(`${platform.origin}/workers/${id}`);
-  const details = page.getByRole("main");
-  await expect(details.getByRole("heading", { name: hostname, exact: true })).toBeVisible();
-  await expect(details.getByText("Your personal worker", { exact: true })).toBeVisible();
-  await expect(details.getByText("Online", { exact: true })).toBeVisible();
+acceptance(
+  "US-05.3",
+  "pairs a worker, keeps it connected across a platform restart, and removes it from the browser, all without a restart",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const worker = platform.worker("paired");
+    const pairing = worker.pair();
+    await expect
+      .poll(() => pairing.stdout.includes("Pairing code:"), {
+        message: "Worker did not offer a code",
+      })
+      .toBe(true);
+    const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
+    const { id, hostname, owner_member_id } = await api("/v1/worker-pairings/confirm", {
+      method: "POST",
+      status: 201,
+      data: { code },
+    });
+    expect(owner_member_id).toBeTruthy();
+    await expect.poll(() => pairing.status).toBe(0);
+    let daemon = worker.run();
+    const connection = async () => (await worker.cli("status")).match(/connected \(([^)]+)\)/)?.[1];
+    const status = async () => (await api("/v1/workers")).items.find((worker) => worker.id === id);
+    await expect.poll(async () => (await status())?.status).toBe("online");
+    await expect.poll(connection).toBeTruthy();
+    await page.goto(`${platform.origin}/sign-in`);
+    await page.getByLabel("Email").fill(admin.email);
+    await page.getByLabel("Password", { exact: true }).fill(admin.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(`${platform.origin}/issues`);
+    await page.goto(`${platform.origin}/workers/${id}`);
+    const details = page.getByRole("main");
+    await expect(details.getByRole("heading", { name: hostname, exact: true })).toBeVisible();
+    await expect(details.getByText("Your personal worker", { exact: true })).toBeVisible();
+    await expect(details.getByText("Online", { exact: true })).toBeVisible();
 
-  const beforeRestart = await connection();
-  await platform.restart();
-  await expect
-    .poll(async () => {
-      const after = await connection();
-      return Boolean(after && after !== beforeRestart);
-    })
-    .toBe(true);
-  await expect.poll(async () => (await status())?.status).toBe("online");
-  await page.reload();
-  await expect(details.getByText("Online", { exact: true })).toBeVisible();
+    const beforeRestart = await connection();
+    await platform.restart();
+    await expect
+      .poll(async () => {
+        const after = await connection();
+        return Boolean(after && after !== beforeRestart);
+      })
+      .toBe(true);
+    await expect.poll(async () => (await status())?.status).toBe("online");
+    await page.reload();
+    await expect(details.getByText("Online", { exact: true })).toBeVisible();
 
-  expect(await worker.cli("pause")).toMatch(/Availability:\s+paused/);
-  await expect.poll(async () => (await status())?.availability).toBe("paused");
-  expect(await worker.cli("resume")).toMatch(/Availability:\s+accepting/);
-  await expect.poll(async () => (await status())?.availability).toBe("accepting");
-  await worker.cli("drain");
-  await expect.poll(() => daemon.status).toBe(0);
-  await expect.poll(async () => (await status())?.status).toBe("offline");
-  daemon = worker.run();
-  await expect.poll(connection).toBeTruthy();
-  await worker.cli("stop");
-  await expect.poll(() => daemon.status).toBe(0);
-});
+    expect(await worker.cli("pause")).toMatch(/Availability:\s+paused/);
+    await expect.poll(async () => (await status())?.availability).toBe("paused");
+    expect(await worker.cli("resume")).toMatch(/Availability:\s+accepting/);
+    await expect.poll(async () => (await status())?.availability).toBe("accepting");
+    await worker.cli("drain");
+    await expect.poll(() => daemon.status).toBe(0);
+    await expect.poll(async () => (await status())?.status).toBe("offline");
+    daemon = worker.run();
+    await expect.poll(connection).toBeTruthy();
+
+    const second = platform.worker("added");
+    const added = second.pair();
+    await expect.poll(() => added.stdout.includes("Pairing code:")).toBe(true);
+    const { id: addedId } = await api("/v1/worker-pairings/confirm", {
+      method: "POST",
+      status: 201,
+      data: { code: added.stdout.match(/Pairing code: (\S+)/)[1] },
+    });
+    await expect.poll(() => added.status).toBe(0);
+    const addedDaemon = second.run();
+    await expect
+      .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === addedId)?.status)
+      .toBe("online");
+
+    await page.reload();
+    await expect(details.getByText("Online", { exact: true })).toBeVisible();
+    await details.getByRole("button", { name: "Remove worker", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: `Remove ${hostname}` });
+    await expect(dialog).toContainText("pair it again");
+    await dialog.getByRole("button", { name: "Remove worker", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(details.getByText("Revoked", { exact: true })).toBeVisible();
+    await expect(details.getByRole("button", { name: "Remove worker", exact: true })).toHaveCount(
+      0,
+    );
+    await expect.poll(() => daemon.status).toBeDefined();
+    expect((await status())?.revoked_at).toBeTruthy();
+    expect(
+      (await api("/v1/workers")).items.find((w) => w.id === addedId)?.status,
+      "removing one worker leaves the others connected",
+    ).toBe("online");
+    await second.cli("stop");
+    await expect.poll(() => addedDaemon.status).toBe(0);
+  },
+);
 
 test("smoke/US-07 signs a worker in through the sign-in terminal, stops using it on sign-out, and forbids unofficial clients", async ({
   platform,

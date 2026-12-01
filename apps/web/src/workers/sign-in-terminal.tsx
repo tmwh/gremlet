@@ -47,8 +47,10 @@ export function SignInTerminal({
     }
     const abort = new AbortController();
     const { signal } = abort;
-    const refreshAccounts = () =>
-      void cache.invalidateQueries({ queryKey: [...companyKey(instance, session), "accounts"] });
+    const refreshLogins = () =>
+      void cache.invalidateQueries({
+        queryKey: [...companyKey(instance, session), "worker-logins", workerId],
+      });
     let socket: WebSocket | undefined;
     let disposeTerminal: (() => void) | undefined;
 
@@ -135,8 +137,8 @@ export function SignInTerminal({
             const code = signInExit(data);
             setState(code === null ? { kind: "error" } : { kind: "exited", code });
             channel.close();
-            refreshAccounts();
-            if (code === 0) window.setTimeout(refreshAccounts, 600);
+            refreshLogins();
+            if (code === 0) window.setTimeout(refreshLogins, 600);
           }
         };
         channel.onclose = () => {
@@ -144,7 +146,7 @@ export function SignInTerminal({
           ended = true;
           terminal.options.disableStdin = true;
           setState({ kind: "error" });
-          refreshAccounts();
+          refreshLogins();
         };
       } catch {
         if (!signal.aborted) setState({ kind: "error" });

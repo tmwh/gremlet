@@ -1,0 +1,481 @@
+import { Button } from "@gremlet/ui/components/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@gremlet/ui/components/dialog";
+import { Input } from "@gremlet/ui/components/input";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useContext, useId, useRef, useState } from "react";
+import { ApiSessionContext } from "../api-session";
+import type { Worker } from "../company/workspace/queries";
+import {
+  type Harness,
+  harnessNames,
+  type Notice,
+  useLoginActions,
+  useOrganizationKeys,
+  useUnofficialLogins,
+  useWorkerLogins,
+  type WorkerLogin,
+} from "./login-queries";
+import { SignInTerminal } from "./sign-in-terminal";
+
+type Action =
+  | { kind: "sign-in" | "use"; harness: Harness }
+  | { kind: "terminal"; harness: Harness; provider: string }
+  | { kind: "stop"; login: WorkerLogin };
+
+const fieldClass =
+  "h-8 w-full rounded-lg border border-input bg-background px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
+
+export function WorkerLogins({ worker }: { worker: Worker }) {
+  const { t, i18n } = useLingui();
+  const session = useContext(ApiSessionContext);
+  const logins = useWorkerLogins(worker.id);
+  const keys = useOrganizationKeys();
+  const policy = useUnofficialLogins();
+  const api = useLoginActions();
+  const headingId = useId();
+  const returnFocus = useRef<HTMLElement>(null);
+  const [action, setAction] = useState<Action>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [stopped, setStopped] = useState("");
+  const time = new Intl.DateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" });
+  const shared = !worker.owner_member_id;
+  const canManage = shared
+    ? session?.role === "owner" || session?.role === "admin"
+    : worker.owner_member_id === session?.memberId;
+  const online = worker.status === "online" && !worker.revoked_at;
+  const harnesses = [
+    ...new Set<Harness>([
+      ...worker.harnesses.map(({ harness }) => harness),
+      ...(logins.data ?? []).map(({ harness }) => harness),
+    ]),
+  ];
+
+  function open(next: Action, trigger: HTMLElement) {
+    returnFocus.current = trigger;
+    setError("");
+    setStopped("");
+    setAction(next);
+  }
+
+  function describe(harness: Harness, login?: WorkerLogin) {
+    const limited = login?.limited_until && Date.parse(login.limited_until) > Date.now();
+    if (login && limited && login.limited_until)
+      return t`Limited until ${time.format(new Date(login.limited_until))}`;
+    if (login?.blocked === "unofficial_client_forbidden")
+      return t`Not used: this organization forbids subscription logins through unofficial clients`;
+    if (login?.state === "signed_in" && login.blocked === "needs_acknowledgement")
+      return t`Signed in on this computer · not used until its notice is acknowledged`;
+    if (login?.state === "signed_in") return t`Signed in · ${login.provider}`;
+    if (login?.state === "expired") return t`Sign-in expired`;
+    if (login?.state === "unknown") return t`Sign-in state unknown`;
+    const key = keys.data?.find((entry) => entry.harness === harness);
+    return key
+      ? t`Not signed in · runs use the organization's ${key.provider} API key`
+      : keys.isError
+        ? t`Not signed in`
+        : t`Not signed in · nothing can run`;
+  }
+
+  return (
+    <section aria-labelledby={headingId} className="space-y-3">
+      <div className="space-y-1">
+        <h2 id={headingId} className="font-display text-2xl tracking-tight">
+          <Trans>Harnesses and their logins</Trans>
+        </h2>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          {shared
+            ? t`Every team that runs here uses this worker's login for its harness.`
+            : t`Only the owner's runs use this worker's logins.`}{" "}
+          <Trans>
+            A login stays where the harness keeps it on this computer and also works outside
+            Gremlet.
+          </Trans>
+        </p>
+      </div>
+      {logins.isError ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-sm">
+            <Trans>Could not load this worker's logins.</Trans>
+          </p>
+          <Button variant="outline" size="sm" onClick={() => void logins.refetch()}>
+            <Trans>Try again</Trans>
+          </Button>
+        </div>
+      ) : logins.isPending ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          <Trans>Loading logins…</Trans>
+        </p>
+      ) : harnesses.length === 0 ? (
+        <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+          <Trans>This worker has not reported any harness.</Trans>
+        </p>
+      ) : (
+        <ul aria-label={t`Harnesses`} className="divide-y rounded-lg border bg-card">
+          {harnesses.map((harness) => {
+            const login = logins.data.find((entry) => entry.harness === harness);
+            const versions = worker.harnesses.find((entry) => entry.harness === harness)?.versions;
+            const forbidden =
+              login?.blocked === "unofficial_client_forbidden" ||
+              (harness === "oh_my_pi" && policy.data === "forbidden");
+            const usable = login?.state === "signed_in";
+            const name = harnessNames[harness];
+            return (
+              <li
+                key={harness}
+                aria-label={name}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-medium">
+                    {name}
+                    {versions?.length ? (
+                      <span className="ms-2 text-xs font-normal text-muted-foreground">
+                        {versions.join(", ")}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-sm wrap-anywhere">{describe(harness, login)}</p>
+                </div>
+                {canManage && (
+                  <div className="flex flex-wrap gap-1">
+                    {usable && login.blocked === "needs_acknowledgement" && !forbidden && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!online}
+                        onClick={(event) => open({ kind: "use", harness }, event.currentTarget)}
+                      >
+                        <Trans>Use this login</Trans>
+                      </Button>
+                    )}
+                    {!usable && !forbidden && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!online}
+                        onClick={(event) => open({ kind: "sign-in", harness }, event.currentTarget)}
+                      >
+                        <Trans>Sign in</Trans>
+                      </Button>
+                    )}
+                    {login && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(event) => open({ kind: "stop", login }, event.currentTarget)}
+                      >
+                        <Trans>Stop using</Trans>
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {canManage && !online && harnesses.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          <Trans>Signing in needs this worker online.</Trans>
+        </p>
+      )}
+      {!canManage && (
+        <p className="text-sm text-muted-foreground">
+          {shared
+            ? t`Owners and admins manage this worker's logins.`
+            : t`Only this worker's owner manages its logins.`}
+        </p>
+      )}
+      {stopped && (
+        <p role="status" className="text-sm">
+          {stopped}
+        </p>
+      )}
+      <Dialog
+        open={Boolean(action)}
+        onOpenChange={(next) => {
+          if (!next && !busy) setAction(undefined);
+        }}
+      >
+        <DialogContent
+          className={
+            action?.kind === "terminal"
+              ? "max-h-[90dvh] overflow-y-auto sm:max-w-3xl"
+              : "max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+          }
+          showCloseButton={!busy}
+          finalFocus={() => (returnFocus.current?.isConnected ? returnFocus.current : undefined)}
+        >
+          {(action?.kind === "sign-in" || action?.kind === "use") && (
+            <TermsStep
+              key={action.harness}
+              worker={worker}
+              harness={action.harness}
+              login={logins.data?.find((entry) => entry.harness === action.harness)}
+              use={action.kind === "use"}
+              onDone={async (login) => {
+                await api.refresh("worker-logins", worker.id);
+                setAction(
+                  login.state === "signed_in"
+                    ? undefined
+                    : { kind: "terminal", harness: login.harness, provider: login.provider },
+                );
+              }}
+            />
+          )}
+          {action?.kind === "terminal" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  <Trans>Sign in to {harnessNames[action.harness]}</Trans>
+                </DialogTitle>
+                <DialogDescription>
+                  <Trans>
+                    Complete the provider's sign-in on {worker.hostname}. The login stays where{" "}
+                    {harnessNames[action.harness]} always keeps it on that computer.
+                  </Trans>
+                </DialogDescription>
+              </DialogHeader>
+              <SignInTerminal
+                workerId={worker.id}
+                harness={action.harness}
+                provider={action.provider}
+              />
+            </>
+          )}
+          {action?.kind === "stop" && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  <Trans>Stop using this login</Trans>
+                </DialogTitle>
+                <DialogDescription>
+                  <Trans>
+                    Gremlet stops using the {harnessNames[action.login.harness]} login on{" "}
+                    {worker.hostname}. It stays signed in on that computer outside Gremlet.
+                  </Trans>
+                </DialogDescription>
+              </DialogHeader>
+              {error && (
+                <p role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+              <DialogFooter>
+                <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>
+                  <Trans>Cancel</Trans>
+                </DialogClose>
+                <Button
+                  variant="destructive"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError("");
+                    try {
+                      const result = await api.signOut({
+                        worker_id: worker.id,
+                        harness: action.login.harness,
+                      });
+                      setStopped(result.left_on_worker);
+                      setAction(undefined);
+                    } catch {
+                      setError(t`Could not stop using this login. Try again.`);
+                    } finally {
+                      setBusy(false);
+                      void api.refresh("worker-logins", worker.id);
+                    }
+                  }}
+                >
+                  <Trans>Stop using</Trans>
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
+function TermsStep({
+  worker,
+  harness,
+  login,
+  use,
+  onDone,
+}: {
+  worker: Worker;
+  harness: Harness;
+  login?: WorkerLogin;
+  use: boolean;
+  onDone: (login: WorkerLogin) => Promise<void>;
+}) {
+  const { t } = useLingui();
+  const api = useLoginActions();
+  const confirmationId = useId();
+  const [provider, setProvider] = useState(
+    login?.provider ?? (harness === "oh_my_pi" ? "" : undefined),
+  );
+  const [notice, setNotice] = useState<Notice | undefined>(login?.notice);
+  const [read, setRead] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const risk = notice?.kind === "risk";
+  const confirmed = read && (!risk || confirmation === notice?.confirmation);
+  const name = harnessNames[harness];
+
+  async function run(step: () => Promise<void>, failure: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await step();
+    } catch {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!notice) {
+    return (
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(async () => {
+            setNotice(await api.notice({ worker_id: worker.id, harness, provider }));
+          }, t`Could not load the provider's notice. Try again.`);
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            <Trans>Sign in to {name}</Trans>
+          </DialogTitle>
+          <DialogDescription>
+            <Trans>Read the provider's notice before {worker.hostname} uses a login.</Trans>
+          </DialogDescription>
+        </DialogHeader>
+        {harness === "oh_my_pi" && (
+          <label className="grid gap-1.5">
+            <span>
+              <Trans>Provider</Trans>
+            </span>
+            <select
+              className={fieldClass}
+              value={provider}
+              disabled={busy}
+              required
+              onChange={(event) => setProvider(event.currentTarget.value)}
+            >
+              <option value="" disabled>
+                {t`Choose a provider`}
+              </option>
+              <option value="anthropic">Anthropic</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </label>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>
+            <Trans>Cancel</Trans>
+          </DialogClose>
+          <Button type="submit" disabled={busy || provider === ""}>
+            <Trans>Read the notice</Trans>
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+  }
+
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!confirmed) return;
+        void run(async () => {
+          const acknowledged = await api.acknowledge({
+            worker_id: worker.id,
+            harness,
+            provider,
+            notice_version: notice.version,
+            confirmation: risk ? confirmation : undefined,
+          });
+          await onDone(acknowledged);
+        }, t`Could not acknowledge the notice. Check whether it has changed and try again.`);
+      }}
+    >
+      <DialogHeader>
+        <DialogTitle>{risk ? t`Provider risk warning` : t`Provider terms`}</DialogTitle>
+        <DialogDescription>{t`${name} on ${worker.hostname} · Notice version ${notice.version}`}</DialogDescription>
+      </DialogHeader>
+      <p className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap">{notice.text}</p>
+      <p className="text-sm text-muted-foreground">
+        <Trans>
+          Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on
+          this computer, and it also works outside Gremlet.
+        </Trans>
+      </p>
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="mt-0.5 accent-primary"
+          checked={read}
+          disabled={busy}
+          onChange={(event) => setRead(event.currentTarget.checked)}
+        />
+        <span>
+          <Trans>I have read the provider's terms.</Trans>
+        </span>
+      </label>
+      {risk && (
+        <div className="grid gap-1.5">
+          <label htmlFor={confirmationId}>
+            <Trans>Provider confirmation</Trans>
+          </label>
+          <Input
+            id={confirmationId}
+            aria-describedby={`${confirmationId}-hint`}
+            value={confirmation}
+            disabled={busy}
+            onChange={(event) => setConfirmation(event.currentTarget.value)}
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+          <span id={`${confirmationId}-hint`} className="text-xs text-muted-foreground">
+            {t`Type ${notice.confirmation ?? provider} exactly to accept the risk.`}
+          </span>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>
+          <Trans>Cancel</Trans>
+        </DialogClose>
+        <Button type="submit" disabled={busy || !confirmed}>
+          {use ? t`Use this login` : t`Continue to sign-in`}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

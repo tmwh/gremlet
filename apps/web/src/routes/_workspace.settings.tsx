@@ -6,6 +6,7 @@ import { getInstanceUrl } from "../instance-config";
 import { SecretSettings } from "../secrets/secret-settings";
 import { SurfacePage } from "../surface-page";
 import { surfaces } from "../surfaces";
+import { OrganizationKeys, UnofficialClientSettings } from "../workers/organization-keys";
 
 export const Route = createFileRoute("/_workspace/settings")({
   component: SettingsPage,
@@ -20,6 +21,8 @@ function SettingsPage() {
           <div className="space-y-4">
             <SecretSettings scope={{ kind: "member" }} />
             <SecretSettings scope={{ kind: "organization" }} />
+            <OrganizationKeys />
+            <UnofficialClientSettings />
           </div>
         )}
       </SurfacePage>
