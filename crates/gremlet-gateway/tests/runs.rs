@@ -1262,6 +1262,14 @@ async fn us_19_3_writing_teams_take_turns_on_the_shared_checkout_through_the_gat
     };
     let core = team("Core").await;
     let web = team("Web").await;
+    call(
+        &platform,
+        &org,
+        "account.create",
+        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
+            "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
 
     let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
