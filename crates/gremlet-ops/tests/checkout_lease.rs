@@ -131,7 +131,10 @@ async fn us_19_3_a_second_writing_team_waits_for_the_shared_checkout() {
 
     let assigned = w.assigned();
     assert!(assigned.contains(&first), "{assigned:?}");
-    assert!(assigned.contains(&third), "a team without write access takes no lease");
+    assert!(
+        assigned.contains(&third),
+        "a team without write access takes no lease"
+    );
     assert!(!assigned.contains(&second), "{assigned:?}");
     let waiting = w.run(&second).await;
     assert_eq!(waiting["state"], "queued");
@@ -172,7 +175,11 @@ async fn us_19_3_a_second_writing_team_waits_for_the_shared_checkout() {
     assert_eq!(refused["blocked_reason"], "checkout_busy");
     let again = w.issue("Speed up the parser", &core).await;
     w.pass().await;
-    assert_eq!(w.run(&second).await["state"], "starting", "the oldest run goes first");
+    assert_eq!(
+        w.run(&second).await["state"],
+        "starting",
+        "the oldest run goes first"
+    );
     assert_eq!(w.run(&again).await["blocked_by_issue_id"], second.as_str());
     w.test.drop().await;
 }
@@ -189,6 +196,9 @@ async fn the_worktree_mode_takes_no_lease() {
     let second = w.issue("Restyle the buttons", &web).await;
     w.pass().await;
     let assigned = w.assigned();
-    assert!(assigned.contains(&first) && assigned.contains(&second), "{assigned:?}");
+    assert!(
+        assigned.contains(&first) && assigned.contains(&second),
+        "{assigned:?}"
+    );
     w.test.drop().await;
 }

@@ -95,18 +95,16 @@ impl Fixture {
         }
     }
 
-    async fn admit(
-        &self,
-        spec: &v1::WorkspaceSpec,
-        in_use: &[&str],
-    ) -> Result<(), PrepareError> {
+    async fn admit(&self, spec: &v1::WorkspaceSpec, in_use: &[&str]) -> Result<(), PrepareError> {
         let in_use: BTreeSet<String> = in_use.iter().map(|s| (*s).to_owned()).collect();
         self.preparer.admit(&self.runtime, spec, &in_use).await
     }
 
     /// Admit and prepare; returns the workspace root the harness would start in.
     async fn ready(&self, spec: &v1::WorkspaceSpec, in_use: &[&str]) -> PathBuf {
-        self.admit(spec, in_use).await.expect("the checkout is free");
+        self.admit(spec, in_use)
+            .await
+            .expect("the checkout is free");
         let handle = self
             .preparer
             .prepare(&self.runtime, spec)
@@ -165,7 +163,9 @@ fn state_of(dir: &Path) -> (String, String, String, BTreeMap<String, Vec<u8>>) {
         }
     }
     (
-        git(dir, &["rev-parse", "--symbolic-full-name", "HEAD"]) + " " + &git(dir, &["rev-parse", "HEAD"]),
+        git(dir, &["rev-parse", "--symbolic-full-name", "HEAD"])
+            + " "
+            + &git(dir, &["rev-parse", "HEAD"]),
         git(dir, &["status", "--porcelain", "--ignored"]),
         git(dir, &["stash", "list"]),
         files,
@@ -316,7 +316,10 @@ async fn an_existing_checkout_with_the_members_own_work_is_refused_and_untouched
         .unwrap_err();
     assert_eq!(refused.blocked_reason(), v1::BlockedReason::CheckoutDirty);
     let message = refused.to_string();
-    assert!(message.contains("README.md") && message.contains("todo.txt"), "{message}");
+    assert!(
+        message.contains("README.md") && message.contains("todo.txt"),
+        "{message}"
+    );
     assert_eq!(state_of(&member), before);
 
     git(&member, &["checkout", "--quiet", "--", "README.md"]);
@@ -390,14 +393,20 @@ async fn an_existing_checkout_is_given_back_as_the_member_left_it() {
         "a holder that still runs keeps the checkout"
     );
 
-    fixture.preparer.settle(&fixture.runtime, &BTreeSet::new()).await;
+    fixture
+        .preparer
+        .settle(&fixture.runtime, &BTreeSet::new())
+        .await;
     assert_eq!(state_of(&member), before);
     assert!(git(&member, &["for-each-ref", "refs/gremlet/parked"]).contains("ws-1"));
 
     fixture.ready(&fixture.spec("ws-1", existing()), &[]).await;
     assert_eq!(read(&member.join("README.md")), "the agent's edit\n");
     assert_eq!(read(&member.join("agent.txt")), "the agent's notes\n");
-    fixture.preparer.settle(&fixture.runtime, &BTreeSet::new()).await;
+    fixture
+        .preparer
+        .settle(&fixture.runtime, &BTreeSet::new())
+        .await;
     assert_eq!(state_of(&member), before);
 
     let report = fixture.preparer.report(&BTreeSet::new()).await;

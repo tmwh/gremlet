@@ -8053,6 +8053,17 @@
             "minimum": 0,
             "type": "integer"
           },
+          "blocked_by_issue_id": {
+            "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "blocked_reason": {
             "anyOf": [
               {
@@ -8091,6 +8102,21 @@
                   {
                     "const": "workspace_limit",
                     "description": "The worker refused it: the project is at its workspace limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "checkout_busy",
+                    "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                    "type": "string"
+                  },
+                  {
+                    "const": "checkout_dirty",
+                    "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "checkout_unfinished",
+                    "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
                     "type": "string"
                   }
                 ]
@@ -8348,6 +8374,17 @@
                   "minimum": 0,
                   "type": "integer"
                 },
+                "blocked_by_issue_id": {
+                  "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "blocked_reason": {
                   "anyOf": [
                     {
@@ -8386,6 +8423,21 @@
                         {
                           "const": "workspace_limit",
                           "description": "The worker refused it: the project is at its workspace limit.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "checkout_busy",
+                          "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                          "type": "string"
+                        },
+                        {
+                          "const": "checkout_dirty",
+                          "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "checkout_unfinished",
+                          "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
                           "type": "string"
                         }
                       ]
@@ -8760,6 +8812,17 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "blocked_by_issue_id": {
+                "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "blocked_reason": {
                 "anyOf": [
                   {
@@ -8798,6 +8861,21 @@
                       {
                         "const": "workspace_limit",
                         "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
                         "type": "string"
                       }
                     ]
@@ -11643,6 +11721,17 @@
                 "minimum": 0,
                 "type": "integer"
               },
+              "blocked_by_issue_id": {
+                "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "blocked_reason": {
                 "anyOf": [
                   {
@@ -11681,6 +11770,21 @@
                       {
                         "const": "workspace_limit",
                         "description": "The worker refused it: the project is at its workspace limit.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_busy",
+                        "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_dirty",
+                        "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "checkout_unfinished",
+                        "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
                         "type": "string"
                       }
                     ]
@@ -13399,6 +13503,35 @@
                     "string",
                     "null"
                   ]
+                },
+                "workspace_modes": {
+                  "description": "The workspace modes the worker can make, from the features of its last connection\n(section 7.7): `worktree` always, `shared` and `existing` when the worker said so.",
+                  "items": {
+                    "description": "How an issue's workspace is made.",
+                    "oneOf": [
+                      {
+                        "const": "worktree",
+                        "description": "A git worktree per issue from the worker's one mirror of the repository. The default.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "clone",
+                        "description": "A clone per issue in a container that borrows the worker's objects.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "shared",
+                        "description": "One checkout per project and worker, taken by one writing team at a time.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "existing",
+                        "description": "A member's own checkout on a personal worker, used like the shared one.",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "array"
                 }
               },
               "required": [
@@ -13410,7 +13543,8 @@
                 "key_fingerprint",
                 "status",
                 "availability",
-                "created_at"
+                "created_at",
+                "workspace_modes"
               ],
               "type": "object"
             },
@@ -13487,6 +13621,13 @@
             "items": {
               "description": "A project repository a worker holds, as its heartbeats report it.",
               "properties": {
+                "checkout_path": {
+                  "description": "Set when the worker uses a member's existing checkout of the repository, registered on\nthe machine by its owner: the path it is used at, as it is, with no mirror.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "clone_millis": {
                   "description": "How long the mirror's first fetch took, in milliseconds: the estimate for a worker that\nmust fetch it.",
                   "format": "uint64",

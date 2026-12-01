@@ -127,6 +127,7 @@ async fn report(test: &TestPlatform, worker: WorkerId, accounts: Vec<AccountRepo
             at: SystemTime::now(),
             worker_version: "0.0.0".to_owned(),
             availability: WorkerAvailability::Accepting,
+            features: Vec::new(),
         },
     )
     .await

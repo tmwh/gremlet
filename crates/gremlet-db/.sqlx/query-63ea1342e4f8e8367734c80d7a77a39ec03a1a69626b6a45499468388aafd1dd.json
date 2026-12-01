@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE run SET state = 'queued', current_attempt = current_attempt - 1, blocked_reason = $3,\n                blocked_by_issue_id = NULL\n            WHERE id = $1 AND state = 'starting' AND current_attempt = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63ea1342e4f8e8367734c80d7a77a39ec03a1a69626b6a45499468388aafd1dd"
+}

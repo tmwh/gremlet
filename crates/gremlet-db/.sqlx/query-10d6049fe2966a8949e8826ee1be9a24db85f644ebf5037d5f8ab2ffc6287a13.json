@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT wr.worker_id, pr.id AS repository_id, wr.remote_url, wr.fetch_shape AS fetch, wr.size_bytes,\n                wr.last_fetch_at, wr.clone_millis, wr.warm_checkout, wr.updated_at\n            FROM worker_repository wr\n            JOIN project_repository pr ON pr.remote_url = wr.remote_url\n            WHERE pr.project_id = $1\n              AND ($2::uuid IS NULL OR wr.worker_id = $2)\n            ORDER BY pr.created_at, pr.id, wr.worker_id\n            ",
+  "query": "\n            SELECT wr.worker_id, pr.id AS repository_id, wr.remote_url, wr.fetch_shape AS fetch, wr.size_bytes,\n                wr.last_fetch_at, wr.clone_millis, wr.warm_checkout, wr.checkout_path, wr.updated_at\n            FROM worker_repository wr\n            JOIN project_repository pr ON pr.remote_url = wr.remote_url\n            WHERE pr.project_id = $1\n              AND ($2::uuid IS NULL OR wr.worker_id = $2)\n            ORDER BY pr.created_at, pr.id, wr.worker_id\n            ",
   "describe": {
     "columns": [
       {
@@ -93,6 +93,17 @@
       },
       {
         "ordinal": 8,
+        "name": "checkout_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker_repository",
+            "name": "checkout_path"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -118,8 +129,9 @@
       true,
       false,
       false,
+      true,
       false
     ]
   },
-  "hash": "3f07923647345b896e1dced306538ab523924537450da15ee045b6192797c9b8"
+  "hash": "10d6049fe2966a8949e8826ee1be9a24db85f644ebf5037d5f8ab2ffc6287a13"
 }

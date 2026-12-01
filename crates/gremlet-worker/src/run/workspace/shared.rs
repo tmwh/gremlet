@@ -173,7 +173,9 @@ pub(super) struct SharedCheckout {
 }
 
 fn handle(key: &str) -> WorkspaceHandle {
-    WorkspaceHandle { key: key.to_owned() }
+    WorkspaceHandle {
+        key: key.to_owned(),
+    }
 }
 
 fn checkout_key(project_id: &str, mode: Mode) -> String {
@@ -232,7 +234,10 @@ async fn current_head(dir: &Path) -> Result<String, PrepareError> {
     if let Ok(name) = git_output(dir, &["symbolic-ref", "--quiet", "HEAD"]).await {
         return Ok(name.trim().to_owned());
     }
-    Ok(git_output(dir, &["rev-parse", "HEAD"]).await?.trim().to_owned())
+    Ok(git_output(dir, &["rev-parse", "HEAD"])
+        .await?
+        .trim()
+        .to_owned())
 }
 
 /// Switch a clean checkout to an issue's branch, making it when it does not exist: from the
@@ -247,7 +252,11 @@ async fn switch_to(dir: &Path, branch: &str, base_ref: &str) -> Result<(), Prepa
     } else {
         resolve_base(dir, base_ref).await
     };
-    git(dir, &["switch", "--quiet", "--no-track", "-c", branch, &base]).await
+    git(
+        dir,
+        &["switch", "--quiet", "--no-track", "-c", branch, &base],
+    )
+    .await
 }
 
 /// Switch a checkout back to where it was: a branch, or a detached commit.
@@ -276,7 +285,10 @@ async fn set_sparse(dir: &Path, paths: &[String]) -> Result<(), PrepareError> {
 
 impl PlainWorktrees {
     /// The member's checkout of every repository of the workspace.
-    fn member_dirs(&self, checkouts: &[Checkout]) -> Result<BTreeMap<String, PathBuf>, PrepareError> {
+    fn member_dirs(
+        &self,
+        checkouts: &[Checkout],
+    ) -> Result<BTreeMap<String, PathBuf>, PrepareError> {
         let registered = registered_checkouts(&self.root);
         checkouts
             .iter()
@@ -304,7 +316,12 @@ impl PlainWorktrees {
         if shared.existing {
             return shared.dirs.get(&checkout.url).cloned();
         }
-        Some(runtime.paths(&handle(&shared.key)).outside.join(&checkout.path))
+        Some(
+            runtime
+                .paths(&handle(&shared.key))
+                .outside
+                .join(&checkout.path),
+        )
     }
 
     /// Park the holder of a project's checkout: save its work, reset and clean the tree of
@@ -393,7 +410,10 @@ impl PlainWorktrees {
         let limits = Limits::of(spec.policy.as_ref());
         state.projects.insert(project_id.to_owned(), limits);
         let id = spec.workspace_id.as_str();
-        let holder = state.checkouts.get(project_id).and_then(|c| c.holder.clone());
+        let holder = state
+            .checkouts
+            .get(project_id)
+            .and_then(|c| c.holder.clone());
         if let Some(holder) = holder.filter(|h| h != id) {
             if in_use.contains(&holder) {
                 return Err(PrepareError::CheckoutBusy {
@@ -421,9 +441,10 @@ impl PlainWorktrees {
             }
             return Ok(());
         }
-        let present = state.checkouts.get(project_id).is_some_and(|c| {
-            !c.existing && runtime.paths(&handle(&c.key)).outside.exists()
-        });
+        let present = state
+            .checkouts
+            .get(project_id)
+            .is_some_and(|c| !c.existing && runtime.paths(&handle(&c.key)).outside.exists());
         if present {
             self.save(&state).await;
             return Ok(());

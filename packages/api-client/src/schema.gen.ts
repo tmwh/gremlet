@@ -2554,6 +2554,8 @@ export interface components {
              * @description The number of the current placement on a worker; 0 before the first.
              */
             attempt: number;
+            /** @description With `checkout_busy`: the issue whose run holds the project's one checkout on the worker. */
+            blocked_by_issue_id?: components["schemas"]["IssueId"] | null;
             /** @description Why a queued run has not started. Null when nothing stops it. */
             blocked_reason?: components["schemas"]["RunBlockedReason"] | null;
             /**
@@ -2631,7 +2633,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */
@@ -3570,6 +3572,11 @@ export interface components {
             status: components["schemas"]["WorkerStatus"];
             /** @description The worker program's version at its last connection. */
             worker_version?: string | null;
+            /**
+             * @description The workspace modes the worker can make, from the features of its last connection
+             *     (section 7.7): `worktree` always, `shared` and `existing` when the worker said so.
+             */
+            workspace_modes: components["schemas"]["WorkspaceMode"][];
         };
         /** @description Whether a worker takes new runs, as its host set it (section 12.5). */
         WorkerAvailability: "accepting" | "paused" | "draining";
@@ -3612,6 +3619,11 @@ export interface components {
         };
         /** @description A project repository a worker holds, as its heartbeats report it. */
         WorkerRepository: {
+            /**
+             * @description Set when the worker uses a member's existing checkout of the repository, registered on
+             *     the machine by its owner: the path it is used at, as it is, with no mirror.
+             */
+            checkout_path?: string | null;
             /**
              * Format: uint64
              * @description How long the mirror's first fetch took, in milliseconds: the estimate for a worker that

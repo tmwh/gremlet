@@ -493,6 +493,11 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("sign-in terminal");
+    let holder = tenant
+        .take_checkout_lease(worker_id, project, issue.id, run.id)
+        .await
+        .expect("checkout lease");
+    assert_eq!(holder, None, "the lease is free");
     tenant
         .insert_trigger(&NewTrigger {
             id: Uuid::now_v7(),

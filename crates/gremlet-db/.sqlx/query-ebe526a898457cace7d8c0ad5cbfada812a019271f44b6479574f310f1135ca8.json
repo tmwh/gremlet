@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1\n              AND ($2::uuid IS NULL OR w.id < $2)\n            ORDER BY w.id DESC\n            LIMIT $3\n            ",
+  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,\n                w.features\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1\n              AND ($2::uuid IS NULL OR w.id < $2)\n            ORDER BY w.id DESC\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -189,6 +189,17 @@
             "name": "disconnected_at"
           }
         }
+      },
+      {
+        "ordinal": 17,
+        "name": "features",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "features"
+          }
+        }
       }
     ],
     "parameters": {
@@ -215,8 +226,9 @@
       true,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "a583b964005079ca3aab2d8af2d4cbacd426469264f1c575541a86529fd728ba"
+  "hash": "ebe526a898457cace7d8c0ad5cbfada812a019271f44b6479574f310f1135ca8"
 }

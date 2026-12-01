@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            FROM run WHERE state = 'queued' AND stop_reason IS NULL\n            ORDER BY started_at, id\n            LIMIT $1\n            ",
+  "query": "\n            UPDATE run SET state = 'starting', current_attempt = current_attempt + 1, blocked_reason = NULL,\n                blocked_by_issue_id = NULL\n            WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -93,6 +93,17 @@
       },
       {
         "ordinal": 8,
+        "name": "blocked_by_issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "blocked_by_issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "current_attempt",
         "type_info": "Int4",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "outcome",
         "type_info": "Text",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "outcome_detail",
         "type_info": "Text",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "note",
         "type_info": "Text",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "started_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "ended_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -160,7 +171,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -172,6 +183,7 @@
       true,
       true,
       true,
+      true,
       false,
       true,
       true,
@@ -180,5 +192,5 @@
       true
     ]
   },
-  "hash": "984088820e8846c500ac057ebf4e7fc6c6450a824e18b3955eb2f64e6ee68c14"
+  "hash": "12d8f423d1371b6ea452fe0e339f58afbf212783bf4e6cf534b3b6df255fe316"
 }

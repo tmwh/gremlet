@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO checkout_lease (org_id, worker_id, project_id, issue_id, run_id)\n                VALUES ($1, $2, $3, $4, $5)\n                ON CONFLICT (worker_id, project_id) DO UPDATE\n                    SET run_id = excluded.run_id, acquired_at = clock_timestamp()\n                    WHERE checkout_lease.issue_id = excluded.issue_id\n                RETURNING issue_id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "checkout_lease",
+            "name": "issue_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7c837138ca038055c9d93de48fe6a7cd767d5b2eaab63838158cc31eef719c6c"
+}

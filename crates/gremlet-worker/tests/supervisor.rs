@@ -1229,7 +1229,6 @@ async fn us_08_4_a_project_at_its_limit_refuses_with_a_named_cause() {
     platform.ended("run-1").await;
 }
 
-
 /// W4, existing mode, through a whole run: the team works in a member's own checkout on the
 /// issue's branch, and once the run ends the member's branch, ignored files, and stash are as
 /// they were. A later assignment while the member has an uncommitted change is refused with a
@@ -1278,19 +1277,31 @@ async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
     let on_feature = || git(&member, &["branch", "--show-current"]) == "feature";
     let mut platform = Platform::new(fixture.supervisor());
     platform
-        .send("cmd-1", platform_frame::Frame::Assign(in_member("run-1", "first")))
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(in_member("run-1", "first")),
+        )
         .await;
     assert_eq!(platform.ended("run-1").await.reason, "completed");
     wait_for(on_feature).await;
     assert!(!member.join("notes.txt").exists());
-    assert_eq!(std::fs::read_to_string(member.join(".env")).unwrap(), "TOKEN=local\n");
+    assert_eq!(
+        std::fs::read_to_string(member.join(".env")).unwrap(),
+        "TOKEN=local\n"
+    );
     assert_eq!(git(&member, &["stash", "list"]).lines().count(), 1);
     assert_eq!(git(&member, &["status", "--porcelain"]), "");
-    assert_eq!(std::fs::read_to_string(member.join("README.md")).unwrap(), "hello\n");
+    assert_eq!(
+        std::fs::read_to_string(member.join("README.md")).unwrap(),
+        "hello\n"
+    );
 
     std::fs::write(member.join("README.md"), "the member's own edit\n").unwrap();
     platform
-        .send("cmd-2", platform_frame::Frame::Assign(in_member("run-2", "second")))
+        .send(
+            "cmd-2",
+            platform_frame::Frame::Assign(in_member("run-2", "second")),
+        )
         .await;
     let refused = platform
         .until(|f| match f {
@@ -1323,5 +1334,8 @@ async fn a_members_existing_checkout_survives_a_full_run_and_a_refused_run() {
         .await;
     wait_for(on_feature).await;
     assert_eq!(git(&member, &["status", "--porcelain"]), "");
-    assert_eq!(std::fs::read_to_string(member.join(".env")).unwrap(), "TOKEN=local\n");
+    assert_eq!(
+        std::fs::read_to_string(member.join(".env")).unwrap(),
+        "TOKEN=local\n"
+    );
 }

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE worker\n            SET status = 'online', connection_id = $2, gateway_replica = $3, worker_version = $4,\n                connected_at = $5, last_seen_at = $5, disconnected_at = NULL, availability = $6,\n                features = $7\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b4163dc3f147d06264da426a37e9aed85033775670b9bb929ce1625b2db83624"
+}
