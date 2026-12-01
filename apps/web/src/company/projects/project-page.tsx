@@ -1,12 +1,23 @@
 import { Button, buttonVariants } from "@gremlet/ui/components/button";
-import { Trans } from "@lingui/react/macro";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useProject, useTeams } from "../queries";
+import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeamTree } from "./project-team-tree";
 
-export function ProjectPage({ projectId }: { projectId: string }) {
+export function ProjectPage({
+  projectId,
+  tab,
+  onTabChange,
+}: {
+  projectId: string;
+  tab: "teams" | "workspace";
+  onTabChange: (tab: "teams" | "workspace") => void;
+}) {
+  const { t } = useLingui();
   const project = useProject(projectId);
   const teams = useTeams(projectId);
 
@@ -33,32 +44,54 @@ export function ProjectPage({ projectId }: { projectId: string }) {
               </dd>
             </dl>
           </header>
-          <section className="space-y-4 border-t pt-6">
-            <div>
-              <h2 className="font-display text-2xl tracking-tight">
-                <Trans>Teams</Trans>
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                <Trans>Teams are listed in reporting order.</Trans>
-              </p>
+          <Tabs
+            key={projectId}
+            value={tab}
+            onValueChange={(value) => {
+              if (value === "teams" || value === "workspace") onTabChange(value);
+            }}
+            className="gap-5"
+          >
+            <div className="border-b">
+              <TabsList variant="line" aria-label={t`Project sections`}>
+                <TabsTrigger value="teams" className="px-3">
+                  <Trans>Teams</Trans>
+                </TabsTrigger>
+                <TabsTrigger value="workspace" className="px-3">
+                  <Trans>Workspace</Trans>
+                </TabsTrigger>
+              </TabsList>
             </div>
-            {teams.data ? (
-              <ProjectTeamTree teams={teams.data} />
-            ) : teams.isError ? (
-              <div className="flex flex-wrap items-center gap-3">
-                <p role="alert" className="text-sm text-muted-foreground">
-                  <Trans>Could not load teams.</Trans>
+            <TabsContent value="teams" className="space-y-4">
+              <div>
+                <h2 className="font-display text-2xl tracking-tight">
+                  <Trans>Teams</Trans>
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  <Trans>Teams are listed in reporting order.</Trans>
                 </p>
-                <Button variant="outline" onClick={() => void teams.refetch()}>
-                  <Trans>Try again</Trans>
-                </Button>
               </div>
-            ) : (
-              <p role="status" className="text-sm text-muted-foreground">
-                <Trans>Loading teams…</Trans>
-              </p>
-            )}
-          </section>
+              {teams.data ? (
+                <ProjectTeamTree teams={teams.data} />
+              ) : teams.isError ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="alert" className="text-sm text-muted-foreground">
+                    <Trans>Could not load teams.</Trans>
+                  </p>
+                  <Button variant="outline" onClick={() => void teams.refetch()}>
+                    <Trans>Try again</Trans>
+                  </Button>
+                </div>
+              ) : (
+                <p role="status" className="text-sm text-muted-foreground">
+                  <Trans>Loading teams…</Trans>
+                </p>
+              )}
+            </TabsContent>
+            <TabsContent value="workspace">
+              <ProjectWorkspace project={project.data} />
+            </TabsContent>
+          </Tabs>
         </>
       ) : project.isError ? (
         <div className="flex flex-wrap items-center gap-3">

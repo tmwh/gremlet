@@ -17,6 +17,35 @@ msgstr "{0, plural, one {# unread comment} other {# unread comments}}"
 msgid "{0, plural, one {# unread mention} other {# unread mentions}}"
 msgstr "{0, plural, one {# unread mention} other {# unread mentions}}"
 
+#. placeholder {0}: i18n.number(diskBudget.value / 1_000_000_000, { maximumFractionDigits: 9 })
+#: src/company/workspace/policy-values.tsx:84
+msgid "{0} GB"
+msgstr "{0} GB"
+
+#. placeholder {0}: i18n.number(coldWait.value)
+#: src/company/workspace/policy-values.tsx:101
+msgid "{0} seconds"
+msgstr "{0} seconds"
+
+#. placeholder {0}: i18n.number(repo.fetch_depth)
+#: src/company/workspace/project-workspace.tsx:472
+msgid "{name} commits kept: {0}"
+msgstr "{name} commits kept: {0}"
+
+#: src/company/workspace/policy-editor.tsx:311
+msgid "{name} must be a whole number between {min} and {max}."
+msgstr "{name} must be a whole number between {min} and {max}."
+
+#. placeholder {0}: list.format(repo.sparse_paths)
+#: src/company/workspace/project-workspace.tsx:477
+msgid "{name} paths: {0}"
+msgstr "{name} paths: {0}"
+
+#. placeholder {0}: t(fetchLabels[repo.fetch])
+#: src/company/workspace/project-workspace.tsx:468
+msgid "{name}: {0}"
+msgstr "{name}: {0}"
+
 #: src/company/projects/project-summary.tsx:46
 msgid "{teamCount, plural, one {# team} other {# teams}}"
 msgstr "{teamCount, plural, one {# team} other {# teams}}"
@@ -25,13 +54,25 @@ msgstr "{teamCount, plural, one {# team} other {# teams}}"
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
-#: src/company/teams/team-settings.tsx:334
+#: src/company/workspace/policy-values.tsx:12
+msgid "A clone per issue, in a container"
+msgstr "A clone per issue, in a container"
+
+#: src/company/teams/team-settings.tsx:343
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
+
+#: src/company/workspace/policy-values.tsx:14
+msgid "A member’s existing checkout"
+msgstr "A member’s existing checkout"
 
 #: src/design-reference.tsx:447
 msgid "A sample list of team assignments."
 msgstr "A sample list of team assignments."
+
+#: src/company/workspace/policy-values.tsx:11
+msgid "A worktree per issue"
+msgstr "A worktree per issue"
 
 #: src/design-reference.tsx:285
 msgid "About this issue"
@@ -69,7 +110,7 @@ msgstr "Add a project before creating an issue."
 msgid "Add subagent"
 msgstr "Add subagent"
 
-#: src/company/teams/team-settings.tsx:333
+#: src/company/teams/team-settings.tsx:342
 msgid "Additional settings"
 msgstr "Additional settings"
 
@@ -81,9 +122,13 @@ msgstr "Administrator"
 msgid "Advanced filters"
 msgstr "Advanced filters"
 
-#: src/company/teams/team-settings.tsx:309
+#: src/company/teams/team-settings.tsx:318
 msgid "Advanced settings"
 msgstr "Advanced settings"
+
+#: src/company/workspace/policy-editor.tsx:76
+msgid "After this wait, a worker that has to fetch the repository can be used."
+msgstr "After this wait, a worker that has to fetch the repository can be used."
 
 #: src/design-reference.tsx:514
 msgid "Agent"
@@ -141,13 +186,25 @@ msgstr "Another member by ID"
 msgid "Any member"
 msgstr "Any member"
 
-#: src/company/projects/project-page.tsx:32
+#: src/company/workspace/project-workspace.tsx:419
+msgid "Any team"
+msgstr "Any team"
+
+#: src/company/workspace/project-workspace.tsx:419
+msgid "Any worker"
+msgstr "Any worker"
+
+#: src/company/projects/project-page.tsx:43
 msgid "Any worker pool"
 msgstr "Any worker pool"
 
 #: src/theme-menu.tsx:38
 msgid "Appearance"
 msgstr "Appearance"
+
+#: src/company/workspace/policy-editor.tsx:414
+msgid "Applies to workspaces made from now on. Existing ones stay as they are until their issue closes."
+msgstr "Applies to workspaces made from now on. Existing ones stay as they are until their issue closes."
 
 #: src/issues/list-filters.tsx:229
 msgid "Apply filters"
@@ -187,6 +244,10 @@ msgstr "Assigned to me"
 msgid "Assigned to Operations."
 msgstr "Assigned to Operations."
 
+#: src/company/workspace/policy-editor.tsx:55
+msgid "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
+msgstr "At the limit, the least recently used waiting workspace is parked. Running workspaces are never parked."
+
 #: src/design-reference.tsx:504
 msgid "Avatars and skeleton"
 msgstr "Avatars and skeleton"
@@ -215,8 +276,17 @@ msgstr "Browse projects"
 msgid "Browser sign-in is not available inside the desktop app."
 msgstr "Browser sign-in is not available inside the desktop app."
 
+#: src/company/workspace/policy-values.tsx:93
+msgid "Build output between teams"
+msgstr "Build output between teams"
+
+#: src/company/workspace/project-workspace.tsx:454
+msgid "Build output: {action}"
+msgstr "Build output: {action}"
+
 #: src/company/projects/add-project-dialog.tsx:186
 #: src/company/teams/team-roster.tsx:488
+#: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
 msgid "Cancel"
 msgstr "Cancel"
@@ -229,7 +299,7 @@ msgstr "Cancel pairing"
 msgid "Canceled"
 msgstr "Canceled"
 
-#: src/company/teams/team-settings.tsx:314
+#: src/company/teams/team-settings.tsx:323
 msgid "Capability grants"
 msgstr "Capability grants"
 
@@ -246,7 +316,7 @@ msgid "Change the theme"
 msgstr "Change the theme"
 
 #: src/company/teams/team-roster.tsx:422
-#: src/company/teams/team-settings.tsx:351
+#: src/company/teams/team-settings.tsx:360
 msgid "Changes apply from the team’s next run."
 msgstr "Changes apply from the team’s next run."
 
@@ -266,6 +336,16 @@ msgstr "Check these details, then confirm. This computer becomes your personal w
 msgid "Checking your session"
 msgstr "Checking your session"
 
+#: src/company/workspace/policy-editor.tsx:367
+#: src/company/workspace/policy-values.tsx:75
+msgid "Checkouts"
+msgstr "Checkouts"
+
+#. placeholder {0}: t(modeLabels[settings.mode])
+#: src/company/workspace/project-workspace.tsx:441
+msgid "Checkouts: {0}"
+msgstr "Checkouts: {0}"
+
 #: src/issues/new-issue-dialog.tsx:179
 msgid "Choose a project"
 msgstr "Choose a project"
@@ -273,6 +353,18 @@ msgstr "Choose a project"
 #: src/issues/new-issue-dialog.tsx:274
 msgid "Choose a project."
 msgstr "Choose a project."
+
+#: src/company/workspace/project-workspace.tsx:419
+msgid "Choose a team"
+msgstr "Choose a team"
+
+#: src/company/workspace/project-workspace.tsx:419
+msgid "Choose a worker"
+msgstr "Choose a worker"
+
+#: src/company/workspace/project-workspace.tsx:348
+msgid "Choose where these workspace settings should differ."
+msgstr "Choose where these workspace settings should differ."
 
 #: src/company/projects/project-team-tree.tsx:11
 #: src/company/teams/fields.tsx:6
@@ -283,9 +375,26 @@ msgstr "Claude Code"
 msgid "Claude Code supports enforcing native tool limits per subagent."
 msgstr "Claude Code supports enforcing native tool limits per subagent."
 
+#: src/company/workspace/policy-values.tsx:94
+#: src/company/workspace/project-workspace.tsx:453
+msgid "Clean"
+msgstr "Clean"
+
+#: src/company/workspace/policy-editor.tsx:558
+msgid "Clear every setting saved here? The inherited or default policy will apply."
+msgstr "Clear every setting saved here? The inherited or default policy will apply."
+
 #: src/issues/list-filters.tsx:133
 msgid "Clear filters"
 msgstr "Clear filters"
+
+#: src/company/workspace/policy-editor.tsx:587
+msgid "Clear override"
+msgstr "Clear override"
+
+#: src/company/workspace/policy-editor.tsx:539
+msgid "Clear stored disk budget"
+msgstr "Clear stored disk budget"
 
 #: ../../packages/ui/src/components/dialog.tsx:64
 #: ../../packages/ui/src/components/dialog.tsx:99
@@ -323,6 +432,15 @@ msgstr "Collapse teams in {name}"
 msgid "Command palette"
 msgstr "Command palette"
 
+#: src/company/workspace/policy-values.tsx:114
+msgid "Commits kept"
+msgstr "Commits kept"
+
+#. placeholder {0}: i18n.number(settings.fetch_depth)
+#: src/company/workspace/project-workspace.tsx:462
+msgid "Commits kept: {0}"
+msgstr "Commits kept: {0}"
+
 #: src/design-reference.tsx:146
 msgid "Component reference"
 msgstr "Component reference"
@@ -334,6 +452,10 @@ msgstr "Computer"
 #: src/design-reference.tsx:243
 msgid "Confirm"
 msgstr "Confirm"
+
+#: src/company/workspace/policy-editor.tsx:563
+msgid "Confirm clear"
+msgstr "Confirm clear"
 
 #: src/desktop/this-computer.tsx:89
 msgid "Confirm pairing"
@@ -347,7 +469,7 @@ msgstr "Connect to a Gremlet instance to view issues."
 msgid "Connect to an organization to view its projects."
 msgstr "Connect to an organization to view its projects."
 
-#: src/company/projects/project-page.tsx:74
+#: src/company/projects/project-page.tsx:107
 msgid "Connect to an organization to view this project."
 msgstr "Connect to an organization to view this project."
 
@@ -375,6 +497,14 @@ msgstr "Continue"
 msgid "Controls"
 msgstr "Controls"
 
+#: src/company/workspace/policy-editor.tsx:549
+msgid "Copies for teams that only read are unavailable."
+msgstr "Copies for teams that only read are unavailable."
+
+#: src/company/workspace/policy-editor.tsx:345
+msgid "Could not clear the workspace policy. Try again."
+msgstr "Could not clear the workspace policy. Try again."
+
 #: src/issues/new-issue-dialog.tsx:275
 msgid "Could not create the issue. Try again."
 msgstr "Could not create the issue. Try again."
@@ -400,19 +530,52 @@ msgstr "Could not load projects."
 msgid "Could not load some project or team names."
 msgstr "Could not load some project or team names."
 
-#: src/company/projects/project-page.tsx:50
+#: src/company/projects/project-page.tsx:79
 #: src/company/projects/projects-page.tsx:76
+#: src/company/workspace/project-workspace.tsx:225
 #: src/issues/new-issue-dialog.tsx:247
 msgid "Could not load teams."
 msgstr "Could not load teams."
+
+#: src/company/workspace/team-policy.tsx:169
+msgid "Could not load the effective policy on this worker."
+msgstr "Could not load the effective policy on this worker."
+
+#: src/company/workspace/project-workspace.tsx:383
+msgid "Could not load the settings for this override."
+msgstr "Could not load the settings for this override."
 
 #: src/issue-list-page.tsx:257
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
-#: src/company/projects/project-page.tsx:66
+#: src/company/projects/project-page.tsx:99
 msgid "Could not load this project."
 msgstr "Could not load this project."
+
+#: src/company/workspace/team-policy.tsx:46
+msgid "Could not load this team’s project."
+msgstr "Could not load this team’s project."
+
+#: src/company/workspace/team-policy.tsx:73
+msgid "Could not load this team’s workspace policy."
+msgstr "Could not load this team’s workspace policy."
+
+#: src/company/workspace/worker-repositories.tsx:44
+msgid "Could not load worker repositories."
+msgstr "Could not load worker repositories."
+
+#: src/company/workspace/team-policy.tsx:153
+msgid "Could not load workers for the preview."
+msgstr "Could not load workers for the preview."
+
+#: src/company/workspace/project-workspace.tsx:220
+msgid "Could not load workers."
+msgstr "Could not load workers."
+
+#: src/company/workspace/project-workspace.tsx:211
+msgid "Could not load workspace policy."
+msgstr "Could not load workspace policy."
 
 #. placeholder {0}: feedback.key
 #: src/issue-list-page.tsx:248
@@ -426,6 +589,14 @@ msgstr "Could not reach the instance"
 #: src/auth-page.tsx:132
 msgid "Could not reach the instance. Try again."
 msgstr "Could not reach the instance. Try again."
+
+#: src/company/workspace/project-workspace.tsx:282
+msgid "Could not resolve workspace policy."
+msgstr "Could not resolve workspace policy."
+
+#: src/company/workspace/policy-editor.tsx:331
+msgid "Could not save the workspace policy. Try again."
+msgstr "Could not save the workspace policy. Try again."
 
 #: src/workspace.tsx:398
 msgid "Could not sign out. Try again."
@@ -447,13 +618,17 @@ msgstr "Couldn’t load this team."
 msgid "Couldn’t refresh the roster."
 msgstr "Couldn’t refresh the roster."
 
-#: src/company/teams/team-settings.tsx:127
+#: src/company/teams/team-settings.tsx:136
 msgid "Couldn’t save these settings. Check the fields and try again."
 msgstr "Couldn’t save these settings. Check the fields and try again."
 
 #: src/company/teams/team-roster.tsx:221
 msgid "Couldn’t save this agent. Check the fields and try again."
 msgstr "Couldn’t save this agent. Check the fields and try again."
+
+#: src/company/workspace/policy-editor.tsx:62
+msgid "Counts the repository copy, workspaces and saved work. A run is held if more space is needed and nothing can safely be removed."
+msgstr "Counts the repository copy, workspaces and saved work. A run is held if more space is needed and nothing can safely be removed."
 
 #: src/issues/new-issue-dialog.tsx:287
 msgid "Create issue"
@@ -497,12 +672,17 @@ msgstr "Dark"
 msgid "Data and states"
 msgstr "Data and states"
 
+#: src/company/workspace/policy-editor.tsx:384
+#: src/company/workspace/policy-values.tsx:32
+msgid "Default"
+msgstr "Default"
+
 #: src/company/projects/add-project-dialog.tsx:166
 msgid "Default branch"
 msgstr "Default branch"
 
 #: src/company/projects/add-project-dialog.tsx:130
-#: src/company/projects/project-page.tsx:29
+#: src/company/projects/project-page.tsx:40
 msgid "Default worker pool"
 msgstr "Default worker pool"
 
@@ -519,13 +699,25 @@ msgid "Dialog"
 msgstr "Dialog"
 
 #: src/company/teams/team-roster.tsx:452
-#: src/company/teams/team-settings.tsx:377
+#: src/company/teams/team-settings.tsx:386
 msgid "Discard"
 msgstr "Discard"
 
-#: src/company/teams/team-settings.tsx:165
+#: src/company/teams/team-settings.tsx:174
 msgid "Disciplines"
 msgstr "Disciplines"
+
+#: src/company/workspace/policy-values.tsx:81
+msgid "Disk budget"
+msgstr "Disk budget"
+
+#: src/company/workspace/policy-editor.tsx:61
+msgid "Disk budget in GB"
+msgstr "Disk budget in GB"
+
+#: src/company/workspace/project-workspace.tsx:446
+msgid "Disk budget: {budget}"
+msgstr "Disk budget: {budget}"
 
 #: src/company/teams/teams-page.tsx:146
 msgid "Dismissed"
@@ -539,9 +731,37 @@ msgstr "Done"
 msgid "Dropdown menu"
 msgstr "Dropdown menu"
 
+#: src/company/workspace/policy-editor.tsx:47
+msgid "Each issue gets its own clone inside a container."
+msgstr "Each issue gets its own clone inside a container."
+
+#: src/company/workspace/policy-editor.tsx:46
+msgid "Each issue gets its own directory using one copy of the repository on the worker."
+msgstr "Each issue gets its own directory using one copy of the repository on the worker."
+
+#: src/company/workspace/project-workspace.tsx:175
+msgid "Edit"
+msgstr "Edit"
+
 #: src/design-reference.tsx:162
 msgid "Edit an issue"
 msgstr "Edit an issue"
+
+#: src/company/workspace/project-workspace.tsx:167
+msgid "Edit override for {name}"
+msgstr "Edit override for {name}"
+
+#: src/company/workspace/team-policy.tsx:163
+msgid "Effective policy on this worker"
+msgstr "Effective policy on this worker"
+
+#: src/company/workspace/policy-editor.tsx:409
+msgid "Effective setting:"
+msgstr "Effective setting:"
+
+#: src/company/workspace/team-policy.tsx:97
+msgid "Effective team policy"
+msgstr "Effective team policy"
 
 #: src/company/teams/team-roster.tsx:328
 msgid "Effort"
@@ -557,9 +777,13 @@ msgstr "Email"
 msgid "Engineering"
 msgstr "Engineering"
 
-#: src/company/teams/team-settings.tsx:118
+#: src/company/teams/team-settings.tsx:127
 msgid "Enter a JSON object of at most 16 KiB for additional settings."
 msgstr "Enter a JSON object of at most 16 KiB for additional settings."
+
+#: src/company/workspace/policy-editor.tsx:310
+msgid "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
+msgstr "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 
 #: src/company/teams/team-roster.tsx:186
 msgid "Enter at most 200 tool names, each up to 200 characters."
@@ -573,9 +797,22 @@ msgstr "Enter the address of the Gremlet instance your organization runs. You ca
 msgid "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 msgstr "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 
-#: src/company/teams/team-settings.tsx:89
+#: src/company/teams/team-settings.tsx:98
 msgid "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
+
+#: src/company/workspace/policy-editor.tsx:273
+#: src/company/workspace/policy-editor.tsx:291
+msgid "Enter up to 200 directories inside the repository, one per line."
+msgstr "Enter up to 200 directories inside the repository, one per line."
+
+#: src/company/workspace/policy-editor.tsx:178
+msgid "Every commit and every file of every commit."
+msgstr "Every commit and every file of every commit."
+
+#: src/company/workspace/policy-values.tsx:18
+msgid "Everything"
+msgstr "Everything"
 
 #: src/design-reference.tsx:453
 msgid "Example issue list"
@@ -592,6 +829,20 @@ msgstr "Find your teams and manage their rosters and settings."
 #: src/issues/new-issue-dialog.tsx:243
 msgid "Finding the team’s project…"
 msgstr "Finding the team’s project…"
+
+#: src/company/workspace/worker-repositories.tsx:106
+msgid "First fetch duration"
+msgstr "First fetch duration"
+
+#: src/company/workspace/project-workspace.tsx:121
+#: src/company/workspace/project-workspace.tsx:342
+msgid "For a team"
+msgstr "For a team"
+
+#: src/company/workspace/project-workspace.tsx:113
+#: src/company/workspace/project-workspace.tsx:342
+msgid "For a worker"
+msgstr "For a worker"
 
 #: src/routes/setup.tsx:57
 msgid "Full name"
@@ -619,7 +870,7 @@ msgstr "Gremlet design system"
 msgid "Handle"
 msgstr "Handle"
 
-#: src/company/teams/team-settings.tsx:191
+#: src/company/teams/team-settings.tsx:200
 msgid "Harness"
 msgstr "Harness"
 
@@ -629,7 +880,7 @@ msgstr "Harness"
 msgid "Harness default"
 msgstr "Harness default"
 
-#: src/company/teams/team-settings.tsx:205
+#: src/company/teams/team-settings.tsx:214
 msgid "Harness version pin"
 msgstr "Harness version pin"
 
@@ -637,6 +888,22 @@ msgstr "Harness version pin"
 #: src/issues/new-issue-dialog.tsx:23
 msgid "High"
 msgstr "High"
+
+#: src/company/workspace/policy-values.tsx:19
+msgid "History without old file contents"
+msgstr "History without old file contents"
+
+#: src/company/workspace/policy-editor.tsx:180
+msgid "History without old file contents keeps every commit, so log, blame and merges work. Old file contents are fetched when needed."
+msgstr "History without old file contents keeps every commit, so log, blame and merges work. Old file contents are fetched when needed."
+
+#: src/company/workspace/policy-editor.tsx:69
+msgid "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
+msgstr "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
+
+#: src/company/workspace/project-workspace.tsx:85
+msgid "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
+msgstr "How this project’s repositories reach a worker, how much is fetched, and how much disk they may use. A worker or a team can differ where it needs to."
 
 #: src/design-reference.tsx:508
 msgid "Identity, fallback, and loading states."
@@ -660,9 +927,23 @@ msgstr "Inbox"
 msgid "Include archived"
 msgstr "Include archived"
 
+#: src/company/workspace/policy-editor.tsx:168
+#: src/company/workspace/policy-editor.tsx:502
+#: src/company/workspace/policy-editor.tsx:517
+msgid "Inherit"
+msgstr "Inherit"
+
+#: src/company/workspace/policy-editor.tsx:401
+msgid "Inherit checkout mode"
+msgstr "Inherit checkout mode"
+
 #: src/company/teams/team-roster.tsx:401
 msgid "Inherit team access"
 msgstr "Inherit team access"
+
+#: src/company/workspace/policy-editor.tsx:405
+msgid "Inherits checkout mode"
+msgstr "Inherits checkout mode"
 
 #: src/desktop/this-computer.tsx:153
 #: src/desktop/this-computer.tsx:230
@@ -712,6 +993,11 @@ msgstr "Issue views"
 msgid "Issues"
 msgstr "Issues"
 
+#: src/company/workspace/policy-values.tsx:94
+#: src/company/workspace/project-workspace.tsx:453
+msgid "Keep"
+msgstr "Keep"
+
 #: src/issues/new-issue-dialog.tsx:272
 msgid "Keep the description to 100,000 characters or fewer."
 msgstr "Keep the description to 100,000 characters or fewer."
@@ -719,6 +1005,10 @@ msgstr "Keep the description to 100,000 characters or fewer."
 #: src/issues/new-issue-dialog.tsx:270
 msgid "Keep the first line to 500 characters or fewer."
 msgstr "Keep the first line to 500 characters or fewer."
+
+#: src/company/workspace/policy-values.tsx:25
+msgid "Keep the last workspaces warm"
+msgstr "Keep the last workspaces warm"
 
 #: src/issues/list-rows.tsx:51
 msgid "Key"
@@ -732,6 +1022,10 @@ msgstr "Key fingerprint"
 #: src/issues/list-filters.tsx:210
 msgid "Label"
 msgstr "Label"
+
+#: src/company/workspace/worker-repositories.tsx:92
+msgid "Last fetch"
+msgstr "Last fetch"
 
 #: src/company/teams/team-roster.tsx:83
 msgid "Lead"
@@ -750,9 +1044,17 @@ msgstr "Leave blank to use any worker pool."
 msgid "Light"
 msgstr "Light"
 
+#: src/company/workspace/policy-editor.tsx:464
+msgid "Limits on each worker"
+msgstr "Limits on each worker"
+
 #: src/issue-list-page.tsx:293
 msgid "Load more"
 msgstr "Load more"
+
+#: src/company/workspace/team-policy.tsx:173
+msgid "Loading effective policy…"
+msgstr "Loading effective policy…"
 
 #: src/issue-list-page.tsx:316
 msgid "Loading issue"
@@ -766,7 +1068,12 @@ msgstr "Loading issues"
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
-#: src/company/projects/project-page.tsx:78
+#: src/company/workspace/project-workspace.tsx:387
+msgid "Loading override settings…"
+msgstr "Loading override settings…"
+
+#: src/company/projects/project-page.tsx:111
+#: src/company/workspace/team-policy.tsx:50
 msgid "Loading project…"
 msgstr "Loading project…"
 
@@ -779,7 +1086,7 @@ msgstr "Loading projects…"
 msgid "Loading search results…"
 msgstr "Loading search results…"
 
-#: src/company/projects/project-page.tsx:58
+#: src/company/projects/project-page.tsx:87
 #: src/company/projects/projects-page.tsx:84
 #: src/issues/new-issue-dialog.tsx:254
 msgid "Loading teams…"
@@ -788,6 +1095,19 @@ msgstr "Loading teams…"
 #: src/design-reference.tsx:528
 msgid "Loading worker details"
 msgstr "Loading worker details"
+
+#: src/company/workspace/worker-repositories.tsx:52
+msgid "Loading worker repositories…"
+msgstr "Loading worker repositories…"
+
+#: src/company/workspace/team-policy.tsx:157
+msgid "Loading workers…"
+msgstr "Loading workers…"
+
+#: src/company/workspace/project-workspace.tsx:215
+#: src/company/workspace/team-policy.tsx:77
+msgid "Loading workspace policy…"
+msgstr "Loading workspace policy…"
 
 #: src/auth-page.tsx:62
 #: src/desktop/this-computer.tsx:172
@@ -855,9 +1175,18 @@ msgstr "Mode"
 msgid "Model"
 msgstr "Model"
 
+#: src/company/workspace/policy-editor.tsx:54
+#: src/company/workspace/policy-values.tsx:78
+msgid "Most workspaces"
+msgstr "Most workspaces"
+
 #: src/company/teams/team-roster.tsx:260
 msgid "Name"
 msgstr "Name"
+
+#: src/company/workspace/policy-editor.tsx:200
+msgid "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
+msgstr "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 
 #: src/design-reference.tsx:334
 msgid "Navigation"
@@ -885,6 +1214,10 @@ msgstr "New subagent"
 msgid "No agents in this roster."
 msgstr "No agents in this roster."
 
+#: src/company/workspace/policy-values.tsx:83
+msgid "No budget"
+msgstr "No budget"
+
 #: src/company/projects/project-team-tree.tsx:93
 #: src/company/teams/fields.tsx:14
 msgid "No checkout"
@@ -898,11 +1231,15 @@ msgstr "No issues match these filters"
 msgid "No issues yet"
 msgstr "No issues yet"
 
+#: src/company/workspace/policy-values.tsx:79
+msgid "No limit"
+msgstr "No limit"
+
 #: src/issues/command-palette.tsx:234
 msgid "No matches in recent issues, projects, or teams."
 msgstr "No matches in recent issues, projects, or teams."
 
-#: src/company/teams/team-settings.tsx:303
+#: src/company/teams/team-settings.tsx:312
 msgid "No parent team"
 msgstr "No parent team"
 
@@ -916,8 +1253,17 @@ msgid "No projects yet"
 msgstr "No projects yet"
 
 #: src/company/projects/project-summary.tsx:41
+#: src/company/workspace/project-workspace.tsx:41
 msgid "No repository"
 msgstr "No repository"
+
+#: src/company/workspace/project-workspace.tsx:496
+msgid "No settings differ."
+msgstr "No settings differ."
+
+#: src/company/workspace/project-workspace.tsx:366
+msgid "No teams are available to add."
+msgstr "No teams are available to add."
 
 #: src/company/teams/teams-page.tsx:41
 #: src/surfaces.ts:34
@@ -936,9 +1282,25 @@ msgstr "No usage recorded"
 msgid "No visible issue has that key."
 msgstr "No visible issue has that key."
 
+#: src/company/workspace/project-workspace.tsx:128
+msgid "No worker or team overrides."
+msgstr "No worker or team overrides."
+
+#: src/company/workspace/project-workspace.tsx:364
+msgid "No workers are available to add."
+msgstr "No workers are available to add."
+
 #: src/surfaces.ts:42
 msgid "No workers connected"
 msgstr "No workers connected"
+
+#: src/company/workspace/worker-repositories.tsx:57
+msgid "No workers have reported a copy of this project’s repositories."
+msgstr "No workers have reported a copy of this project’s repositories."
+
+#: src/company/workspace/team-policy.tsx:149
+msgid "No workers to preview."
+msgstr "No workers to preview."
 
 #: src/surfaces.ts:66
 msgid "No workspace settings yet"
@@ -947,6 +1309,11 @@ msgstr "No workspace settings yet"
 #: src/desktop/this-computer.tsx:21
 msgid "Not paired"
 msgstr "Not paired"
+
+#: src/company/workspace/worker-repositories.tsx:100
+#: src/company/workspace/worker-repositories.tsx:112
+msgid "Not reported"
+msgstr "Not reported"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
 msgid "Notifications"
@@ -970,13 +1337,21 @@ msgstr "oh-my-pi can restrict built-in tools per subagent. This list does not re
 msgid "On demand"
 msgstr "On demand"
 
-#: src/company/teams/team-settings.tsx:316
+#: src/company/workspace/worker-repositories.tsx:32
+msgid "On the workers now"
+msgstr "On the workers now"
+
+#: src/company/teams/team-settings.tsx:325
 msgid "One capability per line. To limit its scope, use a colon followed by the scope."
 msgstr "One capability per line. To limit its scope, use a colon followed by the scope."
 
 #: src/issues/new-issue-dialog.tsx:151
 msgid "One sentence is enough."
 msgstr "One sentence is enough."
+
+#: src/company/workspace/policy-values.tsx:13
+msgid "One shared checkout"
+msgstr "One shared checkout"
 
 #: src/desktop/this-computer.tsx:24
 msgid "Online"
@@ -1002,7 +1377,7 @@ msgstr "OPS-12 · Operations"
 msgid "OPS-12 belongs to Operations."
 msgstr "OPS-12 belongs to Operations."
 
-#: src/company/teams/team-settings.tsx:242
+#: src/company/teams/team-settings.tsx:251
 #: src/routes/setup.tsx:88
 msgid "Organization"
 msgstr "Organization"
@@ -1031,6 +1406,10 @@ msgstr "Organize the context and resources teams need to do their work."
 msgid "Overlays"
 msgstr "Overlays"
 
+#: src/company/workspace/policy-editor.tsx:442
+msgid "Override the fetch or add paths for this repository only."
+msgstr "Override the fetch or add paths for this repository only."
+
 #: src/design-reference.tsx:407
 msgid "Overview"
 msgstr "Overview"
@@ -1052,7 +1431,7 @@ msgstr "Pairing id"
 msgid "Parent issue key or ID"
 msgstr "Parent issue key or ID"
 
-#: src/company/teams/team-settings.tsx:397
+#: src/company/teams/team-settings.tsx:406
 msgid "Parent team"
 msgstr "Parent team"
 
@@ -1062,6 +1441,20 @@ msgstr "Parent team"
 msgid "Password"
 msgstr "Password"
 
+#: src/company/workspace/policy-editor.tsx:189
+#: src/company/workspace/policy-values.tsx:119
+msgid "Paths"
+msgstr "Paths"
+
+#: src/company/workspace/policy-editor.tsx:189
+msgid "Paths for {repository}"
+msgstr "Paths for {repository}"
+
+#. placeholder {0}: list.format(settings.sparse_paths)
+#: src/company/workspace/project-workspace.tsx:464
+msgid "Paths: {0}"
+msgstr "Paths: {0}"
+
 #: src/design-reference.tsx:344
 msgid "Pick an area of the sample workspace."
 msgstr "Pick an area of the sample workspace."
@@ -1070,7 +1463,7 @@ msgstr "Pick an area of the sample workspace."
 msgid "Pinned worker"
 msgstr "Pinned worker"
 
-#: src/company/teams/team-settings.tsx:270
+#: src/company/teams/team-settings.tsx:279
 msgid "Pool name"
 msgstr "Pool name"
 
@@ -1078,22 +1471,27 @@ msgstr "Pool name"
 msgid "Preview notification sent"
 msgstr "Preview notification sent"
 
+#: src/company/workspace/team-policy.tsx:132
+msgid "Preview on a worker"
+msgstr "Preview on a worker"
+
 #: src/issues/list-filters.tsx:201
 #: src/issues/new-issue-dialog.tsx:209
 msgid "Priority"
 msgstr "Priority"
 
-#: src/company/teams/team-settings.tsx:243
+#: src/company/teams/team-settings.tsx:252
 msgid "Private"
 msgstr "Private"
 
 #: src/company/teams/teams-page.tsx:119
+#: src/company/workspace/policy-values.tsx:29
 #: src/issues/list-filters.tsx:45
 #: src/issues/new-issue-dialog.tsx:163
 msgid "Project"
 msgstr "Project"
 
-#: src/company/teams/team-settings.tsx:253
+#: src/company/teams/team-settings.tsx:262
 #: src/company/teams/teams-page.tsx:137
 msgid "Project default pool"
 msgstr "Project default pool"
@@ -1102,11 +1500,15 @@ msgstr "Project default pool"
 msgid "Project name"
 msgstr "Project name"
 
+#: src/company/projects/project-page.tsx:56
+msgid "Project sections"
+msgstr "Project sections"
+
 #: src/issues/list-rows.tsx:172
 msgid "Project:"
 msgstr "Project:"
 
-#: src/company/projects/project-page.tsx:17
+#: src/company/projects/project-page.tsx:28
 #: src/company/projects/projects-page.tsx:31
 #: src/issues/command-palette.tsx:171
 #: src/surfaces.ts:47
@@ -1117,7 +1519,7 @@ msgstr "Projects"
 msgid "Projects bring issues, instructions, environments, and optional repositories together."
 msgstr "Projects bring issues, instructions, environments, and optional repositories together."
 
-#: src/company/teams/team-settings.tsx:153
+#: src/company/teams/team-settings.tsx:162
 msgid "Purpose"
 msgstr "Purpose"
 
@@ -1129,6 +1531,14 @@ msgstr "Read only"
 msgid "Reads only"
 msgstr "Reads only"
 
+#: src/company/workspace/policy-values.tsx:20
+msgid "Recent history only"
+msgstr "Recent history only"
+
+#: src/company/workspace/policy-editor.tsx:185
+msgid "Recent history only is unavailable."
+msgstr "Recent history only is unavailable."
+
 #: src/issues/command-palette.tsx:202
 msgid "Recent issues"
 msgstr "Recent issues"
@@ -1137,11 +1547,15 @@ msgstr "Recent issues"
 msgid "Release worker"
 msgstr "Release worker"
 
-#: src/company/teams/team-settings.tsx:297
+#: src/company/workspace/policy-values.tsx:24
+msgid "Remove its workspace"
+msgstr "Remove its workspace"
+
+#: src/company/teams/team-settings.tsx:306
 msgid "Reports to"
 msgstr "Reports to"
 
-#: src/company/teams/team-settings.tsx:214
+#: src/company/teams/team-settings.tsx:223
 msgid "Repository access"
 msgstr "Repository access"
 
@@ -1169,11 +1583,19 @@ msgstr "Research"
 msgid "Reset"
 msgstr "Reset"
 
+#: src/company/workspace/policy-editor.tsx:589
+msgid "Reset project policy"
+msgstr "Reset project policy"
+
+#: src/company/workspace/project-workspace.tsx:289
+msgid "Resolving workspace policy…"
+msgstr "Resolving workspace policy…"
+
 #: src/issues/list-filters.tsx:188
 msgid "Responsible member"
 msgstr "Responsible member"
 
-#: src/company/teams/team-settings.tsx:283
+#: src/company/teams/team-settings.tsx:292
 #: src/issues/list-filters.tsx:189
 msgid "Responsible member ID"
 msgstr "Responsible member ID"
@@ -1203,7 +1625,7 @@ msgstr "Role"
 msgid "Roster"
 msgstr "Roster"
 
-#: src/company/teams/team-settings.tsx:246
+#: src/company/teams/team-settings.tsx:255
 msgid "Run target"
 msgstr "Run target"
 
@@ -1219,13 +1641,17 @@ msgstr "Save address"
 msgid "Save agent"
 msgstr "Save agent"
 
-#: src/company/teams/team-settings.tsx:365
+#: src/company/teams/team-settings.tsx:374
 msgid "Save settings"
 msgstr "Save settings"
 
 #: src/design-reference.tsx:197
 msgid "Save title"
 msgstr "Save title"
+
+#: src/company/workspace/policy-editor.tsx:577
+msgid "Save workspace policy"
+msgstr "Save workspace policy"
 
 #: src/issues/command-palette.tsx:255
 msgid "Search issues and teams, or type a command"
@@ -1247,6 +1673,10 @@ msgstr "See the machines your teams can run on."
 msgid "See where your teams work and who they report to."
 msgstr "See where your teams work and who they report to."
 
+#: src/company/workspace/team-policy.tsx:139
+msgid "Select a worker"
+msgstr "Select a worker"
+
 #: src/issue-list-page.tsx:201
 msgid "Selected issue:"
 msgstr "Selected issue:"
@@ -1255,9 +1685,22 @@ msgstr "Selected issue:"
 msgid "Selected team"
 msgstr "Selected team"
 
-#: src/company/teams/team-settings.tsx:167
+#: src/company/teams/team-settings.tsx:176
 msgid "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 msgstr "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
+
+#. placeholder {0}: override.set_by_member_id
+#: src/company/workspace/project-workspace.tsx:160
+msgid "Set by {0}"
+msgstr "Set by {0}"
+
+#: src/company/workspace/project-workspace.tsx:158
+msgid "Set by you"
+msgstr "Set by you"
+
+#: src/company/workspace/policy-editor.tsx:361
+msgid "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
+msgstr "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
 
 #: src/company/projects/add-project-dialog.tsx:90
 msgid "Set up a place for your teams and issues. A repository is optional."
@@ -1272,7 +1715,7 @@ msgstr "Set up Gremlet"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/company/teams/team-settings.tsx:360
+#: src/company/teams/team-settings.tsx:369
 msgid "Settings saved."
 msgstr "Settings saved."
 
@@ -1336,6 +1779,10 @@ msgstr "Signed in as {0}."
 msgid "Signing out…"
 msgstr "Signing out…"
 
+#: src/company/workspace/worker-repositories.tsx:84
+msgid "Size on disk"
+msgstr "Size on disk"
+
 #: src/routes/__root.tsx:25
 msgid "Skip to content"
 msgstr "Skip to content"
@@ -1348,7 +1795,7 @@ msgstr "Some results could not be loaded."
 msgid "Sonner"
 msgstr "Sonner"
 
-#: src/company/teams/team-settings.tsx:255
+#: src/company/teams/team-settings.tsx:264
 msgid "Specific worker"
 msgstr "Specific worker"
 
@@ -1394,17 +1841,20 @@ msgstr "Table and badges"
 msgid "Tabs"
 msgstr "Tabs"
 
+#: src/company/workspace/policy-values.tsx:30
+#: src/company/workspace/project-workspace.tsx:151
+#: src/company/workspace/project-workspace.tsx:411
 #: src/design-reference.tsx:461
 #: src/issues/list-filters.tsx:69
 #: src/issues/new-issue-dialog.tsx:189
 msgid "Team"
 msgstr "Team"
 
-#: src/company/teams/team-settings.tsx:180
+#: src/company/teams/team-settings.tsx:189
 msgid "Team instructions"
 msgstr "Team instructions"
 
-#: src/company/teams/team-settings.tsx:144
+#: src/company/teams/team-settings.tsx:153
 msgid "Team name"
 msgstr "Team name"
 
@@ -1412,7 +1862,7 @@ msgstr "Team name"
 msgid "Team sections"
 msgstr "Team sections"
 
-#: src/company/teams/team-settings.tsx:141
+#: src/company/teams/team-settings.tsx:150
 msgid "Team settings"
 msgstr "Team settings"
 
@@ -1420,7 +1870,8 @@ msgstr "Team settings"
 msgid "Team:"
 msgstr "Team:"
 
-#: src/company/projects/project-page.tsx:39
+#: src/company/projects/project-page.tsx:58
+#: src/company/projects/project-page.tsx:68
 #: src/company/teams/teams-page.tsx:22
 #: src/design-reference.tsx:375
 #: src/issues/command-palette.tsx:187
@@ -1428,7 +1879,7 @@ msgstr "Team:"
 msgid "Teams"
 msgstr "Teams"
 
-#: src/company/projects/project-page.tsx:42
+#: src/company/projects/project-page.tsx:71
 msgid "Teams are listed in reporting order."
 msgstr "Teams are listed in reporting order."
 
@@ -1449,13 +1900,33 @@ msgstr "The issue key gets the {0} prefix when created."
 msgid "The lead reads this to decide when to call the subagent."
 msgstr "The lead reads this to decide when to call the subagent."
 
+#: src/company/workspace/project-workspace.tsx:183
+msgid "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
+msgstr "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
+
+#: src/company/workspace/policy-editor.tsx:422
+msgid "The repository"
+msgstr "The repository"
+
 #: src/auth-page.tsx:122
 msgid "The request was rejected. For first-run setup, check the current setup code in the server log."
 msgstr "The request was rejected. For first-run setup, check the current setup code in the server log."
 
+#: src/company/workspace/policy-editor.tsx:528
+msgid "The saved budget is too large to display exactly. Replace it or clear it to inherit."
+msgstr "The saved budget is too large to display exactly. Replace it or clear it to inherit."
+
 #: src/issues/new-issue-dialog.tsx:259
 msgid "The selected team is unavailable. This issue will be unassigned."
 msgstr "The selected team is unavailable. This issue will be unassigned."
+
+#: src/company/workspace/policy-editor.tsx:319
+msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
+msgstr "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
+
+#: src/company/workspace/policy-values.tsx:123
+msgid "The whole tree"
+msgstr "The whole tree"
 
 #: src/desktop/this-computer.tsx:142
 msgid "The worker on this computer keeps running in the menu bar when you close the window."
@@ -1493,13 +1964,21 @@ msgstr "This instance has already been set up."
 msgid "This issue will be unassigned."
 msgstr "This issue will be unassigned."
 
-#: src/company/teams/team-settings.tsx:284
+#: src/company/teams/team-settings.tsx:293
 msgid "This member’s accounts pay for the team’s runs."
 msgstr "This member’s accounts pay for the team’s runs."
 
 #: src/design-reference.tsx:235
 msgid "This moves {title} to In review in the example table."
 msgstr "This moves {title} to In review in the example table."
+
+#: src/company/workspace/team-policy.tsx:39
+msgid "This project has no repository, so there’s no workspace policy to configure."
+msgstr "This project has no repository, so there’s no workspace policy to configure."
+
+#: src/company/workspace/project-workspace.tsx:44
+msgid "This project has no repository. There is nothing to fetch or check out on workers."
+msgstr "This project has no repository. There is nothing to fetch or check out on workers."
 
 #: src/issues/new-issue-dialog.tsx:261
 msgid "This project has no teams. This issue will be unassigned."
@@ -1512,6 +1991,22 @@ msgstr "This screen is only available in the Gremlet desktop app."
 #: src/company/teams/team-roster.tsx:479
 msgid "This subagent will no longer be part of the team’s roster."
 msgstr "This subagent will no longer be part of the team’s roster."
+
+#: src/company/workspace/project-workspace.tsx:301
+msgid "This team has no repository access."
+msgstr "This team has no repository access."
+
+#: src/company/workspace/project-workspace.tsx:299
+msgid "This team has read-only repository access."
+msgstr "This team has read-only repository access."
+
+#: src/company/workspace/project-workspace.tsx:303
+msgid "This team has write access and uses the checkout mode shown above."
+msgstr "This team has write access and uses the checkout mode shown above."
+
+#: src/company/workspace/team-policy.tsx:89
+msgid "This team inherits the project’s policy. Team overrides take precedence over worker and project settings. Paths are added to inherited paths."
+msgstr "This team inherits the project’s policy. Team overrides take precedence over worker and project settings. Paths are added to inherited paths."
 
 #: src/issues/list-rows.tsx:54
 msgid "Title"
@@ -1545,12 +2040,15 @@ msgid "Track work from the first conversation to the final deliverable."
 msgstr "Track work from the first conversation to the final deliverable."
 
 #: src/auth-page.tsx:53
-#: src/company/projects/project-page.tsx:53
-#: src/company/projects/project-page.tsx:69
+#: src/company/projects/project-page.tsx:82
+#: src/company/projects/project-page.tsx:102
 #: src/company/projects/projects-page.tsx:79
 #: src/company/projects/projects-page.tsx:97
 #: src/company/teams/team-roster.tsx:62
 #: src/company/teams/teams-page.tsx:184
+#: src/company/workspace/project-workspace.tsx:506
+#: src/company/workspace/team-policy.tsx:187
+#: src/company/workspace/worker-repositories.tsx:47
 #: src/issue-list-page.tsx:260
 msgid "Try again"
 msgstr "Try again"
@@ -1563,6 +2061,14 @@ msgstr "Try the building blocks of the Gremlet workspace. Changes affect only th
 #: src/issues/new-issue-dialog.tsx:198
 msgid "Unassigned"
 msgstr "Unassigned"
+
+#: src/company/workspace/policy-editor.tsx:384
+msgid "Unavailable"
+msgstr "Unavailable"
+
+#: src/company/workspace/policy-editor.tsx:217
+msgid "Unavailable checkout modes"
+msgstr "Unavailable checkout modes"
 
 #: src/issues/list-filters.tsx:223
 msgid "Unread only"
@@ -1581,6 +2087,10 @@ msgstr "Urgent"
 msgid "Usage"
 msgstr "Usage"
 
+#: src/company/workspace/policy-editor.tsx:49
+msgid "Use a member’s checkout without resetting their uncommitted work."
+msgstr "Use a member’s checkout without resetting their uncommitted work."
+
 #: src/company/projects/add-project-dialog.tsx:158
 msgid "Use a plain git remote without credentials, or leave blank for no repository."
 msgstr "Use a plain git remote without credentials, or leave blank for no repository."
@@ -1597,9 +2107,17 @@ msgstr "Use lowercase letters, numbers, and hyphens."
 msgid "Use the one-time code from the server log to create the first administrator and organization."
 msgstr "Use the one-time code from the server log to create the first administrator and organization."
 
+#: src/company/workspace/project-workspace.tsx:175
+msgid "View"
+msgstr "View"
+
 #: src/design-reference.tsx:309
 msgid "View issue details"
 msgstr "View issue details"
+
+#: src/company/workspace/project-workspace.tsx:167
+msgid "View override for {name}"
+msgstr "View override for {name}"
 
 #: src/design-reference.tsx:384
 msgid "Viewing issues"
@@ -1609,13 +2127,44 @@ msgstr "Viewing issues"
 msgid "Viewing teams"
 msgstr "Viewing teams"
 
-#: src/company/teams/team-settings.tsx:230
+#: src/company/teams/team-settings.tsx:239
 msgid "Visibility"
 msgstr "Visibility"
+
+#: src/company/workspace/policy-values.tsx:98
+msgid "Wait for a worker that has the repository"
+msgstr "Wait for a worker that has the repository"
+
+#: src/company/workspace/policy-editor.tsx:75
+msgid "Wait for a worker that has the repository (seconds)"
+msgstr "Wait for a worker that has the repository (seconds)"
+
+#: src/company/workspace/project-workspace.tsx:458
+msgid "Wait for a worker with the repository: {wait}"
+msgstr "Wait for a worker with the repository: {wait}"
 
 #: src/desktop/this-computer.tsx:22
 msgid "Waiting for confirmation"
 msgstr "Waiting for confirmation"
+
+#: src/company/workspace/project-workspace.tsx:250
+msgid "What applies to"
+msgstr "What applies to"
+
+#: src/company/workspace/policy-editor.tsx:154
+#: src/company/workspace/policy-values.tsx:110
+#: src/company/workspace/worker-repositories.tsx:74
+msgid "What is fetched"
+msgstr "What is fetched"
+
+#: src/company/workspace/policy-editor.tsx:154
+msgid "What is fetched for {repository}"
+msgstr "What is fetched for {repository}"
+
+#. placeholder {0}: t(fetchLabels[settings.fetch])
+#: src/company/workspace/project-workspace.tsx:460
+msgid "What is fetched: {0}"
+msgstr "What is fetched: {0}"
 
 #: src/issues/new-issue-dialog.tsx:143
 msgid "What needs doing?"
@@ -1625,6 +2174,20 @@ msgstr "What needs doing?"
 msgid "When a team needs your input or finishes work for you to review, it will appear here."
 msgstr "When a team needs your input or finishes work for you to review, it will appear here."
 
+#: src/company/workspace/policy-editor.tsx:489
+#: src/company/workspace/policy-values.tsx:86
+msgid "When an issue closes"
+msgstr "When an issue closes"
+
+#. placeholder {0}: t(afterIssueLabels[settings.after_issue])
+#: src/company/workspace/project-workspace.tsx:449
+msgid "When an issue closes: {0}"
+msgstr "When an issue closes: {0}"
+
+#: src/company/workspace/project-workspace.tsx:103
+msgid "Where it differs"
+msgstr "Where it differs"
+
 #: src/workspace.tsx:54
 msgid "Work"
 msgstr "Work"
@@ -1633,6 +2196,9 @@ msgstr "Work"
 msgid "Work assigned to a team will appear here with its conversation, runs, and deliverables."
 msgstr "Work assigned to a team will appear here with its conversation, runs, and deliverables."
 
+#: src/company/workspace/policy-values.tsx:31
+#: src/company/workspace/project-workspace.tsx:151
+#: src/company/workspace/project-workspace.tsx:411
 #: src/desktop/this-computer.tsx:138
 msgid "Worker"
 msgstr "Worker"
@@ -1641,15 +2207,15 @@ msgstr "Worker"
 msgid "Worker id"
 msgstr "Worker id"
 
-#: src/company/teams/team-settings.tsx:259
+#: src/company/teams/team-settings.tsx:268
 msgid "Worker ID"
 msgstr "Worker ID"
 
-#: src/company/teams/team-settings.tsx:254
+#: src/company/teams/team-settings.tsx:263
 msgid "Worker pool"
 msgstr "Worker pool"
 
-#: src/company/teams/team-settings.tsx:210
+#: src/company/teams/team-settings.tsx:219
 msgid "Worker’s installed version"
 msgstr "Worker’s installed version"
 
@@ -1657,11 +2223,21 @@ msgstr "Worker’s installed version"
 msgid "Workers"
 msgstr "Workers"
 
+#: src/company/workspace/worker-repositories.tsx:35
+msgid "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
+msgstr "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
+
+#: src/company/projects/project-page.tsx:61
 #: src/design-reference.tsx:355
 #: src/surface-page.tsx:20
 #: src/workspace.tsx:325
 msgid "Workspace"
 msgstr "Workspace"
+
+#. placeholder {0}: i18n.number(settings.max_workspaces)
+#: src/company/workspace/project-workspace.tsx:443
+msgid "Workspace limit: {0}"
+msgstr "Workspace limit: {0}"
 
 #: src/workspace.tsx:91
 msgid "Workspace navigation"
@@ -1671,6 +2247,33 @@ msgstr "Workspace navigation"
 msgid "Workspace navigation on mobile."
 msgstr "Workspace navigation on mobile."
 
+#: src/company/workspace/policy-editor.tsx:358
+#: src/company/workspace/team-policy.tsx:25
+msgid "Workspace policy"
+msgstr "Workspace policy"
+
+#: src/company/workspace/policy-editor.tsx:603
+msgid "Workspace policy updated."
+msgstr "Workspace policy updated."
+
+#: src/company/workspace/project-workspace.tsx:82
+msgid "Workspace settings"
+msgstr "Workspace settings"
+
+#: src/company/workspace/project-workspace.tsx:346
+msgid "Workspace settings for {name}."
+msgstr "Workspace settings for {name}."
+
+#: src/company/workspace/policy-editor.tsx:68
+#: src/company/workspace/policy-values.tsx:89
+msgid "Workspaces to keep warm"
+msgstr "Workspaces to keep warm"
+
+#. placeholder {0}: i18n.number(settings.keep_warm)
+#: src/company/workspace/project-workspace.tsx:451
+msgid "Workspaces to keep warm: {0}"
+msgstr "Workspaces to keep warm: {0}"
+
 #: src/company/teams/fields.tsx:12
 msgid "Write"
 msgstr "Write"
@@ -1678,6 +2281,10 @@ msgstr "Write"
 #: src/issues/new-issue-dialog.tsx:269
 msgid "Write what needs doing on the first line."
 msgstr "Write what needs doing on the first line."
+
+#: src/company/workspace/policy-editor.tsx:48
+msgid "Writing teams take turns using one checkout on each worker."
+msgstr "Writing teams take turns using one checkout on each worker."
 
 #: src/surfaces.ts:67
 msgid "You can already change your appearance from the theme menu in the header."

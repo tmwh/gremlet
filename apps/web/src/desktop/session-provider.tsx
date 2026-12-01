@@ -42,6 +42,7 @@ export function DesktopSessionProvider({ children }: { children: ReactNode }) {
             origin,
             organizationId: organization.id,
             memberId: organization.member_id,
+            role: organization.role,
             credential: {
               kind: "bearer",
               async getToken() {

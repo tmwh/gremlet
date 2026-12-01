@@ -54,6 +54,7 @@ function BrowserSession({ instance, children }: { instance: URL; children: React
             origin: instance.origin,
             organizationId: membership.id,
             memberId: membership.member_id,
+            role: membership.role,
             credential: webCredential,
           }
         : null,

@@ -168,7 +168,13 @@ test("company changes refresh only company queries in the stream session", async
     options.queryClient.setQueryData(queryKey, []);
   }
   const open: EventSourceFactory = async (_request, { onEvent }) => {
-    for (const entity_type of ["project", "project_repository", "team", "agent"]) {
+    for (const entity_type of [
+      "project",
+      "project_repository",
+      "team",
+      "agent",
+      "workspace_policy",
+    ]) {
       options.queryClient.setQueryData(projects, []);
       options.queryClient.setQueryData(roster, []);
       await onEvent({

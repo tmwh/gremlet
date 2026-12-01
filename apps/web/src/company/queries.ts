@@ -20,13 +20,14 @@ export type TeamUpdateInput = Schemas["TeamUpdateInput"];
 export type AgentAddInput = Schemas["AgentAddInput"];
 export type AgentUpdateInput = Schemas["AgentUpdateInput"];
 
-function useCompany() {
+export function useCompany() {
   const instance = getInstanceUrl();
   const session = useContext(ApiSessionContext);
   const scope =
     instance && session?.origin === instance.origin ? companyKey(instance, session) : null;
   return {
     scope,
+    role: scope ? session?.role : undefined,
     key: (...parts: readonly unknown[]) => [...(scope ?? ["company-unauthenticated"]), ...parts],
     request() {
       if (!session || getInstanceUrl()?.origin !== session.origin) {
@@ -40,14 +41,14 @@ function useCompany() {
   };
 }
 
-function result<T>({ data, response }: { data?: T; response: Response }): T {
+export function result<T>({ data, response }: { data?: T; response: Response }): T {
   if (!response.ok || data === undefined) {
     throw new Error(`Company request failed (${response.status}).`);
   }
   return data;
 }
 
-async function allPages<T>(
+export async function allPages<T>(
   read: (cursor?: string) => Promise<{ items: T[]; next_cursor?: string | null }>,
 ) {
   const items: T[] = [];

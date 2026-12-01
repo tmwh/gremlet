@@ -109,6 +109,74 @@ acceptance(
 );
 
 acceptance(
+  "US-09.3",
+  "shows a name, gremlin avatar, and role for every agent on both team rosters",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Atlas", key: "ATL" },
+    });
+    const teams = [];
+    for (const { name, harness, lead, subagents } of [
+      {
+        name: "Management",
+        harness: "claude_code",
+        lead: { name: "Morgan", role_description: "Leads project planning." },
+        subagents: [{ name: "Scout", role_description: "Researches staffing needs." }],
+      },
+      {
+        name: "Development",
+        harness: "oh_my_pi",
+        lead: { name: "Pip", role_description: "Leads implementation." },
+        subagents: [
+          { name: "Rivet", role_description: "Builds features." },
+          { name: "Moss", role_description: "Reviews changes." },
+        ],
+      },
+    ]) {
+      const { id } = await api("/v1/teams", {
+        method: "POST",
+        status: 201,
+        data: {
+          project_id: project.id,
+          name,
+          harness,
+          lead,
+          parent_team_id: teams[0]?.id,
+        },
+      });
+      for (const data of subagents) {
+        await api(`/v1/teams/${id}/agents`, { method: "POST", status: 201, data });
+      }
+      teams.push({ id, name, agents: [lead, ...subagents] });
+    }
+    await page.goto(`${platform.origin}/sign-in`);
+    await page.getByLabel("Email").fill(admin.email);
+    await page.getByLabel("Password").fill(admin.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(`${platform.origin}/issues`);
+
+    const main = page.getByRole("main");
+    for (const team of teams) {
+      await page.goto(`${platform.origin}/teams/${team.id}`);
+      await expect(main.getByRole("heading", { name: team.name, exact: true })).toBeVisible();
+      await main.getByRole("tab", { name: "Roster", exact: true }).click();
+      const roster = main.getByRole("tabpanel", { name: "Roster", exact: true });
+      const rows = roster.getByRole("list").getByRole("listitem");
+      await expect(rows).toHaveCount(team.agents.length);
+      for (const agent of team.agents) {
+        const row = rows.filter({ has: page.getByText(agent.name, { exact: true }) });
+        await expect(row.getByText(agent.name, { exact: true })).toBeVisible();
+        await expect(row.getByText(agent.role_description, { exact: true })).toBeVisible();
+        await expect(row.locator('svg[viewBox="-1 0 14 13"]')).toBeVisible();
+      }
+    }
+  },
+);
+
+acceptance(
   "US-14.4",
   "returns the first comment marked as a duplicate for a repeated client key",
   async ({ platform }) => {

@@ -196,7 +196,9 @@ export async function runIssueStream({
                 ) {
                   void invalidateIssues();
                 } else if (
-                  ["project", "project_repository", "team", "agent"].includes(payload.entity_type)
+                  ["project", "project_repository", "team", "agent", "workspace_policy"].includes(
+                    payload.entity_type,
+                  )
                 ) {
                   void invalidateCompany();
                 }

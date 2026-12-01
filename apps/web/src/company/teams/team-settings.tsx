@@ -6,6 +6,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
+import { TeamPolicy } from "../workspace/team-policy";
 import {
   accessLabels,
   accessOptions,
@@ -39,13 +40,21 @@ function settingsFields(team: Team) {
   };
 }
 
-export function TeamSettings({
-  team,
-  projectVisibility,
-}: {
+type TeamSettingsProps = {
   team: Team;
   projectVisibility?: Team["visibility"];
-}) {
+};
+
+export function TeamSettings(props: TeamSettingsProps) {
+  return (
+    <div className="grid gap-5">
+      <TeamPolicy key={props.team.id} team={props.team} />
+      <TeamSettingsForm {...props} />
+    </div>
+  );
+}
+
+function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
   const { t, i18n } = useLingui();
   const update = useUpdateTeam(team.id);
   const current = settingsFields(team);
