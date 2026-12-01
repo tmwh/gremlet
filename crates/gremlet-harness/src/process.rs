@@ -164,11 +164,18 @@ impl NativeLog {
         })
     }
 
+    /// Appends one line and waits until it is written: Tokio's file hands a write to a
+    /// background task and returns before it lands, so without the flush a reader of the log
+    /// after `Eof` could miss the last lines.
     async fn write(&self, direction: char, line: &str) {
         let mut file = self.file.lock().await;
-        let _ = file
+        if file
             .write_all(format!("{direction} {line}\n").as_bytes())
-            .await;
+            .await
+            .is_ok()
+        {
+            let _ = file.flush().await;
+        }
     }
 }
 

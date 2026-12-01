@@ -17,8 +17,11 @@ fmt:
 clippy:
     cargo clippy --workspace --exclude gremlet-desktop --all-targets --all-features --locked -- -D warnings
 
+# The binaries the tests launch are built once first and passed by path, so that parallel test
+# processes do not each rebuild them and replace the file another one is starting.
 test:
-    cargo nextest run --workspace --exclude gremlet-desktop --all-features --locked
+    cargo build --locked --all-features -p gremlet-harness --bin gremlet-stub-harness -p gremlet-cli --bin gremlet
+    bin="${CARGO_TARGET_DIR:-$PWD/target}/debug"; GREMLET_STUB_HARNESS_BIN="$bin/gremlet-stub-harness" GREMLET_BIN="$bin/gremlet" cargo nextest run --workspace --exclude gremlet-desktop --all-features --locked
 
 deny:
     cargo deny --locked check
