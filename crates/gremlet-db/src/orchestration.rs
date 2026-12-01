@@ -577,9 +577,6 @@ impl Tenant {
         Ok(updated > 0)
     }
 
-    /// Takes the checkout of a project on a worker for a run (section 7.7), in the transaction
-    /// that starts its attempt. A lease the same issue already holds passes to the run. Returns
-    /// the issue that holds it when that is another issue, and then nothing changes.
     /// Frees the checkout an issue holds on its worker, if it holds one.
     pub async fn release_checkout_lease(&mut self, issue_id: Uuid) -> Result<(), Error> {
         sqlx::query!("DELETE FROM checkout_lease WHERE issue_id = $1", issue_id)
@@ -588,6 +585,9 @@ impl Tenant {
         Ok(())
     }
 
+    /// Takes the checkout of a project on a worker for a run (section 7.7), in the transaction
+    /// that starts its attempt. A lease the same issue already holds passes to the run. Returns
+    /// the issue that holds it when that is another issue, and then nothing changes.
     pub async fn take_checkout_lease(
         &mut self,
         worker_id: Uuid,

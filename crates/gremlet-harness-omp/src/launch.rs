@@ -32,6 +32,14 @@ pub(crate) fn standard_home() -> Option<PathBuf> {
 /// name, so that the roster is the only set of subagents the lead can call.
 const BUNDLED_AGENTS: [&str; 5] = ["task", "sonic", "scout", "reviewer", "security-reviewer"];
 
+/// The providers an API key can be given for, and the variable oh-my-pi reads it from. A
+/// provider of a subscription, such as openai-codex, has none: it takes only a login.
+pub const KEY_VARIABLES: [(&str, &str); 3] = [
+    ("anthropic", "ANTHROPIC_API_KEY"),
+    ("google", "GEMINI_API_KEY"),
+    ("openai", "OPENAI_API_KEY"),
+];
+
 /// The environment of every oh-my-pi process the adapter starts in an account home: the agent
 /// directory, the version check off, and an API key in the provider's variable.
 pub(crate) fn home_env(home: &AccountHome) -> BTreeMap<String, String> {
@@ -40,11 +48,10 @@ pub(crate) fn home_env(home: &AccountHome) -> BTreeMap<String, String> {
         ("PI_SKIP_VERSION_CHECK".to_string(), "1".to_string()),
     ]);
     if let Credential::ApiKey { provider, key } = &home.credential {
-        let var = match provider.as_str() {
-            "anthropic" => "ANTHROPIC_API_KEY",
-            "google" => "GEMINI_API_KEY",
-            _ => "OPENAI_API_KEY",
-        };
+        let var = KEY_VARIABLES
+            .iter()
+            .find(|(name, _)| name == provider)
+            .map_or("OPENAI_API_KEY", |(_, var)| var);
         env.insert(var.into(), key.expose().to_string());
     }
     env

@@ -1,5 +1,6 @@
-//! Organization key operations (D67; architecture section 10.4): the organization's API key for
-//! each harness, which a run uses on a worker without a usable login for that harness. Owners
+//! Organization key operations (D67, AGT-4; architecture section 10.4): the organization's API
+//! keys, one per harness and, for oh-my-pi, one per provider, which a run uses on a worker
+//! without a usable login for its harness. Owners
 //! and admins set and delete them; every member may list them. A key is sealed in a secret of
 //! the organization and never returned.
 
@@ -22,7 +23,7 @@ use crate::operation::{
 use crate::platform::internal;
 use crate::secrets;
 
-/// The organization's API key for one harness. Never the key itself.
+/// The organization's API key for one harness and provider. Never the key itself.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct OrganizationKey {
     /// The key's identifier.
@@ -69,7 +70,8 @@ pub struct OrganizationKeyListInput {}
 /// The organization's keys.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct OrganizationKeyListing {
-    /// One per harness at most, by harness.
+    /// By harness and provider: at most one for claude_code and for codex, one per provider for
+    /// oh_my_pi.
     pub items: Vec<OrganizationKey>,
 }
 
@@ -82,9 +84,10 @@ impl Operation for OrganizationKeyList {
     const DEF: OperationDef = OperationDef {
         name: "organization_key.list",
         summary: "List the organization's harness keys",
-        description: "Lists the organization's API key for each harness that has one: its \
-            harness, provider, who set it, and when. A run on a worker without a usable login \
-            for its harness uses this key. The key itself is never returned.",
+        description: "Lists the organization's API keys: for each, its harness, provider, who \
+            set it, and when. A run on a worker without a usable login for its harness uses the \
+            key of its harness for the provider of its lead's model. The key itself is never \
+            returned.",
         http: HttpBinding::get("/v1/organization/keys"),
         capability: Capability::Accounts,
         effect: Effect::Read,
@@ -114,7 +117,7 @@ pub struct OrganizationKeySetInput {
     /// The harness it pays for.
     pub harness: Harness,
     /// The provider it is a key of. Leave it out for claude_code (anthropic) and codex
-    /// (openai); required for oh_my_pi.
+    /// (openai); required for oh_my_pi, one of anthropic, google, and openai.
     pub provider: Option<String>,
     /// The provider's API key. Stored encrypted; no operation ever returns it.
     pub api_key: SecretValueInput,
@@ -128,11 +131,15 @@ impl Operation for OrganizationKeySet {
 
     const DEF: OperationDef = OperationDef {
         name: "organization_key.set",
-        summary: "Set the organization's key for a harness",
-        description: "Sets the organization's API key for a harness, replacing the one it had. \
-            Runs on workers without a usable login for the harness use it; a worker's login \
-            that is at its limit is never replaced by it on that worker. The key is stored \
-            encrypted and never returned. Only owners and admins can set it.",
+        summary: "Set the organization's key for a harness and provider",
+        description: "Sets the organization's API key for a harness and provider, replacing \
+            the one it had for them. claude_code takes an anthropic key and codex an openai one; \
+            oh_my_pi takes one key per provider it can give a key to: anthropic, google, and \
+            openai. A subscription's provider, such as openai-codex, takes no key. Runs on \
+            workers without a usable login for the harness use the key of their lead's model's \
+            provider; a worker's login that is at its limit is never replaced by it on that \
+            worker. The key is stored encrypted and never returned. Only owners and admins can \
+            set it.",
         http: HttpBinding::post("/v1/organization/keys"),
         capability: Capability::Accounts,
         effect: Effect::Write,
@@ -146,10 +153,19 @@ impl Operation for OrganizationKeySet {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let provider = accounts::provider_for(input.harness, input.provider.as_deref())?;
+        let accepted = input.harness.key_providers();
+        if !accepted.contains(&provider.as_str()) {
+            return Err(Error::invalid_input(format!(
+                "{} takes no key for {provider}, only for {}; a subscription's provider takes \
+                 only a worker's login",
+                input.harness,
+                accepted.join(", ")
+            )));
+        }
         let member = cx.principal().member_id();
         let replaced = cx
             .tenant()
-            .delete_harness_key(input.harness.as_str())
+            .delete_harness_key(input.harness.as_str(), &provider)
             .await
             .map_err(internal)?;
         let id = Uuid::now_v7();
@@ -197,6 +213,9 @@ impl Operation for OrganizationKeySet {
 pub struct OrganizationKeyDeleteInput {
     /// The harness whose key to delete.
     pub harness: Harness,
+    /// The provider of the key. Leave it out for claude_code and codex, and for oh_my_pi when
+    /// the organization has one oh_my_pi key.
+    pub provider: Option<String>,
 }
 
 pub struct OrganizationKeyDelete;
@@ -207,11 +226,12 @@ impl Operation for OrganizationKeyDelete {
 
     const DEF: OperationDef = OperationDef {
         name: "organization_key.delete",
-        summary: "Delete the organization's key for a harness",
-        description: "Deletes the organization's API key for a harness, and the encrypted key \
-            with it: runs on workers without a usable login for the harness wait as \
-            account_missing until a login or a new key is there. Returns what was deleted, \
-            without the key. Only owners and admins can delete it.",
+        summary: "Delete the organization's key for a harness and provider",
+        description: "Deletes the organization's API key for a harness and provider, and the \
+            encrypted key with it: runs on workers without a usable login for the harness that \
+            needed it wait until a login or a new key is there. The provider may be left out \
+            when the harness has one key. Returns what was deleted, without the key. Only \
+            owners and admins can delete it.",
         http: HttpBinding::post("/v1/organization/keys/delete"),
         capability: Capability::Accounts,
         effect: Effect::Write,
@@ -224,13 +244,39 @@ impl Operation for OrganizationKeyDelete {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let provider = match (input.provider, accounts::home_provider(input.harness)) {
+            (Some(provider), _) => accounts::provider_for(input.harness, Some(&provider))?,
+            (None, Some(own)) => own.to_owned(),
+            (None, None) => {
+                let mut keys = cx
+                    .tenant()
+                    .harness_keys_for(input.harness.as_str())
+                    .await
+                    .map_err(internal)?;
+                if keys.len() > 1 {
+                    let providers: Vec<String> = keys.into_iter().map(|key| key.provider).collect();
+                    return Err(Error::invalid_input(format!(
+                        "the organization has {} keys for {}; name the provider: {}",
+                        providers.len(),
+                        input.harness,
+                        providers.join(", ")
+                    )));
+                }
+                keys.pop().map(|key| key.provider).ok_or_else(|| {
+                    Error::not_found(format!("the organization has no {} key", input.harness))
+                })?
+            }
+        };
         let row = cx
             .tenant()
-            .delete_harness_key(input.harness.as_str())
+            .delete_harness_key(input.harness.as_str(), &provider)
             .await
             .map_err(internal)?
             .ok_or_else(|| {
-                Error::not_found(format!("the organization has no {} key", input.harness))
+                Error::not_found(format!(
+                    "the organization has no {} key for {provider}",
+                    input.harness
+                ))
             })?;
         let key = OrganizationKey::from_row(row)?;
         key.changed(cx, ChangeKind::Deleted)?;

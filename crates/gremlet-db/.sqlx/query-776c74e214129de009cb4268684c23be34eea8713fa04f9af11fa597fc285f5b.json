@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, harness, provider, secret_id, created_by_member_id, created_at\n            FROM organization_harness_key\n            ORDER BY harness\n            ",
+  "query": "\n            SELECT id, harness, provider, secret_id, created_by_member_id, created_at\n            FROM organization_harness_key\n            ORDER BY harness, provider\n            ",
   "describe": {
     "columns": [
       {
@@ -82,5 +82,5 @@
       false
     ]
   },
-  "hash": "422118a946e0262d61f6f2b5d3776e1f882471e78135b7422bd9bbc1bb607ed3"
+  "hash": "776c74e214129de009cb4268684c23be34eea8713fa04f9af11fa597fc285f5b"
 }

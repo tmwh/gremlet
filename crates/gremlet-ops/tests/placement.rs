@@ -147,6 +147,17 @@ impl World {
     }
 
     async fn offer(&self, worker: &Worker, versions: &[&str], max_attempts: Option<u32>) {
+        self.offer_harness(worker, Harness::Codex, versions, max_attempts)
+            .await;
+    }
+
+    async fn offer_harness(
+        &self,
+        worker: &Worker,
+        harness: Harness,
+        versions: &[&str],
+        max_attempts: Option<u32>,
+    ) {
         let credential = self
             .test
             .database()
@@ -163,7 +174,7 @@ impl World {
                     harnesses: versions
                         .iter()
                         .map(|v| HarnessInstallation {
-                            harness: Harness::Codex,
+                            harness,
                             version: (*v).to_owned(),
                         })
                         .collect(),
@@ -914,5 +925,61 @@ async fn a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers() {
         Some(laptop.id),
         "a personal worker runs its owner's attempts on the host"
     );
+    w.test.drop().await;
+}
+
+/// TMW-99 (D67, AGT-4; section 10.4): an oh-my-pi run on a worker without a login takes the
+/// organization's key for the provider of its lead's model. Without that key it waits and names
+/// the provider; a subscription's provider, such as openai-codex, takes no key, so it waits as
+/// login-only even though an openai key is there.
+#[tokio::test]
+async fn an_oh_my_pi_run_takes_the_key_of_its_leads_provider_or_names_the_provider_it_waits_for() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let server = w.worker("server", None).await;
+    w.offer_harness(&server, Harness::OhMyPi, &["14.2.0"], Some(8))
+        .await;
+    for provider in ["anthropic", "openai"] {
+        w.call(
+            &w.admin(),
+            "organization_key.set",
+            json!({ "harness": "oh_my_pi", "provider": provider, "api_key": FAKE_KEY }),
+        )
+        .await;
+    }
+    let cases = [
+        ("openai/gpt-6-luna", None),
+        ("anthropic/claude-haiku-5-5", None),
+        (
+            "google/gemini-4-carbon",
+            Some(("provider_key_missing", "google")),
+        ),
+        (
+            "openai-codex/gpt-6-luna",
+            Some(("provider_login_only", "openai-codex")),
+        ),
+    ];
+    for (n, (model, waits)) in cases.into_iter().enumerate() {
+        let team = w
+            .team(
+                json!({ "name": format!("Pi team {n}"), "harness": "oh_my_pi",
+                "lead": { "name": "Lead", "model": model } }),
+            )
+            .await;
+        let issue = w.issue(&w.admin(), &team).await;
+        let blocked = w.blocked(&issue).await;
+        match waits {
+            None => {
+                assert_eq!(blocked, None, "{model}");
+                assert_eq!(w.placed_on(&issue), Some(server.id), "{model}");
+            }
+            Some((reason, provider)) => {
+                assert_eq!(blocked.as_deref(), Some(reason), "{model}");
+                assert_eq!(w.placed_on(&issue), None, "{model}");
+                assert_eq!(w.run(&issue).await["blocked_provider"], provider, "{model}");
+            }
+        }
+    }
     w.test.drop().await;
 }

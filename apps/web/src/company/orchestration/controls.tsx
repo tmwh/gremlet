@@ -76,6 +76,8 @@ const blockingLabels = {
   host_runtime_shared: msg`Shared worker cannot run on the host`,
   container_runtime_missing: msg`No shared worker runs containers`,
   container_login_unsupported: msg`oh-my-pi needs an organization key in a container`,
+  provider_key_missing: msg`The lead model’s provider needs an organization key`,
+  provider_login_only: msg`The lead model’s provider works only with a worker’s login`,
 };
 
 export function IssueRunControls({ issue }: { issue: Issue }) {

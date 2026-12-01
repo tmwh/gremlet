@@ -21,6 +21,7 @@ use uuid::Uuid;
 use super::issue::find_row;
 use super::structure::{optional, sees_private};
 use super::worker::limit;
+use crate::accounts::model_provider;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -57,6 +58,10 @@ pub struct Run {
     pub blocked_reason: Option<RunBlockedReason>,
     /// With `checkout_busy`: the issue whose run holds the project's one checkout on the worker.
     pub blocked_by_issue_id: Option<IssueId>,
+    /// With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,
+    /// whose key is missing or which takes only a worker's login. Null when the lead's model
+    /// names no provider.
+    pub blocked_provider: Option<String>,
     /// Why the run was asked to stop, if it was.
     pub stop_reason: Option<StopReason>,
     /// The number of the current placement on a worker; 0 before the first.
@@ -89,6 +94,7 @@ impl Run {
                 .transpose()
                 .map_err(internal)?,
             blocked_by_issue_id: row.blocked_by_issue_id.map(IssueId::from_uuid),
+            blocked_provider: None,
             stop_reason: row
                 .stop_reason
                 .as_deref()
@@ -123,12 +129,40 @@ impl Run {
             .map_err(internal)?
             .into_iter()
             .collect();
-        rows.into_iter()
+        let mut runs: Vec<Self> = rows
+            .into_iter()
             .filter_map(|row| {
                 let key = keys.get(&row.issue_id)?.clone();
                 Some(Self::from_row(row, key))
             })
-            .collect()
+            .collect::<Result<_>>()?;
+        let by_provider = |run: &Self| {
+            matches!(
+                run.blocked_reason,
+                Some(RunBlockedReason::ProviderKeyMissing | RunBlockedReason::ProviderLoginOnly)
+            )
+        };
+        let teams: Vec<Uuid> = runs
+            .iter()
+            .filter(|run| by_provider(run))
+            .map(|run| run.team_id.uuid())
+            .collect();
+        if !teams.is_empty() {
+            let models: BTreeMap<Uuid, Option<String>> = tenant
+                .lead_models(&teams)
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .collect();
+            for run in runs.iter_mut().filter(|run| by_provider(run)) {
+                run.blocked_provider = models
+                    .get(&run.team_id.uuid())
+                    .and_then(Option::as_deref)
+                    .and_then(model_provider)
+                    .map(str::to_owned);
+            }
+        }
+        Ok(runs)
     }
 
     pub(crate) async fn load(tenant: &mut Tenant, row: RunRow, see_private: bool) -> Result<Self> {

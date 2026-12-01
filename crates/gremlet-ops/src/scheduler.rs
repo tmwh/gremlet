@@ -56,7 +56,7 @@ impl WorkerChooser for Scheduler {
             .await
             .map_err(internal)?;
         let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
-        let credentials = accounts::credentials(&mut tenant, harness, &ids).await?;
+        let credentials = accounts::credentials(&mut tenant, harness, run.team_id, &ids).await?;
         let policies = placement_policies(
             &mut tenant,
             ProjectId::from_uuid(run.project_id),
@@ -118,7 +118,8 @@ pub fn login_serves(harness: Harness, features: &[String]) -> bool {
 /// its issue waits for the reset (D31, section 10.4): while the limit lasts there is no run of
 /// the issue to move to another login or to the key. A login that cannot serve a run on the
 /// worker (`login_serves` false) counts as none, except that without a key the cause is
-/// `container_login_unsupported`.
+/// `container_login_unsupported`. When the cause is the provider of the lead's model rather than
+/// a missing key (`credentials.key_missing`), that is the cause instead.
 pub fn credential(
     credentials: &Credentials,
     worker: WorkerId,
@@ -130,14 +131,22 @@ pub fn credential(
             .key
             .clone()
             .map(Credential::OrganizationKey)
-            .ok_or(RunBlockedReason::ContainerLoginUnsupported),
+            .ok_or(
+                credentials
+                    .key_missing
+                    .unwrap_or(RunBlockedReason::ContainerLoginUnsupported),
+            ),
         Some(login) if login.limited_at(now) => Err(RunBlockedReason::AccountLimited),
         Some(login) => Ok(Credential::Login(login.clone())),
         None => credentials
             .key
             .clone()
             .map(Credential::OrganizationKey)
-            .ok_or(RunBlockedReason::AccountMissing),
+            .ok_or(
+                credentials
+                    .key_missing
+                    .unwrap_or(RunBlockedReason::AccountMissing),
+            ),
     }
 }
 
@@ -289,7 +298,7 @@ mod tests {
     use gremlet_core::id::{AccountId, OrganizationKeyId};
 
     use super::*;
-    use crate::accounts::{KeyCandidate, LoginCandidate};
+    use crate::accounts::{KeyCandidate, LoginCandidate, key_for};
 
     fn login(provider: &str, limited_until: Option<OffsetDateTime>) -> LoginCandidate {
         LoginCandidate {
@@ -313,7 +322,7 @@ mod tests {
         let own = login("anthropic", None);
         let mut credentials = Credentials {
             logins: BTreeMap::from([(signed_in, own.clone())]),
-            key: None,
+            ..Credentials::default()
         };
         assert_eq!(
             credential(&credentials, signed_in, true, now),
@@ -346,6 +355,7 @@ mod tests {
         let credentials = Credentials {
             logins: BTreeMap::from([(worker, login("anthropic", Some(now + Duration::hours(1))))]),
             key: Some(key()),
+            ..Credentials::default()
         };
         assert_eq!(
             credential(&credentials, worker, true, now),
@@ -368,7 +378,7 @@ mod tests {
         assert!(login_serves(Harness::ClaudeCode, &contained));
         let mut credentials = Credentials {
             logins: BTreeMap::from([(worker, login("openai-codex", None))]),
-            key: None,
+            ..Credentials::default()
         };
         assert_eq!(
             credential(&credentials, worker, false, now),
@@ -383,5 +393,79 @@ mod tests {
             credential(&credentials, worker, true, now),
             Ok(Credential::Login(_))
         ));
+    }
+
+    fn key_of_provider(provider: &str) -> KeyCandidate {
+        KeyCandidate {
+            key_id: OrganizationKeyId::new(),
+            provider: provider.to_owned(),
+        }
+    }
+
+    #[test]
+    fn an_oh_my_pi_run_takes_the_key_of_its_models_provider_or_names_why_none_serves() {
+        let anthropic = key_of_provider("anthropic");
+        let openai = key_of_provider("openai");
+        let keys = || vec![anthropic.clone(), openai.clone()];
+        assert_eq!(
+            key_for(Harness::OhMyPi, Some("openai/gpt-6-luna"), keys()),
+            (Some(openai.clone()), None)
+        );
+        assert_eq!(
+            key_for(Harness::OhMyPi, Some("anthropic/claude-haiku-5-5"), keys()),
+            (Some(anthropic.clone()), None)
+        );
+        assert_eq!(
+            key_for(Harness::OhMyPi, Some("google/gemini-4-carbon"), keys()),
+            (None, Some(RunBlockedReason::ProviderKeyMissing)),
+            "a provider that takes a key, without one"
+        );
+        assert_eq!(
+            key_for(Harness::OhMyPi, Some("openai-codex/gpt-6-luna"), keys()),
+            (None, Some(RunBlockedReason::ProviderLoginOnly)),
+            "a subscription's provider takes no key, not even openai's"
+        );
+        assert_eq!(
+            key_for(Harness::OhMyPi, None, vec![openai.clone()]),
+            (Some(openai.clone()), None),
+            "a model without a provider uses the only key"
+        );
+        assert_eq!(
+            key_for(Harness::OhMyPi, None, keys()),
+            (None, Some(RunBlockedReason::ProviderKeyMissing))
+        );
+        assert_eq!(
+            key_for(Harness::Codex, Some("gpt-6-luna"), vec![openai.clone()]),
+            (Some(openai), None),
+            "Codex uses its one key whatever the model"
+        );
+        assert_eq!(key_for(Harness::ClaudeCode, None, Vec::new()), (None, None));
+    }
+
+    #[test]
+    fn the_cause_of_a_missing_key_follows_the_provider_on_every_worker() {
+        let (signed_in, bare) = (WorkerId::new(), WorkerId::new());
+        let now = OffsetDateTime::now_utc();
+        let credentials = Credentials {
+            logins: BTreeMap::from([(signed_in, login("openai-codex", None))]),
+            key: None,
+            key_missing: Some(RunBlockedReason::ProviderLoginOnly),
+        };
+        assert!(
+            matches!(
+                credential(&credentials, signed_in, true, now),
+                Ok(Credential::Login(_))
+            ),
+            "a login that serves the run is used"
+        );
+        assert_eq!(
+            credential(&credentials, signed_in, false, now),
+            Err(RunBlockedReason::ProviderLoginOnly),
+            "in a container"
+        );
+        assert_eq!(
+            credential(&credentials, bare, true, now),
+            Err(RunBlockedReason::ProviderLoginOnly)
+        );
     }
 }

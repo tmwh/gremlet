@@ -14,6 +14,8 @@
 
 mod account;
 mod launch;
+
+pub use launch::KEY_VARIABLES;
 mod session;
 mod stream;
 

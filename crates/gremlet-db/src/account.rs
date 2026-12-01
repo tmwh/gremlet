@@ -407,32 +407,53 @@ impl Tenant {
         Ok(())
     }
 
-    /// The organization's keys, by harness.
+    /// The organization's keys, by harness and provider.
     pub async fn harness_keys(&mut self) -> Result<Vec<HarnessKeyRow>, Error> {
         sqlx::query_as!(
             HarnessKeyRow,
             r#"
             SELECT id, harness, provider, secret_id, created_by_member_id, created_at
             FROM organization_harness_key
-            ORDER BY harness
+            ORDER BY harness, provider
             "#,
         )
         .fetch_all(self.conn())
         .await
     }
 
-    pub async fn harness_key(&mut self, harness: &str) -> Result<Option<HarnessKeyRow>, Error> {
+    /// The organization's keys for one harness, by provider.
+    pub async fn harness_keys_for(&mut self, harness: &str) -> Result<Vec<HarnessKeyRow>, Error> {
         sqlx::query_as!(
             HarnessKeyRow,
             r#"
             SELECT id, harness, provider, secret_id, created_by_member_id, created_at
             FROM organization_harness_key
             WHERE harness = $1
+            ORDER BY provider
             "#,
             harness,
         )
-        .fetch_optional(self.conn())
+        .fetch_all(self.conn())
         .await
+    }
+
+    /// The model of each team's lead, for the teams given.
+    pub async fn lead_models(
+        &mut self,
+        team_ids: &[Uuid],
+    ) -> Result<Vec<(Uuid, Option<String>)>, Error> {
+        Ok(sqlx::query!(
+            r#"
+            SELECT team_id, model FROM agent
+            WHERE team_id = ANY($1) AND kind = 'lead' AND archived_at IS NULL
+            "#,
+            team_ids,
+        )
+        .fetch_all(self.conn())
+        .await?
+        .into_iter()
+        .map(|row| (row.team_id, row.model))
+        .collect())
     }
 
     pub async fn harness_key_by_id(&mut self, id: Uuid) -> Result<Option<HarnessKeyRow>, Error> {
@@ -473,19 +494,21 @@ impl Tenant {
         .await
     }
 
-    /// Deletes the organization's key for a harness and the secret that held it.
+    /// Deletes the organization's key for a harness and provider, and the secret that held it.
     pub async fn delete_harness_key(
         &mut self,
         harness: &str,
+        provider: &str,
     ) -> Result<Option<HarnessKeyRow>, Error> {
         let row = sqlx::query_as!(
             HarnessKeyRow,
             r#"
             DELETE FROM organization_harness_key
-            WHERE harness = $1
+            WHERE harness = $1 AND provider = $2
             RETURNING id, harness, provider, secret_id, created_by_member_id, created_at
             "#,
             harness,
+            provider,
         )
         .fetch_optional(self.conn())
         .await?;

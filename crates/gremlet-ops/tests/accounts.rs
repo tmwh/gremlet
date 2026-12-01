@@ -171,7 +171,7 @@ async fn logins(test: &TestPlatform, principal: &Principal, worker: WorkerId) ->
 }
 
 /// The credential a run of `harness` would use on `worker`, as placement finds it: the
-/// worker's login, the organization's key, or none.
+/// worker's login, the organization's key, or none, for a team whose lead names no model.
 async fn credential_on(
     test: &TestPlatform,
     org: &TestOrganization,
@@ -183,7 +183,7 @@ async fn credential_on(
         .begin_tenant(org.id.uuid())
         .await
         .expect("tenant");
-    let found = credentials(&mut tenant, harness, &[worker])
+    let found = credentials(&mut tenant, harness, uuid::Uuid::nil(), &[worker])
         .await
         .expect("credentials");
     tenant.commit().await.expect("commit");
@@ -1078,5 +1078,134 @@ async fn another_members_feed_never_carries_a_members_secrets_terminals_or_any_k
     .await
     .expect("audiences");
     assert_eq!(audiences, [format!("member:{}", member_of(owner))]);
+    test.drop().await;
+}
+
+/// TMW-99 (D67, AGT-4; section 10.4): oh-my-pi holds one key per provider it can give a key to,
+/// and Claude Code and Codex one each. Setting a key replaces only that provider's; a
+/// subscription's provider is refused with the providers that take a key; deleting names the
+/// provider unless the harness has one key.
+#[tokio::test]
+async fn oh_my_pi_holds_a_key_per_provider_and_claude_code_and_codex_one_each() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = &org.principal;
+    let set = |harness: &str, provider: Option<&str>| json!({ "harness": harness, "provider": provider, "api_key": "sk-test-provider" });
+    let listed = |items: &Value| -> Vec<(String, String)> {
+        items["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|key| {
+                (
+                    key["harness"].as_str().unwrap().to_owned(),
+                    key["provider"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+
+    let anthropic = ok(
+        &test,
+        owner,
+        "organization_key.set",
+        set("oh_my_pi", Some("anthropic")),
+    )
+    .await;
+    let openai = ok(
+        &test,
+        owner,
+        "organization_key.set",
+        set("oh_my_pi", Some("openai")),
+    )
+    .await;
+    let replaced = ok(
+        &test,
+        owner,
+        "organization_key.set",
+        set("oh_my_pi", Some("openai")),
+    )
+    .await;
+    assert_ne!(replaced["id"], openai["id"]);
+    ok(&test, owner, "organization_key.set", set("codex", None)).await;
+    ok(&test, owner, "organization_key.set", set("codex", None)).await;
+    let keys = ok(&test, owner, "organization_key.list", json!({})).await;
+    assert_eq!(
+        listed(&keys),
+        [
+            ("codex".to_owned(), "openai".to_owned()),
+            ("oh_my_pi".to_owned(), "anthropic".to_owned()),
+            ("oh_my_pi".to_owned(), "openai".to_owned()),
+        ]
+    );
+    assert!(keys.to_string().contains(anthropic["id"].as_str().unwrap()));
+
+    let reason = refused(
+        &test,
+        owner,
+        "organization_key.set",
+        set("oh_my_pi", Some("openai-codex")),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(reason.contains("anthropic, google, openai"), "{reason}");
+    let reason = refused(
+        &test,
+        owner,
+        "organization_key.set",
+        set("oh_my_pi", None),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(reason.contains("name the provider"), "{reason}");
+
+    let reason = refused(
+        &test,
+        owner,
+        "organization_key.delete",
+        json!({ "harness": "oh_my_pi" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(reason.contains("anthropic, openai"), "{reason}");
+    let deleted = ok(
+        &test,
+        owner,
+        "organization_key.delete",
+        json!({ "harness": "oh_my_pi", "provider": "anthropic" }),
+    )
+    .await;
+    assert_eq!(deleted["id"], anthropic["id"]);
+    let deleted = ok(
+        &test,
+        owner,
+        "organization_key.delete",
+        json!({ "harness": "oh_my_pi" }),
+    )
+    .await;
+    assert_eq!(
+        deleted["id"], replaced["id"],
+        "the one key left needs no provider"
+    );
+    ok(
+        &test,
+        owner,
+        "organization_key.delete",
+        json!({ "harness": "codex" }),
+    )
+    .await;
+    let keys = ok(&test, owner, "organization_key.list", json!({})).await;
+    assert!(listed(&keys).is_empty(), "{keys}");
+    assert_eq!(
+        count(
+            &test,
+            "SELECT count(*) FROM secret WHERE name LIKE 'GREMLET_ORGANIZATION_KEY_%'"
+        )
+        .await,
+        0,
+        "each deleted or replaced key takes its secret with it"
+    );
     test.drop().await;
 }

@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use gremlet_core::id::{AccountId, OrganizationKeyId, WorkerId};
-use gremlet_core::model::{Harness, NoticeKind, PresenceState, UnofficialClientLogins};
+use gremlet_core::model::{
+    Harness, NoticeKind, PresenceState, RunBlockedReason, UnofficialClientLogins,
+};
 use gremlet_core::worker::{AccountReport, Presence, StoreError, WorkerCredential};
 use gremlet_core::{Error, Result};
 use gremlet_db::{AccountLimitRow, LoginRow, NewAccountLimit, Tenant};
@@ -261,7 +263,46 @@ pub struct KeyCandidate {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Credentials {
     pub logins: BTreeMap<WorkerId, LoginCandidate>,
+    /// The organization's key for the provider of the lead's model.
     pub key: Option<KeyCandidate>,
+    /// Why no key serves the run, when the cause is the provider rather than a missing key:
+    /// `provider_key_missing` or `provider_login_only`.
+    pub key_missing: Option<RunBlockedReason>,
+}
+
+/// The provider in a model written `provider/id`, as oh-my-pi takes it.
+pub fn model_provider(model: &str) -> Option<&str> {
+    model
+        .split_once('/')
+        .map(|(provider, _)| provider)
+        .filter(|provider| !provider.is_empty())
+}
+
+/// The organization's key a run of `harness` uses, among `keys` (the harness's), for the
+/// provider of the lead's model (section 10.4). Claude Code and Codex use their own provider's
+/// one key. An oh-my-pi run uses the key of its model's provider; a model that names no
+/// provider uses the only key, and with several the cause is `provider_key_missing`. A
+/// provider no key can serve, such as openai-codex, is `provider_login_only`.
+pub fn key_for(
+    harness: Harness,
+    lead_model: Option<&str>,
+    keys: Vec<KeyCandidate>,
+) -> (Option<KeyCandidate>, Option<RunBlockedReason>) {
+    let provider = home_provider(harness).or_else(|| lead_model.and_then(model_provider));
+    match provider {
+        None if keys.len() > 1 => (None, Some(RunBlockedReason::ProviderKeyMissing)),
+        None => (keys.into_iter().next(), None),
+        Some(provider) if !harness.key_providers().contains(&provider) => {
+            (None, Some(RunBlockedReason::ProviderLoginOnly))
+        }
+        Some(provider) => match keys.into_iter().find(|key| key.provider == provider) {
+            Some(key) => (Some(key), None),
+            None if harness == Harness::OhMyPi => {
+                (None, Some(RunBlockedReason::ProviderKeyMissing))
+            }
+            None => (None, None),
+        },
+    }
 }
 
 /// The credential an attempt uses.
@@ -273,11 +314,13 @@ pub enum Credential {
     OrganizationKey(KeyCandidate),
 }
 
-/// The credentials for `harness` on `workers`: logins only where they are signed in, with the
-/// current notice acknowledged, and not through an unofficial client the organization forbids.
+/// The credentials for a run of `team`, whose harness is `harness`, on `workers`: logins only
+/// where they are signed in, with the current notice acknowledged, and not through an unofficial
+/// client the organization forbids; and the key for the provider of the lead's model.
 pub async fn credentials(
     tenant: &mut Tenant,
     harness: Harness,
+    team: Uuid,
     workers: &[WorkerId],
 ) -> Result<Credentials> {
     let ids: Vec<Uuid> = workers.iter().map(|w| w.uuid()).collect();
@@ -305,14 +348,23 @@ pub async fn credentials(
             },
         );
     }
-    out.key = tenant
-        .harness_key(harness.as_str())
+    let lead_model = tenant
+        .lead_models(&[team])
         .await
         .map_err(internal)?
+        .into_iter()
+        .find_map(|(_, model)| model);
+    let keys = tenant
+        .harness_keys_for(harness.as_str())
+        .await
+        .map_err(internal)?
+        .into_iter()
         .map(|key| KeyCandidate {
             key_id: OrganizationKeyId::from_uuid(key.id),
             provider: key.provider,
-        });
+        })
+        .collect();
+    (out.key, out.key_missing) = key_for(harness, lead_model.as_deref(), keys);
     Ok(out)
 }
 

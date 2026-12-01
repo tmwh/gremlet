@@ -57,6 +57,8 @@ const blockedSentences = {
   host_runtime_shared: msg`The worker is shared and runs attempts only in containers. The run starts when it does.`,
   container_runtime_missing: msg`No shared worker runs attempts in containers. The run starts when one does.`,
   container_login_unsupported: msg`oh-my-pi cannot use the worker’s login in a container. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.`,
+  provider_key_missing: msg`The organization has no key for the provider of the lead’s model. Add an organization key for that provider, or sign the worker in.`,
+  provider_login_only: msg`This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used.`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const holdWords = {

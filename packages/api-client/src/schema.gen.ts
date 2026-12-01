@@ -817,13 +817,13 @@ export interface paths {
         };
         /**
          * List the organization's harness keys
-         * @description Lists the organization's API key for each harness that has one: its harness, provider, who set it, and when. A run on a worker without a usable login for its harness uses this key. The key itself is never returned.
+         * @description Lists the organization's API keys: for each, its harness, provider, who set it, and when. A run on a worker without a usable login for its harness uses the key of its harness for the provider of its lead's model. The key itself is never returned.
          */
         get: operations["organization_key_list"];
         put?: never;
         /**
-         * Set the organization's key for a harness
-         * @description Sets the organization's API key for a harness, replacing the one it had. Runs on workers without a usable login for the harness use it; a worker's login that is at its limit is never replaced by it on that worker. The key is stored encrypted and never returned. Only owners and admins can set it.
+         * Set the organization's key for a harness and provider
+         * @description Sets the organization's API key for a harness and provider, replacing the one it had for them. claude_code takes an anthropic key and codex an openai one; oh_my_pi takes one key per provider it can give a key to: anthropic, google, and openai. A subscription's provider, such as openai-codex, takes no key. Runs on workers without a usable login for the harness use the key of their lead's model's provider; a worker's login that is at its limit is never replaced by it on that worker. The key is stored encrypted and never returned. Only owners and admins can set it.
          */
         post: operations["organization_key_set"];
         delete?: never;
@@ -842,8 +842,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Delete the organization's key for a harness
-         * @description Deletes the organization's API key for a harness, and the encrypted key with it: runs on workers without a usable login for the harness wait as account_missing until a login or a new key is there. Returns what was deleted, without the key. Only owners and admins can delete it.
+         * Delete the organization's key for a harness and provider
+         * @description Deletes the organization's API key for a harness and provider, and the encrypted key with it: runs on workers without a usable login for the harness that needed it wait until a login or a new key is there. The provider may be left out when the harness has one key. Returns what was deleted, without the key. Only owners and admins can delete it.
          */
         post: operations["organization_key_delete"];
         delete?: never;
@@ -3193,7 +3193,7 @@ export interface components {
          * @example org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         OrganizationId: string;
-        /** @description The organization's API key for one harness. Never the key itself. */
+        /** @description The organization's API key for one harness and provider. Never the key itself. */
         OrganizationKey: {
             /**
              * Format: date-time
@@ -3213,6 +3213,11 @@ export interface components {
         OrganizationKeyDeleteInput: {
             /** @description The harness whose key to delete. */
             harness: components["schemas"]["Harness"];
+            /**
+             * @description The provider of the key. Leave it out for claude_code and codex, and for oh_my_pi when
+             *     the organization has one oh_my_pi key.
+             */
+            provider?: string | null;
         };
         /**
          * @description An organization key's identifier.
@@ -3223,7 +3228,10 @@ export interface components {
         OrganizationKeyListInput: Record<string, never>;
         /** @description The organization's keys. */
         OrganizationKeyListing: {
-            /** @description One per harness at most, by harness. */
+            /**
+             * @description By harness and provider: at most one for claude_code and for codex, one per provider for
+             *     oh_my_pi.
+             */
             items: components["schemas"]["OrganizationKey"][];
         };
         /** @description The key to set. */
@@ -3234,7 +3242,7 @@ export interface components {
             harness: components["schemas"]["Harness"];
             /**
              * @description The provider it is a key of. Leave it out for claude_code (anthropic) and codex
-             *     (openai); required for oh_my_pi.
+             *     (openai); required for oh_my_pi, one of anthropic, google, and openai.
              */
             provider?: string | null;
         };
@@ -3787,6 +3795,12 @@ export interface components {
             attempt: number;
             /** @description With `checkout_busy`: the issue whose run holds the project's one checkout on the worker. */
             blocked_by_issue_id?: components["schemas"]["IssueId"] | null;
+            /**
+             * @description With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,
+             *     whose key is missing or which takes only a worker's login. Null when the lead's model
+             *     names no provider.
+             */
+            blocked_provider?: string | null;
             /** @description Why a queued run has not started. Null when nothing stops it. */
             blocked_reason?: components["schemas"]["RunBlockedReason"] | null;
             /**
@@ -3871,7 +3885,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */
@@ -7060,7 +7074,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Set the organization's key for a harness */
+            /** @description Set the organization's key for a harness and provider */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7093,7 +7107,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Delete the organization's key for a harness */
+            /** @description Delete the organization's key for a harness and provider */
             200: {
                 headers: {
                     [name: string]: unknown;

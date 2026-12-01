@@ -828,7 +828,7 @@ impl RunService {
             .ok_or_else(|| Error::not_found("no team has this id"))?;
         let harness: Harness = team.harness.parse().map_err(internal)?;
         let credentials =
-            accounts::credentials(&mut tenant, harness, &[assignment.worker_id]).await?;
+            accounts::credentials(&mut tenant, harness, team.id, &[assignment.worker_id]).await?;
         let features = tenant
             .worker(assignment.worker_id.uuid())
             .await

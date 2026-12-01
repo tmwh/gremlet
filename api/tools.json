@@ -14832,6 +14832,13 @@
               "null"
             ]
           },
+          "blocked_provider": {
+            "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "blocked_reason": {
             "anyOf": [
               {
@@ -14905,6 +14912,16 @@
                   {
                     "const": "container_login_unsupported",
                     "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "provider_key_missing",
+                    "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "provider_login_only",
+                    "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
                     "type": "string"
                   }
                 ]
@@ -15173,6 +15190,13 @@
                     "null"
                   ]
                 },
+                "blocked_provider": {
+                  "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "blocked_reason": {
                   "anyOf": [
                     {
@@ -15246,6 +15270,16 @@
                         {
                           "const": "container_login_unsupported",
                           "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "provider_key_missing",
+                          "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "provider_login_only",
+                          "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
                           "type": "string"
                         }
                       ]
@@ -15528,6 +15562,13 @@
                   "null"
                 ]
               },
+              "blocked_provider": {
+                "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "blocked_reason": {
                 "anyOf": [
                   {
@@ -15601,6 +15642,16 @@
                       {
                         "const": "container_login_unsupported",
                         "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
                         "type": "string"
                       }
                     ]
@@ -15985,6 +16036,13 @@
                   "null"
                 ]
               },
+              "blocked_provider": {
+                "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "blocked_reason": {
                 "anyOf": [
                   {
@@ -16058,6 +16116,16 @@
                       {
                         "const": "container_login_unsupported",
                         "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
                         "type": "string"
                       }
                     ]
@@ -18914,6 +18982,13 @@
                   "null"
                 ]
               },
+              "blocked_provider": {
+                "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "blocked_reason": {
                 "anyOf": [
                   {
@@ -18987,6 +19062,16 @@
                       {
                         "const": "container_login_unsupported",
                         "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_key_missing",
+                        "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "provider_login_only",
+                        "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
                         "type": "string"
                       }
                     ]

@@ -4101,7 +4101,7 @@
         "type": "string"
       },
       "OrganizationKey": {
-        "description": "The organization's API key for one harness. Never the key itself.",
+        "description": "The organization's API key for one harness and provider. Never the key itself.",
         "properties": {
           "created_at": {
             "description": "When it was set.",
@@ -4147,6 +4147,13 @@
           "harness": {
             "$ref": "#/components/schemas/Harness",
             "description": "The harness whose key to delete."
+          },
+          "provider": {
+            "description": "The provider of the key. Leave it out for claude_code and codex, and for oh_my_pi when\nthe organization has one oh_my_pi key.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4171,7 +4178,7 @@
         "description": "The organization's keys.",
         "properties": {
           "items": {
-            "description": "One per harness at most, by harness.",
+            "description": "By harness and provider: at most one for claude_code and for codex, one per provider for\noh_my_pi.",
             "items": {
               "$ref": "#/components/schemas/OrganizationKey"
             },
@@ -4196,7 +4203,7 @@
             "description": "The harness it pays for."
           },
           "provider": {
-            "description": "The provider it is a key of. Leave it out for claude_code (anthropic) and codex\n(openai); required for oh_my_pi.",
+            "description": "The provider it is a key of. Leave it out for claude_code (anthropic) and codex\n(openai); required for oh_my_pi, one of anthropic, google, and openai.",
             "type": [
               "string",
               "null"
@@ -5777,6 +5784,13 @@
             ],
             "description": "With `checkout_busy`: the issue whose run holds the project's one checkout on the worker."
           },
+          "blocked_provider": {
+            "description": "With `provider_key_missing` or `provider_login_only`: the provider of the lead's model,\nwhose key is missing or which takes only a worker's login. Null when the lead's model\nnames no provider.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "blocked_reason": {
             "anyOf": [
               {
@@ -6043,6 +6057,16 @@
           {
             "const": "container_login_unsupported",
             "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+            "type": "string"
+          },
+          {
+            "const": "provider_key_missing",
+            "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+            "type": "string"
+          },
+          {
+            "const": "provider_login_only",
+            "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
             "type": "string"
           }
         ]
@@ -13450,7 +13474,7 @@
     },
     "/v1/organization/keys": {
       "get": {
-        "description": "Lists the organization's API key for each harness that has one: its harness, provider, who set it, and when. A run on a worker without a usable login for its harness uses this key. The key itself is never returned.",
+        "description": "Lists the organization's API keys: for each, its harness, provider, who set it, and when. A run on a worker without a usable login for its harness uses the key of its harness for the provider of its lead's model. The key itself is never returned.",
         "operationId": "organization_key_list",
         "parameters": [
           {
@@ -13488,7 +13512,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Sets the organization's API key for a harness, replacing the one it had. Runs on workers without a usable login for the harness use it; a worker's login that is at its limit is never replaced by it on that worker. The key is stored encrypted and never returned. Only owners and admins can set it.",
+        "description": "Sets the organization's API key for a harness and provider, replacing the one it had for them. claude_code takes an anthropic key and codex an openai one; oh_my_pi takes one key per provider it can give a key to: anthropic, google, and openai. A subscription's provider, such as openai-codex, takes no key. Runs on workers without a usable login for the harness use the key of their lead's model's provider; a worker's login that is at its limit is never replaced by it on that worker. The key is stored encrypted and never returned. Only owners and admins can set it.",
         "operationId": "organization_key_set",
         "parameters": [
           {
@@ -13518,7 +13542,7 @@
                 }
               }
             },
-            "description": "Set the organization's key for a harness"
+            "description": "Set the organization's key for a harness and provider"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -13532,7 +13556,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set the organization's key for a harness",
+        "summary": "Set the organization's key for a harness and provider",
         "tags": [
           "organization_key"
         ],
@@ -13542,7 +13566,7 @@
     },
     "/v1/organization/keys/delete": {
       "post": {
-        "description": "Deletes the organization's API key for a harness, and the encrypted key with it: runs on workers without a usable login for the harness wait as account_missing until a login or a new key is there. Returns what was deleted, without the key. Only owners and admins can delete it.",
+        "description": "Deletes the organization's API key for a harness and provider, and the encrypted key with it: runs on workers without a usable login for the harness that needed it wait until a login or a new key is there. The provider may be left out when the harness has one key. Returns what was deleted, without the key. Only owners and admins can delete it.",
         "operationId": "organization_key_delete",
         "parameters": [
           {
@@ -13571,7 +13595,7 @@
                 }
               }
             },
-            "description": "Delete the organization's key for a harness"
+            "description": "Delete the organization's key for a harness and provider"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -13585,7 +13609,7 @@
             "cookie": []
           }
         ],
-        "summary": "Delete the organization's key for a harness",
+        "summary": "Delete the organization's key for a harness and provider",
         "tags": [
           "organization_key"
         ],

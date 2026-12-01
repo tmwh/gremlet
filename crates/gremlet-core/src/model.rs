@@ -235,6 +235,17 @@ impl Harness {
     pub fn login_in_container(self) -> bool {
         self != Self::OhMyPi
     }
+
+    /// The providers an organization's API key of this harness can serve: the ones the
+    /// harness's adapter puts a key in a variable for (section 10.4). An oh-my-pi provider of a
+    /// subscription, such as openai-codex, takes only a worker's login.
+    pub fn key_providers(self) -> &'static [&'static str] {
+        match self {
+            Self::ClaudeCode => &["anthropic"],
+            Self::Codex => &["openai"],
+            Self::OhMyPi => &["anthropic", "google", "openai"],
+        }
+    }
 }
 
 vocabulary!(
@@ -386,6 +397,13 @@ vocabulary!(
         /// in a container (oh-my-pi), on a worker that runs attempts in containers, and the
         /// organization has no key for the harness.
         ContainerLoginUnsupported => "container_login_unsupported",
+        /// The provider of the lead's model takes an organization key, and the organization
+        /// has none for it, or the lead's model names no provider and the organization has
+        /// several keys for the harness.
+        ProviderKeyMissing => "provider_key_missing",
+        /// The provider of the lead's model takes only a worker's login, and no worker the run
+        /// may use has a login that can serve it.
+        ProviderLoginOnly => "provider_login_only",
     }
 );
 

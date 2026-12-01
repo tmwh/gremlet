@@ -209,6 +209,16 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo sets a key");
+    let bravo_provider_key = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "organization_key.set",
+            json!({ "harness": "oh_my_pi", "provider": "anthropic",
+                "api_key": "bravo-provider-key-marker" }),
+        )
+        .await
+        .expect("bravo sets a provider's key");
     let bravo_login = platform
         .call(
             bravo.principal.clone(),
@@ -247,6 +257,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
         bravo_key["id"].as_str().expect("id").to_owned(),
+        bravo_provider_key["id"].as_str().expect("id").to_owned(),
+        "bravo-provider-key-marker".to_owned(),
         bravo_login["id"].as_str().expect("id").to_owned(),
         bravo_pool["id"].as_str().expect("id").to_owned(),
         "bravo-api-key-marker".to_owned(),
