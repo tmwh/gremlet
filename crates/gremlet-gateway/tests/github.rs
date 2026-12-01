@@ -23,7 +23,10 @@ use gremlet_gateway::{Gateway, GatewayConfig};
 use gremlet_harness::stub::StubAdapter;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{AnyOnlineWorker, Platform};
-use gremlet_worker::{KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, pair};
+use gremlet_worker::{
+    ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker, enroll,
+    pair,
+};
 
 /// How long any condition may take. Generous: CI runners are small and busy.
 const WAIT: Duration = Duration::from_secs(60);
@@ -127,43 +130,43 @@ impl Drop for RealWorker {
 }
 
 /// A personal worker of the organization's owner, paired and confirmed, running attempts on the
-/// host (a shared worker would run them only in containers, section 7.2).
+/// host; or, with `container`, a shared worker enrolled with a token, running every process in
+/// a container (sections 7.2 and 7.3).
 async fn real_worker(
     platform: &Platform,
     org: &TestOrganization,
     origin: &str,
     script: &str,
+    container: Option<ContainerConfig>,
 ) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
-    let (code_tx, code_rx) = tokio::sync::oneshot::channel();
-    let pairing = tokio::spawn({
-        let (origin, state) = (origin.to_owned(), state.clone());
-        async move {
-            pair(&origin, &state, KeyStore::File, |code| {
-                let _ = code_tx.send(code.code.clone());
-            })
+    let registration = match container {
+        Some(_) => {
+            let issued = call(platform, org, "enrollment_token.create", json!({})).await;
+            enroll(
+                origin,
+                &state,
+                KeyStore::File,
+                issued["token"].as_str().unwrap(),
+            )
             .await
+            .unwrap()
         }
-    });
-    let code = code_rx.await.unwrap();
-    call(
-        platform,
-        org,
-        "worker_pairing.confirm",
-        json!({ "code": code }),
-    )
-    .await;
-    let registration = pairing.await.unwrap().unwrap();
+        None => paired(platform, org, origin, &state).await,
+    };
     let root = dir.path().join("runs");
     let script_path = dir.path().join("script.json");
     std::fs::write(&script_path, script).unwrap();
     let path = std::env::var("PATH").unwrap_or_default();
-    let config = SupervisorConfig::host(
-        &root,
-        gremlet_bin(),
-        BTreeMap::from([("PATH".to_owned(), path)]),
-    )
+    let config = match container {
+        Some(container) => SupervisorConfig::container(&root, gremlet_bin(), container),
+        None => SupervisorConfig::host(
+            &root,
+            gremlet_bin(),
+            BTreeMap::from([("PATH".to_owned(), path)]),
+        ),
+    }
     .with_adapter(
         "codex",
         Arc::new(StubAdapter::new(stub_bin(), &script_path)),
@@ -184,6 +187,54 @@ async fn real_worker(
         id: registration.worker_id.parse().unwrap(),
         stop,
     }
+}
+
+/// Pairs a worker to the organization's owner and confirms it.
+async fn paired(
+    platform: &Platform,
+    org: &TestOrganization,
+    origin: &str,
+    state: &StateDir,
+) -> gremlet_worker::WorkerState {
+    let (code_tx, code_rx) = tokio::sync::oneshot::channel();
+    let pairing = tokio::spawn({
+        let (origin, state) = (origin.to_owned(), state.clone());
+        async move {
+            pair(&origin, &state, KeyStore::File, |code| {
+                let _ = code_tx.send(code.code.clone());
+            })
+            .await
+        }
+    });
+    let code = code_rx.await.unwrap();
+    call(
+        platform,
+        org,
+        "worker_pairing.confirm",
+        json!({ "code": code }),
+    )
+    .await;
+    pairing.await.unwrap().unwrap()
+}
+
+/// Whether this machine can start workspace containers: Linux with Docker and the workspace
+/// image. Without them the test says it was skipped, and fails where `GREMLET_DOCKER_TESTS` is
+/// `required` (`just test` sets it on Linux with Docker).
+async fn docker(test: &str) -> bool {
+    let why = if cfg!(target_os = "linux") {
+        match gremlet_worker::probe_docker(&ContainerConfig::default()).await {
+            Ok(()) => return true,
+            Err(error) => error.to_string(),
+        }
+    } else {
+        "the container runtime runs on Linux only".to_owned()
+    };
+    assert!(
+        std::env::var("GREMLET_DOCKER_TESTS").as_deref() != Ok("required"),
+        "{test} needs Docker: {why}"
+    );
+    eprintln!("SKIPPED {test}: {why}");
+    false
 }
 
 async fn online(test: &TestPlatform, org: &TestOrganization, worker: WorkerId) {
@@ -246,6 +297,40 @@ async fn us_04_2_a_run_clones_and_pushes_through_the_brokered_token() {
     let Some(test) = TestPlatform::with_fake_github().await else {
         return;
     };
+    clones_and_pushes(test, None).await;
+}
+
+/// The same run on a shared worker, whose every process runs in a container (section 7.3): git
+/// in the container asks the helper through the mounted workspace socket. The fake GitHub
+/// listens on the gateway of the workspace containers' network, which they reach.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_04_2_a_contained_run_clones_and_pushes_through_the_brokered_token() {
+    if !docker("us_04_2_a_contained_run_clones_and_pushes_through_the_brokered_token").await {
+        return;
+    }
+    let config = ContainerConfig::default();
+    let inspected = std::process::Command::new("docker")
+        .args([
+            "network",
+            "inspect",
+            &config.network,
+            "--format",
+            "{{(index .IPAM.Config 0).Gateway}}",
+        ])
+        .output()
+        .unwrap();
+    assert!(inspected.status.success(), "docker network inspect failed");
+    let gateway: std::net::IpAddr = String::from_utf8_lossy(&inspected.stdout)
+        .trim()
+        .parse()
+        .expect("the network's gateway address");
+    let Some(test) = TestPlatform::with_fake_github_on(gateway).await else {
+        return;
+    };
+    clones_and_pushes(test, Some(config)).await;
+}
+
+async fn clones_and_pushes(test: TestPlatform, container: Option<ContainerConfig>) {
     let org = test.organization("alpha", "ALP").await;
     test.github_fixtures(&org, None).await;
     let fake = test.fake_github();
@@ -294,7 +379,14 @@ async fn us_04_2_a_run_clones_and_pushes_through_the_brokered_token() {
     .to_string();
 
     let (addr, gateway, task) = serve(&platform).await;
-    let worker = real_worker(&platform, &org, &format!("http://{addr}"), &script).await;
+    let worker = real_worker(
+        &platform,
+        &org,
+        &format!("http://{addr}"),
+        &script,
+        container,
+    )
+    .await;
     online(&test, &org, worker.id).await;
     call(
         &platform,

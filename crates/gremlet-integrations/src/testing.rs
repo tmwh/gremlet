@@ -95,6 +95,12 @@ fn lock(fake: &Mutex<Fake>) -> std::sync::MutexGuard<'_, Fake> {
 impl FakeGitHub {
     /// Starts the fake on a loopback port with an App of id 4242 and a fresh RSA key.
     pub async fn start() -> Self {
+        Self::start_on(std::net::Ipv4Addr::LOCALHOST.into()).await
+    }
+
+    /// Starts the fake on a port of `ip`, such as the address of a container network's gateway
+    /// on the host, so that a workspace container reaches it.
+    pub async fn start_on(ip: std::net::IpAddr) -> Self {
         let root = tempfile::tempdir().expect("a directory for the fake's repositories");
         let output = std::process::Command::new("openssl")
             .args(["genrsa", "2048"])
@@ -119,9 +125,9 @@ impl FakeGitHub {
             root: root.path().to_path_buf(),
             ..Fake::default()
         }));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        let listener = tokio::net::TcpListener::bind((ip, 0))
             .await
-            .expect("a loopback port");
+            .expect("a port for the fake");
         let addr = listener.local_addr().expect("the fake's address");
         lock(&fake).web = format!("http://{addr}");
         let app = Router::new()
@@ -414,12 +420,16 @@ async fn install_app(
     record(&fake, &method, &uri);
     let mut fake = lock(&fake);
     let Some(setup_url) = fake.setup_url.clone() else {
-        return status(StatusCode::NOT_FOUND, "no App was created through this fake");
+        return status(
+            StatusCode::NOT_FOUND,
+            "no App was created through this fake",
+        );
     };
     fake.browser_flows += 1;
     let id = 9000 + i64::from(fake.browser_flows);
     let code = format!("browseruser{}", fake.browser_flows);
-    fake.user_codes.insert(code.clone(), "octo-browser".to_owned());
+    fake.user_codes
+        .insert(code.clone(), "octo-browser".to_owned());
     fake.installations.push(FakeInstallation {
         id,
         account: "acme".to_owned(),

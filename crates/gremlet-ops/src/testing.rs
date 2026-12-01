@@ -64,7 +64,12 @@ impl TestPlatform {
     /// A platform that serves the instance's GitHub App against a fake GitHub of its own, at
     /// the public address `https://gremlet.example.test/`.
     pub async fn with_fake_github() -> Option<Self> {
-        let fake = gremlet_integrations::testing::FakeGitHub::start().await;
+        Self::with_fake_github_on(std::net::Ipv4Addr::LOCALHOST.into()).await
+    }
+
+    /// [`TestPlatform::with_fake_github`] with the fake listening on `ip`.
+    pub async fn with_fake_github_on(ip: std::net::IpAddr) -> Option<Self> {
+        let fake = gremlet_integrations::testing::FakeGitHub::start_on(ip).await;
         let settings = crate::github::GitHubSettings {
             urls: fake.urls(),
             public_url: Some(
