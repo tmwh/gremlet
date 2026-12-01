@@ -548,6 +548,11 @@ msgstr "{teamName} asks you to do a step"
 msgid "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 msgstr "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 
+#. placeholder {0}: i18n.date(new Date(approval.decided_at), { dateStyle: "medium", timeStyle: "short" })
+#: src/company/approvals/approvals-page.tsx:67
+msgid "{who} decided on {0}"
+msgstr "{who} decided on {0}"
+
 #. placeholder {0}: step.target || step.name
 #: src/issue-view/composer.tsx:145
 msgid "{who} is running <0>{0}</0>"
@@ -674,6 +679,7 @@ msgstr "A login stays where the harness keeps it on this computer and also works
 msgid "a member"
 msgstr "a member"
 
+#: src/company/approvals/approvals-page.tsx:48
 #: src/company/projects/team-tree.tsx:168
 #: src/company/rules/organization-rules.tsx:24
 #: src/company/staffing/hire-card.tsx:224
@@ -1297,6 +1303,10 @@ msgstr "Approval"
 msgid "Approval decided"
 msgstr "Approval decided"
 
+#: src/routes/_workspace.settings.tsx:50
+msgid "Approvals"
+msgstr "Approvals"
+
 #: src/issue-view/deliverables-view.tsx:63
 #: src/issue-view/request-cards.tsx:609
 msgid "Approve"
@@ -1308,6 +1318,18 @@ msgstr "Approve"
 #: src/issue-view/document-view.tsx:184
 msgid "Approved"
 msgstr "Approved"
+
+#: src/company/approvals/approvals-page.tsx:42
+msgid "Approved, and the call ran."
+msgstr "Approved, and the call ran."
+
+#: src/company/approvals/approvals-page.tsx:43
+msgid "Approved, but the call failed when it ran."
+msgstr "Approved, but the call failed when it ran."
+
+#: src/company/approvals/approvals-page.tsx:39
+msgid "Approved. The call is about to run."
+msgstr "Approved. The call is about to run."
 
 #: src/issue-view/request-cards.tsx:540
 #: src/issue-view/request-cards.tsx:549
@@ -1389,6 +1411,11 @@ msgstr "Ask an owner or admin to hire one."
 #: src/issue-view/deliverables-view.tsx:163
 msgid "Asked for changes"
 msgstr "Asked for changes"
+
+#. placeholder {0}: i18n.date(new Date(approval.created_at), { dateStyle: "medium", timeStyle: "short" })
+#: src/company/approvals/approvals-page.tsx:72
+msgid "Asked on {0}"
+msgstr "Asked on {0}"
 
 #. placeholder {0}: step.name
 #: src/issue-view/conversation.tsx:360
@@ -2301,6 +2328,10 @@ msgstr "Could not load some project or team names."
 msgid "Could not load teams."
 msgstr "Could not load teams."
 
+#: src/company/approvals/approvals-page.tsx:91
+msgid "Could not load the approvals."
+msgstr "Could not load the approvals."
+
 #: src/usage/budgets-block.tsx:266
 msgid "Could not load the budgets."
 msgstr "Could not load the budgets."
@@ -2686,6 +2717,11 @@ msgstr "Data and states"
 #: src/usage/budgets-block.tsx:188
 msgid "Day"
 msgstr "Day"
+
+#: src/company/approvals/approvals-page.tsx:116
+#: src/company/approvals/approvals-page.tsx:118
+msgid "Decided"
+msgstr "Decided"
 
 #. placeholder {0}: at(hire.decided_at)
 #: src/company/staffing/hire-card.tsx:403
@@ -4796,6 +4832,10 @@ msgstr "Nobody above it: it reports to a person"
 msgid "Nobody above it: it reports to you"
 msgstr "Nobody above it: it reports to you"
 
+#: src/company/approvals/approvals-page.tsx:41
+msgid "Nobody answered in time. The call never ran."
+msgstr "Nobody answered in time. The call never ran."
+
 #: src/welcome/welcome-page.tsx:65
 msgid "Nobody home yet"
 msgstr "Nobody home yet"
@@ -4950,6 +4990,10 @@ msgstr "Nothing can run this team yet. The ask that says what is missing is in t
 msgid "Nothing could run this team."
 msgstr "Nothing could run this team."
 
+#: src/company/approvals/approvals-page.tsx:122
+msgid "Nothing has been decided yet."
+msgstr "Nothing has been decided yet."
+
 #: src/issue-view/deliverables-view.tsx:183
 msgid "Nothing has been submitted for review on this issue yet."
 msgstr "Nothing has been submitted for review on this issue yet."
@@ -4977,6 +5021,10 @@ msgstr "Nothing needs you. The gremlins have it."
 #: src/issue-view/composer.tsx:197
 msgid "Nothing runs until someone resumes it."
 msgstr "Nothing runs until someone resumes it."
+
+#: src/company/approvals/approvals-page.tsx:104
+msgid "Nothing waits for a decision."
+msgstr "Nothing waits for a decision."
 
 #: src/company/staffing/hire-card.tsx:123
 msgid "Nothing was hired."
@@ -5131,6 +5179,10 @@ msgstr "Only owners and admins can pause every team at once."
 #: src/company/staffing/hiring-policy.tsx:75
 msgid "Only people hire"
 msgstr "Only people hire"
+
+#: src/company/approvals/approvals-page.tsx:133
+msgid "Only the newest {shown} approvals are listed."
+msgstr "Only the newest {shown} approvals are listed."
 
 #: src/workers/worker-page.tsx:61
 msgid "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
@@ -5782,6 +5834,10 @@ msgstr "Refused"
 msgid "Registered. Start the worker with <0>gremlet worker run</0>."
 msgstr "Registered. Start the worker with <0>gremlet worker run</0>."
 
+#: src/company/approvals/approvals-page.tsx:40
+msgid "Rejected. The call never ran."
+msgstr "Rejected. The call never ran."
+
 #: src/design-reference.tsx:545
 msgid "Release worker"
 msgstr "Release worker"
@@ -6085,7 +6141,7 @@ msgstr "rule {0}, label {labels}"
 
 #: src/company/teams/team-context.tsx:44
 #: src/company/templates/templates-page.tsx:323
-#: src/routes/_workspace.settings.tsx:55
+#: src/routes/_workspace.settings.tsx:60
 msgid "Rules"
 msgstr "Rules"
 
@@ -6129,7 +6185,7 @@ msgstr "Run ended"
 msgid "Run ending"
 msgstr "Run ending"
 
-#: src/routes/_workspace.settings.tsx:50
+#: src/routes/_workspace.settings.tsx:55
 msgid "Run guards"
 msgstr "Run guards"
 
@@ -6371,7 +6427,7 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:60
+#: src/routes/_workspace.settings.tsx:65
 msgid "Security"
 msgstr "Security"
 
@@ -8116,6 +8172,11 @@ msgstr "Wait for a worker with the repository: {wait}"
 msgid "Waiting"
 msgstr "Waiting"
 
+#: src/company/approvals/approvals-page.tsx:98
+#: src/company/approvals/approvals-page.tsx:100
+msgid "Waiting for a decision"
+msgstr "Waiting for a decision"
+
 #: src/company/staffing/hire-card.tsx:264
 #: src/issue-view/request-cards.tsx:73
 msgid "Waiting for a person"
@@ -8534,6 +8595,7 @@ msgstr "Written by a person"
 msgid "you"
 msgstr "you"
 
+#: src/company/approvals/approvals-page.tsx:47
 #: src/company/rules/organization-rules.tsx:23
 #: src/company/teams/team-context.tsx:452
 #: src/inbox/inbox-page.tsx:84

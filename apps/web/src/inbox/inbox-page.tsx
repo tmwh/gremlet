@@ -60,7 +60,7 @@ export function InboxPage() {
   );
 }
 
-function InboxItem({ request }: { request: Request }) {
+export function InboxItem({ request }: { request: Request }) {
   const { t } = useLingui();
   const session = useContext(ApiSessionContext);
   const issueId = requestIssueId(request);
