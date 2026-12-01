@@ -235,6 +235,17 @@ async fn us_11_1_rules_reach_the_disciplines_and_labels_they_address() {
         .expect("tenant");
     let bug = compile_run(&mut tenant, bug_run).await.expect("compiled");
     let plain = compile_run(&mut tenant, plain_run).await.expect("compiled");
+    let reader: (String, String) = sqlx::query_as(
+        "SELECT current_setting('gremlet.member_id', true), current_setting('gremlet.team_id', true)",
+    )
+    .fetch_one(tenant.connection())
+    .await
+    .expect("the reader");
+    assert_eq!(
+        reader,
+        (String::new(), String::new()),
+        "compiling leaves the transaction reading for no one"
+    );
     tenant.commit().await.expect("commit");
     assert_eq!(bug.bundle.agents.len(), 2, "the lead and the reviewer");
     for agent in &bug.bundle.agents {

@@ -113,6 +113,11 @@ impl Tenant {
         self.read_for(None, Some(team_id)).await
     }
 
+    /// Reads from now on for no one: nothing private beyond what a role shows.
+    pub async fn read_as_nobody(&mut self) -> Result<(), Error> {
+        self.read_for(None, None).await
+    }
+
     async fn read_for(
         &mut self,
         member_id: Option<Uuid>,
