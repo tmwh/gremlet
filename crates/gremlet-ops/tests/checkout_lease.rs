@@ -39,7 +39,8 @@ impl World {
             .ok(
                 "project.create",
                 json!({ "name": "Gremlet", "key": "GRM", "repository": {
-                    "remote_url": "https://example.com/gremlet.git", "default_branch": "main" } }),
+                    "provider": "git", "remote_url": "https://example.com/gremlet.git",
+                    "default_branch": "main" } }),
             )
             .await;
         world.project = project["id"].as_str().unwrap().to_owned();
