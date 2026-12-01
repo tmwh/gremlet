@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ApiSession, ApiSessionContext } from "./api-session";
+import { IssueRunControls } from "./company/orchestration/controls";
 import { useProjects, useTeams } from "./company/queries";
 import { getInstanceUrl } from "./instance-config";
 import { IssueListFilters } from "./issues/list-filters";
@@ -307,7 +308,12 @@ function IssueResults({
         )}
       </div>
       {reference && selected.data && (
-        <IssueSecrets key={selected.data.id} issueId={selected.data.id} />
+        <>
+          {!selected.data.archived_at && !selected.data.closed_at && (
+            <IssueRunControls key={selected.data.id} issue={selected.data} />
+          )}
+          <IssueSecrets key={selected.data.id} issueId={selected.data.id} />
+        </>
       )}
     </>
   );

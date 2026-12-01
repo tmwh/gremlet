@@ -4,6 +4,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { SecretSettings } from "../../secrets/secret-settings";
+import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
 import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectSummary } from "./project-summary";
@@ -33,11 +34,16 @@ export function ProjectPage({
       {project.data ? (
         <>
           <header className="space-y-3">
-            <ProjectSummary project={project.data} teamCount={teams.data?.length}>
-              <h1 className="font-display text-4xl tracking-tight wrap-anywhere sm:text-5xl">
-                {project.data.name}
-              </h1>
-            </ProjectSummary>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <ProjectSummary project={project.data} teamCount={teams.data?.length}>
+                <h1 className="font-display text-4xl tracking-tight wrap-anywhere sm:text-5xl">
+                  {project.data.name}
+                </h1>
+              </ProjectSummary>
+              {!project.data.archived_at && (
+                <PauseControls kind="project" id={project.data.id} name={project.data.name} />
+              )}
+            </div>
             <dl className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
               <dt>
                 <Trans>Default worker pool</Trans>

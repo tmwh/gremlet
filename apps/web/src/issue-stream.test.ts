@@ -53,7 +53,7 @@ function setup() {
 
 afterEach(() => vi.useRealTimers());
 
-test("ready replaces an in-flight initial REST snapshot and changes refetch only the active issue list", async () => {
+test("ready replaces an in-flight snapshot and issue changes refresh the list and orchestration", async () => {
   const options = setup();
   const queryFn = vi
     .fn<(context: { signal: AbortSignal }) => Promise<string[]>>()
@@ -107,7 +107,11 @@ test("ready replaces an in-flight initial REST snapshot and changes refetch only
     await vi.waitFor(() =>
       expect(observer.getCurrentResult().data?.pages).toEqual([["after change"]]),
     );
-    expect(invalidate).toHaveBeenCalledExactlyOnceWith({ queryKey: key });
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: key });
+    expect(invalidate).toHaveBeenCalledWith({
+      queryKey: [...companyKey(instance, session), "orchestration"],
+    });
     expect(queryFn).toHaveBeenCalledTimes(3);
   } finally {
     unsubscribe();
@@ -195,6 +199,44 @@ test("company changes refresh only company queries in the stream session", async
   };
   await runIssueStream({ ...options, open });
   for (const queryKey of [key, ...otherScopes]) {
+    expect(options.queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
+  }
+});
+
+test("run, wait, and hold changes invalidate only session-scoped orchestration queries", async () => {
+  const options = setup();
+  const scope = companyKey(instance, session);
+  const queue = [...scope, "orchestration", "team-queue", "team-1"];
+  const projects = [...scope, "projects"];
+  const otherQueue = [
+    ...companyKey(instance, { ...session, memberId: "mem_other" }),
+    "orchestration",
+    "team-queue",
+    "team-1",
+  ];
+  for (const queryKey of [key, queue, projects, otherQueue]) {
+    options.queryClient.setQueryData(queryKey, []);
+  }
+  const open: EventSourceFactory = async (_request, { onEvent }) => {
+    for (const entity_type of ["run", "wait", "hold"]) {
+      options.queryClient.setQueryData(queue, []);
+      await onEvent({
+        type: "change",
+        data: JSON.stringify({
+          topic: "org",
+          entity_type,
+          entity_id: "entity-1",
+          operation: "updated",
+        }),
+      });
+      await vi.waitFor(() => {
+        expect(options.queryClient.getQueryState(queue)?.isInvalidated).toBe(true);
+      });
+    }
+    return "stopped";
+  };
+  await runIssueStream({ ...options, open });
+  for (const queryKey of [key, projects, otherQueue]) {
     expect(options.queryClient.getQueryState(queryKey)?.isInvalidated).toBe(false);
   }
 });

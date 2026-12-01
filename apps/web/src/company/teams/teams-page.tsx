@@ -6,9 +6,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Folder, UsersRound } from "lucide-react";
+import { PauseControls } from "../orchestration/controls";
 import { type Team, useProject, useTeam, useTeams } from "../queries";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
+import { TeamQueue } from "./team-queue";
 import { TeamRoster } from "./team-roster";
 import { TeamSettings } from "./team-settings";
 
@@ -84,7 +86,10 @@ export function TeamsPage() {
   );
 }
 
-export function TeamPage({ teamId }: { teamId: string }) {
+export type TeamTab = "roster" | "settings" | "queue";
+type TeamTabs = { tab: TeamTab; onTabChange: (tab: TeamTab) => void };
+
+export function TeamPage({ teamId, tab, onTabChange }: TeamTabs & { teamId: string }) {
   const team = useTeam(teamId);
   return (
     <section className="mx-auto w-full max-w-6xl min-w-0 px-5 py-8 sm:px-9">
@@ -97,13 +102,13 @@ export function TeamPage({ teamId }: { teamId: string }) {
           <Skeleton className="h-32 w-full" />
         )
       ) : (
-        <TeamDetails team={team.data} />
+        <TeamDetails team={team.data} tab={tab} onTabChange={onTabChange} />
       )}
     </section>
   );
 }
 
-function TeamDetails({ team }: { team: Team }) {
+function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
   const { t, i18n } = useLingui();
   const project = useProject(team.project_id);
   const lead = team.agents.find((agent) => agent.kind === "lead");
@@ -118,12 +123,17 @@ function TeamDetails({ team }: { team: Team }) {
           <Folder className="size-4" aria-hidden />
           {project.data?.name || team.key.split("/")[0] || t`Project`}
         </Link>
-        <div className="flex items-start gap-3">
-          <Gremlin seed={lead?.avatar_seed ?? team.id} size="large" />
-          <div className="min-w-0">
-            <h1 className="font-display text-3xl tracking-tight break-words">{team.name}</h1>
-            {team.purpose && <p className="mt-1 text-sm text-muted-foreground">{team.purpose}</p>}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <Gremlin seed={lead?.avatar_seed ?? team.id} size="large" />
+            <div className="min-w-0">
+              <h1 className="font-display text-3xl tracking-tight break-words">{team.name}</h1>
+              {team.purpose && <p className="mt-1 text-sm text-muted-foreground">{team.purpose}</p>}
+            </div>
           </div>
+          {!team.archived_at && !team.dismissed_at && (
+            <PauseControls kind="team" id={team.id} name={team.name} />
+          )}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
           <Badge variant="secondary">{i18n._(harnessLabels[team.harness])}</Badge>
@@ -154,9 +164,18 @@ function TeamDetails({ team }: { team: Team }) {
           )}
         </div>
       </header>
-      <Tabs defaultValue="roster" className="gap-5">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          if (value === "queue" || value === "roster" || value === "settings") onTabChange(value);
+        }}
+        className="gap-5"
+      >
         <div className="border-b">
           <TabsList variant="line" aria-label={t`Team sections`}>
+            <TabsTrigger value="queue" className="px-3">
+              <Trans>Queue</Trans>
+            </TabsTrigger>
             <TabsTrigger value="roster" className="px-3">
               <Trans>Roster</Trans>
             </TabsTrigger>
@@ -165,6 +184,9 @@ function TeamDetails({ team }: { team: Team }) {
             </TabsTrigger>
           </TabsList>
         </div>
+        <TabsContent value="queue">
+          <TeamQueue team={team} />
+        </TabsContent>
         <TabsContent value="roster" keepMounted>
           <TeamRoster team={team} />
         </TabsContent>

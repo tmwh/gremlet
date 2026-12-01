@@ -113,6 +113,9 @@ export async function runIssueStream({
 }): Promise<void> {
   const invalidateIssues = refresh({ queryKey: issueListKey(instance, session) });
   const invalidateCompany = refresh({ queryKey: companyKey(instance, session) });
+  const invalidateOrchestration = refresh({
+    queryKey: [...companyKey(instance, session), "orchestration"],
+  });
   const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
   const url = new URL("/v1/stream?topics=org", instance.origin);
   let cursor = await cursors.read(storageKey).catch(() => undefined);
@@ -201,6 +204,9 @@ export async function runIssueStream({
                   )
                 ) {
                   void invalidateCompany();
+                }
+                if (["issue", "comment", "run", "wait", "hold"].includes(payload.entity_type)) {
+                  void invalidateOrchestration();
                 }
               }
             }
