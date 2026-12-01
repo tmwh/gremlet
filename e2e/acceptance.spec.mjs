@@ -2216,6 +2216,60 @@ acceptance(
   },
 );
 
+acceptance(
+  "US-20.6",
+  "a team's compaction threshold is set on its page, refused below the minimum, and cleared back to the harness's own",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Shop", key: "SHOP" },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Core team",
+        harness: "codex",
+        lead: { name: "Rivet", role_description: "Core team lead" },
+      },
+    });
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/teams/${team.id}`);
+    await page.getByRole("main").getByRole("tab", { name: "Settings", exact: true }).click();
+    const block = page.locator("[data-compaction]");
+    await expect(block).toContainText("Compact the context at");
+    await expect(block.locator("[data-compaction-source=default]")).toContainText(
+      "The harness’s own",
+    );
+
+    await block.getByLabel("Tokens").fill("29999");
+    await block.getByRole("button", { name: "Set threshold" }).click();
+    await expect(block.getByRole("alert")).toHaveText(
+      "The least it can be is 30,000 tokens: below that, a harness compacts before every request.",
+    );
+    expect((await api(`/v1/teams/${team.id}`)).settings.compaction).toBeUndefined();
+
+    await block.getByLabel("Tokens").fill("45000");
+    await block.getByRole("button", { name: "Set threshold" }).click();
+    await expect(block.locator("[data-compaction-source=set]")).toContainText("45,000 tokens");
+    await expect
+      .poll(async () => (await api(`/v1/teams/${team.id}`)).settings.compaction?.threshold_tokens)
+      .toBe(45_000);
+    await page.reload();
+    await page.getByRole("main").getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(page.locator("[data-compaction-source=set]")).toContainText("45,000 tokens");
+
+    await page.getByRole("button", { name: "Use the harness’s own" }).click();
+    await expect(page.locator("[data-compaction-source=default]")).toBeVisible();
+    await expect
+      .poll(async () => (await api(`/v1/teams/${team.id}`)).settings.compaction?.threshold_tokens)
+      .toBeNull();
+  },
+);
+
 assert.deepEqual(
   [...implemented].sort(),
   registry

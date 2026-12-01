@@ -366,12 +366,7 @@
       "gremlet-gateway::runs us_20_5_after_a_compaction_the_standing_context_is_delivered_again"
     ]
   },
-  {
-    "id": "US-20.6",
-    "tag": "stub",
-    "waitsFor": [],
-    "needs": "the threshold control on the team page, shown as not available for a harness without one; the setting itself is checked by the operations' tests"
-  },
+  { "id": "US-20.6", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-20.7",
     "tag": "real",

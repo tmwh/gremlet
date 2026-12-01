@@ -10,6 +10,7 @@ import { type Team, useTeam, useUpdateTeam } from "../queries";
 import { TeamStaffing } from "../staffing/team-staffing";
 import { SaveTeamAsTemplate } from "../templates/save-team";
 import { TeamPolicy } from "../workspace/team-policy";
+import { CompactionBlock } from "./compaction-block";
 import {
   accessLabels,
   accessOptions,
@@ -56,6 +57,7 @@ export function TeamSettings(props: TeamSettingsProps) {
       <TeamStaffing team={props.team} />
       <TeamPolicy key={props.team.id} team={props.team} />
       <TeamSettingsForm {...props} />
+      <CompactionBlock team={props.team} />
       <SaveBlock team={props.team} />
       <ArchiveBlock team={props.team} />
     </div>
