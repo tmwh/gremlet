@@ -65,14 +65,22 @@ impl TryFrom<gremlet_db::InvitationRow> for Invitation {
     }
 }
 
+/// The invitations the caller may see and revoke: an invitation to the owner role only to an
+/// owner, as only an owner gives that role.
 async fn pending(cx: &mut Cx) -> Result<Vec<Invitation>> {
-    cx.tenant()
+    let owner = cx.principal().role() == Role::Owner;
+    let invitations: Vec<Invitation> = cx
+        .tenant()
         .list_pending_invitations()
         .await
         .map_err(internal)?
         .into_iter()
         .map(Invitation::try_from)
-        .collect()
+        .collect::<Result<_>>()?;
+    Ok(invitations
+        .into_iter()
+        .filter(|invitation| owner || invitation.role != Role::Owner)
+        .collect())
 }
 
 /// The role to give and, optionally, the one email that may accept.
@@ -106,9 +114,11 @@ impl Operation for InvitationCreate {
         name: "invitation.create",
         summary: "Invite a person by link",
         description: "Makes an invitation link with a role. The link works once and lasts \
-            seven days; its token is in the response only this once. With email, only an \
-            account with that address can accept it; nothing is sent, so give the person the \
-            link. Owners and admins only, and only an owner invites an owner.",
+            seven days; its token is in the response only this once. Nothing is sent: the link \
+            is the secret, so give it to the person as you would a password. With email, the \
+            person must also type that address to accept, and the link never shows it; whoever \
+            holds the link and knows the address can join, since no mail proves it is theirs. \
+            Owners and admins only, and only an owner invites an owner.",
         http: HttpBinding::post("/v1/invitations").created(),
         capability: Capability::Accounts,
         effect: Effect::Write,
@@ -184,7 +194,8 @@ impl Operation for InvitationList {
         name: "invitation.list",
         summary: "List pending invitations",
         description: "Lists the invitations that can still be accepted, newest first, without \
-            their links. Owners and admins only.",
+            their links. Owners and admins only, and an invitation to the owner role only to \
+            an owner.",
         http: HttpBinding::get("/v1/invitations"),
         capability: Capability::Accounts,
         effect: Effect::Read,
@@ -221,7 +232,8 @@ impl Operation for InvitationRevoke {
         name: "invitation.revoke",
         summary: "Revoke an invitation",
         description: "Stops a pending invitation's link from working. An invitation that was \
-            accepted, revoked, or has expired is not found. Owners and admins only.",
+            accepted, revoked, or has expired is not found. Owners and admins only, and only an \
+            owner revokes an invitation to the owner role.",
         http: HttpBinding::post("/v1/invitations/{invitation_id}/revoke"),
         capability: Capability::Accounts,
         effect: Effect::Write,

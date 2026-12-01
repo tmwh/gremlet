@@ -807,7 +807,12 @@ async fn us_03_4_invitations_roles_and_visibility_work_through_the_public_api() 
     .await;
     assert_eq!(preview.status, StatusCode::OK, "{}", preview.text);
     assert_eq!(preview.json()["organization_name"], "Acme");
-    assert_eq!(preview.json()["email"], "dana@example.com");
+    assert_eq!(
+        preview.json().get("email"),
+        None,
+        "the link never shows the address it is bound to: {}",
+        preview.text
+    );
     assert_eq!(preview.header("cache-control"), Some("no-store"));
 
     let accept = |token: &str| {

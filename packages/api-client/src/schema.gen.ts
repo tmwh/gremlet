@@ -1009,13 +1009,13 @@ export interface paths {
         };
         /**
          * List pending invitations
-         * @description Lists the invitations that can still be accepted, newest first, without their links. Owners and admins only.
+         * @description Lists the invitations that can still be accepted, newest first, without their links. Owners and admins only, and an invitation to the owner role only to an owner.
          */
         get: operations["invitation_list"];
         put?: never;
         /**
          * Invite a person by link
-         * @description Makes an invitation link with a role. The link works once and lasts seven days; its token is in the response only this once. With email, only an account with that address can accept it; nothing is sent, so give the person the link. Owners and admins only, and only an owner invites an owner.
+         * @description Makes an invitation link with a role. The link works once and lasts seven days; its token is in the response only this once. Nothing is sent: the link is the secret, so give it to the person as you would a password. With email, the person must also type that address to accept, and the link never shows it; whoever holds the link and knows the address can join, since no mail proves it is theirs. Owners and admins only, and only an owner invites an owner.
          */
         post: operations["invitation_create"];
         delete?: never;
@@ -1035,7 +1035,7 @@ export interface paths {
         put?: never;
         /**
          * Accept an invitation
-         * @description Joins the invitation's organization with its role and signs in, as `POST /v1/sessions` does. A new email gets a new account with the name and password given. An email that already has an account joins with it only when the password is that account's (401 otherwise); nobody is signed in by an email alone. An invitation bound to an email fails with 403 for another one; a person already in the organization gets 409. The link works once: a used, revoked, expired, or unknown one fails with 404. Repeated failures fail with 429 `rate_limited`.
+         * @description Joins the invitation's organization with its role and signs in, as `POST /v1/sessions` does. A new email gets a new account with the name and password given. An email that already has an account joins with it only when the password is that account's (401 otherwise); nobody is signed in by an email alone. An invitation bound to an email takes only that address, typed by the person; another address fails with 404, as a used, revoked, expired, or unknown link does. A person already in the organization gets 409. The link works once. Repeated failures on a link or from an address fail with 429 `rate_limited`.
          */
         post: operations["invitation_accept"];
         delete?: never;
@@ -1075,7 +1075,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke an invitation
-         * @description Stops a pending invitation's link from working. An invitation that was accepted, revoked, or has expired is not found. Owners and admins only.
+         * @description Stops a pending invitation's link from working. An invitation that was accepted, revoked, or has expired is not found. Owners and admins only, and only an owner revokes an invitation to the owner role.
          */
         post: operations["invitation_revoke"];
         delete?: never;
@@ -3556,7 +3556,10 @@ export interface components {
             client: components["schemas"]["ClientKind"];
             /** @description A name for the client, as in sign-in. */
             client_name?: string | null;
-            /** @description The person's email address. For an invitation that names an email, it must be that one. */
+            /**
+             * @description The person's email address, typed by them. For an invitation that names an email, it
+             *     must be that one; another answers as an unknown link does.
+             */
             email: string;
             /** @description The person's name, for a new account; ignored when the email already has an account. */
             name?: string | null;
@@ -6397,11 +6400,6 @@ export interface components {
         };
         /** @description What an invitation offers, shown to the invited person before they accept. */
         InvitationPreview: {
-            /**
-             * @description The email address the invitation is for, when it names one: only an account with
-             *     this email can accept it.
-             */
-            email?: string | null;
             /**
              * Format: date-time
              * @description When the link stops working.

@@ -325,9 +325,6 @@ pub struct InvitationPreview {
     pub organization_name: String,
     /// The role the invited person gets.
     pub role: Role,
-    /// The email address the invitation is for, when it names one: only an account with
-    /// this email can accept it.
-    pub email: Option<String>,
     /// The name of the member who invited them.
     pub invited_by: String,
     /// When the link stops working.
@@ -340,7 +337,8 @@ pub struct InvitationPreview {
 pub struct AcceptInvitationInput {
     /// The token from the invitation link.
     pub token: String,
-    /// The person's email address. For an invitation that names an email, it must be that one.
+    /// The person's email address, typed by them. For an invitation that names an email, it
+    /// must be that one; another answers as an unknown link does.
     pub email: String,
     /// The person's name, for a new account; ignored when the email already has an account.
     pub name: Option<String>,

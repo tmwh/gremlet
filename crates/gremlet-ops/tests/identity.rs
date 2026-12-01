@@ -6,7 +6,7 @@ use gremlet_core::id::OrganizationId;
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
-use gremlet_ops::{AcceptInvitationInput, InvitationTokenInput, SignedIn};
+use gremlet_ops::{AcceptInvitationInput, InvitationTokenInput, SignInInput, SignedIn};
 use serde_json::{Value, json};
 
 async fn call(
@@ -221,7 +221,11 @@ async fn us_03_1_invitations_by_link_and_by_email_create_members_with_their_role
     )
     .await
     .expect_err("another email");
-    assert_eq!(other.code, ErrorCode::Forbidden, "{other}");
+    assert_eq!(
+        (other.code, &other.message),
+        (unknown.code, &unknown.message),
+        "another address answers as an unknown link does"
+    );
     let fay = accept(
         &test,
         &email_token,
@@ -732,4 +736,222 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
         ["On the inner team", "Open work"]
     );
     test.drop().await;
+}
+
+/// Failed accepts count against the link and the caller's address, apart from sign-in: a link
+/// stops after ten failures, even for the right address, and made-up links never lock an
+/// account out of signing in.
+#[tokio::test]
+async fn failed_accepts_are_limited_per_link_and_never_lock_sign_in() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    invited(&test, &org, Role::Member, "ada@example.com").await;
+    for attempt in 0..12 {
+        let refused = accept(
+            &test,
+            &format!("made-up-link-{attempt}"),
+            "ada@example.com",
+            None,
+            "a long password 1",
+        )
+        .await
+        .expect_err("a made-up link");
+        assert_eq!(refused.code, ErrorCode::NotFound, "{refused}");
+    }
+    test.platform
+        .sign_in(
+            SignInInput {
+                email: "ada@example.com".to_owned(),
+                password: "a long password 1".to_owned(),
+                client: ClientKind::Cli,
+                client_name: None,
+            },
+            "198.51.100.7",
+        )
+        .await
+        .expect("made-up links did not lock the account out of signing in");
+
+    let bound = ok(
+        &test,
+        &org.principal,
+        "invitation.create",
+        json!({ "role": "member", "email": "gil@example.com" }),
+    )
+    .await;
+    let link = token(&bound);
+    for _ in 0..10 {
+        let refused = accept(
+            &test,
+            &link,
+            "guess@example.com",
+            Some("Guess"),
+            "a long password 4",
+        )
+        .await
+        .expect_err("another address");
+        assert_eq!(refused.code, ErrorCode::NotFound, "{refused}");
+    }
+    let stopped = accept(
+        &test,
+        &link,
+        "gil@example.com",
+        Some("Gil"),
+        "a long password 4",
+    )
+    .await
+    .expect_err("the link has used up its failures");
+    assert_eq!(stopped.code, ErrorCode::RateLimited, "{stopped}");
+}
+
+/// Another organization's member, project, and invitation are not found by member.update,
+/// access_grant.*, and invitation.revoke, and stay as they were.
+#[tokio::test]
+async fn another_organizations_ids_are_not_found_and_stay_as_they_were() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let bravo = test.organization("bravo", "BRV").await;
+    let ours = ok(
+        &test,
+        &alpha.principal,
+        "project.create",
+        json!({ "name": "Ours", "key": "OURS", "visibility": "private" }),
+    )
+    .await;
+    let theirs = ok(
+        &test,
+        &bravo.principal,
+        "project.create",
+        json!({ "name": "Theirs", "key": "THEIRS", "visibility": "private" }),
+    )
+    .await;
+    let invitation = ok(
+        &test,
+        &bravo.principal,
+        "invitation.create",
+        json!({ "role": "member" }),
+    )
+    .await;
+    let bravo_member = bravo.principal.member_id().to_string();
+    let alpha_member = alpha.principal.member_id().to_string();
+    for (name, input) in [
+        (
+            "member.update",
+            json!({ "member_id": bravo_member, "role": "member" }),
+        ),
+        (
+            "access_grant.add",
+            json!({ "project_id": theirs["id"], "member_id": alpha_member }),
+        ),
+        (
+            "access_grant.add",
+            json!({ "project_id": ours["id"], "member_id": bravo_member }),
+        ),
+        (
+            "access_grant.remove",
+            json!({ "project_id": theirs["id"], "member_id": bravo_member }),
+        ),
+        ("access_grant.list", json!({ "project_id": theirs["id"] })),
+        (
+            "invitation.revoke",
+            json!({ "invitation_id": invitation["invitation"]["id"] }),
+        ),
+    ] {
+        let error = refused(&test, &alpha.principal, name, input).await;
+        assert_eq!(error.code, ErrorCode::NotFound, "{name}: {error}");
+    }
+    let members = ok(&test, &bravo.principal, "member.list", json!({})).await;
+    assert_eq!(members["items"][0]["role"], "owner", "{members}");
+    let pending = ok(&test, &bravo.principal, "invitation.list", json!({})).await;
+    assert_eq!(pending["items"][0]["id"], invitation["invitation"]["id"]);
+    let grants = ok(
+        &test,
+        &bravo.principal,
+        "access_grant.list",
+        json!({ "project_id": theirs["id"] }),
+    )
+    .await;
+    assert!(
+        !grants.to_string().contains(&alpha_member),
+        "no grant of bravo's names alpha's member: {grants}"
+    );
+}
+
+/// Links accepted at the same time join once: one person joins and every other accept answers
+/// as a used link does.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn accepts_of_one_link_at_the_same_time_join_once() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let created = ok(
+        &test,
+        &org.principal,
+        "invitation.create",
+        json!({ "role": "member" }),
+    )
+    .await;
+    let link = token(&created);
+    let attempts: Vec<_> = (0..8)
+        .map(|n| {
+            let platform = test.platform.clone();
+            let input = acceptance(
+                &link,
+                &format!("racer{n}@example.com"),
+                Some("Racer"),
+                "a long password 5",
+            );
+            tokio::spawn(async move { platform.accept_invitation(input, "198.51.100.7").await })
+        })
+        .collect();
+    let mut results = Vec::new();
+    for attempt in attempts {
+        results.push(attempt.await.expect("the accept ends"));
+    }
+    let joined = results.iter().filter(|result| result.is_ok()).count();
+    assert_eq!(joined, 1, "exactly one accept joins");
+    for error in results.iter().filter_map(|result| result.as_ref().err()) {
+        assert_eq!(error.code, ErrorCode::NotFound, "{error}");
+    }
+}
+
+/// Only an owner sees and revokes an invitation to the owner role: an admin neither lists it
+/// nor finds it to revoke.
+#[tokio::test]
+async fn an_admin_neither_sees_nor_revokes_an_invitation_to_the_owner_role() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let admin = invited(&test, &org, Role::Admin, "ada@example.com").await;
+    let to_owner = ok(
+        &test,
+        &org.principal,
+        "invitation.create",
+        json!({ "role": "owner" }),
+    )
+    .await;
+    let id = to_owner["invitation"]["id"].clone();
+    let listed = ok(&test, &admin, "invitation.list", json!({})).await;
+    assert!(
+        !listed.to_string().contains(id.as_str().unwrap()),
+        "{listed}"
+    );
+    let error = refused(
+        &test,
+        &admin,
+        "invitation.revoke",
+        json!({ "invitation_id": id }),
+    )
+    .await;
+    assert_eq!(error.code, ErrorCode::NotFound, "{error}");
+    let listed = ok(&test, &org.principal, "invitation.list", json!({})).await;
+    assert!(
+        listed.to_string().contains(id.as_str().unwrap()),
+        "{listed}"
+    );
 }

@@ -353,7 +353,7 @@ fn session_paths(generator: &mut SchemaGenerator) -> Vec<(String, Value)> {
                 "post": {
                     "operationId": "invitation_accept",
                     "summary": "Accept an invitation",
-                    "description": "Joins the invitation's organization with its role and signs in, as `POST /v1/sessions` does. A new email gets a new account with the name and password given. An email that already has an account joins with it only when the password is that account's (401 otherwise); nobody is signed in by an email alone. An invitation bound to an email fails with 403 for another one; a person already in the organization gets 409. The link works once: a used, revoked, expired, or unknown one fails with 404. Repeated failures fail with 429 `rate_limited`.",
+                    "description": "Joins the invitation's organization with its role and signs in, as `POST /v1/sessions` does. A new email gets a new account with the name and password given. An email that already has an account joins with it only when the password is that account's (401 otherwise); nobody is signed in by an email alone. An invitation bound to an email takes only that address, typed by the person; another address fails with 404, as a used, revoked, expired, or unknown link does. A person already in the organization gets 409. The link works once. Repeated failures on a link or from an address fail with 429 `rate_limited`.",
                     "tags": ["session"],
                     "security": [],
                     "parameters": [web_client],

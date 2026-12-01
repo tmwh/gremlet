@@ -490,7 +490,6 @@ impl Platform {
         Ok(InvitationPreview {
             organization_name: row.organization_name,
             role: row.role.parse().map_err(internal)?,
-            email: row.email,
             invited_by: row.invited_by_name,
             expires_at: row.expires_at.into(),
         })
@@ -499,7 +498,10 @@ impl Platform {
     /// Joins the invitation's organization with its role and signs the person in. A new
     /// email gets a new account; an email that already has one joins with that account only
     /// when the password is that account's, so an invitation never signs anyone in by an
-    /// email alone. The link works once.
+    /// email alone. The link works once. A link bound to an email takes only that address,
+    /// typed by the person, and answers another one as it answers an unknown link. Failures
+    /// count against the link and the caller's address, apart from sign-in's, and a wrong
+    /// password against the account as sign-in counts it.
     pub async fn accept_invitation(
         &self,
         input: AcceptInvitationInput,
@@ -508,22 +510,26 @@ impl Platform {
         auth::check_client_name(input.client_name.as_deref())?;
         let email = input.email.trim();
         auth::check_email(email)?;
-        self.sign_in_failures.check(email, address)?;
         let token_hash = auth::token_hash(&input.token);
+        let link: String = token_hash
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        self.invitation_failures.check(&link, address)?;
         let system = self.db.system();
-        let Some(invitation) = system
+        let usable = system
             .invitation_by_token(&token_hash)
             .await
             .map_err(internal)?
-        else {
-            self.sign_in_failures.failed(email, address);
+            .is_some_and(|invitation| {
+                invitation
+                    .email
+                    .as_deref()
+                    .is_none_or(|bound| bound.eq_ignore_ascii_case(email))
+            });
+        if !usable {
+            self.invitation_failures.failed(&link, address);
             return Err(unusable_invitation());
-        };
-        if invitation
-            .email
-            .is_some_and(|bound| !bound.eq_ignore_ascii_case(email))
-        {
-            return Err(wrong_email());
         }
         let existing = self.db.credentials(email).await.map_err(internal)?;
         let new_user = UserId::new();
@@ -534,7 +540,9 @@ impl Platform {
                 let stored = (!credentials.disabled)
                     .then_some(credentials.password_hash)
                     .flatten();
+                self.sign_in_failures.check(email, address)?;
                 if !auth::verify_password(stored, input.password).await {
+                    self.invitation_failures.failed(&link, address);
                     self.sign_in_failures.failed(email, address);
                     return Err(Error::unauthenticated(
                         "this email already has an account here, and the password is not its password",
@@ -590,8 +598,10 @@ impl Platform {
                 self.sign_in_failures.succeeded(email);
                 tracing::info!(%org_id, %member_id, "an invitation was accepted");
             }
-            AcceptOutcome::Unusable => return Err(unusable_invitation()),
-            AcceptOutcome::WrongEmail => return Err(wrong_email()),
+            AcceptOutcome::Unusable | AcceptOutcome::WrongEmail => {
+                self.invitation_failures.failed(&link, address);
+                return Err(unusable_invitation());
+            }
             AcceptOutcome::AlreadyMember => {
                 return Err(Error::conflict(
                     "you are already a member of this organization; sign in instead",
