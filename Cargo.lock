@@ -1644,7 +1644,9 @@ name = "gremlet-api"
 version = "0.0.1"
 dependencies = [
  "axum",
+ "clap",
  "futures-util",
+ "gremlet-cli",
  "gremlet-core",
  "gremlet-ops",
  "http-body-util",
@@ -1652,6 +1654,7 @@ dependencies = [
  "serde_json",
  "time",
  "tokio",
+ "tokio-util",
  "tower",
  "tracing",
  "url",
@@ -1669,10 +1672,18 @@ dependencies = [
  "gremlet-harness-codex",
  "gremlet-harness-omp",
  "gremlet-worker",
+ "reqwest",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

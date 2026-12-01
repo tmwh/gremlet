@@ -136,6 +136,315 @@ struct Running {
     connection_id: Uuid,
 }
 
+struct CliSession {
+    origin: String,
+    organization: String,
+    token: String,
+}
+
+impl gremlet_cli::client::CredentialSource for CliSession {
+    fn credential(
+        &self,
+        _: Option<&str>,
+        _: Option<&str>,
+    ) -> Result<Option<gremlet_cli::client::Credential>, gremlet_cli::client::ClientError> {
+        Ok(Some(gremlet_cli::client::Credential::new(
+            self.origin.clone(),
+            self.organization.clone(),
+            self.token.clone(),
+        )))
+    }
+}
+
+async fn member_command(
+    source: &dyn gremlet_cli::client::CredentialSource,
+    argv: &[&str],
+) -> (u8, Value) {
+    let command = gremlet_cli::client::commands(clap::Command::new("gremlet"));
+    let matches = command.try_get_matches_from(argv).unwrap();
+    let mut output = Vec::new();
+    let mut errors = Vec::new();
+    let code = gremlet_cli::client::run(
+        &matches,
+        source,
+        &mut output,
+        &mut errors,
+        &tokio_util::sync::CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let data = if code == 0 {
+        assert!(errors.is_empty());
+        output
+    } else {
+        assert!(output.is_empty());
+        errors
+    };
+    (code, serde_json::from_slice(&data).unwrap())
+}
+
+#[tokio::test]
+async fn wp_32_cli_foundation_dispatches_on_the_real_api_and_recovers_follow() {
+    use axum::middleware::{self, Next};
+    use std::io::Write as _;
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::Notify;
+    use tokio_util::sync::CancellationToken;
+
+    let test = TestPlatform::new()
+        .await
+        .expect("Postgres for the CLI integration test");
+    let setup = test.platform.prepare_setup().await.unwrap().unwrap();
+    let cursors = Arc::new(Mutex::new(Vec::new()));
+    let live = Arc::new(Notify::new());
+    let app = gremlet_api::router(test.platform.clone()).layer(middleware::from_fn({
+        let cursors = cursors.clone();
+        let live = live.clone();
+        move |request: Request<Body>, next: Next| {
+            let cursors = cursors.clone();
+            let live = live.clone();
+            async move {
+                if request.uri().path() != "/v1/stream" {
+                    return next.run(request).await;
+                }
+                let cursor = request
+                    .headers()
+                    .get("last-event-id")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                let mut response = next.run(request).await;
+                if response.status() != StatusCode::OK {
+                    return response;
+                }
+                let index = {
+                    let mut log = cursors.lock().unwrap();
+                    log.push(cursor);
+                    log.len()
+                };
+                match index {
+                    1 => {
+                        let mut frame = Vec::new();
+                        while !frame
+                            .windows(b"event: transcript".len())
+                            .any(|s| s == b"event: transcript")
+                        {
+                            let chunk = response
+                                .body_mut()
+                                .frame()
+                                .await
+                                .unwrap()
+                                .unwrap()
+                                .into_data()
+                                .unwrap();
+                            frame.write_all(&chunk).unwrap();
+                        }
+                        *response.body_mut() = Body::from(frame);
+                    }
+                    2 => *response.body_mut() = Body::from("event: reset\ndata: {}\n\n"),
+                    _ => live.notify_one(),
+                }
+                response
+            }
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let post = |path, body: Value| {
+        app.clone().oneshot(
+            Request::post(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+    };
+    let password = Uuid::now_v7().to_string();
+    let created = post(
+        "/v1/setup",
+        json!({
+            "setup_code": setup, "client": "cli", "name": "CLI Fixture",
+            "email": "cli@example.test", "password": password,
+            "organization": { "name": "Fixture", "slug": "fixture", "issue_prefix": "CLI" }
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let session = post(
+        "/v1/sessions",
+        json!({
+            "client": "cli", "email": "cli@example.test", "password": password,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(session.status(), StatusCode::CREATED);
+    let session: Value =
+        serde_json::from_slice(&session.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let source = CliSession {
+        origin,
+        organization: session["organizations"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        token: session["token"].as_str().unwrap().to_owned(),
+    };
+    let (code, project) = member_command(
+        &source,
+        &[
+            "gremlet",
+            "project",
+            "create",
+            "--name",
+            "Generated command",
+            "--key",
+            "GEN",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(code, 0, "{project}");
+    assert_eq!(project["key"], "GEN");
+    assert_eq!(
+        member_command(
+            &gremlet_cli::client::NoCredentials,
+            &["gremlet", "issue", "list", "--json"]
+        )
+        .await
+        .0,
+        3
+    );
+    let invalid_session = CliSession {
+        origin: source.origin.clone(),
+        organization: source.organization.clone(),
+        token: "not-a-session".to_owned(),
+    };
+    let (code, unauthorized) =
+        member_command(&invalid_session, &["gremlet", "issue", "list", "--json"]).await;
+    assert_eq!(code, 3);
+    assert_eq!(unauthorized["status"], 401);
+    let (code, problem) = member_command(
+        &source,
+        &[
+            "gremlet",
+            "deliverable",
+            "review",
+            "--id",
+            "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "--decision",
+            "approve",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(code, 1, "{problem}");
+    assert!(
+        problem["detail"].as_str().unwrap().contains("deliverable"),
+        "{problem}"
+    );
+    let id = source.organization.parse().unwrap();
+    let alpha = TestOrganization {
+        id,
+        principal: test.platform.authenticate(&source.token, id).await.unwrap(),
+        token: source.token.clone(),
+    };
+    let active = running(&test, &alpha).await;
+    let issue = active.issue_id.to_string();
+    let steer = [
+        "gremlet",
+        "issue",
+        "steer",
+        &issue,
+        "--body",
+        "Also add a regression test.",
+        "--client-key",
+        "same-cli-send",
+        "--json",
+    ];
+    let (code, receipt) = member_command(&source, &steer).await;
+    assert_eq!(code, 0, "{receipt}");
+    assert_eq!(receipt["comment"]["delivery"], "steer");
+    let (_, duplicate) = member_command(&source, &steer).await;
+    assert_eq!(duplicate["duplicate"], true);
+    assert_eq!(duplicate["comment"]["id"], receipt["comment"]["id"]);
+
+    let runs = test.platform.runs();
+    runs.store_events(
+        &active.credential,
+        &active.run_id,
+        1,
+        &[event(1, "cli-replayed")],
+    )
+    .await
+    .unwrap();
+    let parser = gremlet_cli::client::commands(clap::Command::new("gremlet"));
+    let matches = parser
+        .try_get_matches_from(["gremlet", "issue", "follow", &issue, "--json"])
+        .unwrap();
+    let stop = CancellationToken::new();
+    struct Capture(Vec<u8>, CancellationToken);
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            if self
+                .0
+                .windows(b"cli-new-live".len())
+                .any(|s| s == b"cli-new-live")
+            {
+                self.1.cancel();
+            }
+            Ok(())
+        }
+    }
+    let mut output = Capture(Vec::new(), stop.clone());
+    let mut errors = Vec::new();
+    let follow = gremlet_cli::client::run(&matches, &source, &mut output, &mut errors, &stop);
+    let append_live = async {
+        live.notified().await;
+        runs.store_events(
+            &active.credential,
+            &active.run_id,
+            1,
+            &[event(2, "cli-new-live")],
+        )
+        .await
+        .unwrap();
+    };
+    let (outcome, ()) = tokio::time::timeout(Duration::from_secs(15), async {
+        tokio::join!(follow, append_live)
+    })
+    .await
+    .unwrap();
+    assert_eq!(outcome, Some(130), "{}", String::from_utf8_lossy(&errors));
+    let frames: Vec<Value> = String::from_utf8(output.0)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let cursor_prefix = format!("issue:{issue}:");
+    assert_eq!(
+        *cursors.lock().unwrap(),
+        [
+            None,
+            Some(format!("{cursor_prefix}1")),
+            Some(format!("{cursor_prefix}2"))
+        ]
+    );
+    let transcript: Vec<_> = frames
+        .iter()
+        .filter(|frame| frame["event"] == "transcript")
+        .map(|frame| frame["data"]["seq"].as_i64().unwrap())
+        .collect();
+    assert_eq!(transcript, [1, 2, 3]);
+    assert!(frames.iter().any(|frame| frame["event"] == "reset"));
+    server.abort();
+    let _ = server.await;
+    test.drop().await;
+}
+
 async fn running(test: &TestPlatform, alpha: &TestOrganization) -> Running {
     let project = call(
         test,

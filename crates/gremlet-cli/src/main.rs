@@ -12,9 +12,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use tokio_util::sync::CancellationToken;
 
+use gremlet_cli::client;
 use gremlet_harness::HarnessAdapter;
 use gremlet_harness::stub::StubAdapter;
 use gremlet_harness_claude_code::ClaudeCode;
@@ -256,11 +257,36 @@ fn main() -> ExitCode {
         )
         .with_writer(std::io::stderr)
         .init();
-    let cli = Cli::parse();
+    let matches = client::commands(Cli::command()).get_matches();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => return fail(&format!("cannot start the async runtime: {error}")),
     };
+    if client::handles(&matches) {
+        let code = runtime.block_on(async {
+            let stop = CancellationToken::new();
+            let signal = tokio::spawn({
+                let stop = stop.clone();
+                async move {
+                    if tokio::signal::ctrl_c().await.is_ok() {
+                        stop.cancel();
+                    }
+                }
+            });
+            let result = client::run(
+                &matches,
+                &client::NoCredentials,
+                &mut std::io::stdout(),
+                &mut std::io::stderr(),
+                &stop,
+            )
+            .await;
+            signal.abort();
+            result
+        });
+        return ExitCode::from(code.expect("selected a member client command"));
+    }
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     match cli.command {
         Command::Worker(args) => runtime.block_on(worker(args)),
         Command::McpShim { socket, server } => match runtime.block_on(mcp_shim(&socket, &server)) {
@@ -274,6 +300,27 @@ fn main() -> ExitCode {
             }
         }
     }
+}
+
+#[test]
+fn member_commands_share_the_binary_without_shadowing_local_workers() {
+    let root = client::commands(Cli::command());
+    root.clone().debug_assert();
+    let member = root
+        .clone()
+        .try_get_matches_from(["gremlet", "worker", "list"])
+        .expect("platform worker list");
+    assert!(client::handles(&member));
+    let local = root
+        .try_get_matches_from(["gremlet", "worker", "status"])
+        .expect("local worker status");
+    assert!(!client::handles(&local));
+    assert!(matches!(
+        Cli::from_arg_matches(&local)
+            .expect("local dispatch")
+            .command,
+        Command::Worker(_)
+    ));
 }
 
 /// The run supervisor of `gremlet worker run`: workspaces and spool under the state directory,

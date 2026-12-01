@@ -128,9 +128,17 @@ jobs:
               if [[ "$target" == x86_64-apple-darwin ]]; then
                 lipo "$executable" -verify_arch x86_64
                 arch -x86_64 "$executable" --help > /dev/null
+                if [[ "$binary" == gremlet ]]; then
+                  arch -x86_64 "$executable" issue list --help > /dev/null
+                  arch -x86_64 "$executable" issue follow --help > /dev/null
+                fi
                 version="$(arch -x86_64 "$executable" --version)"
               else
                 "$executable" --help > /dev/null
+                if [[ "$binary" == gremlet ]]; then
+                  "$executable" issue list --help > /dev/null
+                  "$executable" issue follow --help > /dev/null
+                fi
                 version="$("$executable" --version)"
               fi
               if [[ "$version" != "$binary "*" ($GREMLET_BUILD_COMMIT)" ]]; then
