@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT path FROM drive_file WHERE drive_id = $1",
+  "query": "SELECT path FROM drive_file WHERE drive_id = $1 AND deleted_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "2a68daecc17aa4f58d2ce5e30fb54aac536a232416dd1de7641bf745b2722ae3"
+  "hash": "d024c5efea815b84b34ca84dedc30ea3fd554fec4d4de74fb634eda94087de68"
 }

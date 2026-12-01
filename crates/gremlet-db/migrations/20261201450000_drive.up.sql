@@ -68,6 +68,9 @@ CREATE TABLE drive_file_version (
     written_by_team_id uuid,
     written_by_agent text CHECK (length(written_by_agent) BETWEEN 1 AND 255),
     written_by_run_id uuid,
+    -- The team whose agent wrote the content, for its provenance: the writer's team, or for a
+    -- restore the restored version's. Null for a member's content.
+    content_team_id uuid,
     restored_from_version integer CHECK (restored_from_version > 0),
     replaced_version integer CHECK (replaced_version > 0),
     started_from_version integer CHECK (started_from_version >= 0),
@@ -79,7 +82,8 @@ CREATE TABLE drive_file_version (
     FOREIGN KEY (org_id, blob_hash) REFERENCES blob (org_id, hash),
     FOREIGN KEY (org_id, written_by_member_id) REFERENCES member (org_id, id),
     FOREIGN KEY (org_id, written_by_team_id) REFERENCES team (org_id, id),
-    FOREIGN KEY (org_id, written_by_run_id) REFERENCES run (org_id, id)
+    FOREIGN KEY (org_id, written_by_run_id) REFERENCES run (org_id, id),
+    FOREIGN KEY (org_id, content_team_id) REFERENCES team (org_id, id)
 );
 
 -- Whether a reader may see a Drive: the read rule for people and for teams alike. A person

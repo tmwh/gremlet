@@ -326,6 +326,12 @@ async fn paths_are_checked_and_the_reserved_folders_are_refused() {
         "\u{200B}/x.md",
         "a/\u{FEFF}\u{200D}/x.md",
         "\u{200B}..\u{200B}/x.md",
+        "rules./x.md",
+        "rules /x.md",
+        ".. /x.md",
+        "notes/plan.md.",
+        "notes/plan.md\u{00A0}",
+        "a/ \u{3000}/x.md",
     ] {
         let (code, message) = refused(
             call(
@@ -372,6 +378,101 @@ async fn paths_are_checked_and_the_reserved_folders_are_refused() {
         assert!(
             message.starts_with("lookalike_path:") && message.contains(taken),
             "{path:?}: {message}"
+        );
+    }
+    for (path, existing) in [
+        ("Notes", "Notes/plan.md"),
+        ("Notes/plan.md/more.md", "Notes/plan.md"),
+    ] {
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": path, "text": "x" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{path:?}: {message}");
+        assert!(
+            message.starts_with("path_conflict:") && message.contains(existing),
+            "{path:?}: {message}"
+        );
+    }
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "organization", "path": "draft", "text": "x" }),
+    )
+    .await;
+    ok(
+        platform,
+        owner,
+        "drive.delete",
+        json!({ "scope": "organization", "path": "draft" }),
+    )
+    .await;
+    ok(
+        platform,
+        owner,
+        "drive.write",
+        json!({ "scope": "organization", "path": "draft/one.md", "text": "x" }),
+    )
+    .await;
+    let (code, message) = refused(
+        call(
+            platform,
+            owner,
+            "drive.restore",
+            json!({ "scope": "organization", "path": "draft", "version": 1 }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::InvalidInput, "{message}");
+    assert!(
+        message.starts_with("path_conflict:"),
+        "a deleted file comes back only where no folder took its place: {message}"
+    );
+    for (deleted, taken, code_prefix) in [
+        ("x/notes", "x/notes/a.md", "path_conflict:"),
+        ("y/a.md", "y/A.md", "lookalike_path:"),
+    ] {
+        for (name, path) in [
+            ("drive.write", deleted),
+            ("drive.delete", deleted),
+            ("drive.write", taken),
+        ] {
+            ok(
+                platform,
+                owner,
+                name,
+                json!({ "scope": "organization", "path": path, "text": "x" })
+                    .as_object()
+                    .map(|input| {
+                        let mut input = input.clone();
+                        if name == "drive.delete" {
+                            input.remove("text");
+                        }
+                        Value::Object(input)
+                    })
+                    .unwrap(),
+            )
+            .await;
+        }
+        let (code, message) = refused(
+            call(
+                platform,
+                owner,
+                "drive.write",
+                json!({ "scope": "organization", "path": deleted, "text": "back" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::InvalidInput, "{deleted}: {message}");
+        assert!(
+            message.starts_with(code_prefix) && message.contains(taken),
+            "a write brings a deleted file back only where nothing took its place: {message}"
         );
     }
     let (code, _) = refused(call(platform, owner, "drive.write",
@@ -938,6 +1039,8 @@ async fn a_team_reads_its_runs_three_drives_and_its_lead_writes_its_own_and_its_
         .await
         .unwrap();
     assert_eq!(handbook["text"], "Be kind.");
+    assert_eq!(handbook["file"]["provenance"], "member");
+    assert_eq!(handbook["version"]["provenance"], "member");
     for (call_id, tool, arguments) in [
         (
             "r-2",
@@ -1028,6 +1131,43 @@ async fn a_team_reads_its_runs_three_drives_and_its_lead_writes_its_own_and_its_
         ErrorCode::NotFound,
         "restoring is a person's: {message}"
     );
+    let restored = ok(
+        platform,
+        owner,
+        "drive.restore",
+        json!({ "scope": "team", "scope_id": w.management, "path": "plan.md", "version": 1 }),
+    )
+    .await;
+    assert_eq!(restored["written_by"]["team_id"], Value::Null);
+    assert_eq!(
+        restored["provenance"], "other_team",
+        "a person reads a team's text as another's"
+    );
+    let plan = w
+        .tool(
+            "lead",
+            "r-6",
+            "drive_read",
+            json!({ "scope": "team", "path": "plan.md" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(plan["text"], "Step one.");
+    assert_eq!(
+        plan["version"]["provenance"], "own_team",
+        "a restore keeps the provenance of the version it copied"
+    );
+    assert_eq!(plan["file"]["provenance"], "own_team");
+    let history = w
+        .tool(
+            "lead",
+            "r-7",
+            "drive_history",
+            json!({ "scope": "team", "path": "plan.md" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(history["versions"][0]["provenance"], "own_team");
 
     ok(
         platform,

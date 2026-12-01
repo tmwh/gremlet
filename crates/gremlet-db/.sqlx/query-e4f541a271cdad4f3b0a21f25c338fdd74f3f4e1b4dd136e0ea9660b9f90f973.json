@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at,\n                f.deleted_by_member_id, f.deleted_by_team_id, f.deleted_by_agent,\n                f.deleted_by_run_id, f.updated_at,\n                v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,\n                v.written_by_member_id, v.written_by_team_id, v.written_by_agent,\n                v.written_by_run_id, v.restored_from_version, v.replaced_version,\n                v.started_from_version, v.created_at AS version_created_at\n            FROM drive_file f\n            JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version\n            WHERE f.drive_id = $1 AND f.path = $2\n            FOR UPDATE OF f\n            ",
+  "query": "\n            SELECT f.id, f.drive_id, f.path, f.current_version, f.deleted_at,\n                f.deleted_by_member_id, f.deleted_by_team_id, f.deleted_by_agent,\n                f.deleted_by_run_id, f.updated_at,\n                v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,\n                v.written_by_member_id, v.written_by_team_id, v.written_by_agent,\n                v.written_by_run_id, v.content_team_id, v.restored_from_version, v.replaced_version,\n                v.started_from_version, v.created_at AS version_created_at\n            FROM drive_file f\n            JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version\n            WHERE f.drive_id = $1 AND f.path = $2\n            FOR UPDATE OF f\n            ",
   "describe": {
     "columns": [
       {
@@ -214,6 +214,17 @@
       },
       {
         "ordinal": 19,
+        "name": "content_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "drive_file_version",
+            "name": "content_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
         "name": "restored_from_version",
         "type_info": "Int4",
         "origin": {
@@ -224,7 +235,7 @@
         }
       },
       {
-        "ordinal": 20,
+        "ordinal": 21,
         "name": "replaced_version",
         "type_info": "Int4",
         "origin": {
@@ -235,7 +246,7 @@
         }
       },
       {
-        "ordinal": 21,
+        "ordinal": 22,
         "name": "started_from_version",
         "type_info": "Int4",
         "origin": {
@@ -246,7 +257,7 @@
         }
       },
       {
-        "ordinal": 22,
+        "ordinal": 23,
         "name": "version_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -286,8 +297,9 @@
       true,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "a8aab3c75fbe094f2a017351aebc0df3790d3b80d214b9bdde19a1fc91cb6e03"
+  "hash": "e4f541a271cdad4f3b0a21f25c338fdd74f3f4e1b4dd136e0ea9660b9f90f973"
 }

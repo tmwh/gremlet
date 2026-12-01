@@ -62,6 +62,7 @@ pub struct DriveFileRow {
     pub written_by_team_id: Option<Uuid>,
     pub written_by_agent: Option<String>,
     pub written_by_run_id: Option<Uuid>,
+    pub content_team_id: Option<Uuid>,
     pub restored_from_version: Option<i32>,
     pub replaced_version: Option<i32>,
     pub started_from_version: Option<i32>,
@@ -81,6 +82,9 @@ pub struct NewDriveVersion<'a> {
     pub written_by_team_id: Option<Uuid>,
     pub written_by_agent: Option<&'a str>,
     pub written_by_run_id: Option<Uuid>,
+    /// The team whose agent wrote the content, for its provenance: the writer's team, or for a
+    /// restore the restored version's. None for a member's content.
+    pub content_team_id: Option<Uuid>,
     pub restored_from_version: Option<i32>,
     pub replaced_version: Option<i32>,
     /// For a run's write-back: the version the run started from, 0 for a file it made.
@@ -176,7 +180,7 @@ impl Tenant {
                 f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
-                v.written_by_run_id, v.restored_from_version, v.replaced_version,
+                v.written_by_run_id, v.content_team_id, v.restored_from_version, v.replaced_version,
                 v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version
@@ -214,7 +218,7 @@ impl Tenant {
                 f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
-                v.written_by_run_id, v.restored_from_version, v.replaced_version,
+                v.written_by_run_id, v.content_team_id, v.restored_from_version, v.replaced_version,
                 v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v
@@ -248,7 +252,7 @@ impl Tenant {
                 f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
-                v.written_by_run_id, v.restored_from_version, v.replaced_version,
+                v.written_by_run_id, v.content_team_id, v.restored_from_version, v.replaced_version,
                 v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v ON v.file_id = f.id
@@ -282,7 +286,7 @@ impl Tenant {
                 f.deleted_by_run_id, f.updated_at,
                 v.id AS version_id, v.version, v.blob_hash, v.size, v.media_type,
                 v.written_by_member_id, v.written_by_team_id, v.written_by_agent,
-                v.written_by_run_id, v.restored_from_version, v.replaced_version,
+                v.written_by_run_id, v.content_team_id, v.restored_from_version, v.replaced_version,
                 v.started_from_version, v.created_at AS version_created_at
             FROM drive_file f
             JOIN drive_file_version v ON v.file_id = f.id AND v.version = f.current_version
@@ -316,8 +320,9 @@ impl Tenant {
             )
             INSERT INTO drive_file_version (id, org_id, file_id, version, blob_hash, size,
                 media_type, written_by_member_id, written_by_team_id, written_by_agent,
-                written_by_run_id, restored_from_version, replaced_version, started_from_version)
-            SELECT $5, $2, file.id, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15 FROM file
+                written_by_run_id, content_team_id, restored_from_version, replaced_version,
+                started_from_version)
+            SELECT $5, $2, file.id, 1, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16 FROM file
             "#,
             file_id,
             org,
@@ -331,6 +336,7 @@ impl Tenant {
             first.written_by_team_id,
             first.written_by_agent,
             first.written_by_run_id,
+            first.content_team_id,
             first.restored_from_version,
             first.replaced_version,
             first.started_from_version,
@@ -354,9 +360,9 @@ impl Tenant {
             WITH added AS (
                 INSERT INTO drive_file_version (id, org_id, file_id, version, blob_hash, size,
                     media_type, written_by_member_id, written_by_team_id, written_by_agent,
-                    written_by_run_id, restored_from_version, replaced_version,
+                    written_by_run_id, content_team_id, restored_from_version, replaced_version,
                     started_from_version)
-                VALUES ($1, $2, $3, $4 + 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                VALUES ($1, $2, $3, $4 + 1, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
                 RETURNING version
             )
             UPDATE drive_file
@@ -376,6 +382,7 @@ impl Tenant {
             next.written_by_team_id,
             next.written_by_agent,
             next.written_by_run_id,
+            next.content_team_id,
             next.restored_from_version,
             next.replaced_version,
             next.started_from_version,
@@ -460,8 +467,8 @@ impl Tenant {
         .await
     }
 
-    /// Every path of a Drive, deleted files included, under a lock that one creator of a file
-    /// in the Drive holds at a time until its transaction ends.
+    /// The paths of a Drive's files that are not deleted, under a lock that one creator or
+    /// restorer of a file in the Drive holds at a time until its transaction ends.
     pub async fn lock_drive_paths(&mut self, drive: Uuid) -> Result<Vec<String>, Error> {
         sqlx::query!(
             "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.drive_paths:' || $1::uuid::text, 0))",
@@ -469,8 +476,11 @@ impl Tenant {
         )
         .execute(self.conn())
         .await?;
-        sqlx::query_scalar!("SELECT path FROM drive_file WHERE drive_id = $1", drive)
-            .fetch_all(self.conn())
-            .await
+        sqlx::query_scalar!(
+            "SELECT path FROM drive_file WHERE drive_id = $1 AND deleted_at IS NULL",
+            drive
+        )
+        .fetch_all(self.conn())
+        .await
     }
 }
