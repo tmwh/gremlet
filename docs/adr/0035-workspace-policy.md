@@ -18,7 +18,7 @@ A project sets a workspace policy that a worker or a team can override:
 
 When a limit is reached, waiting issues are parked: checkpointed, their directory removed, restored on their next run. The mirror is the worker's one object store per repository, with copy-on-write seeds where the filesystem allows. Placement prefers workers that already hold the repository. A shared checkout is one slot per project on a worker, and dirty state is parked and cleaned before the next lessee takes it.
 
-Repository access is a team attribute: write, read, or none. A writer has exclusive use of the copy it writes. Readers share read-only copies at the revision each run pins, kept separate from any writer's checkout. The worker enforces read-only with a read-only mount in a container, the harness's sandbox on a personal computer where it can confine writes, and otherwise a private copy-on-write copy; no push credential is ever brokered to a reader.
+Repository access is a team attribute: write, read, or none. A writer has exclusive use of the copy it writes. Readers share read-only copies at the revision each run pins, kept separate from any writer's checkout. The worker enforces read-only with a read-only mount in a container, an OS sandbox around the harness on a personal computer that denies writes under the copy (spike tests S12 and S13 showed it confines all three harnesses on macOS), and otherwise a private copy-on-write copy; no push credential is ever brokered to a reader.
 
 ## Alternatives considered
 

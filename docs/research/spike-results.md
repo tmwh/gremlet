@@ -159,7 +159,16 @@ S10 and S11 cost:
 
 Machine B and ACP were not run.
 
-## 8. Not verified
+## 8. S12 and S13
+
+The write-confinement tests of architecture section 17.1 (risks R-W1 and R-W2 of section 7.7) ran on 2026-12-01 on all three harnesses, in machine B's container and on machine A; the full results and the exact errors per harness are in [spike-s12-s13.md](spike-s12-s13.md). In short:
+
+- **A refused write is an ordinary tool error on every harness**, from the lead and from a subagent, with no prompt and no hang; the lead goes on and writes to the scratch path it was given.
+- **On macOS, an OS sandbox around the harness process confines all three harnesses**, and Claude Code's and Codex's own sandboxes do too. Readers can share one copy there, so APFS copy-on-write stays P1.
+- **A seatbelt cannot be nested**, so the adapter uses either the OS sandbox or the harness's own, never both.
+- **Rootless Docker and Podman were not available**, so the overlay under them is unverified.
+
+## 9. Not verified
 
 - **S7 with API keys:** no keys were provided.
 - **Restore on another account:** the two machines used separate sign-ins to the same subscription accounts. Whether a provider accepts a session's signed reasoning under a different account is untested. The exception is omp's OpenAI-to-Anthropic resume, which carries no signed reasoning across providers.
