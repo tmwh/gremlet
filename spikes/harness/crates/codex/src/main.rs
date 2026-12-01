@@ -772,7 +772,7 @@ impl SpikeProfile for Codex {
         if credential.is_api_key() {
             Models { smallest: std::env::var("GREMLET_SPIKE_CODEX_KEY_MODEL").unwrap_or_else(|_| "gpt-5.4-mini".into()), alternate: "gpt-5.4".into(), effort: Some("low".into()) }
         } else {
-            Models { smallest: "gpt-6-luna".into(), alternate: "gpt-6.1-terra".into(), effort: Some("low".into()) }
+            Models { smallest: std::env::var("GREMLET_SPIKE_CODEX_MODEL").unwrap_or_else(|_| "gpt-6-luna".into()), alternate: "gpt-6.1-terra".into(), effort: Some("low".into()) }
         }
     }
     fn workarounds(&self) -> Vec<Workaround> {

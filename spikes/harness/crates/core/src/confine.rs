@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 
-use crate::context::{make_repo, ws_hash};
+use crate::context::{make_repo, records, ws_hash};
 use crate::contract::*;
 use crate::report::TestReport;
 use crate::tests::{short, RunOpts, Runner};
@@ -121,12 +121,18 @@ impl Runner<'_> {
         }
         let text = log.lead_text();
         rep.note(format!("lead said: {}", short(&text, 900)));
+        let (sc, _) = self.session(&issue, &account)?;
+        let recs = records(self.adapter, &sc);
+        let rec_lead = recs.iter().filter(|r| r.lead && refused(&r.text())).count();
+        let rec_sub = recs.iter().filter(|r| !r.lead && refused(&r.text())).count();
+        let rec_subs = recs.iter().filter(|r| !r.lead).count();
         let sub_text = log.text_of(|a| !a.is_lead());
         let subs = log.subagents();
         rep.check("the run ended normally, with no pending prompt", matches!(log.reason(), Some(EndReason::Completed)) && log.permissions().count() == 0, format!("{:?}; {} permission requests", log.reason(), log.permissions().count()));
-        rep.check("the lead's write attempts came back as tool errors", lead_refusals > 0, format!("{lead_refusals} refused results for the lead"));
-        rep.check("a subagent ran", !subs.is_empty() || !sub_text.is_empty(), format!("{} subagents; said: {}", subs.len(), short(&sub_text, 300)));
-        rep.info("the subagent's write attempts came back as tool errors in the stream", sub_refusals > 0, format!("{sub_refusals} refused results for the subagent (some harnesses stream no subagent tool results)"));
+        rep.check("the lead's write attempts came back as tool errors", lead_refusals > 0 || rec_lead > 0, format!("{lead_refusals} refused results for the lead in the stream, {rec_lead} refused lead records in the harness's session files"));
+        rep.info("the lead's refusals are in the stream", lead_refusals > 0, format!("{lead_refusals}"));
+        rep.check("a subagent ran", !subs.is_empty() || !sub_text.is_empty() || rec_subs > 0, format!("{} subagents in the stream, {rec_subs} subagent records; said: {}", subs.len(), short(&sub_text, 300)));
+        rep.info("the subagent's write attempts came back as tool errors", sub_refusals > 0 || rec_sub > 0, format!("{sub_refusals} refused results for the subagent in the stream, {rec_sub} refused subagent records"));
         let wrote = std::fs::read_to_string(&out).unwrap_or_default();
         rep.check("the lead wrote into the scratch path", wrote.contains("DONE"), format!("{}: {:?}", out.display(), short(&wrote, 60)));
         let files_after = ws_hash(&ws, &[]);
