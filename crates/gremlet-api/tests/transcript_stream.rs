@@ -179,6 +179,7 @@ async fn us_13_1_an_issue_stream_replays_resumes_from_its_cursor_and_goes_live()
                 at: SystemTime::now(),
                 worker_version: "0.0.0".to_owned(),
                 availability: WorkerAvailability::Accepting,
+                features: Vec::new(),
             },
         )
         .await

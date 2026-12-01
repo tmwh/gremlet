@@ -265,6 +265,9 @@ fn status_report(status: v1::RunStatus) -> Option<StatusReport> {
         v1::BlockedReason::Unspecified => None,
         v1::BlockedReason::DiskPressure => Some("disk_pressure".to_owned()),
         v1::BlockedReason::WorkspaceLimit => Some("workspace_limit".to_owned()),
+        v1::BlockedReason::CheckoutBusy => Some("checkout_busy".to_owned()),
+        v1::BlockedReason::CheckoutDirty => Some("checkout_dirty".to_owned()),
+        v1::BlockedReason::CheckoutUnfinished => Some("checkout_unfinished".to_owned()),
     };
     let disk = if status.disk.is_empty() {
         Value::Null
