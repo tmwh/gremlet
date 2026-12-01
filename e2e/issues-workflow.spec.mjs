@@ -23,6 +23,7 @@ test("smoke/US-12.1 creates and assigns a one-sentence issue from the command pa
   await page.getByLabel("Password").fill(admin.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(`${platform.origin}/issues`);
+  await expect(page.getByRole("button", { name: "Command palette" })).toBeVisible();
 
   await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });

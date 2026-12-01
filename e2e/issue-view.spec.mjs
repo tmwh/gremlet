@@ -63,12 +63,13 @@ test("smoke/US-14.2 opens a new issue from a free team's chat and steers the wor
   await expect(chat.getByText("chat-done chat-steer-mark", { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  const steer = (await api(`/v1/issues/${issue.id}/comments`)).items[0];
-  expect(steer).toMatchObject({
-    body: "chat-steer-mark",
-    delivery: "steer",
-    delivery_state: "accepted",
-  });
+  await expect
+    .poll(async () => (await api(`/v1/issues/${issue.id}/comments`)).items[0])
+    .toMatchObject({
+      body: "chat-steer-mark",
+      delivery: "steer",
+      delivery_state: "accepted",
+    });
 
   await box.fill("A separate request for later");
   await main.getByRole("button", { name: "How this message is delivered" }).click();

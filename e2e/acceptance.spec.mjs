@@ -933,7 +933,13 @@ acceptance(
     await expect(interrupt).toContainText("Interrupt · accepted, step stopped and read at once");
     await expect(log.getByText("unreachable-mark", { exact: true })).toHaveCount(0);
 
-    const { items } = await api(`/v1/issues/${issue.id}/transcript`);
+    let items = [];
+    await expect
+      .poll(async () => {
+        ({ items } = await api(`/v1/issues/${issue.id}/transcript`));
+        return items.filter((e) => e.kind === "tool.result").length;
+      })
+      .toBe(2);
     const byComment = new Map((await comments()).map((c) => [c.body, c]));
     const firstSleep = items.find((e) => e.kind === "tool.result");
     const accepted = items.find((e) => e.kind === "steer.accepted");
@@ -1086,6 +1092,7 @@ acceptance(
     await page.getByLabel("Password", { exact: true }).fill(admin.password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(`${platform.origin}/issues`);
+    await expect(page.getByRole("button", { name: "Command palette" })).toBeVisible();
 
     await page.keyboard.press(process.platform === "darwin" ? "Meta+k" : "Control+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });

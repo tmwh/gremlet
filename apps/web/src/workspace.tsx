@@ -42,7 +42,7 @@ import {
   Search,
   Users,
 } from "lucide-react";
-import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ApiSessionContext } from "./api-session";
 import { result, type Team, useCompany, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
@@ -311,7 +311,7 @@ export function Workspace() {
       show("new-issue");
     }
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => handleShortcut(event);
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
