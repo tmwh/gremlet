@@ -33,7 +33,8 @@ use futures_util::StreamExt as _;
 use gremlet_harness::{
     AccountHome, AdapterOutput, ContextSpec, Credential, DeliverMode, Delivery, EmittedIndex,
     EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource, McpServer,
-    Message, PermissionDecision, PermissionId, RunCx, SessionCx, WorkspaceHandle, WorkspaceRuntime,
+    Message, PermissionDecision, PermissionId, RunCx, Secret, SessionCx, WorkspaceHandle,
+    WorkspaceRuntime,
     host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
@@ -1191,17 +1192,31 @@ impl Inner {
     }
 
     fn account_home(&self, assign: &v1::Assign, harness: &str) -> AccountHome {
-        let account = assign
+        let choice = assign
             .accounts
             .iter()
-            .find(|a| a.harness == harness || a.harness.is_empty())
-            .map_or_else(|| format!("default-{harness}"), |a| a.account_id.clone());
+            .find(|a| a.harness == harness || a.harness.is_empty());
+        let account =
+            choice.map_or_else(|| format!("default-{harness}"), |a| a.account_id.clone());
+        let provider = choice
+            .map(|a| a.provider.as_str())
+            .filter(|provider| !provider.is_empty())
+            .unwrap_or(harness);
+        let credential = match choice {
+            Some(choice) if choice.kind == "api_key" && !choice.api_key.is_empty() => {
+                Credential::ApiKey {
+                    provider: provider.to_owned(),
+                    key: Secret::new(choice.api_key.clone()),
+                }
+            }
+            _ => Credential::Subscription {
+                provider: provider.to_owned(),
+            },
+        };
         AccountHome {
             label: account.clone(),
             dir: self.config.root.join("accounts").join(&account),
-            credential: Credential::Subscription {
-                provider: harness.to_owned(),
-            },
+            credential,
         }
     }
 }

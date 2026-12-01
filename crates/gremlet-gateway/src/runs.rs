@@ -68,7 +68,11 @@ impl RunSession {
             .map(|command| {
                 let frame = PlatformFrame {
                     command_id: command.id.to_string(),
-                    frame: Some(encode(command.command, command.environment)),
+                    frame: Some(encode(
+                        command.command,
+                        command.environment,
+                        command.account_key.as_ref().map(|key| key.expose().to_owned()),
+                    )),
                 };
                 (command.id, frame)
             })
@@ -319,7 +323,11 @@ fn disk_part(part: &v1::DiskPart) -> Value {
 }
 
 /// A stored command as the frame the worker receives.
-fn encode(command: Command, environment: BTreeMap<String, String>) -> platform_frame::Frame {
+fn encode(
+    command: Command,
+    environment: BTreeMap<String, String>,
+    account_key: Option<String>,
+) -> platform_frame::Frame {
     match command {
         Command::Assign(assign) => {
             let assign = *assign;
@@ -402,8 +410,15 @@ fn encode(command: Command, environment: BTreeMap<String, String>) -> platform_f
                     .accounts
                     .into_iter()
                     .map(|account| v1::AccountChoice {
+                        api_key: if account.kind == "api_key" {
+                            account_key.clone().unwrap_or_default()
+                        } else {
+                            String::new()
+                        },
                         account_id: account.account_id,
                         harness: account.harness,
+                        kind: account.kind,
+                        provider: account.provider,
                     })
                     .collect(),
                 input: Some(v1::RunInput {

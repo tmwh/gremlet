@@ -81,6 +81,10 @@ pub enum ChannelError {
     /// The worker has no live connection: the run goes back to the queue.
     #[error("the worker is not connected")]
     NotConnected,
+    /// The worker cannot take the run now, found when the assignment was about to be sent:
+    /// the run goes back to the queue with this reason.
+    #[error("the worker cannot take the run: {0}")]
+    Refused(RunBlockedReason),
     #[error("{0}")]
     Failed(String),
 }
@@ -914,15 +918,15 @@ impl Platform {
             };
             match channel.assign(assignment).await {
                 Ok(()) => placed += 1,
-                Err(ChannelError::NotConnected) => {
+                Err(error @ (ChannelError::NotConnected | ChannelError::Refused(_))) => {
+                    let reason = match error {
+                        ChannelError::Refused(reason) => reason,
+                        _ => RunBlockedReason::WorkerOffline,
+                    };
                     let mut work = self.work(org.uuid()).await?;
                     if work
                         .tenant
-                        .return_attempt(
-                            run.id,
-                            started.current_attempt,
-                            RunBlockedReason::WorkerOffline.as_str(),
-                        )
+                        .return_attempt(run.id, started.current_attempt, reason.as_str())
                         .await
                         .map_err(internal)?
                         && let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)?

@@ -198,6 +198,7 @@ fn assign(run_id: &str, workspace_id: &str, prompt: &str) -> v1::Assign {
         accounts: vec![v1::AccountChoice {
             account_id: "acct".into(),
             harness: "stub".into(),
+            ..Default::default()
         }],
         input: Some(v1::RunInput {
             items: vec![v1::InputItem {

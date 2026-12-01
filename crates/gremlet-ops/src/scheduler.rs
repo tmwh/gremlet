@@ -16,6 +16,7 @@ use async_trait::async_trait;
 use gremlet_core::Result;
 use gremlet_core::id::{MemberId, ProjectId, TeamId, WorkerId};
 use gremlet_core::model::{Harness, RunBlockedReason};
+use gremlet_core::worker::DEFAULT_MAX_ATTEMPTS;
 use gremlet_db::{PlacementRunRow, PlacementWorkerRow};
 use time::{Duration, OffsetDateTime};
 
@@ -24,9 +25,6 @@ use crate::ops::placement_policies;
 use crate::orchestration::{Placement, PlacementRequest, WorkerChooser};
 use crate::platform::internal;
 use crate::{Platform, ResolvedWorkspacePolicy, WorkspaceMode};
-
-/// How many attempts a worker that does not report its limit is given.
-const UNREPORTED_MAX_ATTEMPTS: u32 = 1;
 
 /// The scheduler: the [`WorkerChooser`] the orchestrator uses.
 pub struct Scheduler;
@@ -68,7 +66,6 @@ impl WorkerChooser for Scheduler {
             workers,
             accounts,
             policies,
-            active: BTreeMap::new(),
             now: OffsetDateTime::now_utc(),
         }))
     }
@@ -82,9 +79,12 @@ pub struct PlacementInput {
     /// The responsible member's usable accounts for the team's harness.
     pub accounts: Vec<AccountCandidate>,
     pub policies: BTreeMap<WorkerId, ResolvedWorkspacePolicy>,
-    /// The attempts each worker holds now.
-    pub active: BTreeMap<WorkerId, u32>,
     pub now: OffsetDateTime,
+}
+
+/// A worker's limit of concurrent attempts: what it reports, else the default (section 7.4).
+pub fn max_attempts(reported: Option<i32>) -> u64 {
+    reported.map_or(u64::from(DEFAULT_MAX_ATTEMPTS), |n| u64::try_from(n).unwrap_or(0))
 }
 
 /// Whether a team that pins `pin` accepts `version`: any version without a pin, else the pin
@@ -161,17 +161,7 @@ pub fn place(input: &PlacementInput) -> Placement {
     if usable.is_empty() {
         return Placement::Blocked(RunBlockedReason::AccountMissing);
     }
-    let load = |w: &PlacementWorkerRow| {
-        let max = w
-            .max_attempts
-            .map_or(UNREPORTED_MAX_ATTEMPTS, |n| u32::try_from(n).unwrap_or(0));
-        let active = input
-            .active
-            .get(&WorkerId::from_uuid(w.id))
-            .copied()
-            .unwrap_or(0);
-        (active, max)
-    };
+    let load = |w: &PlacementWorkerRow| (u64::try_from(w.active).unwrap_or(0), max_attempts(w.max_attempts));
     let free: Vec<_> = usable
         .iter()
         .copied()
@@ -194,7 +184,7 @@ pub fn place(input: &PlacementInput) -> Placement {
             let (b_active, b_max) = load(b);
             b.warm
                 .cmp(&a.warm)
-                .then_with(|| (u64::from(a_active) * u64::from(b_max)).cmp(&(u64::from(b_active) * u64::from(a_max))))
+                .then_with(|| (a_active * b_max).cmp(&(b_active * a_max)))
                 .then_with(|| b.last_seen_at.cmp(&a.last_seen_at))
                 .then_with(|| a.id.cmp(&b.id))
         })

@@ -185,6 +185,10 @@ pub struct AccountReport {
     pub state: PresenceState,
 }
 
+/// How many attempts a worker runs at once unless configured otherwise, and what the platform
+/// assumes for a worker that does not report its limit (section 7.4).
+pub const DEFAULT_MAX_ATTEMPTS: u32 = 4;
+
 /// What a worker can run, from its inventory (WRK-5, WRK-7, sections 7.4 and 7.5): the
 /// harnesses installed at each version, and how many attempts it takes at once.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

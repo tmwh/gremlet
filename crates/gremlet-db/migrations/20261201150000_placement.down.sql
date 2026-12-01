@@ -1,3 +1,5 @@
+ALTER TABLE run_attempt DROP COLUMN account_id;
+
 UPDATE run SET blocked_reason = 'no_worker' WHERE blocked_reason = 'harness_missing';
 ALTER TABLE run DROP CONSTRAINT run_blocked_reason_check;
 ALTER TABLE run ADD CONSTRAINT run_blocked_reason_check CHECK (blocked_reason IN (

@@ -74,6 +74,15 @@ message SessionRef {
 message AccountChoice {
   string account_id = 1;
   string harness = 2;
+  // "subscription" (a login in the account's home on this worker) or "api_key".
+  // Empty from an older platform: subscription.
+  string kind = 3;
+  // The provider the account pays, such as "anthropic".
+  string provider = 4;
+  // For kind "api_key": the key, added each time the assignment is sent and
+  // never stored with it. The worker holds it in memory for the attempt and
+  // hands it to the harness, never writing it to the account home (section 10.4).
+  string api_key = 5;
 }
 
 message RunInput {

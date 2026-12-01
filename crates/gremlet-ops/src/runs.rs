@@ -11,10 +11,12 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use gremlet_core::id::{
-    AgentId, CheckpointId, CommentId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId,
-    TeamSessionId,
+    AccountId, AgentId, CheckpointId, CommentId, IssueId, MemberId, OrganizationId, ProjectId,
+    RunId, TeamId, TeamSessionId,
 };
-use gremlet_core::model::{AttemptPhase, CommentDelivery, RunBlockedReason, TriggerKind, WaitKind};
+use gremlet_core::model::{
+    AccountKind, AttemptPhase, CommentDelivery, Harness, RunBlockedReason, TriggerKind, WaitKind,
+};
 use gremlet_core::worker::WorkerCredential;
 use gremlet_core::{Error, Result};
 use gremlet_db::{AttemptRow, CommentRow, Db, NewCommand, NewEvent, RunRow, Tenant};
@@ -24,13 +26,15 @@ use time::OffsetDateTime;
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
+use crate::accounts;
 use crate::keys::Keyring;
+use crate::scheduler;
 use crate::ops::{AfterIssue, FetchShape, IgnoredFiles, WorkspaceMode, policy_for_run};
 use crate::orchestration::{
     ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec,
 };
 use crate::platform::{Platform, internal};
-use crate::secrets::resolve_for_attempt;
+use crate::secrets::{SecretValue, open_account_key, resolve_for_attempt};
 
 /// The adapter contract an assignment asks for (section 4.3, rule 4).
 pub const ADAPTER_CONTRACT: &str = "1";
@@ -163,6 +167,11 @@ pub struct SessionReference {
 pub struct AccountChoice {
     pub account_id: String,
     pub harness: String,
+    /// "subscription" or "api_key".
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub provider: String,
 }
 
 /// One part of what the harness is told when the run starts.
@@ -236,13 +245,16 @@ pub struct ToolResultCommand {
 
 /// A command read from a worker's outbox, with the id the worker acknowledges. Its Debug output
 /// names the environment's variables, never their values.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 pub struct OutgoingCommand {
     pub id: Uuid,
     pub command: Command,
     /// With an assignment: the secret environment of the attempt, resolved as it is sent and
     /// never stored with the command.
     pub environment: BTreeMap<String, String>,
+    /// With an assignment that uses an API-key account: the key, read as it is sent and never
+    /// stored with the command (section 10.4).
+    pub account_key: Option<SecretValue>,
 }
 
 impl std::fmt::Debug for OutgoingCommand {
@@ -251,6 +263,7 @@ impl std::fmt::Debug for OutgoingCommand {
             .field("id", &self.id)
             .field("command", &self.command)
             .field("environment", &self.environment.keys().collect::<Vec<_>>())
+            .field("account_key", &self.account_key.as_ref().map(|_| "<redacted>"))
             .finish()
     }
 }
@@ -696,18 +709,22 @@ impl RunService {
             .map_err(internal)
     }
 
-    /// Sends an attempt the orchestrator started to its worker: records the attempt, fences the
-    /// attempts it replaces, writes `run.started`, and puts the assignment in the worker's
-    /// outbox. False when the worker is not connected: nothing is written and the run goes back
-    /// to the queue.
-    async fn send_assignment(&self, assignment: &RunAssignment) -> Result<bool> {
+    /// Sends an attempt the orchestrator started to its worker: records the attempt and the
+    /// account it uses, fences the attempts it replaces, writes `run.started`, and puts the
+    /// assignment in the worker's outbox. The reason instead when the worker is not connected,
+    /// has no free attempt, or no longer has a usable account of the responsible member: nothing
+    /// is written and the run goes back to the queue (sections 7.4 and 10.4).
+    async fn send_assignment(
+        &self,
+        assignment: &RunAssignment,
+    ) -> Result<std::result::Result<(), RunBlockedReason>> {
         let mut tenant = self.tenant(assignment.org_id).await?;
         if !tenant
             .worker_online(assignment.worker_id.uuid())
             .await
             .map_err(internal)?
         {
-            return Ok(false);
+            return Ok(Err(RunBlockedReason::WorkerOffline));
         }
         let number = attempt_number(assignment.attempt)
             .ok_or_else(|| Error::invalid_input("attempt numbers start at 1"))?;
@@ -719,11 +736,34 @@ impl RunService {
         if run.state != "starting" || run.current_attempt != number {
             return Err(Error::conflict("the run is not starting this attempt"));
         }
+        let Some((max_attempts, active)) = tenant
+            .lock_worker_load(assignment.worker_id.uuid(), run.id)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(Err(RunBlockedReason::NoWorker));
+        };
+        if u64::try_from(active).unwrap_or(0) >= scheduler::max_attempts(max_attempts) {
+            return Ok(Err(RunBlockedReason::Capacity));
+        }
         let team = tenant
             .get_team(run.team_id, true)
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
+        let harness: Harness = team.harness.parse().map_err(internal)?;
+        let Some(account) = accounts::candidates(
+            &mut tenant,
+            MemberId::from_uuid(run.responsible_member_id),
+            harness,
+        )
+        .await?
+        .into_iter()
+        .filter(|account| account.usable_on(assignment.worker_id))
+        .min_by_key(|account| account.kind != AccountKind::Subscription)
+        else {
+            return Ok(Err(RunBlockedReason::AccountMissing));
+        };
         let agents = tenant
             .list_agents(&[team.id], false)
             .await
@@ -777,6 +817,10 @@ impl RunService {
                 session.id,
                 &workspace_id,
             )
+            .await
+            .map_err(internal)?;
+        tenant
+            .set_attempt_account(run.id, number, account.account_id.uuid())
             .await
             .map_err(internal)?;
         let (manifest_version, checkpoint) = tenant
@@ -875,7 +919,12 @@ impl RunService {
                 harness_session_id: session.harness_session_id.clone().unwrap_or_default(),
                 manifest_version: u64::try_from(manifest_version).unwrap_or_default(),
             },
-            accounts: Vec::new(),
+            accounts: vec![AccountChoice {
+                account_id: account.account_id.to_string(),
+                harness: wire_harness(&team.harness).to_owned(),
+                kind: account.kind.as_str().to_owned(),
+                provider: account.provider.clone(),
+            }],
             input,
             toolset: Vec::new(),
         }));
@@ -891,7 +940,7 @@ impl RunService {
         lock(&self.inner.issues).insert(run.id, (assignment.org_id, assignment.issue_id));
         self.wake();
         self.stored();
-        Ok(true)
+        Ok(Ok(()))
     }
 
     /// Stop an attempt. Idempotent: a second call queues nothing and returns false, as does a
@@ -1136,16 +1185,18 @@ impl RunService {
         let mut commands = Vec::with_capacity(rows.len());
         for row in rows {
             let command: Command = serde_json::from_value(row.payload).map_err(internal)?;
-            let environment = match &command {
-                Command::Assign(assign) => {
-                    assignment_environment(&self.inner.keys, &mut tenant, assign).await?
-                }
-                _ => BTreeMap::new(),
+            let (environment, account_key) = match &command {
+                Command::Assign(assign) => (
+                    assignment_environment(&self.inner.keys, &mut tenant, assign).await?,
+                    assignment_key(&self.inner.keys, &mut tenant, assign).await?,
+                ),
+                _ => (BTreeMap::new(), None),
             };
             commands.push(OutgoingCommand {
                 id: row.id,
                 command,
                 environment,
+                account_key,
             });
         }
         tenant.commit().await.map_err(internal)?;
@@ -1774,8 +1825,9 @@ fn taken_comment(event: &IncomingEvent) -> Option<CommentId> {
 impl RunChannel for RunService {
     async fn assign(&self, assignment: RunAssignment) -> Result<(), ChannelError> {
         match self.send_assignment(&assignment).await {
-            Ok(true) => Ok(()),
-            Ok(false) => Err(ChannelError::NotConnected),
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(RunBlockedReason::WorkerOffline)) => Err(ChannelError::NotConnected),
+            Ok(Err(reason)) => Err(ChannelError::Refused(reason)),
             Err(error) => Err(ChannelError::Failed(error.to_string())),
         }
     }
@@ -1927,6 +1979,23 @@ async fn assignment_environment(
         .environment()
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
         .collect())
+}
+
+/// The key of the assignment's API-key account, if it uses one.
+async fn assignment_key(
+    keys: &Keyring,
+    tenant: &mut Tenant,
+    assign: &AssignCommand,
+) -> Result<Option<SecretValue>> {
+    let Some(account) = assign
+        .accounts
+        .iter()
+        .find(|account| account.kind == AccountKind::ApiKey.as_str())
+    else {
+        return Ok(None);
+    };
+    let id: AccountId = account.account_id.parse().map_err(internal)?;
+    open_account_key(keys, tenant, id.uuid()).await
 }
 
 async fn queue(

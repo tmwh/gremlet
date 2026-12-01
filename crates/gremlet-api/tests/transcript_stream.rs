@@ -187,6 +187,14 @@ async fn us_13_1_an_issue_stream_replays_resumes_from_its_cursor_and_goes_live()
     call(
         &test,
         &alpha,
+        "account.create",
+        json!({ "harness": team["harness"], "kind": "api_key", "label": "Runs",
+            "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    call(
+        &test,
+        &alpha,
         "issue.assign",
         json!({ "issue": issue_id.to_string(), "team_id": team["id"] }),
     )

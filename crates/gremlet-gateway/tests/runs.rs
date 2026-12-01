@@ -219,6 +219,14 @@ async fn company(test: &TestPlatform, slug: &str, prefix: &str, prompt: &str) ->
         }),
     )
     .await;
+    call(
+        platform,
+        &org,
+        "account.create",
+        json!({ "harness": "codex", "kind": "api_key", "label": "Runs",
+            "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
     let issue = call(
         platform,
         &org,

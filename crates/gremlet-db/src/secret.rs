@@ -343,6 +343,28 @@ impl Tenant {
         .map(|row| (row.project_id, row.responsible_member_id)))
     }
 
+    /// The sealed API key of an account of kind api_key, marked used (section 10.4).
+    pub async fn sealed_account_key(
+        &mut self,
+        account_id: Uuid,
+    ) -> Result<Option<SealedSecretRow>, Error> {
+        let org = self.org_id;
+        sqlx::query_as!(
+            SealedSecretRow,
+            r#"
+            UPDATE secret SET last_used_at = now()
+            FROM harness_account a
+            WHERE secret.org_id = $1 AND a.id = $2 AND a.secret_id = secret.id
+            RETURNING secret.id, secret.scope, secret.project_id, secret.member_id,
+                secret.issue_id, secret.name, secret.ciphertext, secret.nonce, secret.key_version
+            "#,
+            org,
+            account_id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
     /// Every sealed secret of the organization, locked, for re-encryption.
     pub async fn lock_all_secrets(&mut self) -> Result<Vec<SealedSecretRow>, Error> {
         let org = self.org_id;

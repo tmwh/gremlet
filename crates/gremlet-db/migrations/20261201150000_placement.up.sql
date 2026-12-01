@@ -28,3 +28,6 @@ ALTER TABLE run ADD CONSTRAINT run_blocked_reason_check CHECK (blocked_reason IN
     'disk_pressure', 'workspace_limit', 'checkout_busy', 'checkout_dirty', 'checkout_unfinished',
     'harness_missing'
 ));
+
+-- The account an attempt uses (section 10.4); kept when the account is removed later.
+ALTER TABLE run_attempt ADD COLUMN account_id uuid REFERENCES harness_account (id) ON DELETE SET NULL;

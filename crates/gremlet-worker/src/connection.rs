@@ -139,8 +139,7 @@ pub struct Worker {
     max_attempts: u32,
 }
 
-/// How many attempts a worker runs at once unless it is told otherwise (section 7.4).
-pub const DEFAULT_MAX_ATTEMPTS: u32 = 4;
+pub use gremlet_core::worker::DEFAULT_MAX_ATTEMPTS;
 
 impl Worker {
     /// Load the registration and key from `dir`, and take the state

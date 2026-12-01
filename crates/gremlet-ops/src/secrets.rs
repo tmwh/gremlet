@@ -241,5 +241,28 @@ pub(crate) async fn resolve_for_attempt(
     })
 }
 
+/// The API key of an account of kind api_key, for the assignment that uses it, read each time
+/// the assignment is sent ([`crate::runs::RunService::outbox`]). None for an account without
+/// one.
+pub(crate) async fn open_account_key(
+    keyring: &Keyring,
+    tenant: &mut Tenant,
+    account_id: Uuid,
+) -> Result<Option<SecretValue>> {
+    let Some(row) = tenant
+        .sealed_account_key(account_id)
+        .await
+        .map_err(internal)?
+    else {
+        return Ok(None);
+    };
+    let keys = keyring
+        .existing_keys(tenant)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| internal("an account key exists but the organization has no data key"))?;
+    open(&keys, &row).map(Some)
+}
+
 #[cfg(all(test, feature = "testing"))]
 mod tests;

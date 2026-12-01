@@ -31,6 +31,8 @@ pub struct PlacementWorkerRow {
     /// Connected, taking new runs, and not revoked.
     pub available: bool,
     pub max_attempts: Option<i32>,
+    /// The live attempts it holds.
+    pub active: i64,
     /// The versions of the harness installed on it.
     pub versions: Vec<String>,
     /// It holds a mirror of at least one of the project's repositories.
@@ -39,6 +41,49 @@ pub struct PlacementWorkerRow {
 }
 
 impl Tenant {
+    /// Locks the worker's row for the rest of the transaction and returns its limit and the
+    /// live attempts it holds for runs other than `run_id`, so that two placements cannot both
+    /// take its last free attempt (section 7.4). None for a worker that does not exist.
+    pub async fn lock_worker_load(
+        &mut self,
+        worker_id: Uuid,
+        run_id: Uuid,
+    ) -> Result<Option<(Option<i32>, i64)>, Error> {
+        let row = sqlx::query!(
+            r#"
+            SELECT w.max_attempts,
+                (SELECT count(*) FROM run_attempt a
+                 WHERE a.worker_id = w.id AND a.run_id <> $2
+                   AND a.phase NOT IN ('ended', 'rejected', 'fenced', 'lost')) AS "active!"
+            FROM worker w WHERE w.id = $1
+            FOR UPDATE OF w
+            "#,
+            worker_id,
+            run_id,
+        )
+        .fetch_optional(self.conn())
+        .await?;
+        Ok(row.map(|row| (row.max_attempts, row.active)))
+    }
+
+    /// Records the account an attempt uses (section 10.4).
+    pub async fn set_attempt_account(
+        &mut self,
+        run_id: Uuid,
+        attempt: i32,
+        account_id: Uuid,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE run_attempt SET account_id = $3 WHERE run_id = $1 AND attempt = $2",
+            run_id,
+            attempt,
+            account_id,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     pub async fn placement_run(&mut self, run_id: Uuid) -> Result<Option<PlacementRunRow>, Error> {
         sqlx::query_as!(
             PlacementRunRow,
@@ -71,6 +116,9 @@ impl Tenant {
                 (w.status = 'online' AND w.availability = 'accepting' AND k.revoked_at IS NULL)
                     AS "available!",
                 w.max_attempts,
+                (SELECT count(*) FROM run_attempt a
+                 WHERE a.worker_id = w.id AND a.phase NOT IN ('ended', 'rejected', 'fenced', 'lost'))
+                    AS "active!",
                 COALESCE(
                     (SELECT array_agg(h.version ORDER BY h.version) FROM worker_harness h
                      WHERE h.worker_id = w.id AND h.harness = $2),
