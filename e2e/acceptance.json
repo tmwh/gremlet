@@ -185,6 +185,25 @@
       "gremlet-worker::supervisor the_workers_rules_answer_a_prompt_and_record_the_rule"
     ]
   },
+  {
+    "id": "US-17.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-worker run::permissions::tests::claude_code_writes_inside_the_workspace_are_allowed",
+      "gremlet-worker run::permissions::tests::claude_code_reads_follow_the_same_boundary",
+      "gremlet-worker run::permissions::tests::a_path_that_escapes_the_root_through_dots_or_a_link_is_denied",
+      "gremlet-worker run::permissions::tests::only_the_toolset_server_the_worker_creates_is_allowed",
+      "gremlet-worker run::permissions::tests::prompts_no_rule_covers_go_to_the_platform",
+      "gremlet-worker run::permissions::tests::a_decision_records_what_was_judged_and_never_the_rest_of_the_input"
+    ]
+  },
+  {
+    "id": "US-17.6",
+    "tag": "mac",
+    "waitsFor": [],
+    "needs": "a real run on the owner's Mac on each of the three pinned harnesses, signed in, with a write outside the workspace and an oh-my-pi subagent's tool call"
+  },
   { "id": "US-18.1", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.2", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
