@@ -155,11 +155,70 @@ pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
     Ok(SessionLayout { files, left_out })
 }
 
+/// Ties every rollout of a bundle to its session (TMW-141): each one's name ends with the thread id
+/// its first line declares, the lead's thread is the session's, and every other thread descends
+/// from it within the bundle. A rollout already in this account home is replaced only by the same
+/// bytes: the worker set this session's own files aside before the restore, so a different file
+/// there is another session's.
+fn tie_rollouts(cx: &SessionCx, bundle: &Bundle) -> Result<()> {
+    let refuse = |why: String| Error::Invalid(format!("the session was not restored: {why}"));
+    let mut parents = std::collections::BTreeMap::new();
+    for file in &bundle.files {
+        let meta = first_line(&bundle.path_of(file));
+        let id = meta["payload"]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let name = file.rel.file_name().unwrap_or_default().to_string_lossy();
+        if id.is_empty() || !name.ends_with(&format!("-{id}.jsonl")) {
+            return Err(refuse(format!(
+                "{} does not name the thread its first line declares",
+                file.rel.display()
+            )));
+        }
+        parents.insert(id, parent_of(&meta).map(str::to_string));
+    }
+    let lead = bundle.origin.harness_session_id.as_str();
+    for id in parents.keys() {
+        let mut at = id.clone();
+        for _ in 0..=parents.len() {
+            if at == lead {
+                break;
+            }
+            match parents.get(&at).cloned().flatten() {
+                Some(parent) if parents.contains_key(&parent) => at = parent,
+                _ => break,
+            }
+        }
+        if at != lead {
+            return Err(refuse(format!(
+                "thread {id} is not the session's thread {lead} or one spawned from it"
+            )));
+        }
+    }
+    if !parents.contains_key(lead) {
+        return Err(refuse(format!("the copy has no rollout of thread {lead}")));
+    }
+    for file in &bundle.files {
+        let target = cx.account_home.dir.join(&file.rel);
+        if let Ok(existing) = std::fs::read(&target)
+            && std::fs::read(bundle.path_of(file)).ok().as_ref() != Some(&existing)
+        {
+            return Err(refuse(format!(
+                "{} already holds another rollout",
+                target.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Places each rollout under the same relative path in this account home. Codex finds a thread
 /// by its rollout and records the new working directory itself when the run resumes it with
 /// `thread/resume` and the new `cwd`, so nothing inside a file is rewritten.
 pub(crate) fn import(cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
     bundle.check_shape(crate::NAME)?;
+    tie_rollouts(cx, bundle)?;
     let items: Vec<_> = bundle
         .files
         .iter()
@@ -526,6 +585,13 @@ mod tests {
         assert_eq!(items, ["m2"]);
     }
 
+    const LEAD: &str = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"lead\"}}\n";
+
+    fn write_file(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
     /// TMW-141: a bundle names only rollout files; Codex's configuration and its login refuse
     /// the whole bundle, and a rollout directory that is a symbolic link is never written
     /// through.
@@ -559,11 +625,8 @@ mod tests {
                 append_only: false,
             };
             let all = bundle(vec![rollout.clone(), planted.clone()]);
-            for file in &all.files {
-                let source = all.path_of(file);
-                std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-                std::fs::write(&source, "planted").unwrap();
-            }
+            write_file(&all.path_of(&rollout), LEAD);
+            write_file(&all.path_of(&planted), "planted");
             let to = tempfile::tempdir().unwrap();
             let refused = import(&cx(to.path(), None), &all);
             assert!(
@@ -576,6 +639,51 @@ mod tests {
                 "no part of a refused bundle is placed"
             );
         }
+
+        let other_thread = BundleFile {
+            rel: "sessions/2026/12/01/rollout-2-other.jsonl".into(),
+            ..rollout.clone()
+        };
+        let all = bundle(vec![rollout.clone(), other_thread.clone()]);
+        write_file(&all.path_of(&rollout), LEAD);
+        write_file(
+            &all.path_of(&other_thread),
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"other\"}}\n",
+        );
+        let to = tempfile::tempdir().unwrap();
+        let refused = import(&cx(to.path(), None), &all);
+        assert!(
+            matches!(refused, Err(Error::Invalid(_))),
+            "a thread not spawned from the lead: {refused:?}"
+        );
+        write_file(
+            &all.path_of(&other_thread),
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"lead\"}}\n",
+        );
+        let refused = import(&cx(to.path(), None), &all);
+        assert!(
+            matches!(refused, Err(Error::Invalid(_))),
+            "a name that is not its thread's: {refused:?}"
+        );
+        assert!(
+            !to.path().join("sessions").exists(),
+            "no part of a refused bundle is placed"
+        );
+
+        let all = bundle(vec![rollout.clone()]);
+        write_file(&all.path_of(&rollout), LEAD);
+        write_file(&to.path().join(&rollout.rel), "another session's rollout\n");
+        let refused = import(&cx(to.path(), None), &all);
+        assert!(
+            matches!(refused, Err(Error::Invalid(_))),
+            "replacing another rollout: {refused:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(to.path().join(&rollout.rel)).unwrap(),
+            "another session's rollout\n"
+        );
+        write_file(&to.path().join(&rollout.rel), LEAD);
+        import(&cx(to.path(), None), &all).expect("the same bytes are placed again");
 
         let to = tempfile::tempdir().unwrap();
         let elsewhere = to.path().join("elsewhere");
@@ -610,13 +718,17 @@ mod tests {
         };
         let source = bundle.path_of(&file);
         std::fs::create_dir_all(source.parent().unwrap()).unwrap();
-        std::fs::write(&source, "{}\n").unwrap();
+        std::fs::write(
+            &source,
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"lead\"}}\n",
+        )
+        .unwrap();
         let report = import(&cx(to.path(), None), &bundle).unwrap();
         assert_eq!(report.harness_session_id, "lead");
         assert!(report.rewritten.is_empty());
         assert_eq!(
             std::fs::read_to_string(to.path().join(&file.rel)).unwrap(),
-            "{}\n"
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"lead\"}}\n"
         );
     }
 }

@@ -83,6 +83,7 @@ impl Bundle {
     /// Refuses the whole bundle unless every file belongs to the session store of `harness`
     /// (an adapter's name), so that a worker never writes where another worker chose (TMW-141).
     pub fn check_shape(&self, harness: &str) -> crate::Result<()> {
+        let mut files = Vec::with_capacity(self.files.len());
         for file in &self.files {
             let root = match file.root {
                 BundleRoot::AccountHome => SessionRoot::AccountHome,
@@ -91,11 +92,11 @@ impl Bundle {
             let path = file.rel.to_str().ok_or_else(|| {
                 crate::Error::Invalid(format!("{} is not a UTF-8 path", file.rel.display()))
             })?;
-            shape::check(harness, root, path, &self.origin.harness_session_id).map_err(
-                |reason| crate::Error::Invalid(format!("the session was not restored: {reason}")),
-            )?;
+            files.push((root, path));
         }
-        Ok(())
+        shape::check_manifest(harness, files, &self.origin.harness_session_id).map_err(|reason| {
+            crate::Error::Invalid(format!("the session was not restored: {reason}"))
+        })
     }
 
     pub fn path_of(&self, file: &BundleFile) -> PathBuf {
@@ -105,6 +106,11 @@ impl Bundle {
         };
         self.dir.join("files").join(root).join(&file.rel)
     }
+}
+
+/// The SHA-256 of `bytes` as 64 lowercase hexadecimal digits, for a store named by content.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    gremlet_core::blob::BlobHash::digest(bytes).to_string()
 }
 
 /// Copies each `(root, rel, from)` to `root`/`rel`, creating the directories between. Refuses

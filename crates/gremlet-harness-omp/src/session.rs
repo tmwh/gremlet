@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use gremlet_harness::{
     AgentRef, Bundle, BundleFile, BundleRoot, EmittedIndex, Error, Event, ImportReport,
-    ProcessSpec, Result, SessionCx, SessionLayout, place,
+    ProcessSpec, Result, SessionCx, SessionLayout, place, sha256_hex,
 };
 use serde_json::Value;
 
@@ -168,6 +168,24 @@ pub(crate) async fn import(
     bundle: &Bundle,
 ) -> Result<ImportReport> {
     bundle.check_shape(crate::NAME)?;
+    for file in bundle
+        .files
+        .iter()
+        .filter(|f| f.root == BundleRoot::AccountHome)
+    {
+        let bytes = std::fs::read(bundle.path_of(file))
+            .map_err(io(format!("read {}", bundle.path_of(file).display())))?;
+        if file
+            .rel
+            .file_name()
+            .is_none_or(|name| *name != *sha256_hex(&bytes))
+        {
+            return Err(Error::Invalid(format!(
+                "the session was not restored: {} does not hold the content its name is the hash of",
+                file.rel.display()
+            )));
+        }
+    }
     let staging = cx.meta_dir.join("import-staging");
     let _ = std::fs::remove_dir_all(&staging);
     let mut staged_journal = None;

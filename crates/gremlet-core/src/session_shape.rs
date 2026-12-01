@@ -78,6 +78,32 @@ pub fn check(harness: &str, root: SessionRoot, path: &str, session_id: &str) -> 
     }
 }
 
+/// Every file of one manifest, as [`check`] judges each, and together: a Claude Code session is
+/// one project directory, so its files may not name two (a second one would be another project's
+/// directory in the account home of the worker that restores it).
+pub fn check_manifest<'a>(
+    harness: &str,
+    files: impl IntoIterator<Item = (SessionRoot, &'a str)>,
+    session_id: &str,
+) -> Result<(), String> {
+    let mut project: Option<&str> = None;
+    for (root, path) in files {
+        check(harness, root, path, session_id)?;
+        if harness == "claude-code" && root == SessionRoot::AccountHome {
+            let dir = path.split('/').nth(1).unwrap_or_default();
+            match project {
+                Some(first) if first != dir => {
+                    return Err(format!(
+                        "a Claude Code session is one project directory, and this copy names {first:?} and {dir:?}"
+                    ));
+                }
+                _ => project = Some(dir),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One path component that names a file or directory: not empty, not `.` or `..`, no NUL or
 /// backslash, and not hidden.
 fn plain(part: &str) -> bool {
@@ -180,6 +206,34 @@ mod tests {
             &format!("omp-sessions/x_{ID}.jsonl")
         ));
         assert!(check("vim", AccountHome, "a", ID).is_err());
+        let one = format!("projects/key/{ID}.jsonl");
+        assert!(
+            check_manifest(
+                "claude-code",
+                [
+                    (AccountHome, one.as_str()),
+                    (AccountHome, "projects/key/memory/MEMORY.md")
+                ],
+                ID
+            )
+            .is_ok()
+        );
+        assert!(
+            check_manifest(
+                "claude-code",
+                [
+                    (AccountHome, one.as_str()),
+                    (
+                        AccountHome,
+                        "projects/-Users-someone-other-repo/memory/MEMORY.md"
+                    )
+                ],
+                ID
+            )
+            .is_err(),
+            "a second project directory is another project's"
+        );
+        assert!(check_manifest("claude-code", [(AccountHome, "settings.json")], ID).is_err());
         assert!(check("stub", AccountHome, &format!("sessions/{ID}.jsonl"), "../x").is_err());
     }
 }

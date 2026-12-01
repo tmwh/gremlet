@@ -549,6 +549,7 @@ fn check_shape(
     manifest: &v1::SessionManifest,
     session_id: &str,
 ) -> Result<(), SyncError> {
+    let mut files = Vec::with_capacity(manifest.files.len());
     for file in &manifest.files {
         let root = match file.root() {
             v1::BundleRoot::AccountHome => SessionRoot::AccountHome,
@@ -557,9 +558,9 @@ fn check_shape(
                 return Err(SyncError::Refused(format!("{:?} names no root", file.path)));
             }
         };
-        session_shape::check(harness, root, &file.path, session_id).map_err(SyncError::Refused)?;
+        files.push((root, file.path.as_str()));
     }
-    Ok(())
+    session_shape::check_manifest(harness, files, session_id).map_err(SyncError::Refused)
 }
 
 /// Restore the platform's current copy through the adapter's import, into `cx`. Returns the

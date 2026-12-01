@@ -201,10 +201,15 @@ impl SessionService {
         if upload.chunks.len() > MAX_CHUNKS || upload.encoded.len() > MAX_MANIFEST_BYTES {
             return Err(SyncError::Invalid("the manifest is too large"));
         }
-        for (root, path) in &upload.files {
-            session_shape::check(&upload.harness, *root, path, &upload.harness_session_id)
-                .map_err(SyncError::Refused)?;
-        }
+        session_shape::check_manifest(
+            &upload.harness,
+            upload
+                .files
+                .iter()
+                .map(|(root, path)| (*root, path.as_str())),
+            &upload.harness_session_id,
+        )
+        .map_err(SyncError::Refused)?;
         let attempt = i32::try_from(upload.attempt).map_err(|_| SyncError::Invalid("attempt"))?;
         let version = i64::try_from(upload.version).map_err(|_| SyncError::Invalid("version"))?;
         let size = i64::try_from(upload.size).map_err(|_| SyncError::Invalid("size"))?;

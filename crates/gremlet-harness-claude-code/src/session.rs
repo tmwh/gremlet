@@ -77,33 +77,41 @@ pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
     Ok(SessionLayout { files, left_out })
 }
 
-/// Places the bundle's files in this account home under this session key. Claude Code resumes a
-/// session by id from any working directory, and the adapter launches with
-/// `--system-prompt-snapshot off`, so nothing inside a file is rewritten.
+/// Places the bundle's files in this worker's own project directory for this session, whatever
+/// project directory the origin kept them in. A bundle is one project directory (TMW-141): its
+/// files never land in another project's directory of this account home, where Claude Code would
+/// load a planted memory file into that project's sessions. Claude Code resumes a session by id
+/// from any working directory, and the adapter launches with `--system-prompt-snapshot off`, so
+/// nothing inside a file is rewritten.
 pub(crate) fn import(cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
     bundle.check_shape(crate::NAME)?;
-    let old = Path::new("projects").join(&bundle.origin.session_key);
-    let new = Path::new("projects").join(&cx.session_key);
+    let project = project_dir(cx);
+    let mut origin_dir = None;
     let mut items = Vec::new();
     for file in &bundle.files {
-        let (root, rel) = match file.root {
-            BundleRoot::AccountHome => (
-                &cx.account_home.dir,
-                file.rel
-                    .strip_prefix(&old)
-                    .map(|rest| new.join(rest))
-                    .unwrap_or_else(|_| file.rel.clone()),
-            ),
-            BundleRoot::Meta => (&cx.meta_dir, file.rel.clone()),
+        let mut parts = file.rel.components().skip(1);
+        let (Some(dir), BundleRoot::AccountHome) = (parts.next(), file.root) else {
+            return Err(Error::Invalid(format!(
+                "the session was not restored: {} is not in a project directory",
+                file.rel.display()
+            )));
         };
-        items.push((root.clone(), rel, bundle.path_of(file)));
+        origin_dir = Some(dir.as_os_str().to_string_lossy().into_owned());
+        let rel = project
+            .strip_prefix(&cx.account_home.dir)
+            .unwrap_or(&project)
+            .join(parts.collect::<PathBuf>());
+        items.push((cx.account_home.dir.clone(), rel, bundle.path_of(file)));
     }
     place(&items)?;
     let mut rewritten = Vec::new();
-    if old != new {
+    let here = project
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
+    if let Some(from) = origin_dir.filter(|from| Some(from) != here.as_ref()) {
         rewritten.push(format!(
-            "adapter: the project directory {} became {} (a location, not file content)",
-            bundle.origin.session_key, cx.session_key
+            "adapter: the project directory {from} became {} (a location, not file content)",
+            here.unwrap_or_default()
         ));
     }
     Ok(ImportReport {
