@@ -93,7 +93,25 @@ export const test = base.extend({
         await use(async () => {
           const db = `test_${randomUUID().replaceAll("-", "")}`;
           await compose("exec", "-T", "postgres", "createdb", "-U", "gremlet", db);
-          return `postgres://gremlet:e2e-only@${address}/${db}`;
+          return {
+            url: `postgres://gremlet:e2e-only@${address}/${db}`,
+            sql: (statement) =>
+              compose(
+                "exec",
+                "-T",
+                "postgres",
+                "psql",
+                "-XAt",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                "gremlet",
+                "-d",
+                db,
+                "-c",
+                statement,
+              ),
+          };
         });
       } finally {
         await compose("down", "--volumes", "--timeout", "5");
@@ -124,7 +142,7 @@ export const test = base.extend({
     };
     const startServer = async () => {
       daemon = run(server, [], {
-        DATABASE_URL: database,
+        DATABASE_URL: database.url,
         GREMLET_MASTER_KEY: masterKey,
         GREMLET_HOST: "127.0.0.1",
         GREMLET_PORT: String(port),
@@ -166,6 +184,35 @@ export const test = base.extend({
           return setupCode;
         },
         call,
+        async addMember(organizationId) {
+          assert.match(organizationId, /^org_[0-9a-f]{32}$/);
+          const orgUuid = organizationId.slice(4);
+          const userId = randomUUID();
+          const memberId = randomUUID();
+          const email = `member-${userId}@example.test`;
+          const id = await database.sql(`
+            WITH fixture_user AS (
+              INSERT INTO app_user (id, name, email, password_hash)
+              SELECT '${userId}', 'Acceptance Member', '${email}', u.password_hash
+              FROM app_user AS u JOIN member AS m ON m.user_id = u.id
+              WHERE m.org_id = '${orgUuid}' AND m.role = 'owner'
+                AND u.email = 'admin@example.test' AND u.password_hash IS NOT NULL
+              RETURNING id
+            ),
+            fixture_member AS (
+              INSERT INTO member (id, org_id, user_id, role)
+              SELECT '${memberId}', '${orgUuid}', id, 'member' FROM fixture_user
+              RETURNING id
+            )
+            SELECT id FROM fixture_member;
+          `);
+          assert.equal(id, memberId, "The fixture owner must exist in the test organization");
+          return {
+            email,
+            password: admin.password,
+            memberId: `mem_${memberId.replaceAll("-", "")}`,
+          };
+        },
         async setup() {
           assert.ok(setupCode, "Server did not issue a setup code");
           const { token, organizations } = await call("/v1/setup", {

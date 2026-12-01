@@ -361,7 +361,8 @@ acceptance(
   },
 );
 
-test("smoke/worker pairs, reconnects after restart and accepts control commands", async ({
+test("smoke/US-05.3 shows a personal worker online after pairing and reconnecting across a restart", async ({
+  page,
   platform,
 }) => {
   const api = await platform.setup();
@@ -373,7 +374,7 @@ test("smoke/worker pairs, reconnects after restart and accepts control commands"
     })
     .toBe(true);
   const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
-  const { id, owner_member_id } = await api("/v1/worker-pairings/confirm", {
+  const { id, hostname, owner_member_id } = await api("/v1/worker-pairings/confirm", {
     method: "POST",
     status: 201,
     data: { code },
@@ -385,6 +386,17 @@ test("smoke/worker pairs, reconnects after restart and accepts control commands"
   const status = async () => (await api("/v1/workers")).items.find((worker) => worker.id === id);
   await expect.poll(async () => (await status())?.status).toBe("online");
   await expect.poll(connection).toBeTruthy();
+  await page.goto(`${platform.origin}/sign-in`);
+  await page.getByLabel("Email").fill(admin.email);
+  await page.getByLabel("Password", { exact: true }).fill(admin.password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(`${platform.origin}/issues`);
+  await page.goto(`${platform.origin}/workers/${id}`);
+  const details = page.getByRole("main");
+  await expect(details.getByRole("heading", { name: hostname, exact: true })).toBeVisible();
+  await expect(details.getByText("Your personal worker", { exact: true })).toBeVisible();
+  await expect(details.getByText("Online", { exact: true })).toBeVisible();
+
   const beforeRestart = await connection();
   await platform.restart();
   await expect
@@ -394,6 +406,8 @@ test("smoke/worker pairs, reconnects after restart and accepts control commands"
     })
     .toBe(true);
   await expect.poll(async () => (await status())?.status).toBe("online");
+  await page.reload();
+  await expect(details.getByText("Online", { exact: true })).toBeVisible();
 
   expect(await worker.cli("pause")).toMatch(/Availability:\s+paused/);
   await expect.poll(async () => (await status())?.availability).toBe("paused");

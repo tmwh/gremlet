@@ -105,12 +105,13 @@ export function useClearWorkspacePolicy(projectId: string, scope: PolicyTarget =
   });
 }
 
-export function useWorkers() {
+export function useWorkers(refetchInterval?: number) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("workers"),
     enabled: Boolean(company.scope),
     retry: false,
+    refetchInterval,
     queryFn: ({ signal }) => {
       const { client, header } = company.request();
       return allPages(async (cursor) =>

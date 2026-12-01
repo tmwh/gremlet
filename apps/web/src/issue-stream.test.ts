@@ -178,6 +178,8 @@ test("company changes refresh only company queries in the stream session", async
       "team",
       "agent",
       "workspace_policy",
+      "organization",
+      "worker",
     ]) {
       options.queryClient.setQueryData(projects, []);
       options.queryClient.setQueryData(roster, []);
