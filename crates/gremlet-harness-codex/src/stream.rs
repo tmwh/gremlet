@@ -385,8 +385,22 @@ impl Mapper {
                     self.maybe_end();
                 }
             }
-            "turn/started" if self.is_lead(&thread) => {
-                lock(&self.shared).active_turn = p["turn"]["id"].as_str().map(str::to_string);
+            "turn/started" => {
+                let turn = p["turn"]["id"].as_str().map(str::to_string);
+                if self.is_lead(&thread) {
+                    lock(&self.shared).active_turn.clone_from(&turn);
+                }
+                if let Some(turn) = turn {
+                    let agent = self.agent(&thread);
+                    self.event(
+                        agent,
+                        Some(format!("turn:{turn}")),
+                        EventKind::Raw {
+                            native_type: "turn/started".into(),
+                            native: p.clone(),
+                        },
+                    );
+                }
             }
             "turn/completed" if self.is_lead(&thread) => return self.on_turn_completed(&p["turn"]),
             "error" => self.event(
@@ -402,7 +416,6 @@ impl Mapper {
                 },
             ),
             "thread/status/changed"
-            | "turn/started"
             | "turn/completed"
             | "thread/started"
             | "turn/moderationMetadata"
@@ -766,6 +779,22 @@ mod tests {
         assert!(
             matches!(&out[1], AdapterOutput::Permission(p) if p.tool == "shell" && p.agent.is_lead() && p.id.0 == "0")
         );
+    }
+
+    #[test]
+    fn a_started_turn_is_marked_so_that_backfill_can_skip_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut m, shared, mut rx) = mapper(dir.path());
+        m.on_notification(
+            "turn/started",
+            &json!({"threadId": "lead", "turn": {"id": "t1"}}),
+        );
+        assert_eq!(lock(&shared).active_turn.as_deref(), Some("t1"));
+        let out = drain(&mut rx);
+        assert!(matches!(
+            &out[..],
+            [AdapterOutput::Event(Event { item_id: Some(item), kind: EventKind::Raw { .. }, .. })] if item == "turn:t1"
+        ));
     }
 
     #[test]

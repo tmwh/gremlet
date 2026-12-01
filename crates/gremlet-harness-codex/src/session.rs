@@ -311,7 +311,16 @@ pub(crate) fn backfill(cx: &SessionCx, emitted: &EmittedIndex) -> Result<Vec<Eve
                     .map(str::to_string),
             }
         };
+        let mut turn = None;
         for record in records(&path)? {
+            if let Some(started) = record["payload"]["turn_id"].as_str()
+                && (record["type"] == "turn_context" || record["payload"]["type"] == "task_started")
+            {
+                turn = Some(format!("turn:{started}"));
+            }
+            if turn.as_ref().is_some_and(|t| emitted.contains(&agent, t)) {
+                continue;
+            }
             let record_key = record_id(&record["payload"]);
             if is_lead {
                 lead_ids.extend(record_key);
@@ -481,6 +490,38 @@ mod tests {
             ]
         );
         assert!(events.iter().all(|e| e.backfilled));
+    }
+
+    #[test]
+    fn backfill_skips_the_turns_the_stream_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path();
+        let started = |turn: &str| json!({"type": "event_msg", "payload": {"type": "task_started", "turn_id": turn}});
+        write_rollout(
+            home,
+            "rollout-1-lead.jsonl",
+            &[
+                meta("lead", None, None),
+                started("t1"),
+                json!({"type": "turn_context", "payload": {"turn_id": "t1"}}),
+                item(
+                    json!({"type": "message", "id": "m1", "role": "user", "content": [{"type": "input_text", "text": "seen"}]}),
+                ),
+                item(
+                    json!({"type": "custom_tool_call", "call_id": "c1", "name": "exec", "input": "ls"}),
+                ),
+                item(json!({"type": "custom_tool_call_output", "call_id": "c1", "output": "a"})),
+                started("t2"),
+                item(
+                    json!({"type": "message", "id": "m2", "role": "user", "content": [{"type": "input_text", "text": "missed"}]}),
+                ),
+            ],
+        );
+        let mut emitted = EmittedIndex::default();
+        emitted.insert(&AgentRef::Lead, "turn:t1");
+        let events = backfill(&cx(home, Some("lead")), &emitted).unwrap();
+        let items: Vec<_> = events.iter().filter_map(|e| e.item_id.as_deref()).collect();
+        assert_eq!(items, ["m2"]);
     }
 
     #[test]
