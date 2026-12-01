@@ -5431,6 +5431,14 @@
                   "pattern": "^run_[0-9a-f]{32}$",
                   "type": "string"
                 },
+                "issue_id": {
+                  "description": "The issue it worked.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
                 "note": {
                   "description": "The run's one-line note.",
                   "type": [
@@ -5479,6 +5487,7 @@
               },
               "required": [
                 "id",
+                "issue_id",
                 "team_id",
                 "state",
                 "started_at",
@@ -6988,6 +6997,88 @@
         "type": "object"
       },
       "title": "List labels"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "member.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: every member of the organization the call is made in.",
+        "type": "object"
+      },
+      "name": "member_list",
+      "outputSchema": {
+        "description": "The organization's members, by name.",
+        "properties": {
+          "items": {
+            "description": "Every member.",
+            "items": {
+              "description": "A member of the organization as every colleague may see them.",
+              "properties": {
+                "id": {
+                  "description": "The member's identifier, as comments, runs, and accounts name them.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The name they go by.",
+                  "type": "string"
+                },
+                "role": {
+                  "description": "owner, admin, or member.",
+                  "oneOf": [
+                    {
+                      "const": "owner",
+                      "description": "Owns the organization: everything an admin can do, and transferring ownership.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "admin",
+                      "description": "Administers the organization: members, settings, and every project and team.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "member",
+                      "description": "Works in the organization within the projects and teams they can see.",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "role"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List the organization's members"
     },
     {
       "_meta": {

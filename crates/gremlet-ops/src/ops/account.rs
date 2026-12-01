@@ -15,8 +15,8 @@ use gremlet_core::timestamp::Timestamp;
 use gremlet_core::worker::{parse_sign_in_ticket, sign_in_ticket};
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    AccountRow, NewAccount, NewAcknowledgement, NewSecret, NewSignInTerminal, SecretScope,
-    Tenant, unique_violation,
+    AccountRow, NewAccount, NewAcknowledgement, NewSecret, NewSignInTerminal, SecretScope, Tenant,
+    unique_violation,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

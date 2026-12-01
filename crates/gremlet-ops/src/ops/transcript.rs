@@ -2,9 +2,7 @@
 //! agent in order, and the tree of team sessions, agents, and runs it came from. Both read
 //! only an issue the caller may see.
 
-use gremlet_core::id::{
-    AgentId, IssueId, RunId, SessionAgentId, TeamId, TeamSessionId, WorkerId,
-};
+use gremlet_core::id::{AgentId, IssueId, RunId, SessionAgentId, TeamId, TeamSessionId, WorkerId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{

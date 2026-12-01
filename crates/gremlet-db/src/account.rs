@@ -260,7 +260,10 @@ impl Tenant {
     }
 
     /// The accounts a worker last reported a home of.
-    pub async fn accounts_present_on_worker(&mut self, worker_id: Uuid) -> Result<Vec<Uuid>, Error> {
+    pub async fn accounts_present_on_worker(
+        &mut self,
+        worker_id: Uuid,
+    ) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             "SELECT account_id FROM account_presence WHERE worker_id = $1 ORDER BY account_id",
             worker_id,

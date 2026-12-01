@@ -359,7 +359,6 @@ async fn us_13_1_an_issue_stream_replays_resumes_from_its_cursor_and_goes_live()
     test.drop().await;
 }
 
-
 /// Reads the org topic until a change of `entity_type` whose data `matches`, skipping the rest.
 async fn change_of(
     events: &mut Events,
@@ -476,11 +475,20 @@ async fn an_attempt_s_phase_and_its_worker_going_offline_reach_the_issue_s_follo
         )
         .await
         .unwrap();
-    let (_, run) = change_of(&mut stream, "session_run", attempt_where("phase", "running")).await;
+    let (_, run) = change_of(
+        &mut stream,
+        "session_run",
+        attempt_where("phase", "running"),
+    )
+    .await;
     assert_eq!(run["issue_id"], issue_id.to_string());
     assert_eq!(run["attempts"][0]["worker_link"], "online");
 
-    test.platform.runs().disconnected(&credential).await.unwrap();
+    test.platform
+        .runs()
+        .disconnected(&credential)
+        .await
+        .unwrap();
     let (_, run) = change_of(
         &mut stream,
         "session_run",
@@ -550,7 +558,11 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
             role: Role::Member,
         }
     };
-    let start = test.platform.feed_start(&alpha.principal, None).await.unwrap();
+    let start = test
+        .platform
+        .feed_start(&alpha.principal, None)
+        .await
+        .unwrap();
     let mut stream = org_stream(&app, &alpha, None).await;
     let is_it = |data: &Value| data["id"] == account_id.as_str();
 

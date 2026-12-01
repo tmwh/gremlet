@@ -17,11 +17,11 @@ mod transcript;
 mod worker;
 pub(crate) mod workspace;
 
+pub(crate) use account::presence_changes;
 pub use account::{
     Account, AccountAcknowledge, AccountCreate, AccountDelete, AccountList, AccountPresence,
     AccountSignIn, SIGN_IN_TERMINAL_PATH, SignInTerminal,
 };
-pub(crate) use account::presence_changes;
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
@@ -44,8 +44,8 @@ pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, R
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
-pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
 pub(crate) use transcript::session_run_change;
+pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
 pub use worker::{
     Worker, WorkerList, WorkerOwner, WorkerPairingConfirm, WorkerPool, WorkerPoolList,
     WorkerPoolSet, WorkerRemove,
