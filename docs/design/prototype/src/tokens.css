@@ -1,6 +1,7 @@
-/* Gremlet design tokens: direction "Soot". Names follow shadcn/ui; the block marked
-   "Gremlet additions" is what packages/tokens gains. Light under :root, dark under .dark. */
-:root {
+/* Gremlet design tokens: the default theme, "Soot". Names follow shadcn/ui; the block marked
+   "Gremlet additions" is what packages/tokens gains. Light under :root, dark under .dark.
+   The other built-in themes are in docs/design/themes.mjs and set the same names. */
+:root, [data-theme="soot"] {
   color-scheme: light;
   --background: #f3f3ef;
   --foreground: #181a16;
@@ -55,9 +56,11 @@
   --font-display: var(--font-sans);
   --font-prose: var(--font-sans);
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --label-case: none;
+  --label-tracking: 0;
 }
 
-.dark {
+.dark, .dark [data-theme="soot"] {
   color-scheme: dark;
   --background: #0f100e;
   --foreground: #ecede8;

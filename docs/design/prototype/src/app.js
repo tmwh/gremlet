@@ -2,8 +2,8 @@
 var state = {
   route: { name: "issue", args: ["GRM-142"] },
   q: {},
-  theme: null,
-  dir: "soot",
+  mode: null,
+  theme: "soot",
   pane: "overview",
   paneOpen: true,
   sheet: false,
@@ -60,7 +60,7 @@ function status(kind, label) {
 }
 function href(path, extra) {
   var q = {};
-  ["theme", "dir", "chrome"].forEach(function (k) { if (state.q[k] != null) q[k] = state.q[k]; });
+  ["theme", "mode", "chrome"].forEach(function (k) { if (state.q[k] != null) q[k] = state.q[k]; });
   Object.keys(extra || {}).forEach(function (k) { q[k] = extra[k]; });
   var qs = Object.keys(q).map(function (k) { return k + "=" + encodeURIComponent(q[k]); }).join("&");
   return "#/" + path + (qs ? "?" + qs : "");
@@ -81,8 +81,8 @@ function parseHash() {
   state.q = q;
   state.route = { name: segs[0] || DEFAULT_ROUTE[0], args: segs.length ? segs.slice(1) : DEFAULT_ROUTE.slice(1) };
   if (!Screens[state.route.name]) state.route = { name: DEFAULT_ROUTE[0], args: DEFAULT_ROUTE.slice(1) };
-  if (q.dir) state.dir = q.dir;
-  if (q.theme) state.theme = q.theme;
+  if (q.theme && THEMES.some(function (t) { return t.id === q.theme; })) state.theme = q.theme;
+  if (q.mode === "light" || q.mode === "dark") state.mode = q.mode;
   if (q.pane) state.pane = q.pane;
   if (q.tab) state.inboxTab = q.tab;
   if (q.run) state.run = q.run;
@@ -92,10 +92,10 @@ function parseHash() {
 var DEFAULT_ROUTE = ["issue", "GRM-142"];
 
 function applyTheme() {
-  var dark = state.theme ? state.theme === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  var dark = state.mode ? state.mode === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.classList.toggle("light", !dark);
-  document.documentElement.setAttribute("data-dir", state.dir);
+  document.documentElement.setAttribute("data-theme", state.theme);
 }
 
 function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
@@ -187,10 +187,10 @@ function DemoBar() {
     }).join("") + "</span>";
   };
   var dark = document.documentElement.classList.contains("dark");
-  return '<div class="demo"><b>Gremlet</b><span class="muted">' + (window.DIRECTIONS ? "visual directions" : "prototype") + "</span>" +
-    (window.DIRECTIONS ? seg("dir", [["soot", "A Soot"], ["ledger", "B Ledger"], ["machine", "C Machine room"]], state.dir) : "") +
+  return '<div class="demo"><b>Gremlet</b><span class="muted">prototype</span>' +
     (typeof demoControls === "function" ? demoControls() : "") +
-    '<span class="grow"></span>' + seg("theme", [["light", "Light"], ["dark", "Dark"]], dark ? "dark" : "light") +
+    '<span class="grow"></span><span class="muted">Theme</span><select id="demo-theme" aria-label="Theme">' + THEMES.map(function (t) { return '<option value="' + t.id + '"' + (t.id === state.theme ? " selected" : "") + ">" + esc(t.name) + "</option>"; }).join("") + "</select>" +
+    seg("mode", [["light", "Light"], ["dark", "Dark"]], dark ? "dark" : "light") +
     '<button class="btn btn-ghost btn-sm"' + act("reset") + ">Reset</button></div>";
 }
 
@@ -237,7 +237,7 @@ function openMenu(trigger, items) {
 }
 
 Actions["set-theme"] = function (v) { state.theme = v; state.q.theme = v; };
-Actions["set-dir"] = function (v) { state.dir = v; state.q.dir = v; };
+Actions["set-mode"] = function (v) { state.mode = v === "system" ? null : v; if (state.mode) state.q.mode = v; else delete state.q.mode; };
 Actions.reset = function () { location.hash = ""; location.reload(); };
 Actions.dialog = function (name, el) { state.dialog = { name: name, arg: el && el.getAttribute("data-arg2") }; };
 Actions["close-dialog"] = function (arg, el, ev) { if (ev && ev.target !== el && arg !== "force") return false; state.dialog = null; };

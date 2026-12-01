@@ -2,7 +2,7 @@
 
 What to change in the code to build [ux.md](ux.md). Three parts: tokens for `packages/tokens`, components `packages/ui` lacks, and the order to build the M1 screens in.
 
-Values below are direction A ("Soot"), the direction the prototype is drawn in. **The visual direction is not chosen yet** ([directions.md](directions.md)). Token *names*, components and build order hold for any direction; only the values in section 1.2 and the fonts depend on the choice, so land the names first.
+Values below are Soot, the default theme. **Gremlet has many themes** ([themes.md](themes.md)), and a person switches between them. Token *names*, components and build order are the same for every theme; a theme supplies the values of section 1.2 and the fonts. Land the names first, then the default theme, then the others (section 1.4).
 
 ## 1. Tokens
 
@@ -19,14 +19,15 @@ Values below are direction A ("Soot"), the direction the prototype is drawn in. 
 | Add | `primary-border` | Edge of a primary button. |
 | Add | `inset` | Sunken surface: work blocks, code, the pending strip. |
 | Add | `diff-add`, `diff-del` | Diff counts and gutters. Rows use them at 12% opacity. |
-| Add | `gremlin-ink`, `gremlin-eye` | Fixed in both themes; the avatar's pupils and eyes. |
+| Add | `gremlin-ink`, `gremlin-eye` | The same in every theme and mode; the avatar's pupils and eyes. |
 | Add | `shadow-pop` | The one elevation, for popovers, dialogs, toasts. |
-| Keep the names | `type-sans`, `type-display`, `type-mono` | New values. The prototype calls them `--font-*`; keep the package's names. In direction A `type-display` equals `type-sans`: there is no serif. |
-| Change | `radius` | `0.5rem`. |
+| Keep the names | `type-sans`, `type-display`, `type-mono` | New values. The prototype calls them `--font-*`; keep the package's names. In Soot `type-display` equals `type-sans`: there is no serif. Add `type-prose` for messages and documents, which Ledger sets in a serif and Machine room in a sans. |
+| Change | `radius` | `0.5rem` in Soot. Every corner in a component is a multiple of `radius` (a quarter of it to one and three quarters), never a fixed number of pixels, so that a theme with square corners is square everywhere. |
+| Add | `label-case`, `label-tracking` | The case and letter spacing of section labels (sidebar headings, pane sections, list groups, the head of an ask card). `none` and `0` in Soot; capitals in Ledger, Machine room and Blueprint. |
 
 Each new colour needs its line in the `@theme inline` block of `packages/ui/src/styles/globals.css` (`--color-status-working: var(--status-working)` and so on) so that Tailwind utilities exist for it. The generator and its test need no structural change.
 
-### 1.2 Values (direction A)
+### 1.2 Values (Soot, the default theme)
 
 | Token | Light | Dark |
 | - | - | - |
@@ -70,7 +71,7 @@ The source of these values is [prototype/src/tokens.css](prototype/src/tokens.cs
 
 **Space and size.** A 4 px grid. Rows are 32 px high on desktop and at least 44 px on a phone; headers 44 px (52 px on a phone); the sidebar 248 px; the context pane 400 px; the conversation column 780 px at most; pages 920 px at most. Breakpoints: 760 px (phone layout) and 1024 px (the sidebar is fixed from here up).
 
-### 1.3 Measured contrast (direction A)
+### 1.3 Measured contrast (Soot)
 
 Computed from the values above with the WCAG 2.1 formula.
 
@@ -87,7 +88,23 @@ Computed from the values above with the WCAG 2.1 formula.
 | `input` (field border) on `background` / `card` | 3.5 / 3.9 | 3.8 / 3.5 | 3 |
 | `primary` (button fill) on `background` / `card` | 1.2 / 1.3 | 14.5 / 13.6 | see below |
 
-The light theme's primary fill does not reach 3:1 against the page. The button is identified by its label, which is enough for the criterion as written, but give `Button variant="default"` a 1 px border in `ring` in the light theme unless the owner's choice of direction changes the accent. The same applies to an "on" switch: its state must be carried by the knob position, and the knob uses `primary-foreground`.
+In light mode the primary fill does not reach 3:1 against the page, in Soot and in four other themes with a pale accent. The button is identified by its label, which is enough for the criterion as written, but give `Button variant="default"` a 1 px border in `ring` in light mode. The same applies to an "on" switch: its state must be carried by the knob position, and the knob uses `primary-foreground`.
+
+### 1.4 Themes
+
+The twelve built-in themes and the rule that completes a theme from a few colours are in [themes.mjs](themes.mjs), which the prototype's build reads. Port it rather than copying values out of the prototype.
+
+| Part | What to build |
+| - | - |
+| `packages/tokens` | A `themes` list beside the default. Each entry has an id, a name, one sentence, its colours for light and dark (either every token, or the few chosen ones that `derive` completes), and its radius, fonts and label case where they differ from the default. |
+| The generator | Keeps the default under `:root` and `.dark`. For every other theme it emits `[data-theme="<id>"]` and `[data-theme="<id>"].dark` (and `.dark [data-theme="<id>"]`, for previews). A block sets every token, so a theme never inherits from the one under it, and any element can show a theme by carrying `data-theme`. |
+| The generator's test | The contrast table of [themes.md](themes.md) for every theme in both modes (`checkThemes` in themes.mjs is the reference). A theme that fails does not build. |
+| `gremlet/theme-provider` | Puts `data-theme` on the root element beside the `light` or `dark` class, from the choice kept on the device, and applies it in the same inline script that already prevents a flash of the wrong mode. An unknown id falls back to the default. |
+| Fonts | Inter Variable and JetBrains Mono are bundled and cover ten themes. Ledger needs a serif with a licence to embed and a humanist sans; load a theme's own fonts when it is selected, and fall back to the system serif until they arrive. |
+| Outside the page | The browser's `theme-color`, the installed app's splash colour and the desktop window's title bar follow `background` of the current theme and mode. |
+| Components | Nothing per theme. A component that needs a different look in one theme is a missing token. |
+
+The shadcn/ui components need no change: they already read these variables.
 
 ## 2. Components
 
@@ -117,6 +134,7 @@ The prototype column names the function or CSS class that draws the component in
 | `ContextPane`, `PropertyList`, `DeliverableCard`, `CheckList`, `RunList` | The issue's right pane and its blocks | `PaneOverview()` and siblings | A `complementary` landmark on desktop; the same content in a `Sheet` on a phone. |
 | `DiffView` | Read-only unified diff of one file | `.diff` | Lines carry + and − as text, not only colour. Inline comments come later (RUN-13). |
 | `Meter`, `BudgetRow`, `StatTile` | Bar with its figure; a budget line; a number tile | `.meter`, `.tile` | The figure is always rendered as text next to the bar. |
+| `ThemeGallery`, `ThemeCard` | The theme picker in Settings: a radio group of cards, each a small picture of the shell | `ThemeCard()` in `screens-admin.js`, `.thm-*` | The picture is ordinary markup inside an element with that theme's `data-theme`, so it needs no images and follows the current mode. `role="radiogroup"`; arrow keys move and apply. Applies at once. |
 | `SettingRow`, `FactList` | Label, control, description; label and value pairs in dialogs | `.setrow`, `.facts` | |
 | `Banner`, `Callout` | Page-wide state (offline, all paused); in-place notice or warning | `.banner`, `.callout` | Offline and paused banners are `role="status"` and `role="alert"` respectively. |
 | `EmptyState`, `ErrorState` | Gremlin, sentence, one action; what failed, retry, request id | `.empty` | |
@@ -169,7 +187,7 @@ Ordered so that each step ends in something a person can use, and so that the pa
 | 7 | **Empty instance** checklist | The whole first-run path, joined up | the steps above |
 | 8 | **Roster editor**; **Context**: effective context, rules, rule editor, memory | Seeing and changing what agents are told | Roster (TEAM-3), compiled context (CTX-16), rules, memory |
 | 9 | **Usage and budgets**, the limit and budget states of the issue view, the limit and raise asks, **Accounts and limits** in Settings | Limits and budgets that explain themselves | Usage (AGT-9), limits (AGT-10), budgets (GOV-1, GOV-2) |
-| 10 | The rest of **Settings**, with the template browser; **staffing** on a managing team, teams hired on demand and their dismissal, the ask at the limit; **move a team**; pause all | Governance in the interface | Approval gates (GOV-3), the staffing grant with its ranges, hiring and dismissal by a managing team, move (WRK-12), global stop (GOV-9) |
+| 10 | The rest of **Settings**, with the theme gallery and the template browser; **staffing** on a managing team, teams hired on demand and their dismissal, the ask at the limit; **move a team**; pause all | Governance in the interface | Approval gates (GOV-3), the staffing grant with its ranges, hiring and dismissal by a managing team, move (WRK-12), global stop (GOV-9) |
 | 11 | Issues **board**; the Session, Changes and Context panes; the remaining ask kinds | The full issue view | Sessions per agent (RUN-10), workspace diff |
 | 12 | **Phone pass** on every screen above; install as an app; **web push** | Deciding from a phone | Push subscription (NTF-2) |
 | 13 | **Desktop additions**: first start, lend this computer, local worker status, tray, native notifications, quit dialog, deep links | The desktop app as a worker and a client | Architecture 12.5 |
@@ -187,4 +205,4 @@ Each screen has the same checklist; the prototype's demo bar switches through it
 - Staffing: each of the three modes; a range with room and a range at its top; the ask at the limit, approved and denied.
 - Hiring: one team and a tree, each with the preview matching what is created.
 - Asks: each kind; answerable and not; reversible (undo) and irreversible (second press).
-- Themes: light and dark; reduced motion.
+- Themes: every built-in theme in light and dark. The generator's test covers the values; look at the issue view with a live run, the inbox, the organization chart and Usage in each. Reduced motion.

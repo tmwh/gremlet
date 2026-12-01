@@ -40,6 +40,14 @@ Dialogs.limit = function () {
 Actions["do-limit"] = function () { state.run = "live"; state.dialog = null; toast("Run 3 resumed on your Anthropic API key"); };
 
 var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["accounts", "Accounts and limits"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["approvals", "Approvals"], ["rules", "Rules"], ["connections", "Git and connections"], ["security", "Security"]]]];
+// One theme in the gallery. The preview carries data-theme, so it is drawn with that theme's own tokens in the current mode.
+function ThemeCard(t) {
+  var on = state.theme === t.id;
+  return '<button class="thm" role="radio" aria-checked="' + on + '"' + act("set-theme", t.id) + '><span class="thm-pv" data-theme="' + t.id + '" aria-hidden="true">' +
+    '<span class="thm-sb"><i></i><i class="on"></i><i></i><i></i></span><span class="thm-main"><span class="thm-t">' + Gremlin.svg(t.name, { size: 20 }) + '<span>Aa</span></span><span class="thm-l"></span><span class="thm-l s"></span>' +
+    '<span class="thm-f"><span class="thm-dots"><i style="background:var(--status-working)"></i><i style="background:var(--status-needs-you)"></i><i style="background:var(--status-review)"></i><i style="background:var(--status-done)"></i><i style="background:var(--status-failed)"></i></span><span class="thm-btn">Send</span></span></span></span>' +
+    '<span class="thm-n"><b>' + esc(t.name) + "</b>" + (t.tag ? '<span class="badge">' + esc(t.tag) + "</span>" : "") + '<span class="grow"></span>' + (on ? icon("check", "sm") : "") + '</span><span class="thm-d">' + esc(t.note) + "</span></button>";
+}
 function sw(on, label) { return '<button class="switch" role="switch" aria-checked="' + (on ? "true" : "false") + '" aria-label="' + esc(label) + '"' + act("switch") + "></button>"; }
 Actions["hire-from"] = function (id) { state.hireTpl = id; state.hireStep = 1; state.hireParent = null; state.dialog = { name: "hire" }; };
 Actions["tpl-sel"] = function (id) { state.tplSel = id; };
@@ -86,7 +94,11 @@ Screens.settings = {
         return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + "</b></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
       }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
     } else if (sec === "appearance") {
-      body = '<h2 class="h2">Appearance</h2><div class="block"><div class="setrow"><span>Theme</span><span class="seg"><button aria-pressed="false"' + act("set-theme", "light") + '>Light</button><button aria-pressed="false"' + act("set-theme", "dark") + '>Dark</button><button aria-pressed="true">System</button></span></div><div class="setrow"><span>Gremlins blink and fidget while they work</span>' + sw(true, "Gremlin motion") + '<span class="d">Off when your system asks for reduced motion.</span></div></div>';
+      body = '<h2 class="h2">Appearance</h2><p class="lead">How Gremlet looks to you. Nobody else sees your choice.</p>' +
+        '<div class="block"><div class="setrow"><span>Mode</span><span class="seg" role="group" aria-label="Mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (m) { return '<button aria-pressed="' + ((state.mode || "system") === m[0]) + '"' + act("set-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span><span class="d">System follows your device. Every theme has a light and a dark mode.</span></div></div>' +
+        '<div class="block"><div class="block-h"><h3>Theme</h3><span class="grow"></span><span class="faint" style="font-size:12px">' + THEMES.length + ' built in</span></div><div class="thm-grid" role="radiogroup" aria-label="Theme">' + THEMES.map(ThemeCard).join("") + "</div></div>" +
+        '<p class="faint" style="font-size:12px;max-width:640px">A theme changes colour, type and the shape of corners. Layout, words and what a status means are the same in every theme. Your choice is kept on this device.</p>' +
+        '<div class="block"><div class="setrow"><span>Gremlins blink and fidget while they work</span>' + sw(true, "Gremlin motion") + '<span class="d">Off when your system asks for reduced motion.</span></div></div>';
     } else if (sec === "rules") {
       body = '<h2 class="h2">Organization rules</h2><p class="lead">Rules every team can receive. Each says who it is for and how it is loaded.</p><div class="block">' + RULES.filter(function (r) { return r.owner === "Gremlet HQ"; }).map(function (r) {
         return '<button class="rule"' + act("dialog", "rule-view") + ' data-arg2="' + r.key + '"><span class="k">' + r.key + (r.lock ? " " + icon("lock", "sm") : "") + '</span><span class="faint" style="font-size:12px">' + r.src + '</span><span class="d">' + r.desc + '</span><span class="m"><span class="badge">' + r.mode + '</span><span class="chip line">to ' + r.to + "</span></span></button>";

@@ -11,4 +11,5 @@ document.addEventListener("change", function (ev) {
   if (ev.target.id === "demo-jump") go(ev.target.value);
   if (ev.target.id === "demo-run") { state.run = ev.target.value; state.stick = true; render(); }
   if (ev.target.id === "demo-scen") { state.scenario = ev.target.value; render(); }
+  if (ev.target.id === "demo-theme") { Actions["set-theme"](ev.target.value); render(); }
 });

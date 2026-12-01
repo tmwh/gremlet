@@ -2,7 +2,7 @@
 
 | | |
 | - | - |
-| Status | Proposed. The interaction design is this document's; the visual direction is the owner's choice (see [directions.md](directions.md)). |
+| Status | Proposed. The interaction design is this document's. The look is a choice each person makes: Gremlet has many themes (the owner's decision of 2026-12-01, see [themes.md](themes.md)), and everything here is drawn in the default one. |
 | Covers | Every P0 surface of PRD section 8.13 on web, desktop and phone, and the P1 pieces that shape the P0 layout. |
 | Built on | PRD v1.3 (D1 to D56), architecture sections 4.2, 11, 12, 12.4, 12.5 and 20, and three decisions the owner made on 2026-12-01: a team belongs to one project; a managing team may hire teams by itself within limits a person sets; teams, and the templates they are hired from, form a tree (sections 3.1 and 6.4). |
 | Prototype | [prototype/index.html](prototype/index.html): one self-contained file, open it in a browser. Built by `node docs/design/build.mjs` from [prototype/src](prototype/src). |
@@ -36,6 +36,8 @@ The interface uses the PRD's nouns and no others: organization, project, team, t
 | Managing team | A team with teams under it. It gives them work as issues and, when a person allows it, hires more of them. "Management" is the built-in one. | Orchestrator, supervisor |
 | Staffing | What a managing team may hire by itself: a mode, and for each kind of team under it a range (how many always stand, and up to how many). Set by a person. | Scaling, autoscaling |
 | On demand | The mark of a team that a managing team hired by itself. It is an ordinary team, and it is dismissed after a set time with no open issue. | Temporary, ephemeral |
+| Theme | A named look that a person picks for themself: colours, type and the shape of corners. Nothing else differs between themes. | Skin, direction |
+| Mode | Light or dark, or System to follow the device. Chosen apart from the theme; every theme has both. | Theme (for light and dark) |
 | Gremlin | Any single agent: a lead or a subagent. Has a name, a role and a generated square pixel avatar. Used where one agent is meant ("Fizz is running tests"). | Used for a team |
 | Run | One stretch of work by a team on an issue, from a trigger to an outcome. Numbered per issue ("Run 3"). | Session, job, task |
 | Session | The harness's memory of an issue. Persists across runs. A person meets the word only when it matters: when it is saved, moved, or could not be resumed. | Conversation |
@@ -521,9 +523,19 @@ Two groups, so that nobody has to wonder whether a switch is theirs or everybody
 
 | Section | Holds |
 | - | - |
-| Appearance | Theme (light, dark, system); gremlin motion; the tab strip on the web. |
+| Appearance | Mode (system, light, dark); the theme, picked from a gallery (below); gremlin motion; the tab strip on the web. |
 | Notifications | A matrix of events by channel (section 8); push on this device; quiet hours. |
 | Accounts and limits | Per provider: my accounts in order, each with where it is signed in and its limit; "Route between my subscriptions" (off by default, D31, with the provider-terms notice shown and recorded on turning it on); "Fall back to my API key" (off: wait for the reset; on: continue on the key, which costs money). The lead sentence: "Your own subscriptions and keys. Runs you are responsible for use them, in this order. Nobody else's work ever does." |
+
+**Themes** (the owner's decision of 2026-12-01, which replaced the choice of one visual direction). Gremlet has many themes and a person switches between them. Appearance opens with the sentence "How Gremlet looks to you. Nobody else sees your choice."
+
+- **Mode** is the first control: System, Light, Dark. It is apart from the theme because every theme has both.
+- **The gallery** is a grid of cards, one per built-in theme. Each card is a small picture of the shell drawn in that theme's own colours, type and corners, in the current mode: a sidebar, a title, two lines of text, a gremlin, the status colours and the primary button. Under it are the theme's name and one sentence. The default theme and the high-contrast theme carry a chip that says so.
+- **Choosing a card applies the theme at once**, with no Save: looking at it is the only way to judge it, and choosing another card is the way back. The gallery is a radio group, so the arrow keys move through it and each move applies.
+- The command palette has **"Change the theme"**, which opens this page.
+- The choice is personal and is kept on the device, as the mode is today (architecture section 12.1).
+
+A theme changes colour, type and the shape of corners. The layout, the components, the words and the meaning of every status are the same in all of them, so nothing in this document depends on the theme. The built-in themes, what a theme may set and the contrast each must reach are in [themes.md](themes.md).
 
 **The organization** (admins; members see it read-only)
 
@@ -578,7 +590,7 @@ One model on web and desktop. Shortcuts never fire while a text field has focus,
 
 On Windows and Linux `⌘` is `Ctrl`. Shortcuts are shown next to their command in menus, tooltips and the palette, which is how people learn them.
 
-**The palette** is one field: "Search issues and teams, or type a command". Empty, it lists *Go to* (with their shortcuts), *Teams* ("Chat with Core team"), and recent issues. Typing searches issues by key and title, teams and settings, and adds actions on the current object ("Pause Core team", "Move GRM-142 to another worker", "Copy link"). A key such as `GRM-142` jumps straight to it. Text that matches nothing offers **"New issue: …"** as the first result, so the palette is also the fastest way to give work (ISS-10). Commands that are gated or irreversible open their dialog; the palette never executes them directly.
+**The palette** is one field: "Search issues and teams, or type a command". Empty, it lists *Go to* (with their shortcuts), *Teams* ("Chat with Core team"), and recent issues. Under them come *Actions*: New issue, Hire a team, Add a worker, Pause all teams, Change the theme. Typing searches issues by key and title, teams and settings, and adds actions on the current object ("Pause Core team", "Move GRM-142 to another worker", "Copy link"). A key such as `GRM-142` jumps straight to it. Text that matches nothing offers **"New issue: …"** as the first result, so the palette is also the fastest way to give work (ISS-10). Commands that are gated or irreversible open their dialog; the palette never executes them directly.
 
 ## 8. Notifications
 
@@ -642,7 +654,7 @@ The target is conformance at level AA for every P0 surface. What the design does
 | - | - |
 | 1.3.1 Info and relationships | One `h1` per view; landmarks for the sidebar (`nav`), the view (`main`) and the context pane (`complementary`); lists are lists, tables are tables with headers; form fields have visible labels. |
 | 1.4.1 Use of colour | Status is icon shape + word + sentence; diffs have + and −; budget bars have figures and a status word; links in running text are underlined on hover and distinguished by weight. |
-| 1.4.3 Contrast (text) | Every text token is at least 4.5:1 on the surfaces it is used on, in both themes. Measured values are in the handoff. The lowest is the faint text on the page background in light, 4.68:1. |
+| 1.4.3 Contrast (text) | Every text token is at least 4.5:1 on the surfaces it is used on, in both modes of every built-in theme; the build of the themes fails otherwise ([themes.md](themes.md)). Measured values for the default theme are in the handoff; its lowest is the faint text on the page background in light, 4.68:1. One built-in theme, Chalk, holds every text at 7:1 or more. |
 | 1.4.11 Non-text contrast | Input borders, focus rings and status icons are at least 3:1. Two known exceptions are listed below. |
 | 1.4.4, 1.4.10 Resize and reflow | Sizes in rem; the phone layout is the reflow at 320 px; no horizontal scrolling except code and diffs. |
 | 1.4.12 Text spacing | No fixed heights on text containers; rows grow. |
@@ -660,8 +672,8 @@ The target is conformance at level AA for every P0 surface. What the design does
 
 Known exceptions, stated plainly:
 
-1. **The primary button in the light theme.** The lime fill is 1.2:1 against the page. The button is identified by its label (13.4:1 on the fill) and its position, which satisfies 1.4.11 as written, but its edge is faint. If the owner picks this direction, the handoff proposes a 1 px border in `--ring` for the light theme as the safer default.
-2. **A switch that is on, in the light theme.** The lime track is under 3:1 against a white card; the state is carried by the knob's position and a dark knob, not by the colour.
+1. **The primary button in light mode, in the themes with a pale accent** (Soot, Tide, Kiln, Machine room, Arcade). In Soot the lime fill is 1.2:1 against the page. The button is identified by its label (13.4:1 on the fill) and its position, which satisfies 1.4.11 as written, but its edge is faint. The handoff proposes a 1 px border in `--ring` in light mode as the safer default.
+2. **A switch that is on, in light mode.** In Soot the lime track is under 3:1 against a white card; the state is carried by the knob's position and a dark knob, not by the colour.
 
 Not designed and needed before a conformance claim: a screen-reader pass over the live conversation with a real harness, and high-contrast (forced colours) rendering of the pixel avatars.
 
@@ -755,6 +767,11 @@ Calls made in this document that are not dictated by the PRD. Each can be revers
 | 30 | At the top of a range the managing team raises one ask per team. Approving hires that team and does not move the range. | Raising a limit is a different decision from making one exception, and it has its own place (Staffing). |
 | 31 | One dialog hires a team and a tree. Its right side always shows what will be created before anything is. The same picture is in the template browser and in "Add a project". | A person should never learn what a template contains by hiring it. |
 | 32 | In M1 a template tree is one managing team with templates under it, composed by reference. Hiring a tree is in M1; editing deeper trees is not. | Picking and hiring is what a new organization needs on day one. |
+| 33 | A theme is token values and nothing else: colours for light and dark, the corner radius, four font stacks and the case of section labels. It never changes layout, components or words. | With many themes, anything a theme could restyle would have to be designed and tested once per theme. Values can be checked by a program; layouts cannot. |
+| 34 | The three proposed directions became themes in that form. Ledger and Machine room keep their colours, type and corners and lose the layout changes they had as directions ([themes.md](themes.md)). | The alternative is two themes that are maintained by hand on every new screen. |
+| 35 | Mode and theme are two controls, and every theme has a light and a dark mode. | A person who follows the device's light and dark should not lose that by picking a look. |
+| 36 | A theme applies the moment its card is chosen, with no Save. | It is reversible by choosing another, and a look can only be judged by looking. |
+| 37 | Status colours belong to the theme but their meaning does not. The accent is never red or amber, and a theme whose accent is near a status colour moves that status. | Status is the one place where colour carries meaning, and it must survive every theme. |
 
 ## 16. Open product questions
 
@@ -762,7 +779,7 @@ Places where the design needed something the PRD (v1.3) does not say, or says di
 
 | # | Question | What the PRD says | What the design proposes |
 | - | - | - | - |
-| 1 | Which visual direction? | 7.1 leaves the identity open. | Three directions in [directions.md](directions.md); A is recommended. |
+| 1 | Which visual direction? | 7.1 leaves the identity open. | Answered by the owner on 2026-12-01: not one direction but many themes that a person switches between. Twelve are built in ([themes.md](themes.md)); the three directions are among them. What is left of the question is number 18. |
 | 2 | Is there an assistant called Gremlet? | 7.1: "The default assistant a new user first talks to is called Gremlet." | Before a worker and an account exist nothing can answer, so first run is a checklist. Either the first Management team's lead is named Gremlet by default, or the sentence in 7.1 goes. |
 | 3 | Can a team's harness be changed after hiring? | D50 says rules and memory "survive a change of harness"; no requirement describes the change. | Not offered in M1. If wanted: allowed while the team has no active run, with open issues continuing in new sessions seeded from their conversations (as D32), stated in the dialog. |
 | 4 | Where does a company-wide team live? | The owner decided on 2026-12-01 that a team belongs to one project. The PRD (v1.3) still describes teams beside projects: TEAM-1 gives a team a "default project". | Teams form a tree, and a team works in its parent's project unless it has its own. So a company-wide managing team lives in a project of its own with no repository (NCW-1) and sits above the teams of the other projects. A small organization can keep its managing team in its one project, as the sample data does. |
@@ -779,6 +796,11 @@ Places where the design needed something the PRD (v1.3) does not say, or says di
 | 15 | Can a team be moved to another project? | Not in the PRD. | Not offered. Save the team as a template and hire it there; its memory does not travel (ORG-2). |
 | 16 | Should a template change be offered to the teams hired from it? | ORG-2 describes export and import, not a link between a template and its teams. | No link in M1: hiring is a copy. Later, an ask on each team that shows the difference. |
 | 17 | When an issue moves to another project, does its key change? | ISS-1: the key is the project prefix and a number, and keeps working after the issue is archived. | It gets a new key, and the old one keeps resolving. Not drawn. |
+| 18 | Which theme does a new member start with? | CLI-3 has light and dark themes (P1) and nothing about more. | Soot, in the mode of the device. It is also what the public site and screenshots show. |
+| 19 | Can a member make a theme of their own? | Not in the PRD. | Not drawn. The rule that completes a theme from a few colours and holds its contrast ([themes.md](themes.md)) is what such an editor would stand on: pick the page, the text and the accent, see the result, save it under a name. |
+| 20 | Can an organization set the theme its members start with, or add its own? | Not in the PRD. | Not drawn. The theme stays personal; an organization default would only change the answer to 18 for that organization. |
+| 21 | Does the theme follow a person to their other devices? | Architecture 12.1 keeps the choice of light or dark on the device. | Kept on the device, like the mode, until members have synced preferences. A phone and a desk screen may want different themes anyway. |
+| 22 | Do code and diffs take their highlighting colours from the theme? | Not in the PRD. | Diff colours already do (`diff-add`, `diff-del`). Syntax highlighting is not designed; it needs a small set of code tokens per theme. |
 
 ## 17. Assumptions about staffing and the team tree
 
