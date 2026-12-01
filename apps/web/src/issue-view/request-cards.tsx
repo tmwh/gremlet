@@ -8,6 +8,8 @@ import { Copy, Diamond } from "lucide-react";
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { useCompany } from "../company/queries";
+import { CapacityNote, capacityOf, HireFacts } from "../company/staffing/hire-card";
+import { previewOf } from "../company/staffing/staffing-api";
 import { Time } from "./conversation";
 import { viewKey } from "./queries";
 import {
@@ -285,6 +287,7 @@ function AskCard({
   const [secret, setSecret] = useState("");
   const disabled = !mine || busy;
   const note = text.trim() || undefined;
+  const capacity = ask.kind === "manual_step" ? capacityOf(ask.prompt) : undefined;
 
   const answer = (body: { choice?: string; text?: string; secret?: string; done?: boolean }) =>
     act(() => {
@@ -295,8 +298,9 @@ function AskCard({
       });
     });
 
-  const who =
-    ask.kind === "question"
+  const who = capacity
+    ? t`Cannot hire yet · ${teamName}`
+    : ask.kind === "question"
       ? t`${teamName} asks a question`
       : ask.kind === "secret"
         ? t`${teamName} asks for a secret`
@@ -312,7 +316,7 @@ function AskCard({
       id={ask.id}
       kind={ask.kind}
       who={since}
-      title={ask.prompt}
+      title={capacity ? t`No worker can run a ${capacity.childKey} team` : ask.prompt}
       titleId={titleId}
       issue={issue}
       onKeyDown={(event) => {
@@ -325,6 +329,7 @@ function AskCard({
         void answer({ choice: option.label, text: note });
       }}
     >
+      {capacity && <CapacityNote missing={capacity.missing} />}
       {ask.kind === "question" && ask.options.length > 0 && (
         <ul aria-label={t`Answers`} className="grid gap-2 sm:grid-cols-2">
           {ask.options.map((option, index) => (
@@ -489,6 +494,7 @@ function ApprovalCard({
   const harness = approval.gate === "harness_permission";
   const irreversible = Boolean(approval.gate && irreversibleGates.has(approval.gate));
   const tried = attempt(approval);
+  const hire = approval.gate === "hire" ? previewOf(approval.base) : undefined;
 
   const decide = (decision: Schemas["ApprovalDecision"]) =>
     act(() => {
@@ -551,6 +557,7 @@ function ApprovalCard({
         </Fact>
       </Facts>
       {approval.gate === "context_change" && <RuleChange approval={approval} />}
+      {hire && <HireFacts preview={hire} />}
       {!harness || !tried.target ? (
         <details className="group" open={approval.gate !== "context_change"}>
           <summary className="cursor-pointer text-xs text-muted-foreground">

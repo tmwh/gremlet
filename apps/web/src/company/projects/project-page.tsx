@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { SecretSettings } from "../../secrets/secret-settings";
 import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
+import { ProjectHiring } from "../staffing/hiring-policy";
 import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
 import { ProjectIntake } from "./project-intake";
@@ -114,6 +115,7 @@ export function ProjectPage({
             </TabsContent>
             <TabsContent value="settings" className="grid gap-5">
               <ProjectIntake projectId={project.data.id} />
+              <ProjectHiring project={project.data} />
               <SecretSettings scope={{ kind: "project", id: project.data.id }} />
             </TabsContent>
           </Tabs>

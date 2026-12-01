@@ -148,7 +148,7 @@ export function TemplateHire({
   );
 }
 
-function PreviewTree({ preview }: { preview: InstantiatePreview }) {
+export function PreviewTree({ preview }: { preview: InstantiatePreview }) {
   const { i18n } = useLingui();
   const depth = (path: string) => path.split("/").length - 1;
   const newProjects = preview.teams

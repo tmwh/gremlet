@@ -41,6 +41,11 @@ function SettingsLayout() {
                 </Link>
               </li>
               <li>
+                <Link to="/settings/hiring" className={sectionClass}>
+                  <Trans>Hiring policy</Trans>
+                </Link>
+              </li>
+              <li>
                 <Link to="/settings/security" className={sectionClass}>
                   <Trans>Security</Trans>
                 </Link>

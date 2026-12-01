@@ -22,13 +22,17 @@ import {
   useTeam,
   useTeams,
 } from "../queries";
+import { DismissTeamDialog, HireOneDialog, KeepTeamDialog } from "../staffing/staffing-dialogs";
 import { accessLabels, harnessLabels } from "../teams/fields";
 import { Gremlin } from "../teams/gremlin";
 import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ArchiveTeamDialog, ReportsToDialog } from "../teams/team-line-dialogs";
 
 type Issue = NonNullable<ReturnType<typeof useOpenIssues>["data"]>[number];
-type Action = { kind: "hire" | "reports-to" | "archive"; team: Team };
+type Action = {
+  kind: "hire" | "reports-to" | "archive" | "dismiss" | "keep" | "hire-again";
+  team: Team;
+};
 
 const roleLabels = { owner: msg`Owner`, admin: msg`Admin`, member: msg`Member` };
 const urgency = ["needs_you", "in_progress", "blocked", "in_review", "todo", "backlog"];
@@ -87,6 +91,9 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
       .filter((issue) => issue.assignee_team_id === teamId)
       .sort((a, b) => urgency.indexOf(a.status) - urgency.indexOf(b.status));
   const act = (kind: Action["kind"], team: Team) => setAction({ kind, team });
+  const dismissed = (archived.data ?? []).filter((team) => team.dismissed_at);
+  const archivedOnly = (archived.data ?? []).filter((team) => !team.dismissed_at);
+  const close = (next: boolean) => !next && setAction(undefined);
 
   const branch = (team: Team) => {
     const children = under(team.id);
@@ -192,13 +199,50 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      {!!archived.data?.length && (
+      {dismissed.length > 0 && (
+        <section className="rounded-lg border" data-dismissed-teams>
+          <h3 className="px-3 py-2 text-sm font-medium">
+            <Trans>Dismissed</Trans>
+          </h3>
+          <ul className="divide-y border-t">
+            {dismissed.map((team) => (
+              <li key={team.id} className="flex flex-wrap items-center gap-2.5 px-3 py-2 text-sm">
+                <Gremlin seed={team.agents[0]?.avatar_seed ?? team.id} />
+                <span className="min-w-0 flex-1">
+                  <Link
+                    to="/teams/$teamId"
+                    params={{ teamId: team.id }}
+                    className="font-medium hover:underline"
+                  >
+                    {team.name}
+                  </Link>
+                  {team.dismissed_at && (
+                    <span className="block text-xs text-muted-foreground">
+                      <Trans>
+                        Hired on demand, dismissed{" "}
+                        {i18n.date(team.dismissed_at, { dateStyle: "medium" })}. Its issues,
+                        conversations and sessions are kept.
+                      </Trans>
+                    </span>
+                  )}
+                </span>
+                {canManage && team.parent_team_id && team.template?.child_key && (
+                  <Button variant="outline" size="sm" onClick={() => act("hire-again", team)}>
+                    <Trans>Hire again</Trans>
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {archivedOnly.length > 0 && (
         <details className="rounded-lg border" data-archived-teams>
           <summary className="cursor-pointer rounded-lg px-3 py-2 text-sm font-medium">
-            <Plural value={archived.data.length} one="# archived team" other="# archived teams" />
+            <Plural value={archivedOnly.length} one="# archived team" other="# archived teams" />
           </summary>
           <ul className="divide-y border-t">
-            {archived.data.map((team) => (
+            {archivedOnly.map((team) => (
               <li key={team.id} className="flex items-center gap-2.5 px-3 py-2 text-sm">
                 <Gremlin seed={team.agents[0]?.avatar_seed ?? team.id} />
                 <span className="min-w-0 flex-1">
@@ -238,6 +282,13 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
           onOpenChange={(next) => !next && setAction(undefined)}
         />
       )}
+      {action?.kind === "dismiss" && (
+        <DismissTeamDialog team={action.team} open onOpenChange={close} />
+      )}
+      {action?.kind === "keep" && <KeepTeamDialog team={action.team} open onOpenChange={close} />}
+      {action?.kind === "hire-again" && action.team.template?.child_key && (
+        <HireAgain team={action.team} childKey={action.team.template.child_key} onClose={close} />
+      )}
       {action?.kind === "archive" && (
         <ArchiveTeamDialog
           team={action.team}
@@ -246,6 +297,29 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
         />
       )}
     </div>
+  );
+}
+
+// Hiring a dismissed team's kind again under its managing team brings that team back.
+function HireAgain({
+  team,
+  childKey,
+  onClose,
+}: {
+  team: Team;
+  childKey: string;
+  onClose: (open: boolean) => void;
+}) {
+  const managing = useTeam(team.parent_team_id ?? "").data;
+  if (!managing) return null;
+  return (
+    <HireOneDialog
+      managing={managing}
+      childKey={childKey}
+      dismissed={team}
+      open
+      onOpenChange={onClose}
+    />
   );
 }
 
@@ -333,6 +407,16 @@ function TeamRow({
               <DropdownMenuItem onClick={() => onAction("reports-to", team)}>
                 <Trans>Change who it reports to</Trans>
               </DropdownMenuItem>
+              {team.origin === "on_demand" && (
+                <>
+                  <DropdownMenuItem onClick={() => onAction("keep", team)}>
+                    <Trans>Keep this team</Trans>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => onAction("dismiss", team)}>
+                    <Trans>Dismiss team</Trans>
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuItem variant="destructive" onClick={() => onAction("archive", team)}>
                 <Trans>Archive team</Trans>
               </DropdownMenuItem>
