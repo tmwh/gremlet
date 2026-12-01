@@ -123,17 +123,6 @@ Screens.welcome = {
 };
 Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Done"); };
 
-Screens.more = {
-  title: "More",
-  render: function () {
-    var row = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
-    return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv("mira", 44) + '<div class="col"><b style="font-weight:600;font-size:16px">Mira Kovač</b><span class="muted">Owner · Gremlet HQ</span></div></div>' +
-      '<div class="block">' + row("drive", "drive", "Drive", "Files of Gremlet HQ, its projects, its teams, and yours") + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
-      '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div>' +
-      '<div class="block"><a class="setrow" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("sign-in") + '">' + icon("arrow") + '<span class="col"><b style="font-weight:600">Sign out</b><span class="muted" style="font-size:13px">On this device only</span></span></a></div></div></div>';
-  },
-};
-
 // ---- what the desktop app adds: the tray ----
 Screens.desktop = {
   title: "Desktop app",
@@ -141,25 +130,27 @@ Screens.desktop = {
   render: function () {
     var n = DATA.inbox.filter(function (x) { return !x.who && !x.fyi; }).slice(0, 3);
     var adds = [
-      ["laptop", "This computer is a worker", "Signing in pairs it. Teams can run here with no terminal and no second install."],
-      ["bell", "Native notifications with actions", "Approve, answer or open from the notification. Irreversible actions still ask once more in the app."],
-      ["pause", "It keeps working when the window is closed", "Closing the window leaves Gremlet in the menu bar. Quitting says what will wait."],
-      ["edit", "New issue from anywhere", "A global shortcut opens a small composer over whatever you are doing."],
-      ["external", "Links open in the app", "gremlet:// links and pull request links you choose open the right issue."],
-      ["terminal", "A real terminal for sign-in", "Harness sign-in runs in a native terminal pane on this computer, so its browser step opens here."],
+      ["laptop", "This computer is a worker", "Pair it on This computer, with no code to type. Teams can run here with no terminal and no second install.", true],
+      ["pause", "It keeps working when the window is closed", "Closing the window leaves Gremlet in the menu bar, with the worker connected.", true],
+      ["bell", "Native notifications with actions", "Approve, answer or open from the notification. Irreversible actions still ask once more in the app.", false],
+      ["x", "Quitting says what will wait", "With runs working on this computer, Quit asks first and says they continue when Gremlet starts again.", false],
+      ["edit", "New issue from anywhere", "A global shortcut opens a small composer over whatever you are doing.", false],
+      ["external", "Links open in the app", "gremlet:// links and pull request links you choose open the right issue.", false],
+      ["terminal", "A real terminal for sign-in", "Harness sign-in runs in a native terminal pane on this computer, so its browser step opens here.", false],
     ];
     return '<div class="tray-stage"><div class="menubar"><span class="grow" style="display:flex;gap:14px;color:var(--foreground)"><b style="font-weight:600">Gremlet</b><span class="muted">File</span><span class="muted">Edit</span><span class="muted">View</span><span class="muted">Go</span><span class="muted">Window</span></span><span>' + icon("wifi", "sm") + '</span><span class="row" style="gap:4px;color:var(--foreground)">' + Gremlin.svg("Gremlet", { size: 18, hue: "lime" }) + '<b style="font-weight:600">4</b></span><span>Tue 14:06</span></div>' +
       '<div class="desk"><div class="desk-l"><a class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-left:-8px" href="' + href("inbox") + '">' + icon("back", "sm") + 'Back to the app</a><h1 style="font-size:20px">What the desktop app adds</h1><p class="lead">The same interface as the web, in a native window, plus what only a program on your computer can do. Nothing here is required: every one of these has a web or CLI equivalent.</p>' +
-      '<div class="block">' + adds.map(function (a) { return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon(a[0]) + '<span class="col"><b style="font-weight:600">' + a[1] + '</b><span class="muted" style="font-size:12.5px">' + a[2] + "</span></span></div>"; }).join("") + "</div>" +
+      '<div class="block">' + adds.map(function (a) { return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon(a[0]) + '<span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b style="font-weight:600">' + a[1] + '</b><span class="badge">' + (a[3] ? "In the app" : "Not built yet") + '</span></span><span class="muted" style="font-size:12.5px">' + a[2] + "</span></span></div>"; }).join("") + "</div>" +
+      '<p class="muted" style="font-size:12.5px">The app\'s own screens: <a class="link" href="' + href("desktop/instance") + '">Connect to your instance</a> · <a class="link" href="' + href("desktop/sign-in") + '">Sign in</a> · <a class="link" href="' + href("this-computer") + '">This computer</a></p>' +
       '<div class="note-os" role="group" aria-label="A native notification"><div class="row" style="gap:10px;align-items:flex-start">' + Gremlin.svg("Rivet", { size: 34, hue: DATA.hues.Rivet }) + '<span class="col grow"><b style="font-weight:600">Core team asks to merge gremlet#31</b><span class="muted" style="font-size:12.5px">GRM-142 · 6 checks passed · reviewed by Tomás. Merging into master cannot be undone.</span></span><span class="faint" style="font-size:11.5px">now</span></div><div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm"' + act("go", "issue/GRM-142") + '>Open</button><button class="btn btn-outline btn-sm"' + act("go", "inbox") + ">Review and merge</button></div></div></div>" +
-      '<div class="tray" role="menu" aria-label="Gremlet tray menu"><div class="mi" style="grid-template-columns:28px minmax(0,1fr) auto">' + Gremlin.svg("Gremlet", { size: 28, hue: "lime" }) + '<span><b>Gremlet HQ</b><small>gremlet.example.org · connected</small></span><span class="status st-done">' + icon("st-done") + "</span></div><hr>" +
+      '<div class="tray-col"><div class="gh">The tray in the app today</div>' + TrayBuilt() + '<div class="gh">The tray as designed, not built yet</div>' + '<div class="tray" role="menu" aria-label="Gremlet tray menu, as designed"><div class="mi" style="grid-template-columns:28px minmax(0,1fr) auto">' + Gremlin.svg("Gremlet", { size: 28, hue: "lime" }) + '<span><b>Gremlet HQ</b><small>gremlet.example.org · connected</small></span><span class="status st-done">' + icon("st-done") + "</span></div><hr>" +
       '<div class="gh">Needs you · 4</div>' + n.map(function (x) { return '<a class="mi" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("inbox") + '">' + teamAv(x.team, 20) + '<span class="trunc"><b>' + esc(x.title) + "</b><small>" + esc(team(x.team).name) + " · " + x.issue + "</small></span></a>"; }).join("") +
       '<a class="mi" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("inbox") + '"><span></span><span class="muted">1 more in the inbox</span></a>' +
       '<hr><div class="gh">This computer</div><div class="mi" style="grid-template-columns:16px minmax(0,1fr) auto">' + icon("laptop") + "<span><b>mira-mbp</b><small>Worker online · 2 of 3 workspaces · Core team on GRM-142</small></span>" + '<span class="status st-working">' + icon("st-working") + "</span></div>" +
       '<button class="mi"' + act("toast", "The worker takes no new runs. The current ones finish.") + ">" + icon("pause") + "<span><b>Pause this worker</b><small>No new runs here; current ones finish</small></span><span></span></button>" +
       '<div class="mi" style="grid-template-columns:16px minmax(0,1fr) auto">' + icon("clock") + "<span><b>Keep awake while teams work</b><small>Until the last run here ends</small></span>" + sw(true, "Keep awake while teams work") + "</div>" +
       '<hr><button class="mi"' + act("dialog", "new-issue") + ">" + icon("edit") + "<span><b>New issue</b></span>" + '<span class="row" style="gap:3px">' + kbd("⌥") + kbd("Space") + '</span></button><a class="mi" href="' + href("inbox") + '">' + icon("external") + "<span><b>Open Gremlet</b></span><span></span></a>" +
-      '<button class="mi"' + act("dialog", "quit") + ">" + icon("x") + "<span><b>Quit</b><small>2 runs on this computer will wait</small></span><span></span></button></div></div></div>";
+      '<button class="mi"' + act("dialog", "quit") + ">" + icon("x") + "<span><b>Quit</b><small>2 runs on this computer will wait</small></span><span></span></button></div></div></div></div>";
   },
 };
 Dialogs.quit = function () {

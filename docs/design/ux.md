@@ -118,7 +118,7 @@ The sidebar's team rows are the product's heartbeat: without opening anything a 
 
 ### 3.4 The shell on a phone (under 760 px)
 
-- The sidebar becomes a bottom bar: **Inbox** (with the count), **Issues**, **Organization** (the chart as an outline, with a switch to the same teams by project), **Workers**, **More** (the Drive, usage, notifications, accounts, settings, pause all).
+- The sidebar becomes a bottom bar: **Inbox** (with the count), **Issues**, **Organization** (the chart as an outline, with a switch to the same teams by project), **Workers**, **More**, in the web client's three groups under the person's name: *Workspace* (Projects, Drive, Usage, Notifications, Accounts with "Harness sign-ins and API keys, in Settings", Settings); *All teams* (Pause all teams, or for a member "Only owners and admins can pause every team at once."); *This device* (Install the app, Push notifications, Theme, Sign out). Install the app says one of five things: "Installed on this device.", "Opens on its own, like any app on this device." with **Install**, "In Safari, tap Share, then Add to Home Screen.", "Installing needs HTTPS with a certificate this device trusts.", or "Use your browser’s menu: Install app, or Add to Home Screen." Sign out reads "Signing out…" while it works and "Could not sign out. Try again." when it fails.
 - A view is one column. Lists push to detail; the header gets a back button.
 - The context pane becomes a sheet from the header's pane button; on an issue that needs the person, the ask is in the conversation and pinned above the composer, so the sheet is never required to act.
 - Tables become cards with labelled values. The tab strip is gone. Touch targets are at least 44 px; text inputs are 16 px so the browser does not zoom.
@@ -256,13 +256,13 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 15 | **Move a team** | Preflight dialog, then progress | Section 6.4 | blocked by no credential on the target; session cannot be resumed | TEAM-10, WRK-12, D32, D67 | `/team/web/settings?dialog=move&arg=web` |
 | 16 | **Workers** | Table (cards on a phone) | Name, kind and owner, isolation, state, load, harnesses, pool | empty, a worker offline, sign-in needed | WRK-4, WRK-5, WRK-9, WRK-20 | `/workers` |
 | 17 | **Worker** | Tiles; harnesses and their logins; repositories and disk; running here; limits and labels | Section 6.5 | offline, draining; a login expired, unknown, or not used because the organization forbids it; a shared checkout with a team waiting; a member's existing checkout; a full disk | WRK-5, WRK-7, WRK-24, WRK-25, AGT-4, GOV-11 | `/worker/atlas` |
-| 18 | **Add a worker** | Three-step dialog: Code · Confirm · Done | Section 6.5 | wrong or expired code | WRK-3, D34 | `?dialog=pair` |
+| 18 | **Add worker** | One dialog with two ways: a pairing code for one's own computer, an enrollment token for a shared Linux server | Section 6.5 | as a member; in the desktop app; a code nobody waits with; a lookup or a confirmation that fails; the tick not set and set; paired, online or not started; removed; a token made, copied, used, expired, revoked; the check failing; the worker added | WRK-3, WRK-20, D34 | `?dialog=pair` with `&pw=none`, `fail`, `preview` (and `&ok=1`), `confirm-fail`, `paired`, `online`, `remove-fail` or `removed`; `&as=member`; `&app=1`; `&way=token` with `&tk=fail`, `made`, `copied`, `copy-fail`, `revoke-fail`, `retry`, `used`, `expired`, `revoked`, `added` or `online` |
 | 19 | **Sign a worker in to a harness** | Two-step dialog: Terms · Sign in (a terminal); for oh-my-pi the provider comes first, from a list of those it is signed in to on that worker | Section 6.5 | personal or shared worker; unofficial client warning; a login already on the machine | AGT-4, WRK-17, D28, D33, D36, D67, D70 | `?dialog=signin` |
 | 20 | **Usage and budgets** | Tiles; by team; budgets; the credentials that paid | Section 6.7 | 80% reached, paused at 100%; the usage of a run not reported yet | AGT-9, AGT-19, GOV-1, GOV-2 | `/usage`, `?dialog=raise` |
 | 21 | **Settings** | Section list beside a page (a list that pushes on a phone) | Section 6.8 | | NTF-2, AGT-10, GOV-3, GOV-11, IAM-2, GIT-1, GIT-9, MCP-3 | `/settings/notifications` and siblings |
 | 22 | **Empty instance** | A five-step checklist in the normal shell | Section 6.9 | each step done, next or later; all done; checking what is set up; as a member | INS-2 | `/welcome` with `?wstep=2` to `6`, `?wstep=0`, `?as=member` |
-| 23 | **Desktop additions** | Tray menu, native notification | Section 12 | | DSK-1, DSK-2 | `/desktop` |
-| 24 | **More** (phone) | A list | Usage, notifications, settings, pause all | | WEB-4 | `/more` |
+| 23 | **Desktop additions** | The tray as the app has it and as designed; a native notification; what is built and what is not | Section 12 | the tray's line in each state of the worker | DSK-1, DSK-2 | `/desktop` with `?ph=offline` and the other states of row 76 |
+| 24 | **More** (phone) | Three groups under the person: Workspace, All teams, This device | Projects, Drive, Usage, Notifications, Accounts, Settings; pause all teams; install the app, push, theme, sign out (section 13) | as a member; each of the five sentences of Install the app; signing out; a sign-out that fails | WEB-4 | `/more` with `?as=member`, `?inst=prompt`, `iphone`, `insecure` or `menu`, `?so=busy` or `fail` |
 | 25 | **Project** | Header; tabs Teams · Issues · Context · Workspace · Settings | Section 6.4 | no team yet; paused; with and without a repository; the tree of its teams (row 47) | WEB-2, WRK-9, WRK-13, CTX-9, CTX-10, GOV-1, GOV-9, IAM-4, NCW-1 | `/project/GRM`, `/project/LCH`, `/issues`, `/context`, `/workspace`, `/settings` |
 | 26 | **Add a project** | Three-step dialog: Project · Staffing · Setup | Section 6.4 | repository, plain remote, no repository; staffed by a tree, by one team, or by nobody yet | NCW-1, GIT-1, ORG-1 | `?dialog=project` |
 | 27 | **Team templates** | A browser in Settings: the templates on the left, the selected one on the right | The tree the template hires, with the version, the project and the range on each branch; what is in it; its versions; where it is hired; Hire, Export, Import (row 35); on the organization's own trees, Change the tree (row 45) | one team; a tree; one of the organization's own; a member; an archived template | ORG-2, ORG-3, TEAM-18 | `/settings/templates`, `?tpl=dev`, `ours` or `writing` |
@@ -312,6 +312,9 @@ Every P0 surface, its layout, what it holds, its states, and its route in the pr
 | 71 | **Secrets** | A block per scope: two in Settings, one in a project's Settings, one at the foot of an issue's Overview; three dialogs | Names, when each was updated and last used; Add, Replace, Delete (6.8) | as a member; empty; loading; could not load; a name refused; a value refused; could not save; could not delete | SEC-1 | `/settings/secrets` with `?as=member`, `&sec=empty`, `loading` or `error`; `?dialog=secret-add&arg=member` with `&sx=name`, `value` or `fail`; `?dialog=secret-replace&arg=organization/DATABASE_URL`; `?dialog=secret-delete&arg=member/NPM_TOKEN`; `/project/GRM/settings`; `/issue/GRM-142?pane=overview` |
 | 72 | **GitHub** | Two blocks in Settings: the App, its installations | The App's name and whose it is; who installed it, on which repositories, since when, and its state (6.8) | no App yet; the App just created; an installation connected, requested, suspended; eight refusals; an instance not set up for GitHub, or without its public address; as a member | GIT-1 | `/settings/github` with `?gh=none`, `created`, `connected`, `requested`, `suspended`, `error`, `other`, `account`, `link`, `exists`, `noinst`, `refused`, `nostart`, `unconfigured` or `address`, `&as=member` |
 | 73 | **Usage by model; model prices; a new budget** | A table and a block on Usage; a dialog | Per model what it used; what each model costs and from when; the four things a budget is (6.7) | no prices; reports without a price; nothing used; no budgets; as a member; a cost budget while no prices are set; a budget for the organization | AGT-9, GOV-1, GOV-2 | `/usage` with `?price=none`, `?unpriced=1`, `?used=none`, `?bud=none`, `?as=member`; `?dialog=new-budget` with `&nbm=cost&price=none` or `&nbs=organization` |
+| 74 | **Pair a computer** | A page in the shell | The three steps of pairing by code, opened by the link the CLI prints (6.5) | no code; the code looked up; paired; a code nobody waits with | WRK-3 | `/workers/pair` with `?code=K7Q4-MXAB`, `&pw=paired`, `?pw=none` |
+| 75 | **The desktop app before the shell** | Two single cards | The instance's address; email and password (section 12) | an address that is not one; a refused sign-in | DSK-1 | `/desktop/instance` with `?st=bad`; `/desktop/sign-in` with `?st=wrong` |
+| 76 | **This computer** | A page of four cards, in the desktop app | The embedded worker's state and identity; the pairing that waits; the account; the instance (section 12) | each of the six states; the four sentences of Not paired and Offline; signed out; a pairing that cannot start; loading; opened in a browser | DSK-2, WRK-20 | `/this-computer` with `?ph=not_paired`, `revoked`, `pairing`, `connecting`, `offline`, `stopped`, `unknown`, `replaced`, `elsewhere` or `loading`; `&so=1`; `&pe=start`; `?web=1` |
 
 Specified here but not drawn in the prototype: the effective-permissions view (GOV-13, P1; 6.8), and the one rule for what is a member's (NTF-4, P1; 6.3), which changes what the inbox lists and no layout. Of the first release's screens (rows 44 to 50), the lists cut at 200 commits and 1,000 files and a checkout with no branch are specified in 6.1 and not drawn.
 
@@ -783,13 +786,31 @@ Moving one issue is the same dialog scoped to that issue, from the worker chip i
 
 States: *offline* ("Last seen 14:03. 2 runs wait for it." with Move their issues), *draining*, *version behind* ("0.3.0, the platform expects 0.3.1" with the update command).
 
-**Adding a worker** (WRK-3, architecture 4.2). One dialog, three steps:
+**Adding a worker** (WRK-3, WRK-20, architecture 4.2). **Add worker** on Workers opens one dialog: "Connect a machine that can run agents for your organization." How a worker is added decides whose it is, so the dialog asks nothing about ownership. An owner or an admin picks one of two cards; a member has only the first and sees no cards.
 
-1. *Code.* Two choices. **This computer**: in the desktop app, one click, no code. **Another machine**: a command to copy that installs the worker and prints a code, and a field for the code (two groups of four, typed or pasted, case does not matter). Under the field: "Codes last 10 minutes and work once. Never enter a code someone sent you: it lets a machine run your organization's agents."
-2. *Confirm.* What the worker reported about itself: host name, operating system, architecture, and its key fingerprint, with "Check that these match what the worker printed." Then: the worker's name (the host name, editable), belongs to (me, or the organization), pool, workspaces at once. A tick is required: "This is the machine I am setting up right now." For a personal worker this step carries the D34 notice: "On your own computer an agent is not confined to its workspace. It runs as your user and can read and change what you can."
-3. *Done.* "atlas-2 is online. It has no harness signed in yet. A team can run here once someone signs in to its harness." with **Sign in a harness** as the next action. The worker's own terminal confirms back ("paired with Gremlet HQ as atlas-2"), so the person at the machine sees the same result.
+| Card | Its sentence | What it makes |
+| - | - | - |
+| **This computer** | "Your personal worker. Your teams run on it, as your user." | A personal worker of the member who confirms the code |
+| **A shared Linux server** | "Every team can run on it, each attempt in a container." | A worker of the organization, by an enrollment token |
 
-Errors are specific: the code is wrong, expired, or already used; the worker's version is too old to pair.
+*This computer, in a browser,* is three steps in the same dialog:
+
+1. *The code.* "The computer becomes your personal worker. Only your teams run there, as your user, and their agents are not confined to their workspaces." (the D34 notice), then "With the Gremlet CLI installed, run this in a terminal on that computer:" with `gremlet worker pair --server 'https://gremlet.example.org'`, "It prints a code and a link. Open the link, or enter the code here.", the field **Pairing code** and **Look up the computer**. A code nobody waits with: "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one." Any other refusal is the platform's sentence, or "Could not look up the code. Check it and try again."
+2. *Is this your computer?* "The code K7Q4-MXAB belongs to **mira-mbp** (macos · aarch64)." and "Check that its terminal printed this key fingerprint beside the code. If it did not, the code came from another machine: do not confirm it.", the fingerprint; the field **Worker name**, which starts as the host name; a tick, "I am setting this computer up right now."; "Confirming makes it your personal worker. The code expires at 14:20." **Use another code** · **Confirm pairing**, which stays off until the tick is set. The name and the tick are WRK-3's and are drawn ahead of the web client (17.10 row 109).
+3. *Paired as your personal worker.* The host name; "Online", or "Start it on that computer with gremlet worker run."; "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."; **Done** · **Remove this worker**, which answers "mira-mbp was removed. Nothing runs on it." The drawing adds one line, "It runs nothing until it is signed in to a harness.", with a link to the worker.
+
+The link the CLI prints opens the same steps as a page, **Pair a computer**, with the code already looked up and **Back to workers** in place of Close. *In the desktop app* the card says "The desktop app pairs this computer for you." and **Pair this computer** opens This computer (section 12).
+
+*A shared Linux server:*
+
+1. "A token adds a shared worker: every team in the organization can run on it, and it runs each attempt in a container. That needs Linux with Docker. For your own Mac or Windows computer, choose This computer: a token would add a worker that never runs anything there." and "Create a token for a machine you trust. It can enroll one worker for your organization and expires after 10 minutes.", the field **Worker pool (optional)** and **Create enrollment token**.
+2. The token is never shown, only copied: "With the Gremlet CLI installed on the other machine, save the token in a private file named gremlet-enrollment-token with mode 600. Use a text editor, not your shell.", **Copy token** ("Token copied."), "Run this in the directory containing the token file:" with `gremlet worker enroll --server 'https://gremlet.example.org' --token-file ./gremlet-enrollment-token`, "Delete the token file after enrolling, then run gremlet worker run. You cannot copy the token again after you close this dialog." and "Waiting for the worker…". **Revoke token** is the destructive button.
+3. Once the token is used the instructions go and the line reads "Token used. Waiting for the worker to appear…"; while the check fails, "Could not check enrollment. Retrying…". A token that expired or was revoked unused returns to step 1 under "The token expired." or "The token was revoked."
+4. "Worker added", the host name, and "Online" or "Registered. Start the worker with gremlet worker run." **Done**.
+
+Each step that fails says which: "Could not create an enrollment token. Try again.", "Could not copy the token. Check clipboard permissions.", "Could not revoke the token. Try again.", "Could not confirm the code. Check it and try again.", "Could not remove the worker. Try again." A button says what it is doing while it works: "Looking up…", "Confirming…", "Creating token…", "Revoking token…".
+
+The earlier drawing also asked, at this step, whom the worker belongs to, its pool and its workspaces at once. The web client asks none of these, and they are gone from the drawing (17.10 rows 110 and 111).
 
 **The sign-in terminal** (AGT-4, D33, D36, D67, D70). A worker is signed in once per harness, through the harness's own flow, by whoever manages its logins. The organization's API keys are not entered here but in Settings → Organization → API keys. The dialog:
 
@@ -1269,9 +1290,27 @@ Not designed and needed before a conformance claim: a screen-reader pass over th
 
 The desktop app is the web interface in a native window (DSK-1, D54): the same build, the same screens, the same shortcuts. It adds what only a program on the person's computer can do, and nothing in it is required: each addition has a web or CLI equivalent.
 
+**In the app today.** Four things are built, and they are drawn as built (inventory rows 74 to 76):
+
+- *Connect to your instance*, the first start: one card with "Enter the address of the Gremlet instance your organization runs. You can change it later in Settings.", the field **Instance address** and **Continue**. An address that is not one is refused under the field in the app's words ("“gremlet” is not an instance address; use something like https://gremlet.example.com").
+- *Sign in*, inside the app: "Sign in to https://gremlet.example.org.", Email, Password, **Sign in**. A refusal is the platform's sentence as it came ("the email or the password is wrong"). Architecture 12.5 and the table below say the system browser; the app asks for the password itself (17.10).
+- *This computer*, a page of four cards. **Worker**: "The worker on this computer keeps running in the menu bar when you close the window.", the state, a sentence when the state needs one, then Instance, Worker id and Key fingerprint, and **Pair this computer** while it is not paired. **Pair this computer**, while a pairing waits: "Check these details, then confirm. This computer becomes your personal worker.", Computer, Key fingerprint and Pairing id, the D34 notice ("Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can."), **Confirm pairing** · **Cancel pairing**; the person types no code. **Account**: "Signed in as mira@example.org." and **Sign out**. **Instance**: "This app is connected to https://gremlet.example.org." (before an address is saved, "This app is not connected to an instance."), the address and **Save address**.
+- *The tray*: "This computer: Online", which is also the tooltip and is not a button, then **Open Gremlet** and **Quit Gremlet**.
+
+| State | Its sentence, when it has one |
+| - | - |
+| Not paired | After a revocation: "The platform revoked this computer. Pair it again." |
+| Waiting for confirmation | |
+| Connecting | |
+| Online | |
+| Offline | "The worker was stopped." · "The platform does not know this worker. Pair this computer again." · "Another process connected as this worker and took over." · or the worker's own error |
+| Running elsewhere | "Another process, such as gremlet worker run, is running this computer's worker." |
+
+The table that follows is the design. Of its rows the app has the embedded worker, its state, and closing without quitting; the rest is not built (17.10).
+
 | Addition | Behaviour | Requirement |
 | - | - | - |
-| **This computer is a worker** | After sign-in the app offers to lend this computer: one click, no code. The confirmation shows the host name and key fingerprint and the notice that agents here run as the person's user and are not confined to their workspaces (D34). Starting at login is offered here and is off unless chosen. | DSK-2, WRK-20 |
+| **This computer is a worker** | On This computer the app pairs it: one click, no code. The confirmation shows the host name and key fingerprint and the notice that agents here run as the person's user and are not confined to their workspaces (D34). Starting at login is offered here and is off unless chosen. | DSK-2, WRK-20 |
 | **Local worker status** | Workers shows "This computer" first, with what runs here. If the CLI's worker already runs on this account, the app shows that worker's state instead of starting a second one, and says so. | Architecture 12.5 |
 | **Tray menu** | The gremlin with the count of open asks. The menu: the instance and its connection; the top three asks, each opening its issue; **This computer**: worker state, workspaces in use, what it works on; **Pause this worker** ("No new runs here; current ones finish"); **Keep awake while teams work**; New issue; Open Gremlet; Quit. | DSK-1, DSK-2 |
 | **Closing is not quitting** | Closing the window leaves the app in the tray and the worker connected. The first time, a one-line notice says so. **Quit** with active runs asks: "2 runs are working on this computer. If you quit, they wait and continue when Gremlet starts again. Nothing is lost." Buttons: "Keep running" · "Quit and let them wait". | DSK-2 |
@@ -1279,9 +1318,9 @@ The desktop app is the web interface in a native window (DSK-1, D54): the same b
 | **Links open in the app** | `gremlet://<instance>/<path>` opens the matching screen in a tab. | DSK-1 |
 | **A native terminal for sign-in** | When the worker is this computer, the sign-in dialog of 6.5 hosts a local terminal and the provider's page opens in the person's own browser. | AGT-4, D36 |
 | **New issue from anywhere** (proposed) | A global shortcut opens the New issue box over whatever the person is doing; it closes on send. | not in the PRD; see 16 |
-| **First start** | One field: the address of the instance. Then sign-in in the system browser. A version too far from the instance's is refused with what to update. | Architecture 12.5 |
+| **First start** | One field: the address of the instance. Then sign-in in the system browser (the app as built asks for the email and the password itself; 17.10). A version too far from the instance's is refused with what to update. | Architecture 12.5 |
 
-Window chrome: the tab strip sits in the title bar; the sidebar's top row leaves room for the window controls on macOS. Everything else is the web layout. The route `/desktop` in the prototype shows the tray menu, a native notification and the quit dialog.
+Window chrome: the tab strip sits in the title bar; the sidebar's top row leaves room for the window controls on macOS. Everything else is the web layout. The route `/desktop` in the prototype shows the tray as the app has it, the tray as designed, a native notification and the quit dialog, and marks each addition as in the app or not built yet.
 
 The **CLI** is the other complete client (CMD-2). The interface helps people cross over: every dialog that changes something has "Copy as command" in its menu, which gives the equivalent `gremlet …` line, and the pairing and sign-in dialogs show their CLI form.
 
@@ -1686,3 +1725,35 @@ Secrets, the GitHub page, model prices, usage by model, the budget form and the 
 | "Paused 2 issues" on a budget, and in Raise which issues it stopped and since when | The issues a budget holds; the web client's row says "Paused" |
 | The short list for a person invited to an existing organization | Nothing; it is a second list |
 | Approvals, Run guards and Rules as pages of Settings | Their pages; the operations exist for gate policies and rules |
+
+### 17.10 The desktop app, adding a worker and More as they are built
+
+The desktop app's own screens, Add worker and More are built; the drawing follows them, in their words. Nobody has judged the rows below. Row 109 is a requirement against the build and is not the design's to settle.
+
+| # | Open | The design shows | Where it shows | Status |
+| - | - | - | - | - |
+| 109 | What the person confirms when pairing. | The host name, the operating system and the key fingerprint, under "Is this your computer?"; the worker's name, starting as the host name; a tick, without which Confirm pairing is off. | Add worker | Settled by the Captain (2026-12-01): the build gives way to WRK-3. The web client has the first three and neither the name nor the tick yet, so those two are drawn ahead of it. The card in the desktop app, where the person is at the computer, is drawn as built, with neither. |
+| 110 | Whose a new worker is. | A paired computer is the member's personal worker; a shared worker comes only from an enrollment token, made by an owner or an admin, on Linux with Docker. | Add worker | As built, and it stays (the Captain, 2026-12-01). The earlier drawing let the person choose, with a pool and the workspaces at once. |
+| 111 | What is asked about a shared worker. | An optional pool, on the token. | Add worker | As built. Its name is its host name; nothing asks how many workspaces it runs at once. |
+| 112 | The token. | Never shown: copied, with the file to save it in and the command. Once, ten minutes, revocable. | Add worker | As built |
+| 113 | The way from a paired computer to its harness. | One line under the fingerprint, with a link to the worker. | Add worker | Assumed. The web client ends at Done; the earlier drawing had **Sign in a harness** as the next step. |
+| 114 | Sign-in in the desktop app. | Email and password inside the app. | The desktop app | As built. Section 12 and architecture 12.5 say the system browser. The Captain's decision (2026-12-01): draw what is built and list the difference. |
+| 115 | A refused sign-in in the app. | The platform's sentence as it came: "the email or the password is wrong". | The desktop app | As built. The web client has its own sentence for the same refusal, "The email or password is incorrect." |
+| 116 | Pairing this computer. | A button on This computer, then a card to confirm with no code to type. | This computer | As built. Section 12 said the app offers it after sign-in. |
+| 117 | The tray. | Three lines: the worker's state, Open Gremlet, Quit Gremlet. | The desktop app | As built. The designed tray stays in section 12 and on `/desktop`, marked as not built. |
+| 118 | The groups of More. | Workspace, All teams, This device, as built, under the person's name. | More | As built, with three differences: Drive is a row here and the web client has no Drive yet; Notifications and Push notifications link to their settings, where the web client says "Not available yet" on both; the web client's Design system row is not drawn. |
+
+**Drawn, and not in the desktop app:**
+
+| The design shows | It needs |
+| - | - |
+| The count of open asks on the tray's icon and the top three asks | The inbox in the app's own process |
+| The instance and its connection, the workspaces in use and what runs here, in the tray | The worker's load in the app's own process |
+| Pause this worker; Keep awake while teams work | Both settings of a worker (WRK-20) |
+| The question before Quit while runs work here; the first-time notice that closing is not quitting | The runs on this computer, known to the app |
+| Native notifications with actions | The system's notification service in the app |
+| `gremlet://` links | A registered link scheme |
+| New issue from anywhere | A global shortcut |
+| Start at login | A setting of the app |
+| A version too far from the instance's is refused | The instance's version on first start |
+| A native terminal for sign-in | A terminal in the app; the web client's terminal works there as in a browser |

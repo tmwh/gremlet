@@ -714,6 +714,26 @@ button.rule:hover { background: var(--muted); }
 .todo-w { grid-column: 2; font-size: 12px; font-weight: 600; margin-top: 2px; }
 .todo.done .todo-w { color: var(--muted-foreground); font-weight: 500; }
 .sec-lead { font-size: 12.5px; margin: 0 0 8px; max-width: 640px; }
+.aw-b { gap: 12px; }
+.aw-b p { max-width: 62ch; }
+.aw-h3 { font-size: 14px; font-weight: 600; }
+.aw-pre { margin: 0; border-radius: var(--radius); background: var(--muted); box-shadow: inset 0 0 0 1px var(--border); padding: 10px 12px; font: 12.5px/1.5 var(--font-mono); white-space: pre-wrap; word-break: break-all; }
+.aw-ways { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.aw-way { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--input); cursor: pointer; }
+.aw-way.on { box-shadow: inset 0 0 0 2px var(--ring); }
+.aw-way input { width: 16px; height: 16px; margin: 0; accent-color: var(--ring); flex: none; }
+.aw-way small { color: var(--muted-foreground); font-size: 12px; }
+.aw-page { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.aw-foot { gap: 8px; flex-wrap: wrap; }
+.tc-b { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 12px 14px 14px; }
+.tc-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; align-self: stretch; }
+.tc-dl dt { font-size: 12px; color: var(--muted-foreground); }
+.tc-dl dd { margin: 0; font-size: 13px; word-break: break-all; }
+.tray-col { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.tray-col > .gh { font-size: 11.5px; font-weight: 600; color: var(--muted-foreground); padding: 12px 4px 0; }
+@media (max-width: 560px) {
+  .aw-ways, .tc-dl { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* palette */
 .palette input { width: 100%; height: 48px; border: 0; background: none; outline: none; padding: 0 16px; font-size: 15px; border-bottom: 1px solid var(--border); }
@@ -3262,9 +3282,9 @@ Screens.workers = {
         "<td>" + workerState(w) + '</td><td class="full"><span class="col" style="gap:4px;min-width:120px"><span class="num">' + w.workspaces + " of " + w.cap + ' workspaces</span><span class="meter"><i style="width:' + Math.round((w.workspaces / w.cap) * 100) + '%"></i></span></span></td>' +
         '<td class="full"><span class="row" style="flex-wrap:wrap;gap:4px">' + w.harnesses.map(function (h) { return '<span class="chip line">' + esc(h.name) + "</span>"; }).join("") + (needs ? '<span class="badge warn">Sign-in needed</span>' : "") + (workerNeedsKey(w) ? '<span class="badge warn">Key needed</span>' : "") + '</span></td><td class="only-desk muted">' + w.pool + "</td></tr>";
     }).join("");
-    var body = state.scenario === "empty" ? '<div class="empty">' + gremlinAv("Gremlet", 56, { mood: "asleep" }) + "<h2>No workers yet</h2><p>A worker is a machine your gremlins live in. Pair this computer, a server, or both. Workers call out to Gremlet; nothing has to be opened to the internet.</p><button class=\"btn btn-primary\"" + act("dialog", "pair") + ">Add a worker</button></div>" :
+    var body = state.scenario === "empty" ? '<div class="empty">' + gremlinAv("Gremlet", 56, { mood: "asleep" }) + "<h2>No workers yet</h2><p>A worker is a machine your gremlins live in. Pair this computer, a server, or both. Workers call out to Gremlet; nothing has to be opened to the internet.</p><button class=\"btn btn-primary\"" + act("dialog", "pair") + ">Add worker</button></div>" :
       '<div class="page"><table class="tbl cards"><thead><tr><th>Worker</th><th>State</th><th>Load</th><th>Harnesses</th><th class="only-desk">Pool</th></tr></thead><tbody>' + rows + "</tbody></table></div>";
-    return ScenarioBanner() + '<header class="vh"><h1>Workers</h1><span class="grow"></span><button class="btn btn-primary"' + act("dialog", "pair") + ">" + icon("plus", "sm") + "Add a worker</button></header>" + body;
+    return ScenarioBanner() + '<header class="vh"><h1>Workers</h1><span class="grow"></span><button class="btn btn-primary"' + act("dialog", "pair") + ">" + icon("plus", "sm") + "Add worker</button></header>" + body;
   },
 };
 Screens.worker = {
@@ -3287,35 +3307,7 @@ Screens.worker = {
 };
 
 // ---- pair a worker by code ----
-Dialogs.pair = function () {
-  var s = state.pairStep || 1, b, f;
-  if (s === 1) {
-    b = '<div class="col" style="gap:8px"><button class="pick"' + act("pair-step", "this") + ">" + '<span class="deliv ico" style="width:36px;height:36px;border-radius:8px;background:var(--muted);display:grid;place-items:center;margin:0;padding:0">' + icon("laptop") + '</span><span><b style="font-weight:600">This computer</b><small>In the desktop app, one click. No code to type.</small></span><span class="badge">Desktop app</span></button></div>' +
-      '<div class="sec-h" style="margin:8px 0 0">Another machine</div><p class="muted" style="font-size:12.5px">Run this on the machine. It installs the worker and prints a code.</p><div class="cmd"><code>curl -fsSL https://gremlet.example.org/install.sh | sh &amp;&amp; gremlet worker pair</code><button class="btn btn-ghost btn-sm"' + act("toast", "Command copied") + ">" + icon("copy", "sm") + "Copy</button></div>" +
-      '<label for="pair-code" style="font-weight:600;margin-top:6px">Code from the worker</label><input id="pair-code" class="input code" maxlength="9" placeholder="XXXX-XXXX" value="' + esc(state.pairCode || "") + '" autocomplete="off">' + (state.pairErr ? '<div class="err" role="alert">' + icon("alert", "sm") + state.pairErr + "</div>" : '<p class="help">Codes last 10 minutes and work once. Never enter a code someone sent you: it lets a machine run your organization\'s agents.</p>');
-    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + act("pair-check") + ">Continue</button>";
-  } else if (s === 2) {
-    var personal = state.pairKind === "this";
-    b = '<dl class="facts"><dt>Machine</dt><dd><b style="font-weight:600">' + (personal ? "mira-mbp" : "atlas-2") + "</b> · " + (personal ? "macOS 26 · arm64" : "Ubuntu 26.04 · x64") + '</dd><dt>Key fingerprint</dt><dd class="mono">SHA256:Kq3v…t8Zc</dd></dl><p class="muted" style="font-size:12.5px">Check that these match what the worker printed.</p>' +
-      '<div class="form"><label for="p-name">Name</label><input id="p-name" class="input" value="' + (personal ? "mira-mbp" : "atlas-2") + '"><label for="p-own">Belongs to</label><select id="p-own" class="select">' + (personal ? "<option>Me only (personal worker)</option><option>The organization</option>" : "<option>The organization</option><option>Me only (personal worker)</option>") + '</select><label for="p-pool">Pool</label><select id="p-pool" class="select"><option>' + (personal ? "laptops" : "servers") + '</option><option>New pool…</option></select><label for="p-cap">Workspaces at once</label><input id="p-cap" class="input" style="width:72px" value="' + (personal ? 3 : 8) + '"></div>' +
-      (personal ? '<div class="callout warn">' + icon("alert") + "<span><b>On your own computer an agent is not confined to its workspace.</b> It runs as your user and can read and change what you can. Every other worker runs agents in containers.</span></div>" : "") +
-      '<label class="check"><input type="checkbox" id="pair-ok"' + (state.pairOk ? " checked" : "") + act("pair-ok") + "><span>This is the machine I am setting up right now" + (personal ? ", and I understand agents on it are not confined" : "") + ".</span></label>";
-    f = '<button class="btn btn-ghost"' + act("pair-step", "1") + '>Back</button><button class="btn btn-primary"' + (state.pairOk ? act("pair-step", "3") : " disabled") + ">Pair this worker</button>";
-  } else {
-    b = '<div class="empty" style="padding:16px 0">' + gremlinAv("Gremlet", 56) + "<h2>" + (state.pairKind === "this" ? "mira-mbp" : "atlas-2") + " is online</h2><p>It is not signed in to a harness yet. A team can run here once it is, or on the organization's API key for that harness.</p>" + (state.pairKind === "this" ? "" : '<p class="faint mono" style="font-size:12px">The worker\'s terminal now says: paired with Gremlet HQ as atlas-2</p>') + "</div>";
-    f = '<button class="btn btn-ghost"' + act("pair-done") + '>Later</button><button class="btn btn-primary"' + act("dialog", "signin") + ' data-arg2="|' + (state.pairKind === "this" ? "mira-mbp" : "atlas-2") + '">Sign in a harness</button>';
-  }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pa-h"><div class="dlg-h"><h2 id="pa-h">Add a worker</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Code</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Confirm</span>' + icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Done</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
-};
-Actions["pair-check"] = function () {
-  var v = (document.getElementById("pair-code").value || "").trim().toUpperCase(); state.pairCode = v;
-  if (v.replace(/[^A-Z0-9]/g, "").length < 8) { state.pairErr = "A code has 8 characters, like K7Q4-MXD2."; return; }
-  if (v.indexOf("0") >= 0) { state.pairErr = "That code has expired or was already used. Run “gremlet worker pair” again for a new one."; return; }
-  state.pairErr = null; state.pairKind = "other"; state.pairStep = 2;
-};
-Actions["pair-step"] = function (v) { if (v === "this") { state.pairKind = "this"; state.pairStep = 2; } else state.pairStep = Number(v); };
-Actions["pair-ok"] = function (a, el) { state.pairOk = el.checked; };
-Actions["pair-done"] = function () { state.dialog = null; state.pairStep = 1; state.pairOk = false; toast("Worker paired"); };
+
 
 // Context: what an agent is told and why. Effective context, rules, team memory, the rule editor.
 var RULES = [
@@ -3545,17 +3537,6 @@ Screens.welcome = {
 };
 Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Done"); };
 
-Screens.more = {
-  title: "More",
-  render: function () {
-    var row = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
-    return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv("mira", 44) + '<div class="col"><b style="font-weight:600;font-size:16px">Mira Kovač</b><span class="muted">Owner · Gremlet HQ</span></div></div>' +
-      '<div class="block">' + row("drive", "drive", "Drive", "Files of Gremlet HQ, its projects, its teams, and yours") + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
-      '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div>' +
-      '<div class="block"><a class="setrow" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("sign-in") + '">' + icon("arrow") + '<span class="col"><b style="font-weight:600">Sign out</b><span class="muted" style="font-size:13px">On this device only</span></span></a></div></div></div>';
-  },
-};
-
 // ---- what the desktop app adds: the tray ----
 Screens.desktop = {
   title: "Desktop app",
@@ -3563,25 +3544,27 @@ Screens.desktop = {
   render: function () {
     var n = DATA.inbox.filter(function (x) { return !x.who && !x.fyi; }).slice(0, 3);
     var adds = [
-      ["laptop", "This computer is a worker", "Signing in pairs it. Teams can run here with no terminal and no second install."],
-      ["bell", "Native notifications with actions", "Approve, answer or open from the notification. Irreversible actions still ask once more in the app."],
-      ["pause", "It keeps working when the window is closed", "Closing the window leaves Gremlet in the menu bar. Quitting says what will wait."],
-      ["edit", "New issue from anywhere", "A global shortcut opens a small composer over whatever you are doing."],
-      ["external", "Links open in the app", "gremlet:// links and pull request links you choose open the right issue."],
-      ["terminal", "A real terminal for sign-in", "Harness sign-in runs in a native terminal pane on this computer, so its browser step opens here."],
+      ["laptop", "This computer is a worker", "Pair it on This computer, with no code to type. Teams can run here with no terminal and no second install.", true],
+      ["pause", "It keeps working when the window is closed", "Closing the window leaves Gremlet in the menu bar, with the worker connected.", true],
+      ["bell", "Native notifications with actions", "Approve, answer or open from the notification. Irreversible actions still ask once more in the app.", false],
+      ["x", "Quitting says what will wait", "With runs working on this computer, Quit asks first and says they continue when Gremlet starts again.", false],
+      ["edit", "New issue from anywhere", "A global shortcut opens a small composer over whatever you are doing.", false],
+      ["external", "Links open in the app", "gremlet:// links and pull request links you choose open the right issue.", false],
+      ["terminal", "A real terminal for sign-in", "Harness sign-in runs in a native terminal pane on this computer, so its browser step opens here.", false],
     ];
     return '<div class="tray-stage"><div class="menubar"><span class="grow" style="display:flex;gap:14px;color:var(--foreground)"><b style="font-weight:600">Gremlet</b><span class="muted">File</span><span class="muted">Edit</span><span class="muted">View</span><span class="muted">Go</span><span class="muted">Window</span></span><span>' + icon("wifi", "sm") + '</span><span class="row" style="gap:4px;color:var(--foreground)">' + Gremlin.svg("Gremlet", { size: 18, hue: "lime" }) + '<b style="font-weight:600">4</b></span><span>Tue 14:06</span></div>' +
       '<div class="desk"><div class="desk-l"><a class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-left:-8px" href="' + href("inbox") + '">' + icon("back", "sm") + 'Back to the app</a><h1 style="font-size:20px">What the desktop app adds</h1><p class="lead">The same interface as the web, in a native window, plus what only a program on your computer can do. Nothing here is required: every one of these has a web or CLI equivalent.</p>' +
-      '<div class="block">' + adds.map(function (a) { return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon(a[0]) + '<span class="col"><b style="font-weight:600">' + a[1] + '</b><span class="muted" style="font-size:12.5px">' + a[2] + "</span></span></div>"; }).join("") + "</div>" +
+      '<div class="block">' + adds.map(function (a) { return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon(a[0]) + '<span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b style="font-weight:600">' + a[1] + '</b><span class="badge">' + (a[3] ? "In the app" : "Not built yet") + '</span></span><span class="muted" style="font-size:12.5px">' + a[2] + "</span></span></div>"; }).join("") + "</div>" +
+      '<p class="muted" style="font-size:12.5px">The app\'s own screens: <a class="link" href="' + href("desktop/instance") + '">Connect to your instance</a> · <a class="link" href="' + href("desktop/sign-in") + '">Sign in</a> · <a class="link" href="' + href("this-computer") + '">This computer</a></p>' +
       '<div class="note-os" role="group" aria-label="A native notification"><div class="row" style="gap:10px;align-items:flex-start">' + Gremlin.svg("Rivet", { size: 34, hue: DATA.hues.Rivet }) + '<span class="col grow"><b style="font-weight:600">Core team asks to merge gremlet#31</b><span class="muted" style="font-size:12.5px">GRM-142 · 6 checks passed · reviewed by Tomás. Merging into master cannot be undone.</span></span><span class="faint" style="font-size:11.5px">now</span></div><div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm"' + act("go", "issue/GRM-142") + '>Open</button><button class="btn btn-outline btn-sm"' + act("go", "inbox") + ">Review and merge</button></div></div></div>" +
-      '<div class="tray" role="menu" aria-label="Gremlet tray menu"><div class="mi" style="grid-template-columns:28px minmax(0,1fr) auto">' + Gremlin.svg("Gremlet", { size: 28, hue: "lime" }) + '<span><b>Gremlet HQ</b><small>gremlet.example.org · connected</small></span><span class="status st-done">' + icon("st-done") + "</span></div><hr>" +
+      '<div class="tray-col"><div class="gh">The tray in the app today</div>' + TrayBuilt() + '<div class="gh">The tray as designed, not built yet</div>' + '<div class="tray" role="menu" aria-label="Gremlet tray menu, as designed"><div class="mi" style="grid-template-columns:28px minmax(0,1fr) auto">' + Gremlin.svg("Gremlet", { size: 28, hue: "lime" }) + '<span><b>Gremlet HQ</b><small>gremlet.example.org · connected</small></span><span class="status st-done">' + icon("st-done") + "</span></div><hr>" +
       '<div class="gh">Needs you · 4</div>' + n.map(function (x) { return '<a class="mi" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("inbox") + '">' + teamAv(x.team, 20) + '<span class="trunc"><b>' + esc(x.title) + "</b><small>" + esc(team(x.team).name) + " · " + x.issue + "</small></span></a>"; }).join("") +
       '<a class="mi" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("inbox") + '"><span></span><span class="muted">1 more in the inbox</span></a>' +
       '<hr><div class="gh">This computer</div><div class="mi" style="grid-template-columns:16px minmax(0,1fr) auto">' + icon("laptop") + "<span><b>mira-mbp</b><small>Worker online · 2 of 3 workspaces · Core team on GRM-142</small></span>" + '<span class="status st-working">' + icon("st-working") + "</span></div>" +
       '<button class="mi"' + act("toast", "The worker takes no new runs. The current ones finish.") + ">" + icon("pause") + "<span><b>Pause this worker</b><small>No new runs here; current ones finish</small></span><span></span></button>" +
       '<div class="mi" style="grid-template-columns:16px minmax(0,1fr) auto">' + icon("clock") + "<span><b>Keep awake while teams work</b><small>Until the last run here ends</small></span>" + sw(true, "Keep awake while teams work") + "</div>" +
       '<hr><button class="mi"' + act("dialog", "new-issue") + ">" + icon("edit") + "<span><b>New issue</b></span>" + '<span class="row" style="gap:3px">' + kbd("⌥") + kbd("Space") + '</span></button><a class="mi" href="' + href("inbox") + '">' + icon("external") + "<span><b>Open Gremlet</b></span><span></span></a>" +
-      '<button class="mi"' + act("dialog", "quit") + ">" + icon("x") + "<span><b>Quit</b><small>2 runs on this computer will wait</small></span><span></span></button></div></div></div>";
+      '<button class="mi"' + act("dialog", "quit") + ">" + icon("x") + "<span><b>Quit</b><small>2 runs on this computer will wait</small></span><span></span></button></div></div></div></div>";
   },
 };
 Dialogs.quit = function () {
@@ -5662,6 +5645,180 @@ function IssueSecrets() {
     (list.length ? "" : '<p class="muted" style="font-size:12.5px">No secrets in this scope.</p>') +
     '<p class="faint" style="font-size:12px;margin-top:6px">Given only to this issue\'s runs as environment variables. They override secrets with the same name from broader scopes.</p></div>';
 }
+
+// ---- the desktop app's own screens, Add worker as the web client has it, and More on a phone ----
+var ORIGIN = "https://" + HOST;
+var FINGERPRINT = "SHA256:Kq3vN8dW2mXr5TzLb0YpQe7HcJ1uAfGs9oViRkt8Zc4";
+function awq(k) { return state.addW && state.addW[k] !== undefined ? state.addW[k] : state.q[k] || ""; }
+Actions.aw = function (a) { var p = a.split("="); state.addW = state.addW || {}; state.addW[p[0]] = p[1] || ""; };
+Actions["aw-close"] = function () { state.dialog = null; state.addW = null; };
+function awPre(text) { return '<pre class="aw-pre"><code>' + esc(text) + "</code></pre>"; }
+function awErr(text) { return '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>" + text + "</span></p>"; }
+
+// Pairing a computer with a code: the same three steps in the dialog and on the page the CLI's link opens.
+function PairComputer(inDialog) {
+  var pw = awq("pw") || (!inDialog && state.q.code ? "preview" : ""), code = state.q.code || "K7Q4-MXAB";
+  var close = inDialog ? '<button class="btn btn-ghost"' + act("aw-close") + ">" + (pw === "paired" || pw === "online" || pw === "removed" || pw === "remove-fail" ? "Done" : "Close") + "</button>" : '<a class="btn btn-ghost" href="' + href("workers") + '">Back to workers</a>';
+  if (pw === "paired" || pw === "online" || pw === "remove-fail" || pw === "removed") {
+    return {
+      body: pw === "removed" ? '<p role="status">mira-mbp was removed. Nothing runs on it.</p>' :
+        '<div class="col" style="gap:4px" role="status"><h3 class="aw-h3">Paired as your personal worker</h3><p class="mono" style="font-size:13px">mira-mbp</p><p class="muted">' + (pw === "online" ? "Online" : "Start it on that computer with <code class=\"mono\">gremlet worker run</code>.") + "</p></div>" +
+        "<p>Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now.</p>" + awPre(FINGERPRINT) +
+        (pw === "remove-fail" ? awErr("Could not remove the worker. Try again.") : "") +
+        '<p class="faint" style="font-size:12px">It runs nothing until it is signed in to a harness. ' + '<a class="link" href="' + href("worker/mira-mbp") + '">Open mira-mbp</a></p>',
+      foot: close + '<span class="grow"></span>' + (pw === "removed" ? "" : '<button class="btn btn-solid"' + act("aw", "pw=removed") + ">Remove this worker</button>"),
+    };
+  }
+  if (pw === "preview" || pw === "confirm-fail") {
+    var ok = awq("ok") === "1" || pw === "confirm-fail";
+    return {
+      body: '<div class="col" style="gap:4px"><h3 class="aw-h3">Is this your computer?</h3><p>The code ' + esc(code) + " belongs to <b>mira-mbp</b> (macos · aarch64).</p></div>" +
+        "<p>Check that its terminal printed this key fingerprint beside the code. If it did not, the code came from another machine: do not confirm it.</p>" + awPre(FINGERPRINT) +
+        '<div class="auth-f"><label for="aw-name">Worker name</label><input id="aw-name" class="input" value="mira-mbp" autocomplete="off" spellcheck="false"><small>What Workers lists it as. It starts as the computer\'s host name.</small></div>' +
+        '<label class="check"><input type="checkbox"' + (ok ? " checked" : "") + act("aw", "ok=" + (ok ? "" : "1")) + "><span>I am setting this computer up right now.</span></label>" +
+        '<p class="muted">Confirming makes it your personal worker. The code expires at 14:20.</p>' +
+        (pw === "confirm-fail" ? awErr("Could not confirm the code. Check it and try again.") : ""),
+      foot: '<button class="btn btn-ghost"' + act("aw", "pw=") + '>Use another code</button><span class="grow"></span><button class="btn btn-primary"' + (ok ? act("aw", "pw=paired") : " disabled") + ">Confirm pairing</button>",
+    };
+  }
+  return {
+    body: '<p class="muted">The computer becomes your personal worker. Only your teams run there, as your user, and their agents are not confined to their workspaces.</p>' +
+      "<p>With the Gremlet CLI installed, run this in a terminal on that computer:</p>" + awPre("gremlet worker pair --server '" + ORIGIN + "'") +
+      "<p>It prints a code and a link. Open the link, or enter the code here.</p>" +
+      '<div class="auth-f"><label for="aw-code">Pairing code</label><input id="aw-code" class="input mono" placeholder="K7Q4-MXAB" autocomplete="off" autocapitalize="characters" spellcheck="false"' + (pw ? ' value="K7Q4-MXAB"' : "") + "></div>" +
+      (pw === "none" ? awErr("No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one.") : pw === "fail" ? awErr("Could not look up the code. Check it and try again.") : ""),
+    foot: close + '<span class="grow"></span><button class="btn btn-primary"' + act("aw", "pw=preview") + ">Look up the computer</button>",
+  };
+}
+
+// A shared worker: an enrollment token that works once and lasts 10 minutes.
+function ServerEnrollment() {
+  var tk = awq("tk"), close = '<button class="btn btn-ghost"' + act("aw-close") + ">" + (tk === "added" || tk === "online" ? "Done" : "Close") + "</button>";
+  if (tk === "added" || tk === "online") return {
+    body: '<div class="col" style="gap:4px" role="status"><h3 class="aw-h3">Worker added</h3><p class="mono" style="font-size:13px">atlas-2</p><p class="muted">' + (tk === "online" ? "Online" : "Registered. Start the worker with <code class=\"mono\">gremlet worker run</code>.") + "</p></div>",
+    foot: close,
+  };
+  if (tk === "made" || tk === "copied" || tk === "copy-fail" || tk === "revoke-fail" || tk === "retry" || tk === "used") {
+    var live = tk !== "used";
+    return {
+      body: (live ? "<p>With the Gremlet CLI installed on the other machine, save the token in a private file named <code class=\"mono\">gremlet-enrollment-token</code> with mode 600. Use a text editor, not your shell.</p>" +
+        '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn btn-outline"' + act("aw", "tk=copied") + ">" + icon("copy", "sm") + "Copy token</button>" + (tk === "copied" ? '<span class="muted" role="status">Token copied.</span>' : "") + "</div>" +
+        "<p>Run this in the directory containing the token file:</p>" + awPre("gremlet worker enroll --server '" + ORIGIN + "' --token-file ./gremlet-enrollment-token") +
+        '<p class="muted">Delete the token file after enrolling, then run <code class="mono">gremlet worker run</code>. You cannot copy the token again after you close this dialog.</p>' : "") +
+        '<p class="row" role="status" style="gap:8px">' + statusIcon("working") + "<span>" + (live ? "Waiting for the worker…" : "Token used. Waiting for the worker to appear…") + "</span></p>" +
+        (tk === "retry" ? '<p class="muted">Could not check enrollment. Retrying…</p>' : "") +
+        (tk === "copy-fail" ? awErr("Could not copy the token. Check clipboard permissions.") : tk === "revoke-fail" ? awErr("Could not revoke the token. Try again.") : ""),
+      foot: close + '<span class="grow"></span>' + (live ? '<button class="btn btn-solid"' + act("aw", "tk=revoked") + ">Revoke token</button>" : ""),
+    };
+  }
+  return {
+    body: "<p>A token adds a shared worker: every team in the organization can run on it, and it runs each attempt in a container. That needs Linux with Docker. For your own Mac or Windows computer, choose This computer: a token would add a worker that never runs anything there.</p>" +
+      (tk === "revoked" ? '<p class="muted" role="status">The token was revoked.</p>' : tk === "expired" ? '<p class="muted" role="status">The token expired.</p>' : "") +
+      '<p class="muted">Create a token for a machine you trust. It can enroll one worker for your organization and expires after 10 minutes.</p>' +
+      '<div class="auth-f"><label for="aw-pool">Worker pool (optional)</label><input id="aw-pool" class="input" maxlength="100"></div>' +
+      (tk === "fail" ? awErr("Could not create an enrollment token. Try again.") : ""),
+    foot: close + '<span class="grow"></span><button class="btn btn-primary"' + act("aw", "tk=made") + ">Create enrollment token</button>",
+  };
+}
+
+Dialogs.pair = function () {
+  var member = state.q.as === "member", app = state.q.app === "1", way = member ? "pair" : awq("way") || "pair";
+  var ways = [["pair", "This computer", "Your personal worker. Your teams run on it, as your user."], ["token", "A shared Linux server", "Every team can run on it, each attempt in a container."]];
+  var pick = member ? "" : '<fieldset class="aw-ways"><legend class="sr">What to add</legend>' + ways.map(function (w) {
+    return '<label class="aw-way' + (way === w[0] ? " on" : "") + '"><span class="row" style="gap:8px"><input type="radio" name="aw-way"' + (way === w[0] ? " checked" : "") + act("aw", "way=" + w[0]) + "><b>" + w[1] + "</b></span><small>" + w[2] + "</small></label>";
+  }).join("") + "</fieldset>";
+  var part = way === "token" ? ServerEnrollment() : app ? {
+    body: '<p class="muted">The desktop app pairs this computer for you.</p>',
+    foot: '<button class="btn btn-ghost"' + act("aw-close") + '>Close</button><span class="grow"></span><a class="btn btn-primary" href="' + href("this-computer", { ph: "not_paired" }) + '">Pair this computer</a>',
+  } : PairComputer(true);
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="aw-h"><div class="dlg-h"><h2 id="aw-h">Add worker</h2></div><div class="dlg-b col aw-b"><p class="muted">Connect a machine that can run agents for your organization.</p>' + pick + part.body + '</div><div class="dlg-f">' + part.foot + "</div></div>";
+};
+
+// The page the CLI's link opens: /workers/pair?code=K7Q4-MXAB
+function PairPage() {
+  var part = PairComputer(false);
+  return '<header class="vh"><h1>Pair a computer</h1></header><div class="page"><div class="page-in"><div class="block aw-page"><div class="col aw-b">' + part.body + '</div><div class="row aw-foot">' + part.foot + "</div></div></div></div>";
+}
+(function () { var base = Screens.workers.render; Screens.workers.render = function (args) { return args && args[0] === "pair" ? PairPage() : base.apply(this, arguments); }; })();
+
+// ---- the desktop app before the shell: the instance, then sign-in inside the app ----
+function DesktopInstance() {
+  var bad = state.q.st === "bad";
+  return AuthPage("Connect to your instance", "Enter the address of the Gremlet instance your organization runs. You can change it later in Settings.",
+    authField("di-url", "Instance address", "url", bad ? "gremlet" : null, bad ? { bad: "“gremlet” is not an instance address; use something like https://gremlet.example.com" } : null, ' placeholder="https://gremlet.example.com" autocomplete="off" spellcheck="false"' + (bad ? ' aria-invalid="true"' : "")) +
+    '<button class="btn btn-primary auth-go"' + act("go", "desktop/sign-in") + ">Continue</button>", "The desktop app");
+}
+function DesktopSignIn() {
+  var st = state.q.st || "";
+  return AuthPage("Sign in", "Sign in to " + ORIGIN + ".",
+    authField("ds-email", "Email", "email", st ? "mira@example.org" : null, null, ' autocomplete="username"') +
+    authField("ds-pass", "Password", "password", st ? "correct horse" : null, null, ' autocomplete="current-password"') +
+    (st === "wrong" ? authErr("the email or the password is wrong") : st === "token" ? authErr("The instance did not return a session token.") : "") +
+    '<button class="btn btn-primary auth-go"' + act("go", "this-computer") + ">Sign in</button>", "The desktop app · " + HOST);
+}
+
+// ---- This computer: the embedded worker, the pairing that waits, the account, the instance ----
+function tcCard(title, lead, inner) { return '<div class="block"><div class="block-h"><h3>' + title + '</h3></div><div class="tc-b"><p class="muted">' + lead + "</p>" + inner + "</div></div>"; }
+function tcFacts(rows) { return rows.length ? '<dl class="tc-dl">' + rows.map(function (r) { return "<div><dt>" + r[0] + '</dt><dd class="mono">' + esc(r[1]) + "</dd></div>"; }).join("") + "</dl>" : ""; }
+Screens["this-computer"] = {
+  title: "This computer",
+  render: function () {
+    var ph = state.q.ph || "online", out = state.q.so === "1", head = '<header class="vh"><h1>This computer</h1></header>';
+    if (state.q.web === "1") return head + '<div class="page"><div class="page-in"><p class="muted">This screen is only available in the Gremlet desktop app.</p></div></div>';
+    var P = {
+      not_paired: ["Not paired", null, "", false],
+      revoked: ["Not paired", null, "The platform revoked this computer. Pair it again.", false],
+      pairing: ["Waiting for confirmation", "needs", "", false],
+      connecting: ["Connecting", "working", "", true],
+      online: ["Online", "done", "", true],
+      offline: ["Offline", "paused", "", true],
+      stopped: ["Offline", "paused", "The worker was stopped.", true],
+      unknown: ["Offline", "paused", "The platform does not know this worker. Pair this computer again.", true],
+      replaced: ["Offline", "paused", "Another process connected as this worker and took over.", true],
+      elsewhere: ["Running elsewhere", null, "Another process, such as <code class=\"mono\">gremlet worker run</code>, is running this computer's worker.", false],
+    }[ph];
+    var worker = ph === "loading" || !P ? '<p class="muted" role="status">Loading…</p>' :
+      (P[1] ? status(P[1], P[0]) : '<span class="badge">' + P[0] + "</span>") + (P[2] ? "<p>" + P[2] + "</p>" : "") +
+      tcFacts(P[3] ? [["Instance", ORIGIN], ["Worker id", "wrk_01JE4Q7M2X"], ["Key fingerprint", FINGERPRINT]] : []) +
+      (ph === "not_paired" || ph === "revoked" ? '<a class="btn btn-primary" href="' + href("this-computer", { ph: "pairing" }) + '">Pair this computer</a>' : "") +
+      (state.q.pe === "start" ? awErr("a pairing is already waiting for confirmation") : "");
+    var pairing = ph !== "pairing" ? "" : tcCard("Pair this computer", "Check these details, then confirm. This computer becomes your personal worker.",
+      tcFacts([["Computer", "mira-mbp"], ["Key fingerprint", FINGERPRINT], ["Pairing id", "pair_01JE4QA9KD"]]) +
+      '<div class="callout warn">' + icon("alert") + "<span>Agents that run on your own computer run as your operating-system user and are not confined to their workspaces. They can read and change anything you can.</span></div>" +
+      '<div class="row" style="gap:8px;flex-wrap:wrap">' + (out ? '<button class="btn btn-primary" disabled>Confirm pairing</button>' : '<a class="btn btn-primary" href="' + href("this-computer", { ph: "connecting" }) + '">Confirm pairing</a>') + '<a class="btn btn-outline" href="' + href("this-computer", { ph: "not_paired" }) + '">Cancel pairing</a></div>');
+    var account = out ? "" : tcCard("Account", "Signed in as mira@example.org.", '<a class="btn btn-outline" href="' + href("desktop/sign-in") + '">Sign out</a>');
+    var instance = tcCard("Instance", "This app is connected to " + ORIGIN + ".", '<div class="auth-f" style="align-self:stretch;max-width:420px"><label for="tc-url">Instance address</label><input id="tc-url" class="input" type="url" value="' + ORIGIN + '" placeholder="https://gremlet.example.com" autocomplete="off" spellcheck="false"></div><button class="btn btn-primary"' + act("toast", "Address saved") + ">Save address</button>");
+    return head + '<div class="page"><div class="page-in stack-v" style="max-width:720px">' + tcCard("Worker", "The worker on this computer keeps running in the menu bar when you close the window.", worker) + pairing + account + instance + "</div></div>";
+  },
+};
+
+// The tray as the app has it: the worker's state, open, quit.
+function TrayBuilt() {
+  var label = { not_paired: "Not paired", pairing: "Waiting for confirmation", connecting: "Connecting", offline: "Offline", elsewhere: "Running elsewhere" }[state.q.ph] || "Online";
+  return '<div class="tray" role="menu" aria-label="Gremlet tray menu, as built"><div class="mi" role="menuitem" aria-disabled="true" style="grid-template-columns:minmax(0,1fr)"><span class="muted">This computer: ' + label + "</span></div><hr>" +
+    '<a class="mi" role="menuitem" style="grid-template-columns:minmax(0,1fr)" href="' + href("inbox") + '"><span><b>Open Gremlet</b></span></a><button class="mi" role="menuitem" style="grid-template-columns:minmax(0,1fr)"' + act("toast", "The app quits. The worker on this computer stops with it.") + "><span><b>Quit Gremlet</b></span></button></div>";
+}
+(function () { var base = Screens.desktop.render; Screens.desktop.render = function (args) { return args && args[0] === "instance" ? DesktopInstance() : args && args[0] === "sign-in" ? DesktopSignIn() : base.apply(this, arguments); }; })();
+
+// ---- More on a phone, in the web client's three groups ----
+Screens.more = {
+  title: "More",
+  render: function () {
+    var member = state.q.as === "member", inst = state.q.inst || "installed", so = state.q.so || "";
+    var link = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
+    var group = function (label, rows) { return '<section class="col" style="gap:6px"><div class="sec-h" style="margin:0">' + label + '</div><div class="block">' + rows + "</div></section>"; };
+    var how = { installed: "Installed on this device.", prompt: "Opens on its own, like any app on this device.", iphone: "In Safari, tap Share, then Add to Home Screen.", insecure: "Installing needs HTTPS with a certificate this device trusts.", menu: "Use your browser’s menu: Install app, or Add to Home Screen." }[inst] || "Installed on this device.";
+    return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv(viewer(), 44) + '<div class="col"><b style="font-weight:600;font-size:16px">' + esc(person(viewer()).name) + '</b><span class="muted">' + person(viewer()).role + " · Gremlet HQ</span></div></div>" +
+      group("Workspace", link("projects", "folder", "Projects") + link("drive", "drive", "Drive", "Files of Gremlet HQ, its projects, its teams, and yours") + link("usage", "gauge", "Usage", "Core team is at 80% of its week") + link("settings/notifications", "bell", "Notifications", "What reaches your devices") + link("settings/api-keys", "key", "Accounts", "Harness sign-ins and API keys, in Settings") + link("settings", "gear", "Settings")) +
+      group("All teams", member ? '<p class="sx-note muted">Only owners and admins can pause every team at once.</p>' : '<button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button>') +
+      group("This device", '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto">' + icon("download") + '<span class="col"><b style="font-weight:600">Install the app</b><span class="muted" style="font-size:13px">' + how + "</span></span>" + (inst === "prompt" ? '<button class="btn btn-primary btn-sm"' + act("toast", "The browser asks where to install it") + ">Install</button>" : "<span></span>") + "</div>" +
+        link("settings/notifications", "bell", "Push notifications", inst === "installed" || inst === "prompt" ? "On for this phone" : inst === "iphone" ? "On an iPhone, add Gremlet to the Home Screen first" : "Off on this device") +
+        link("settings/appearance", "sun", "Theme", "Soot · follows the system") +
+        (so === "busy" ? '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon("arrow") + '<span class="muted" role="status">Signing out…</span></div>' :
+          '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("sign-in") + '">' + icon("arrow") + '<span class="col"><b style="font-weight:600">Sign out</b><span class="muted" style="font-size:13px">On this device only</span></span></a>') +
+        (so === "fail" ? '<p class="sx-note" role="alert" style="color:var(--destructive)">Could not sign out. Try again.</p>' : "")) + "</div></div>";
+  },
+};
 
 // Logins belong to workers and API keys to the organization (D67, D70): the logins of a worker's page, the
 // sign-in dialog, "Stop using", the organization's API keys, and the credentials block of Usage.
