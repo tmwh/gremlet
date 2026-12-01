@@ -504,7 +504,11 @@ impl WebFetch {
             }
         };
         let platform = self.platform_addrs(deadline).await;
-        if addrs.iter().any(|ip| platform.contains(ip)) {
+        if addrs.iter().any(|ip| {
+            platform
+                .iter()
+                .any(|own| own.to_canonical() == ip.to_canonical())
+        }) {
             return Err(own());
         }
         for ip in &addrs {
@@ -1408,10 +1412,15 @@ mod tests {
             ),
             ..settings(&["127.0.0.0/8", "::1/128"])
         });
-        refused(
-            call(&fetch, &format!("http://127.0.0.1:{}/", server.port)).await,
-            "is this Gremlet platform's own address",
-        );
+        for url in [
+            format!("http://127.0.0.1:{}/", server.port),
+            format!("http://[::ffff:127.0.0.1]:{}/", server.port),
+        ] {
+            refused(
+                call(&fetch, &url).await,
+                "is this Gremlet platform's own address",
+            );
+        }
         assert!(server.hosts.lock().unwrap().is_empty());
     }
 
