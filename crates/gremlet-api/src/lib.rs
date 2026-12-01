@@ -91,6 +91,7 @@ pub fn router(platform: Arc<Platform>) -> Router {
         .route("/v1/stream", get(stream::open))
         .route("/v1/github/app/created", get(github::created))
         .route("/v1/github/app/installed", get(github::installed))
+        .route("/v1/github/webhook", post(github::webhook))
         .route("/v1", axum::routing::any(api_not_found))
         .route("/v1/{*rest}", axum::routing::any(api_not_found))
         .fallback(web::serve)

@@ -1117,7 +1117,10 @@ impl RunService {
         let grants = tenant.team_grants(&[team.id]).await.map_err(internal)?;
         let tools = lead_tools(
             &self.inner.catalogue,
-            &team_groups(grants.into_iter().map(|grant| grant.capability)),
+            &team_groups(
+                &team.repo_access,
+                grants.into_iter().map(|grant| grant.capability),
+            ),
         );
         let session = tenant
             .session_for(run.issue_id, team.id, &team.harness)

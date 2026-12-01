@@ -13,6 +13,7 @@ mod orchestration;
 mod organization;
 mod organization_key;
 mod project;
+mod pull_request;
 mod rule;
 mod secret;
 mod structure;
@@ -64,6 +65,11 @@ pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectNativeInstructionsSet,
     ProjectRepository, ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove,
     ProjectUpdate,
+};
+pub use pull_request::{
+    PullRequestCheckLog, PullRequestChecksGet, PullRequestCommentCreate, PullRequestCommentList,
+    PullRequestCreate, PullRequestGet, PullRequestMerge, PullRequestThreadResolve,
+    PullRequestUpdate,
 };
 pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};

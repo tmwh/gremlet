@@ -40,6 +40,7 @@ const BATCH: i64 = 100;
 pub(crate) fn gate_of(operation: &str, input: &Value) -> Option<Gate> {
     match operation {
         "team.create" => Some(Gate::Hire),
+        "pull_request.merge" => Some(Gate::Merge),
         "rule.upsert" | "rule.archive" | "rule.rollback" => Some(Gate::ContextChange),
         "team.update" if changes_permissions(input) => Some(Gate::PermissionChange),
         "team.archive" | "project.archive" | "agent.archive" | "project_repository.remove" => {
@@ -184,7 +185,14 @@ pub(crate) async fn escalation(
                 .to_owned(),
         ));
     }
+    let own_access = tenant
+        .get_team(own, true)
+        .await
+        .map_err(internal)?
+        .map(|team| team.repo_access)
+        .unwrap_or_default();
     let held = team_groups(
+        &own_access,
         tenant
             .team_grants(&[own])
             .await

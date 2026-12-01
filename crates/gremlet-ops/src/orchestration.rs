@@ -869,6 +869,7 @@ impl Platform {
         self.sweep_approvals(org).await?;
         self.sweep_budgets(org).await?;
         self.reclaim_lost_attempts(org).await?;
+        self.poll_pull_requests(org).await?;
         let teams = self
             .tenant(org.uuid())
             .await?
@@ -885,6 +886,11 @@ impl Platform {
         let now = OffsetDateTime::now_utc();
         let mut next = now + SWEEP;
         if let Some(due) = tenant.next_wait_due().await.map_err(internal)? {
+            next = next.min(due);
+        }
+        if self.github().is_some()
+            && let Some(due) = tenant.next_pull_request_poll().await.map_err(internal)?
+        {
             next = next.min(due);
         }
         if tenant.has_unplaced_runs().await.map_err(internal)? {

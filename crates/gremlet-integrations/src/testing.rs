@@ -47,6 +47,8 @@ pub struct Minted {
     pub installation_id: i64,
     pub repositories: Vec<String>,
     pub contents: Option<String>,
+    /// Every permission the token was asked for.
+    pub permissions: Value,
     pub token: String,
     pub expires_at: OffsetDateTime,
 }
@@ -71,6 +73,67 @@ struct Fake {
     web: String,
     setup_url: Option<String>,
     browser_flows: u32,
+    pulls: Vec<FakePull>,
+    /// By commit: its checks.
+    checks: HashMap<String, Vec<FakeCheck>>,
+    /// Bumped on every change to a commit's checks, for their ETags.
+    checks_version: u64,
+    logs: HashMap<i64, String>,
+    comments: Vec<FakeComment>,
+    threads: Vec<FakeThread>,
+    next_id: i64,
+}
+
+/// A pull request on the fake.
+#[derive(Debug, Clone)]
+pub struct FakePull {
+    pub owner: String,
+    pub repo: String,
+    pub number: i64,
+    pub title: String,
+    pub body: String,
+    pub head: String,
+    pub head_sha: String,
+    pub base: String,
+    /// open, closed, or merged.
+    pub state: String,
+    pub draft: bool,
+    pub mergeable_state: String,
+    pub labels: Vec<String>,
+    pub reviewers: Vec<String>,
+    /// Bumped on every change, for the ETag.
+    pub version: u64,
+}
+
+/// A check of a commit on the fake: a check run, or a commit status when `job_id` is None.
+#[derive(Debug, Clone)]
+pub struct FakeCheck {
+    pub name: String,
+    pub status: String,
+    pub conclusion: Option<String>,
+    pub job_id: Option<i64>,
+}
+
+/// A comment on a pull request of the fake.
+#[derive(Debug, Clone)]
+pub struct FakeComment {
+    pub id: i64,
+    pub number: i64,
+    /// conversation, review_comment, or review.
+    pub kind: String,
+    pub author: String,
+    pub body: String,
+    pub path: Option<String>,
+    pub in_reply_to: Option<i64>,
+}
+
+/// A review thread of the fake.
+#[derive(Debug, Clone)]
+pub struct FakeThread {
+    pub id: String,
+    pub number: i64,
+    pub resolved: bool,
+    pub comment_ids: Vec<i64>,
 }
 
 /// A running fake GitHub, stopped when dropped.
@@ -140,6 +203,9 @@ impl FakeGitHub {
             .route("/settings/apps/new", post(new_app))
             .route("/organizations/{org}/settings/apps/new", post(new_app))
             .route("/apps/{slug}/installations/new", get(install_app))
+            .route("/repos/{owner}/{repo}/{*rest}", any(repos_api))
+            .route("/graphql", post(graphql))
+            .route("/fake-logs/{id}", get(fake_log))
             .route("/{owner}/{repo}/{*rest}", any(git))
             .with_state(fake.clone());
         let task = tokio::spawn(async move {
@@ -261,6 +327,100 @@ impl FakeGitHub {
 
     /// The outcome of every git request: `ok`, `no credential`, `unknown token`, or
     /// `read only`.
+    /// Opens a pull request from `head` into `base` as someone outside the platform would.
+    /// Returns its number.
+    pub fn open_pull(&self, owner: &str, repo: &str, head: &str, title: &str) -> i64 {
+        let mut fake = lock(&self.fake);
+        let number = 100 + i64::try_from(fake.pulls.len()).unwrap_or_default() + 1;
+        fake.pulls.push(FakePull {
+            owner: owner.to_owned(),
+            repo: repo.to_owned(),
+            number,
+            title: title.to_owned(),
+            body: String::new(),
+            head: head.to_owned(),
+            head_sha: format!("{number:040x}"),
+            base: "main".to_owned(),
+            state: "open".to_owned(),
+            draft: false,
+            mergeable_state: "clean".to_owned(),
+            labels: Vec::new(),
+            reviewers: Vec::new(),
+            version: 1,
+        });
+        number
+    }
+
+    /// The pull requests opened on the fake, oldest first.
+    pub fn pulls(&self) -> Vec<FakePull> {
+        lock(&self.fake).pulls.clone()
+    }
+
+    /// Changes a pull request as GitHub would, such as a merge or a new head.
+    pub fn update_pull(&self, number: i64, change: impl FnOnce(&mut FakePull)) {
+        let mut fake = lock(&self.fake);
+        if let Some(pull) = fake.pulls.iter_mut().find(|p| p.number == number) {
+            change(pull);
+            pull.version += 1;
+        }
+    }
+
+    /// Sets a check of a commit: a check run with a job and its log, or a commit status.
+    pub fn set_check(&self, sha: &str, check: FakeCheck, log: Option<&str>) {
+        let mut fake = lock(&self.fake);
+        if let (Some(job), Some(log)) = (check.job_id, log) {
+            fake.logs.insert(job, log.to_owned());
+        }
+        let checks = fake.checks.entry(sha.to_owned()).or_default();
+        checks.retain(|c| !(c.name == check.name && c.job_id.is_some() == check.job_id.is_some()));
+        checks.push(check);
+        fake.checks_version += 1;
+    }
+
+    /// A review comment on a line of the pull request's diff, which opens a thread. Returns
+    /// the comment's id.
+    pub fn add_review_comment(&self, number: i64, author: &str, path: &str, body: &str) -> i64 {
+        let mut fake = lock(&self.fake);
+        fake.next_id += 1;
+        let id = 7000 + fake.next_id;
+        fake.comments.push(FakeComment {
+            id,
+            number,
+            kind: "review_comment".to_owned(),
+            author: author.to_owned(),
+            body: body.to_owned(),
+            path: Some(path.to_owned()),
+            in_reply_to: None,
+        });
+        fake.threads.push(FakeThread {
+            id: format!("PRRT_{id}"),
+            number,
+            resolved: false,
+            comment_ids: vec![id],
+        });
+        id
+    }
+
+    /// The comments on the fake's pull requests, oldest first.
+    pub fn comments(&self) -> Vec<FakeComment> {
+        lock(&self.fake).comments.clone()
+    }
+
+    /// The review threads of the fake's pull requests.
+    pub fn threads(&self) -> Vec<FakeThread> {
+        lock(&self.fake).threads.clone()
+    }
+
+    /// The signature GitHub puts on a webhook delivery of `body`: HMAC-SHA256 with the
+    /// App's webhook secret, as `sha256=<hex>`.
+    pub fn webhook_signature(&self, body: &[u8]) -> String {
+        let secret = lock(&self.fake).webhook_secret.clone();
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret.as_bytes());
+        let tag = ring::hmac::sign(&key, body);
+        let hex: String = tag.as_ref().iter().map(|b| format!("{b:02x}")).collect();
+        format!("sha256={hex}")
+    }
+
     pub fn git_auth(&self) -> Vec<String> {
         lock(&self.fake).git_auth.clone()
     }
@@ -565,6 +725,7 @@ async fn access_token(
         installation_id: id,
         repositories: repositories.clone(),
         contents: contents.clone(),
+        permissions: body["permissions"].clone(),
         token: token.clone(),
         expires_at,
     });
@@ -776,4 +937,385 @@ fn random_hex() -> String {
     ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
         .expect("random bytes");
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The installation token in a request, if the fake minted it for `repo` of `owner` and it
+/// is still valid; the permissions it was minted with.
+fn api_token(fake: &Fake, headers: &HeaderMap, owner: &str, repo: &str) -> Option<Value> {
+    let token = bearer(headers)?;
+    fake.minted
+        .iter()
+        .find(|m| {
+            m.token == token
+                && m.expires_at > OffsetDateTime::now_utc()
+                && m.repositories.iter().any(|r| r == repo)
+                && fake
+                    .installations
+                    .iter()
+                    .any(|i| i.id == m.installation_id && i.account == owner)
+        })
+        .map(|m| m.permissions.clone())
+}
+
+fn pull_json(fake: &Fake, pull: &FakePull) -> Value {
+    json!({
+        "number": pull.number,
+        "node_id": format!("PR_{}", pull.number),
+        "html_url": format!("{}/{}/{}/pull/{}", fake.web, pull.owner, pull.repo, pull.number),
+        "title": pull.title,
+        "body": pull.body,
+        "head": {"ref": pull.head, "sha": pull.head_sha},
+        "base": {"ref": pull.base},
+        "state": if pull.state == "open" { "open" } else { "closed" },
+        "merged": pull.state == "merged",
+        "merged_at": (pull.state == "merged").then_some("2026-12-01T12:00:00Z"),
+        "draft": pull.draft,
+        "mergeable_state": pull.mergeable_state,
+        "labels": pull.labels.iter().map(|l| json!({"name": l})).collect::<Vec<_>>(),
+        "requested_reviewers": pull.reviewers.iter().map(|r| json!({"login": r})).collect::<Vec<_>>(),
+        "user": {"login": "gremlet-test[bot]"},
+    })
+}
+
+fn with_etag(etag: &str, headers: &HeaderMap, body: Value) -> Response {
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        == Some(etag)
+    {
+        return StatusCode::NOT_MODIFIED.into_response();
+    }
+    (
+        StatusCode::OK,
+        [(header::ETAG, etag.to_owned())],
+        axum::Json(body),
+    )
+        .into_response()
+}
+
+fn comment_json(comment: &FakeComment) -> Value {
+    json!({
+        "id": comment.id,
+        "user": {"login": comment.author},
+        "body": comment.body,
+        "created_at": format!("2026-12-01T12:{:02}:00Z", comment.id % 60),
+        "submitted_at": format!("2026-12-01T12:{:02}:00Z", comment.id % 60),
+        "path": comment.path,
+        "line": comment.path.as_ref().map(|_| 1),
+        "in_reply_to_id": comment.in_reply_to,
+        "state": (comment.kind == "review").then_some("COMMENTED"),
+    })
+}
+
+/// The REST API of a repository: pull requests, labels, reviewers, comments, checks,
+/// statuses, job logs, and merging.
+async fn repos_api(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    UrlPath((owner, repo, rest)): UrlPath<(String, String, String)>,
+    body: Bytes,
+) -> Response {
+    record(&fake, &method, &uri);
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let mut fake = lock(&fake);
+    let Some(permissions) = api_token(&fake, &headers, &owner, &repo) else {
+        return status(StatusCode::UNAUTHORIZED, "Bad credentials");
+    };
+    let merges = rest.ends_with("/merge");
+    let writes = method != Method::GET;
+    if (writes && permissions["pull_requests"] != "write")
+        || (merges && permissions["contents"] != "write")
+    {
+        return status(
+            StatusCode::FORBIDDEN,
+            "Resource not accessible by integration",
+        );
+    }
+    let segments: Vec<&str> = rest.split('/').collect();
+    let number = |s: &str| s.parse::<i64>().ok();
+    let pull_index = |fake: &Fake, n: i64| {
+        fake.pulls
+            .iter()
+            .position(|p| p.owner == owner && p.repo == repo && p.number == n)
+    };
+    match (method.as_str(), segments.as_slice()) {
+        ("POST", ["pulls"]) => {
+            let head = body["head"].as_str().unwrap_or_default().to_owned();
+            let bare = fake.root.join(&owner).join(format!("{repo}.git"));
+            let sha = std::process::Command::new("git")
+                .args(["rev-parse", &format!("refs/heads/{head}")])
+                .current_dir(&bare)
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned());
+            let Some(sha) = sha else {
+                return status(StatusCode::UNPROCESSABLE_ENTITY, "Validation Failed: head");
+            };
+            let number = 100 + i64::try_from(fake.pulls.len()).unwrap_or_default() + 1;
+            let pull = FakePull {
+                owner: owner.clone(),
+                repo: repo.clone(),
+                number,
+                title: body["title"].as_str().unwrap_or_default().to_owned(),
+                body: body["body"].as_str().unwrap_or_default().to_owned(),
+                head,
+                head_sha: sha,
+                base: body["base"].as_str().unwrap_or("main").to_owned(),
+                state: "open".to_owned(),
+                draft: body["draft"].as_bool().unwrap_or(false),
+                mergeable_state: "clean".to_owned(),
+                labels: Vec::new(),
+                reviewers: Vec::new(),
+                version: 1,
+            };
+            let answer = pull_json(&fake, &pull);
+            fake.pulls.push(pull);
+            (StatusCode::CREATED, axum::Json(answer)).into_response()
+        }
+        (verb, ["pulls", n]) if number(n).is_some() => {
+            let Some(index) = pull_index(&fake, number(n).unwrap_or_default()) else {
+                return status(StatusCode::NOT_FOUND, "Not Found");
+            };
+            if verb == "PATCH" {
+                let pull = &mut fake.pulls[index];
+                for (key, field) in [
+                    ("title", &mut pull.title),
+                    ("body", &mut pull.body),
+                    ("base", &mut pull.base),
+                ] {
+                    if let Some(value) = body[key].as_str() {
+                        *field = value.to_owned();
+                    }
+                }
+                if let Some(state) = body["state"].as_str() {
+                    pull.state = state.to_owned();
+                }
+                pull.version += 1;
+            }
+            let pull = fake.pulls[index].clone();
+            let etag = format!("\"pr-{}-{}\"", pull.number, pull.version);
+            with_etag(&etag, &headers, pull_json(&fake, &pull))
+        }
+        ("PUT", ["issues", n, "labels"]) => {
+            let Some(index) = number(n).and_then(|n| pull_index(&fake, n)) else {
+                return status(StatusCode::NOT_FOUND, "Not Found");
+            };
+            let pull = &mut fake.pulls[index];
+            pull.labels = body["labels"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|l| l.as_str().map(str::to_owned))
+                .collect();
+            pull.version += 1;
+            axum::Json(json!([])).into_response()
+        }
+        ("POST", ["pulls", n, "requested_reviewers"]) => {
+            let Some(index) = number(n).and_then(|n| pull_index(&fake, n)) else {
+                return status(StatusCode::NOT_FOUND, "Not Found");
+            };
+            let pull = &mut fake.pulls[index];
+            pull.reviewers.extend(
+                body["reviewers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|r| r.as_str().map(str::to_owned)),
+            );
+            pull.version += 1;
+            (StatusCode::CREATED, axum::Json(json!({}))).into_response()
+        }
+        ("PUT", ["pulls", n, "merge"]) => {
+            let Some(index) = number(n).and_then(|n| pull_index(&fake, n)) else {
+                return status(StatusCode::NOT_FOUND, "Not Found");
+            };
+            let pull = &mut fake.pulls[index];
+            if body["sha"].as_str().is_some_and(|sha| sha != pull.head_sha) {
+                return status(StatusCode::CONFLICT, "Head branch was modified");
+            }
+            pull.state = "merged".to_owned();
+            pull.version += 1;
+            axum::Json(json!({"sha": "f00dfeed", "merged": true})).into_response()
+        }
+        ("GET", ["issues", n, "comments"])
+        | ("GET", ["pulls", n, "comments"])
+        | ("GET", ["pulls", n, "reviews"]) => {
+            let kind = match segments.as_slice() {
+                ["issues", ..] => "conversation",
+                [_, _, "comments"] => "review_comment",
+                _ => "review",
+            };
+            let n = number(n).unwrap_or_default();
+            let listed: Vec<Value> = fake
+                .comments
+                .iter()
+                .filter(|c| c.number == n && c.kind == kind)
+                .map(comment_json)
+                .collect();
+            axum::Json(Value::Array(listed)).into_response()
+        }
+        ("POST", ["issues", n, "comments"]) | ("POST", ["pulls", n, "comments", _, "replies"]) => {
+            let n = number(n).unwrap_or_default();
+            let reply_to = match segments.as_slice() {
+                [_, _, _, id, "replies"] => number(id),
+                _ => None,
+            };
+            fake.next_id += 1;
+            let id = 7000 + fake.next_id;
+            let comment = FakeComment {
+                id,
+                number: n,
+                kind: if reply_to.is_some() {
+                    "review_comment"
+                } else {
+                    "conversation"
+                }
+                .to_owned(),
+                author: "gremlet-test[bot]".to_owned(),
+                body: body["body"].as_str().unwrap_or_default().to_owned(),
+                path: None,
+                in_reply_to: reply_to,
+            };
+            if let Some(parent) = reply_to
+                && let Some(thread) = fake
+                    .threads
+                    .iter_mut()
+                    .find(|t| t.comment_ids.contains(&parent))
+            {
+                thread.comment_ids.push(id);
+            }
+            let answer = comment_json(&comment);
+            fake.comments.push(comment);
+            (StatusCode::CREATED, axum::Json(answer)).into_response()
+        }
+        ("GET", ["commits", sha, "check-runs"]) => {
+            let runs: Vec<Value> = fake
+                .checks
+                .get(*sha)
+                .into_iter()
+                .flatten()
+                .filter(|c| c.job_id.is_some())
+                .map(|c| json!({"id": c.job_id, "name": c.name, "status": c.status,
+                    "conclusion": c.conclusion, "html_url": format!("{}/job/{}", fake.web, c.job_id.unwrap_or_default())}))
+                .collect();
+            let etag = format!("\"checks-{sha}-{}\"", fake.checks_version);
+            with_etag(
+                &etag,
+                &headers,
+                json!({"total_count": runs.len(), "check_runs": runs}),
+            )
+        }
+        ("GET", ["commits", sha, "status"]) => {
+            let statuses: Vec<Value> = fake
+                .checks
+                .get(*sha)
+                .into_iter()
+                .flatten()
+                .filter(|c| c.job_id.is_none())
+                .map(|c| {
+                    let state = match (c.status.as_str(), c.conclusion.as_deref()) {
+                        ("completed", Some("success")) => "success",
+                        ("completed", _) => "failure",
+                        _ => "pending",
+                    };
+                    json!({"context": c.name, "state": state, "target_url": ""})
+                })
+                .collect();
+            let etag = format!("\"status-{sha}-{}\"", fake.checks_version);
+            with_etag(&etag, &headers, json!({"statuses": statuses}))
+        }
+        ("GET", ["actions", "jobs", id, "logs"]) => {
+            let Some(id) = number(id).filter(|id| fake.logs.contains_key(id)) else {
+                return status(StatusCode::NOT_FOUND, "Not Found");
+            };
+            (
+                StatusCode::FOUND,
+                [(header::LOCATION, format!("{}/fake-logs/{id}", fake.web))],
+            )
+                .into_response()
+        }
+        _ => status(StatusCode::NOT_FOUND, "Not Found"),
+    }
+}
+
+async fn fake_log(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    UrlPath(id): UrlPath<i64>,
+) -> Response {
+    record(&fake, &method, &uri);
+    if headers.contains_key(header::AUTHORIZATION) {
+        return status(StatusCode::BAD_REQUEST, "a signed log URL takes no token");
+    }
+    match lock(&fake).logs.get(&id) {
+        Some(log) => log.clone().into_response(),
+        None => status(StatusCode::NOT_FOUND, "Not Found"),
+    }
+}
+
+/// The two GraphQL requests the platform makes: a pull request's review threads, and
+/// resolving or reopening one.
+async fn graphql(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    record(&fake, &method, &uri);
+    let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+    let query = body["query"].as_str().unwrap_or_default();
+    let variables = &body["variables"];
+    let mut fake = lock(&fake);
+    let token = bearer(&headers);
+    if !fake
+        .minted
+        .iter()
+        .any(|m| Some(&m.token) == token.as_ref() && m.expires_at > OffsetDateTime::now_utc())
+    {
+        return status(StatusCode::UNAUTHORIZED, "Bad credentials");
+    }
+    if query.contains("reviewThreads") {
+        let number = variables["number"].as_i64().unwrap_or_default();
+        let nodes: Vec<Value> = fake
+            .threads
+            .iter()
+            .filter(|t| t.number == number)
+            .map(|t| json!({"id": t.id, "isResolved": t.resolved,
+                "comments": {"nodes": t.comment_ids.iter().map(|id| json!({"databaseId": id})).collect::<Vec<_>>()}}))
+            .collect();
+        return axum::Json(
+            json!({"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": nodes}}}}}),
+        )
+        .into_response();
+    }
+    let id = variables["id"].as_str().unwrap_or_default();
+    let ready = query.contains("markPullRequestReadyForReview");
+    if ready || query.contains("convertPullRequestToDraft") {
+        let Some(pull) = fake
+            .pulls
+            .iter_mut()
+            .find(|p| format!("PR_{}", p.number) == id)
+        else {
+            return axum::Json(json!({"errors": [{"message": "Could not resolve to a node"}]}))
+                .into_response();
+        };
+        pull.draft = !ready;
+        pull.version += 1;
+        return axum::Json(json!({"data": {"pullRequest": {"id": id}}})).into_response();
+    }
+    let resolve = query.contains("mutation") && !query.contains("unresolveReviewThread");
+    match fake.threads.iter_mut().find(|t| t.id == id) {
+        Some(thread) => {
+            thread.resolved = resolve;
+            axum::Json(json!({"data": {"thread": {"id": id}}})).into_response()
+        }
+        None => axum::Json(json!({"errors": [{"message": "Could not resolve to a node"}]}))
+            .into_response(),
+    }
 }

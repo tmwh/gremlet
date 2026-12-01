@@ -20,6 +20,7 @@ mod issue;
 mod orchestration;
 mod organization;
 mod placement;
+mod pull_request;
 mod registry;
 mod run;
 mod secret;
@@ -71,6 +72,7 @@ pub use orchestration::{
 };
 pub use organization::{ColleagueRow, MemberRow, OrganizationRow};
 pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
+pub use pull_request::{NewPullRequest, PullRequestClaim, PullRequestRow, PullRequestState};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use run::{
     AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,

@@ -185,6 +185,12 @@ id_type!(
     "A project repository's identifier."
 );
 id_type!(
+    /// A pull request on GitHub that an issue owns (section 14.3).
+    PullRequestId,
+    "pr",
+    "A pull request's identifier."
+);
+id_type!(
     /// A team: a lead and a roster on one harness, in one project.
     TeamId,
     "team",

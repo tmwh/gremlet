@@ -111,14 +111,23 @@ pub(crate) fn lead_tools(
         .collect()
 }
 
-/// The capability groups a team holds: the defaults and its grants.
-pub(crate) fn team_groups(grants: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+/// The capability groups a team holds: the defaults, `pull_requests` for a team with access to
+/// its project's repositories (a reader gets only its reading operations), and its grants.
+pub(crate) fn team_groups(
+    repo_access: &str,
+    grants: impl IntoIterator<Item = String>,
+) -> BTreeSet<String> {
+    let repositories = matches!(repo_access, "write" | "read").then_some(PULL_REQUESTS);
     DEFAULT_GROUPS
         .iter()
+        .chain(repositories.iter())
         .map(|group| (*group).to_owned())
         .chain(grants)
         .collect()
 }
+
+/// The group of the pull request operations (MCP-9).
+const PULL_REQUESTS: &str = "pull_requests";
 
 /// The team grant that gives an operation's capability (section 9.2). A team is never granted
 /// secrets or accounts, so those groups name no grant a team can hold.
@@ -158,7 +167,15 @@ pub(crate) async fn admit(
         .team_grants(&[caller.team_id.uuid()])
         .await
         .map_err(internal)?;
-    let groups = team_groups(grants.into_iter().map(|grant| grant.capability));
+    let team = tenant
+        .get_team(caller.team_id.uuid(), true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::forbidden("this team does not exist"))?;
+    let groups = team_groups(
+        &team.repo_access,
+        grants.into_iter().map(|grant| grant.capability),
+    );
     let needed = group(def.capability);
     if !groups.contains(needed) {
         return Err(Error::forbidden(format!(

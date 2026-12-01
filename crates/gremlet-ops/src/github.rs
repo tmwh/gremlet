@@ -16,6 +16,7 @@ use gremlet_db::{
 use gremlet_integrations::github::{
     AppKey, ContentsPermission, GitHub, GitHubError, GitHubUrls, InstallationToken, Secret,
 };
+use gremlet_integrations::pulls::PullAccess;
 use time::{Duration, OffsetDateTime};
 use url::Url;
 use uuid::Uuid;
@@ -67,6 +68,7 @@ pub(crate) struct App {
 }
 
 type TokenKey = (Uuid, i32, Uuid, ContentsPermission);
+type PullTokenKey = (i64, String, PullAccess);
 
 /// The platform's GitHub App.
 #[derive(Clone)]
@@ -87,9 +89,10 @@ struct Inner {
     public_url: Option<Url>,
     app: tokio::sync::Mutex<Option<Arc<App>>>,
     tokens: Mutex<HashMap<TokenKey, (Secret, OffsetDateTime)>>,
+    pull_tokens: Mutex<HashMap<PullTokenKey, (Secret, OffsetDateTime)>>,
 }
 
-fn github_error(error: GitHubError) -> Error {
+pub(crate) fn github_error(error: GitHubError) -> Error {
     match error {
         GitHubError::Status { status, message } if status < 500 => {
             Error::invalid_input(format!("GitHub refused: {message}"))
@@ -109,6 +112,7 @@ impl GitHubService {
                 public_url: settings.public_url,
                 app: tokio::sync::Mutex::new(None),
                 tokens: Mutex::new(HashMap::new()),
+                pull_tokens: Mutex::new(HashMap::new()),
             }),
         })
     }
@@ -366,6 +370,68 @@ impl GitHubService {
         tokens.retain(|_, (_, at)| *at - REUSE_MARGIN > now);
         tokens.insert(key, (token.clone(), expires_at));
         Ok((token, expires_at, true))
+    }
+
+    /// An installation token for pull request work on one repository of an installation, reused
+    /// while it has five minutes left. It never leaves this process.
+    pub(crate) async fn pull_token(
+        &self,
+        installation_id: i64,
+        repository: &str,
+        access: PullAccess,
+    ) -> Result<Secret> {
+        let now = OffsetDateTime::now_utc();
+        let key = (installation_id, repository.to_ascii_lowercase(), access);
+        let cached = self
+            .pull_tokens()
+            .get(&key)
+            .filter(|(_, expires_at)| *expires_at - REUSE_MARGIN > now)
+            .map(|(token, _)| token.clone());
+        if let Some(token) = cached {
+            return Ok(token);
+        }
+        let app = self
+            .app()
+            .await?
+            .ok_or_else(|| Error::invalid_input("this instance has no GitHub App"))?;
+        let InstallationToken { token, expires_at } = self
+            .inner
+            .client
+            .scoped_installation_token(
+                &app.key,
+                installation_id,
+                &[repository],
+                access.permissions(),
+            )
+            .await
+            .map_err(github_error)?;
+        let mut tokens = self.pull_tokens();
+        tokens.retain(|_, (_, at)| *at - REUSE_MARGIN > now);
+        tokens.insert(key, (token.clone(), expires_at));
+        Ok(token)
+    }
+
+    fn pull_tokens(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<PullTokenKey, (Secret, OffsetDateTime)>> {
+        self.inner
+            .pull_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a webhook delivery carries the App's signature (`X-Hub-Signature-256`). False
+    /// before an App exists.
+    pub async fn webhook_signed(&self, body: &[u8], signature: &str) -> Result<bool> {
+        if self.app().await?.is_none() {
+            return Ok(false);
+        }
+        let secret = self.instance_secret(WEBHOOK_SECRET).await?;
+        Ok(gremlet_integrations::github::signature_matches(
+            secret.expose().as_bytes(),
+            body,
+            signature,
+        ))
     }
 
     fn cached(&self, key: &TokenKey, now: OffsetDateTime) -> Option<(Secret, OffsetDateTime)> {

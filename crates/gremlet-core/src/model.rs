@@ -472,6 +472,9 @@ vocabulary!(
         CommandExit => "command_exit",
         /// A person released a hold.
         Resume => "resume",
+        /// CI finished on the head of a pull request the issue owns: a check failed, or every
+        /// check passed.
+        CiResult => "ci_result",
     }
 );
 

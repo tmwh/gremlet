@@ -135,6 +135,8 @@ pub enum Capability {
     Budgets,
     /// Read what the organization's runs used.
     Usage,
+    /// Open, edit, read, and merge the pull requests of the team's project's repositories.
+    PullRequests,
 }
 
 impl Capability {
@@ -148,6 +150,7 @@ impl Capability {
             Self::Accounts => "accounts.manage",
             Self::Budgets => "budgets.manage",
             Self::Usage => "usage.read",
+            Self::PullRequests => "pull_requests",
         }
     }
 }

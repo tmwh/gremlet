@@ -239,9 +239,24 @@
     "waitsFor": [],
     "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
   },
-  { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27"] },
-  { "id": "US-15.2", "tag": "stub", "waitsFor": ["WP-27"] },
-  { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-27"] },
+  { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21"] },
+  {
+    "id": "US-15.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::pull_requests us_15_2_a_failing_check_wakes_the_issue_at_once_and_passes_are_batched"
+    ]
+  },
+  {
+    "id": "US-15.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::pull_requests us_15_3_a_reading_team_reads_pull_requests_and_cannot_open_or_change_one",
+      "gremlet-gateway::github us_15_3_a_reading_team_s_run_gets_only_a_read_token_and_cannot_push"
+    ]
+  },
   {
     "id": "US-15.4",
     "tag": "stub",
@@ -253,7 +268,12 @@
     ]
   },
   { "id": "US-15.5", "tag": "stub", "waitsFor": [] },
-  { "id": "US-15.6", "tag": "stub", "waitsFor": ["WP-27"] },
+  {
+    "id": "US-15.6",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": ["gremlet-ops::pull_requests us_15_6_a_merge_waits_for_a_persons_approval"]
+  },
   { "id": "US-15.7", "tag": "real", "waitsFor": ["WP-19"] },
   { "id": "US-15.8", "tag": "real", "waitsFor": ["G7"] },
   { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },

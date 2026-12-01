@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM github_webhook_delivery WHERE received_at < now() - interval '7 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8402a01e356e0a97f9b57ebf2fc9fe64444d373d6b752c9b6d220cecc80a2eac"
+}

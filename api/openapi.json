@@ -11789,6 +11789,11 @@
             "const": "resume",
             "description": "A person released a hold.",
             "type": "string"
+          },
+          {
+            "const": "ci_result",
+            "description": "CI finished on the head of a pull request the issue owns: a check failed, or every\ncheck passed.",
+            "type": "string"
           }
         ]
       },

@@ -17,6 +17,7 @@ mod operation;
 mod ops;
 pub mod orchestration;
 mod platform;
+pub mod pull_requests;
 mod registry;
 pub mod runs;
 pub mod scheduler;

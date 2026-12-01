@@ -6590,7 +6590,7 @@ export interface components {
             next_after?: number | null;
         };
         /** @description What happened, as a trigger records it (section 5.2). */
-        TriggerKind: "assignment" | "comment" | "ask_answered" | "approval_decided" | "review_decided" | "sub_issue" | "timer" | "command_exit" | "resume";
+        TriggerKind: "assignment" | "comment" | "ask_answered" | "approval_decided" | "review_decided" | "sub_issue" | "timer" | "command_exit" | "resume" | "ci_result";
         /**
          * @description Whether subscription logins through a client that is not the provider's official
          *     one may be used in an organization (D42, GOV-11).
