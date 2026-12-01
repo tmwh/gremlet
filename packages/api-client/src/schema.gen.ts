@@ -1652,6 +1652,7 @@ export interface components {
             demoted: boolean;
             /** @description The broader owner whose rule with the same key this one replaces. */
             replaces?: components["schemas"]["OwnerType"] | null;
+            /** @description The rule. */
             rule: components["schemas"]["Attribution"];
         };
         /** @description A file attached to an issue or to one of its comments. */
@@ -1734,10 +1735,13 @@ export interface components {
         };
         /** @description Which rule a line of the explanation is about. */
         Attribution: {
+            /** @description The rule's key. */
             key: string;
+            /** @description A rule or a memory entry. */
             kind: components["schemas"]["ContextKind"];
             /** @description The load mode the rule is stored with. */
             load_mode: components["schemas"]["LoadMode"];
+            /** @description Who owns the rule. */
             owner: components["schemas"]["OwnerType"];
             /** @description The stored rule; null for an implicit roster rule. */
             rule_id?: components["schemas"]["RuleId"] | null;
@@ -1748,6 +1752,7 @@ export interface components {
              * @description The body's size in bytes.
              */
             size_bytes: number;
+            /** @description Where the rule comes from. */
             source: components["schemas"]["RuleSource"];
             /**
              * Format: int32
@@ -2013,44 +2018,24 @@ export interface components {
         };
         /** @description A rule that does not reach the agent, with the reason. */
         Excluded: {
-            rule: components["schemas"]["Attribution"];
-        } & ({
-            agent_disciplines: string[];
-            /** @constant */
-            reason: "discipline";
-        } | {
-            /** @constant */
-            reason: "team";
-        } | {
-            /** @constant */
-            reason: "role";
-        } | {
+            /** @description With `discipline`: the agent's tags. */
+            agent_disciplines?: string[] | null;
+            /** @description With `replaced` and `switched_off`: the narrower owner whose rule does it. */
+            by?: components["schemas"]["OwnerType"] | null;
+            /** @description With `invalid_selector`: why the selector cannot be evaluated. */
+            error?: string | null;
+            /** @description With `label`: the issue's labels. Absent when there is no issue. */
             issue_labels?: string[] | null;
-            /** @constant */
-            reason: "label";
-        } | {
-            by: components["schemas"]["OwnerType"];
-            /** @constant */
-            reason: "replaced";
-        } | {
-            by: components["schemas"]["OwnerType"];
-            /** @constant */
-            reason: "switched_off";
-        } | {
-            /** @constant */
-            reason: "disabled";
-        } | {
-            error: string;
-            /** @constant */
-            reason: "invalid_selector";
-        } | {
-            /** Format: uint */
-            limit_bytes: number;
-            /** @constant */
-            reason: "too_large";
-            /** Format: uint */
-            size_bytes: number;
-        });
+            /**
+             * Format: uint
+             * @description With `too_large`: the largest body allowed, in bytes.
+             */
+            limit_bytes?: number | null;
+            /** @description Why it does not reach the agent. */
+            reason: components["schemas"]["Reason"];
+            /** @description The rule. */
+            rule: components["schemas"]["Attribution"];
+        };
         /** @description How much of a repository is fetched. */
         FetchShape: "full" | "blobless" | "shallow";
         /** @description How a repository is reached. */
@@ -2726,6 +2711,8 @@ export interface components {
         };
         /** @description Why the team does what it does next. */
         QueueState: "running" | "held" | "ready" | "idle";
+        /** @description Why a rule does not reach the agent. */
+        Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large";
         /** @description Which way a relation points, as seen from the issue that lists it. */
         RelationDirection: "blocks" | "blocked_by" | "relates";
         /** @description How two issues relate. */

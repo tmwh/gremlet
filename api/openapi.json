@@ -754,7 +754,8 @@
             "description": "The broader owner whose rule with the same key this one replaces."
           },
           "rule": {
-            "$ref": "#/components/schemas/Attribution"
+            "$ref": "#/components/schemas/Attribution",
+            "description": "The rule."
           }
         },
         "required": [
@@ -979,17 +980,20 @@
         "description": "Which rule a line of the explanation is about.",
         "properties": {
           "key": {
+            "description": "The rule's key.",
             "type": "string"
           },
           "kind": {
-            "$ref": "#/components/schemas/ContextKind"
+            "$ref": "#/components/schemas/ContextKind",
+            "description": "A rule or a memory entry."
           },
           "load_mode": {
             "$ref": "#/components/schemas/LoadMode",
             "description": "The load mode the rule is stored with."
           },
           "owner": {
-            "$ref": "#/components/schemas/OwnerType"
+            "$ref": "#/components/schemas/OwnerType",
+            "description": "Who owns the rule."
           },
           "rule_id": {
             "anyOf": [
@@ -1012,7 +1016,8 @@
             "type": "integer"
           },
           "source": {
-            "$ref": "#/components/schemas/RuleSource"
+            "$ref": "#/components/schemas/RuleSource",
+            "description": "Where the rule comes from."
           },
           "version": {
             "description": "The rule's version the compiler read.",
@@ -1754,172 +1759,66 @@
       },
       "Excluded": {
         "description": "A rule that does not reach the agent, with the reason.",
-        "oneOf": [
-          {
-            "description": "The agent carries none of the rule's discipline tags; these are the agent's.",
-            "properties": {
-              "agent_disciplines": {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "reason": {
-                "const": "discipline",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason",
-              "agent_disciplines"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The rule names other teams.",
-            "properties": {
-              "reason": {
-                "const": "team",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The rule names other roles.",
-            "properties": {
-              "reason": {
-                "const": "role",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The issue has none of the rule's labels, or there is no issue.",
-            "properties": {
-              "issue_labels": {
-                "items": {
-                  "type": "string"
-                },
-                "type": [
-                  "array",
-                  "null"
-                ]
-              },
-              "reason": {
-                "const": "label",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "A narrower owner's rule with the same key replaces it.",
-            "properties": {
-              "by": {
-                "$ref": "#/components/schemas/OwnerType"
-              },
-              "reason": {
-                "const": "replaced",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason",
-              "by"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "A narrower owner switched it off with a rule of the same key.",
-            "properties": {
-              "by": {
-                "$ref": "#/components/schemas/OwnerType"
-              },
-              "reason": {
-                "const": "switched_off",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason",
-              "by"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The rule itself is switched off; it only switches off broader rules with its key.",
-            "properties": {
-              "reason": {
-                "const": "disabled",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The selector cannot be evaluated, so the rule reaches no agent.",
-            "properties": {
-              "error": {
-                "type": "string"
-              },
-              "reason": {
-                "const": "invalid_selector",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason",
-              "error"
-            ],
-            "type": "object"
-          },
-          {
-            "description": "The body is over the size limit; it is never truncated.",
-            "properties": {
-              "limit_bytes": {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
-              },
-              "reason": {
-                "const": "too_large",
-                "type": "string"
-              },
-              "size_bytes": {
-                "format": "uint",
-                "minimum": 0,
-                "type": "integer"
-              }
-            },
-            "required": [
-              "reason",
-              "size_bytes",
-              "limit_bytes"
-            ],
-            "type": "object"
-          }
-        ],
         "properties": {
+          "agent_disciplines": {
+            "description": "With `discipline`: the agent's tags.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `replaced` and `switched_off`: the narrower owner whose rule does it."
+          },
+          "error": {
+            "description": "With `invalid_selector`: why the selector cannot be evaluated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_labels": {
+            "description": "With `label`: the issue's labels. Absent when there is no issue.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "limit_bytes": {
+            "description": "With `too_large`: the largest body allowed, in bytes.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/Reason",
+            "description": "Why it does not reach the agent."
+          },
           "rule": {
-            "$ref": "#/components/schemas/Attribution"
+            "$ref": "#/components/schemas/Attribution",
+            "description": "The rule."
           }
         },
         "required": [
-          "rule"
+          "rule",
+          "reason"
         ],
         "type": "object"
       },
@@ -3967,6 +3866,56 @@
           {
             "const": "idle",
             "description": "Nothing waits for the team.",
+            "type": "string"
+          }
+        ]
+      },
+      "Reason": {
+        "description": "Why a rule does not reach the agent.",
+        "oneOf": [
+          {
+            "const": "discipline",
+            "description": "The agent carries none of the rule's discipline tags.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "The rule names other teams.",
+            "type": "string"
+          },
+          {
+            "const": "role",
+            "description": "The rule names other roles.",
+            "type": "string"
+          },
+          {
+            "const": "label",
+            "description": "The issue has none of the rule's labels, or there is no issue.",
+            "type": "string"
+          },
+          {
+            "const": "replaced",
+            "description": "A narrower owner's rule with the same key replaces it.",
+            "type": "string"
+          },
+          {
+            "const": "switched_off",
+            "description": "A narrower owner switched it off with a rule of the same key.",
+            "type": "string"
+          },
+          {
+            "const": "disabled",
+            "description": "The rule itself is switched off; it only switches off broader rules with its key.",
+            "type": "string"
+          },
+          {
+            "const": "invalid_selector",
+            "description": "The selector cannot be evaluated, so the rule reaches no agent.",
+            "type": "string"
+          },
+          {
+            "const": "too_large",
+            "description": "The body is over the size limit; it is never truncated.",
             "type": "string"
           }
         ]
