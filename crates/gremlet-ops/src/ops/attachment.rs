@@ -1,0 +1,317 @@
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use gremlet_core::blob::BlobHash;
+use gremlet_core::id::{AgentId, AttachmentId, CommentId, IssueId, MemberId};
+use gremlet_core::principal::Principal;
+use gremlet_core::timestamp::Timestamp;
+use gremlet_core::{Error, Result};
+use gremlet_db::{AttachmentRow, NewAttachment};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use super::issue::find_row;
+use super::structure::{decode_cursor, encode_cursor, required};
+use super::worker::limit;
+use crate::blobs::BlobServiceError;
+use crate::operation::{
+    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
+    OperationDef,
+};
+use crate::platform::internal;
+
+/// The largest file one attachment can hold.
+pub const ATTACHMENT_MAX_BYTES: usize = 10 * 1024 * 1024;
+
+/// A file attached to an issue or to one of its comments.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Attachment {
+    /// The attachment's identifier.
+    pub id: AttachmentId,
+    /// The issue it is on.
+    pub issue_id: IssueId,
+    /// The comment it belongs to. Null when it is attached to the issue itself.
+    pub comment_id: Option<CommentId>,
+    /// The file's name, as the uploader gave it.
+    pub filename: String,
+    /// The file's media type, as the uploader gave it, for example `image/png`.
+    pub media_type: String,
+    /// The size in bytes.
+    pub size: i64,
+    /// The SHA-256 of the content, as 64 lowercase hexadecimal digits.
+    pub sha256: String,
+    /// The member who attached it. Null for an agent's attachment.
+    pub uploaded_by_member_id: Option<MemberId>,
+    /// The agent who attached it. Null for a member's attachment.
+    pub uploaded_by_agent_id: Option<AgentId>,
+    /// When it was attached.
+    pub created_at: Timestamp,
+}
+
+impl Attachment {
+    fn from_row(row: AttachmentRow) -> Result<Self> {
+        let hash: [u8; 32] = row
+            .blob_hash
+            .as_slice()
+            .try_into()
+            .map_err(|_| internal("a stored content hash is not 32 bytes"))?;
+        Ok(Self {
+            id: AttachmentId::from_uuid(row.id),
+            issue_id: IssueId::from_uuid(row.issue_id),
+            comment_id: row.comment_id.map(CommentId::from_uuid),
+            filename: row.filename,
+            media_type: row.media_type,
+            size: row.size,
+            sha256: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
+            uploaded_by_member_id: row.uploaded_by_member_id.map(MemberId::from_uuid),
+            uploaded_by_agent_id: row.uploaded_by_agent_id.map(AgentId::from_uuid),
+            created_at: row.created_at.into(),
+        })
+    }
+}
+
+fn storage(error: BlobServiceError) -> Error {
+    internal(error)
+}
+
+/// A new attachment.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AttachmentAddInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// A comment of this issue to attach the file to. Omit to attach it to the issue.
+    pub comment_id: Option<CommentId>,
+    /// The file's name, 1 to 255 characters, without a path.
+    pub filename: String,
+    /// The file's media type, for example `image/png`, 1 to 255 characters.
+    pub media_type: String,
+    /// The file's content, base64 encoded (standard alphabet). At most 10 MiB decoded.
+    pub content_base64: String,
+}
+
+pub struct AttachmentAdd;
+
+impl Operation for AttachmentAdd {
+    type Input = AttachmentAddInput;
+    type Output = Attachment;
+
+    const DEF: OperationDef = OperationDef {
+        name: "attachment.add",
+        summary: "Attach a file to an issue or a comment",
+        description: "Stores a file of at most 10 MiB and attaches it to an issue, or to one of \
+            its comments with comment_id. The content travels base64 encoded. Identical files \
+            are stored once per organization. Images and other files show on the issue.",
+        http: HttpBinding::post("/v1/issues/{issue}/attachments").created(),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "filename": "note.txt", "media_type": "text/plain", "content_base64": "UmV0cnkgbGltaXQ6IDM="}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let filename = required("filename", &input.filename, 255)?;
+        if filename.contains(['/', '\\']) || filename.chars().any(char::is_control) {
+            return Err(Error::invalid_input(
+                "filename must be a file name, without a path",
+            ));
+        }
+        let media_type = required("media_type", &input.media_type, 255)?;
+        if input.content_base64.len() > ATTACHMENT_MAX_BYTES.div_ceil(3) * 4 {
+            return Err(Error::invalid_input("the file is larger than 10 MiB"));
+        }
+        let bytes = STANDARD
+            .decode(input.content_base64.as_bytes())
+            .map_err(|_| Error::invalid_input("content_base64 is not valid base64"))?;
+        if bytes.is_empty() || bytes.len() > ATTACHMENT_MAX_BYTES {
+            return Err(Error::invalid_input(
+                "the file must have between 1 byte and 10 MiB",
+            ));
+        }
+        let row = find_row(cx, &input.issue).await?;
+        if let Some(comment_id) = input.comment_id {
+            let on_issue = cx
+                .tenant()
+                .get_comment(comment_id.uuid())
+                .await
+                .map_err(internal)?
+                .is_some_and(|comment| comment.issue_id == row.id);
+            if !on_issue {
+                return Err(Error::not_found("this issue has no such comment"));
+            }
+        }
+        let Principal::Member {
+            org_id, member_id, ..
+        } = *cx.principal();
+        let size = i64::try_from(bytes.len()).map_err(internal)?;
+        let hash = BlobHash::digest(&bytes);
+        cx.blobs()?
+            .put(org_id, hash, bytes.into())
+            .await
+            .map_err(storage)?;
+        let stored = cx
+            .tenant()
+            .insert_attachment(&NewAttachment {
+                id: AttachmentId::new().uuid(),
+                issue_id: row.id,
+                comment_id: input.comment_id.map(CommentId::uuid),
+                blob_hash: hash,
+                filename,
+                media_type,
+                size,
+                uploaded_by_member_id: member_id.uuid(),
+            })
+            .await
+            .map_err(internal)?;
+        let attachment = Attachment::from_row(stored)?;
+        cx.changed(Change::new(
+            "attachment",
+            attachment.id.uuid(),
+            ChangeKind::Created,
+            attachment.id.to_string(),
+            &attachment,
+        )?);
+        Ok(attachment)
+    }
+}
+
+/// Which attachments to list.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AttachmentListInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// How many to return, 1 to 100. Defaults to 50.
+    pub limit: Option<u32>,
+    /// The next_cursor of the previous page.
+    pub cursor: Option<String>,
+}
+
+/// One page of attachments, oldest first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AttachmentPage {
+    /// The attachments on this page.
+    pub items: Vec<Attachment>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+pub struct AttachmentList;
+
+impl Operation for AttachmentList {
+    type Input = AttachmentListInput;
+    type Output = AttachmentPage;
+
+    const DEF: OperationDef = OperationDef {
+        name: "attachment.list",
+        summary: "List an issue's attachments",
+        description: "Lists the files attached to an issue and to its comments, oldest first, \
+            without their content. Pages with next_cursor.",
+        http: HttpBinding::get("/v1/issues/{issue}/attachments"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "limit": 20}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let limit = limit(input.limit)?;
+        let after = input
+            .cursor
+            .as_deref()
+            .map(decode_cursor::<AttachmentId>)
+            .transpose()?;
+        let row = find_row(cx, &input.issue).await?;
+        let mut rows = cx
+            .tenant()
+            .list_attachments(row.id, after.map(AttachmentId::uuid), i64::from(limit) + 1)
+            .await
+            .map_err(internal)?;
+        let more = rows.len() > limit as usize;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| encode_cursor(AttachmentId::from_uuid(row.id)));
+        Ok(AttachmentPage {
+            items: rows
+                .into_iter()
+                .map(Attachment::from_row)
+                .collect::<Result<_>>()?,
+            next_cursor,
+        })
+    }
+}
+
+/// Which attachment to read.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AttachmentReadInput {
+    /// The attachment's identifier.
+    pub attachment_id: AttachmentId,
+}
+
+/// An attachment with its content.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AttachmentContent {
+    /// The attachment.
+    pub attachment: Attachment,
+    /// The file's content, base64 encoded.
+    pub content_base64: String,
+}
+
+pub struct AttachmentRead;
+
+impl Operation for AttachmentRead {
+    type Input = AttachmentReadInput;
+    type Output = AttachmentContent;
+
+    const DEF: OperationDef = OperationDef {
+        name: "attachment.read",
+        summary: "Read an attachment's content",
+        description: "Returns an attachment with its content, base64 encoded, to any member who \
+            can see its issue. The content is checked against its hash on the way out.",
+        http: HttpBinding::get("/v1/attachments/{attachment_id}"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: Exposure::ALL,
+        example: r#"{"attachment_id": "att_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let not_found = || Error::not_found("no attachment has this id");
+        let row = cx
+            .tenant()
+            .get_attachment(input.attachment_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(not_found)?;
+        find_row(cx, &IssueId::from_uuid(row.issue_id).to_string())
+            .await
+            .map_err(|_| not_found())?;
+        let attachment = Attachment::from_row(row)?;
+        let hash = attachment.sha256.parse::<BlobHash>().map_err(internal)?;
+        let Principal::Member { org_id, .. } = *cx.principal();
+        let bytes = cx
+            .blobs()?
+            .get(org_id, hash)
+            .await
+            .map_err(storage)?
+            .ok_or_else(|| internal("an attachment's content is missing from the store"))?;
+        Ok(AttachmentContent {
+            attachment,
+            content_base64: STANDARD.encode(bytes),
+        })
+    }
+}

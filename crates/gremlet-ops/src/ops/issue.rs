@@ -228,7 +228,7 @@ async fn hydrate(cx: &mut Cx, rows: Vec<IssueRow>) -> Result<Vec<Issue>> {
 }
 
 /// An issue the caller may see, by identifier or by any key it has had.
-async fn find_row(cx: &mut Cx, reference: &str) -> Result<IssueRow> {
+pub(super) async fn find_row(cx: &mut Cx, reference: &str) -> Result<IssueRow> {
     let reference = reference.trim();
     let not_found = || Error::not_found("no issue has this id or key");
     let id = if reference.starts_with("iss_") {

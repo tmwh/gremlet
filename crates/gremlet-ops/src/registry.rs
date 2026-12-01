@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::blobs::BlobService;
 use crate::operation::{Change, Cx, Decision, Effect, HttpMethod, Operation, OperationDef};
 use crate::platform::internal;
 
@@ -132,6 +133,9 @@ impl Registry {
             .with::<crate::ops::CommentList>()
             .with::<crate::ops::CommentUpdate>()
             .with::<crate::ops::CommentCancel>()
+            .with::<crate::ops::AttachmentAdd>()
+            .with::<crate::ops::AttachmentList>()
+            .with::<crate::ops::AttachmentRead>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerList>()
             .with::<crate::ops::EnrollmentTokenCreate>()
@@ -210,6 +214,7 @@ impl Registry {
         via: Via,
         name: &str,
         input: Value,
+        blobs: Option<&BlobService>,
     ) -> Result<Value> {
         let entry = self.entry(name)?;
         let def = entry.def();
@@ -221,12 +226,14 @@ impl Registry {
             principal,
             tenant,
             changes: Vec::new(),
+            blobs: blobs.cloned(),
         };
         let outcome = entry.run(&mut cx, input).await?;
         let Cx {
             principal,
             mut tenant,
             changes,
+            ..
         } = cx;
         let result = match outcome {
             Outcome::Denied(reason) => {

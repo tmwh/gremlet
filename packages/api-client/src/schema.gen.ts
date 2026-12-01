@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read an attachment's content
+         * @description Returns an attachment with its content, base64 encoded, to any member who can see its issue. The content is checked against its hash on the way out.
+         */
+        get: operations["attachment_read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/comments/{comment_id}/cancel": {
         parameters: {
             query?: never;
@@ -206,6 +226,30 @@ export interface paths {
          * @description Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time.
          */
         post: operations["issue_assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List an issue's attachments
+         * @description Lists the files attached to an issue and to its comments, oldest first, without their content. Pages with next_cursor.
+         */
+        get: operations["attachment_list"];
+        put?: never;
+        /**
+         * Attach a file to an issue or a comment
+         * @description Stores a file of at most 10 MiB and attaches it to an issue, or to one of its comments with comment_id. The content travels base64 encoded. Identical files are stored once per organization. Images and other files show on the issue.
+         */
+        post: operations["attachment_add"];
         delete?: never;
         options?: never;
         head?: never;
@@ -913,6 +957,84 @@ export interface components {
             role_description?: string | null;
             /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
             tools?: string[] | null;
+        };
+        /** @description A file attached to an issue or to one of its comments. */
+        Attachment: {
+            /** @description The comment it belongs to. Null when it is attached to the issue itself. */
+            comment_id?: components["schemas"]["CommentId"] | null;
+            /**
+             * Format: date-time
+             * @description When it was attached.
+             */
+            created_at: string;
+            /** @description The file's name, as the uploader gave it. */
+            filename: string;
+            /** @description The attachment's identifier. */
+            id: components["schemas"]["AttachmentId"];
+            /** @description The issue it is on. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The file's media type, as the uploader gave it, for example `image/png`. */
+            media_type: string;
+            /** @description The SHA-256 of the content, as 64 lowercase hexadecimal digits. */
+            sha256: string;
+            /**
+             * Format: int64
+             * @description The size in bytes.
+             */
+            size: number;
+            /** @description The agent who attached it. Null for a member's attachment. */
+            uploaded_by_agent_id?: components["schemas"]["AgentId"] | null;
+            /** @description The member who attached it. Null for an agent's attachment. */
+            uploaded_by_member_id?: components["schemas"]["MemberId"] | null;
+        };
+        /** @description A new attachment. */
+        AttachmentAddInput: {
+            /** @description A comment of this issue to attach the file to. Omit to attach it to the issue. */
+            comment_id?: components["schemas"]["CommentId"] | null;
+            /** @description The file's content, base64 encoded (standard alphabet). At most 10 MiB decoded. */
+            content_base64: string;
+            /** @description The file's name, 1 to 255 characters, without a path. */
+            filename: string;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /** @description The file's media type, for example `image/png`, 1 to 255 characters. */
+            media_type: string;
+        };
+        /** @description An attachment with its content. */
+        AttachmentContent: {
+            /** @description The attachment. */
+            attachment: components["schemas"]["Attachment"];
+            /** @description The file's content, base64 encoded. */
+            content_base64: string;
+        };
+        /**
+         * @description An attachment's identifier.
+         * @example att_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        AttachmentId: string;
+        /** @description Which attachments to list. */
+        AttachmentListInput: {
+            /** @description The next_cursor of the previous page. */
+            cursor?: string | null;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /**
+             * Format: uint32
+             * @description How many to return, 1 to 100. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description One page of attachments, oldest first. */
+        AttachmentPage: {
+            /** @description The attachments on this page. */
+            items: components["schemas"]["Attachment"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description Which attachment to read. */
+        AttachmentReadInput: {
+            /** @description The attachment's identifier. */
+            attachment_id: components["schemas"]["AttachmentId"];
         };
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
@@ -2172,6 +2294,33 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    attachment_read: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The attachment's identifier. */
+                attachment_id: components["schemas"]["AttachmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read an attachment's content */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentContent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     comment_cancel: {
         parameters: {
             query?: never;
@@ -2512,6 +2661,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    attachment_list: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description How many to return, 1 to 100. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List an issue's attachments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    attachment_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "content_base64": "UmV0cnkgbGltaXQ6IDM=",
+                 *       "filename": "note.txt",
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "media_type": "text/plain"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description A comment of this issue to attach the file to. Omit to attach it to the issue. */
+                    comment_id?: components["schemas"]["CommentId"] | null;
+                    /** @description The file's content, base64 encoded (standard alphabet). At most 10 MiB decoded. */
+                    content_base64: string;
+                    /** @description The file's name, 1 to 255 characters, without a path. */
+                    filename: string;
+                    /** @description The file's media type, for example `image/png`, 1 to 255 characters. */
+                    media_type: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Attach a file to an issue or a comment */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
                 };
             };
             default: components["responses"]["Problem"];

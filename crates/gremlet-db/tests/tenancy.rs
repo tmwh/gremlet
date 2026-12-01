@@ -9,8 +9,8 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAgent, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken, NewIssue,
-    NewProject, NewProjectRepository, NewTeam, PairingConfirmation, WorkerPlacement,
+    Db, NewAgent, NewAttachment, NewAuditEvent, NewChangeEvent, NewComment, NewEnrollmentToken,
+    NewIssue, NewProject, NewProjectRepository, NewTeam, PairingConfirmation, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -266,6 +266,19 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("comment");
     assert_eq!(comment.mentions, [org.member_id]);
+    tenant
+        .insert_attachment(&NewAttachment {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            comment_id: Some(comment.id),
+            blob_hash: hash,
+            filename: "seed.txt",
+            media_type: "text/plain",
+            size: 4,
+            uploaded_by_member_id: org.member_id,
+        })
+        .await
+        .expect("attachment");
     tenant
         .mark_issue_read(issue.id, org.member_id)
         .await

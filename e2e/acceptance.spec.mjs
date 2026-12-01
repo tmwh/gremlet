@@ -127,6 +127,32 @@ acceptance(
   },
 );
 
+test("smoke/attachment stores a multi-megabyte file on a comment and serves it back", async ({
+  platform,
+}) => {
+  const api = await platform.setup();
+  const issue = await api("/v1/issues", { method: "POST", status: 201, data: { title: "Attach" } });
+  const { comment } = await api(`/v1/issues/${issue.id}/comments`, {
+    method: "POST",
+    status: 201,
+    data: { body: "See the file." },
+  });
+  const content = Buffer.alloc(3 * 1024 * 1024, 7);
+  const attachment = await api(`/v1/issues/${issue.id}/attachments`, {
+    method: "POST",
+    status: 201,
+    data: {
+      comment_id: comment.id,
+      filename: "big.bin",
+      media_type: "application/octet-stream",
+      content_base64: content.toString("base64"),
+    },
+  });
+  expect(attachment).toMatchObject({ comment_id: comment.id, size: content.length });
+  const read = await api(`/v1/attachments/${attachment.id}`);
+  expect(Buffer.from(read.content_base64, "base64").equals(content)).toBe(true);
+});
+
 test("smoke/sign-in signs in and shows a seeded issue", async ({ page, platform }) => {
   const api = await platform.setup();
   const issue = await api("/v1/issues", {

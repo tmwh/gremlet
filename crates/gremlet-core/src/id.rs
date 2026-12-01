@@ -143,6 +143,12 @@ id_type!(
     "A comment's identifier."
 );
 id_type!(
+    /// A file attached to an issue or a comment.
+    AttachmentId,
+    "att",
+    "An attachment's identifier."
+);
+id_type!(
     /// A project: the unit that holds repositories, teams, and issues (section 8.4).
     ProjectId,
     "prj",

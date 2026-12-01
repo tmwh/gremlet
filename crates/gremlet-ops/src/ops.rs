@@ -1,6 +1,7 @@
 //! Every operation definition.
 
 mod agent;
+mod attachment;
 mod enrollment;
 mod issue;
 mod organization;
@@ -10,6 +11,7 @@ mod team;
 mod worker;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
+pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,

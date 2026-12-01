@@ -9,11 +9,12 @@ use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::testing::TestDatabase;
 use time::{Duration, OffsetDateTime};
 
-use crate::{Platform, Registry, new_session_token};
+use crate::{BlobStore, Platform, Registry, new_session_token};
 
 pub struct TestPlatform {
     pub platform: Arc<Platform>,
     database: TestDatabase,
+    _blobs: tempfile::TempDir,
 }
 
 /// An organization with one owner, signed in.
@@ -33,9 +34,14 @@ impl TestPlatform {
 
     pub async fn with_registry(registry: Registry) -> Option<Self> {
         let database = TestDatabase::migrated().await?;
+        let blobs = tempfile::tempdir().expect("a scratch directory for content");
+        let objects = BlobStore::local(blobs.path()).expect("a local content store");
         Some(Self {
-            platform: Arc::new(Platform::new(database.db.clone(), registry)),
+            platform: Arc::new(
+                Platform::new(database.db.clone(), registry).with_blob_store(objects),
+            ),
             database,
+            _blobs: blobs,
         })
     }
 
@@ -279,6 +285,30 @@ impl TestPlatform {
                 .await
                 .expect("a comment is stored");
         }
+        let content: &[u8] = b"Retry limit: 3";
+        let hash = gremlet_core::blob::BlobHash::digest(content);
+        self.platform
+            .blobs()
+            .expect("a content store")
+            .put(org.id, hash, content.to_vec().into())
+            .await
+            .expect("fixture content is stored");
+        let attachment: gremlet_core::id::AttachmentId = format!("att_{}", id("30"))
+            .parse()
+            .expect("an attachment id");
+        tenant
+            .insert_attachment(&gremlet_db::NewAttachment {
+                id: attachment.uuid(),
+                issue_id: first_issue.uuid(),
+                comment_id: None,
+                blob_hash: hash,
+                filename: "retry.txt",
+                media_type: "text/plain",
+                size: i64::try_from(content.len()).expect("a small size"),
+                uploaded_by_member_id: member_id.uuid(),
+            })
+            .await
+            .expect("an attachment is stored");
         tenant.commit().await.expect("commit");
     }
 

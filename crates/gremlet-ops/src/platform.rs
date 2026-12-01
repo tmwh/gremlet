@@ -340,7 +340,7 @@ impl Platform {
     ) -> Result<Value> {
         let output = self
             .registry
-            .call(&self.db, principal, via, name, input)
+            .call(&self.db, principal, via, name, input, self.blobs.as_ref())
             .await?;
         if self
             .registry

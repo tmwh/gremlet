@@ -1,0 +1,138 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, issue_id, comment_id, blob_hash, filename, media_type, size,\n                uploaded_by_member_id, uploaded_by_agent_id, created_at\n            FROM attachment\n            WHERE issue_id = $1 AND ($2::uuid IS NULL OR id > $2)\n            ORDER BY id\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "comment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "comment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "blob_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "blob_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "filename",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "filename"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "media_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "media_type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "size"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "uploaded_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "uploaded_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "uploaded_by_agent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "uploaded_by_agent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "e33a5eec9217562c9d7a0159ecfe15e5cf2d3471cf56031fc2a11bd4995d288c"
+}

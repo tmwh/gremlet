@@ -8,6 +8,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::blobs::BlobService;
+
 /// One action on Gremlet, with one implementation behind every surface.
 pub trait Operation: Send + Sync + 'static {
     type Input: DeserializeOwned + Serialize + JsonSchema + Send;
@@ -233,9 +235,17 @@ pub struct Cx {
     pub(crate) principal: Principal,
     pub(crate) tenant: Tenant,
     pub(crate) changes: Vec<Change>,
+    pub(crate) blobs: Option<BlobService>,
 }
 
 impl Cx {
+    /// The content store, for operations that keep bytes.
+    pub fn blobs(&self) -> Result<&BlobService> {
+        self.blobs
+            .as_ref()
+            .ok_or_else(|| Error::internal("no content store is configured"))
+    }
+
     pub fn principal(&self) -> &Principal {
         &self.principal
     }

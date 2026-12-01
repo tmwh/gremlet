@@ -34,6 +34,9 @@ pub fn health_router(platform: Arc<Platform>) -> Router {
         .with_state(platform)
 }
 
+/// Large enough for an attachment of 10 MiB sent as base64 text in a JSON body.
+const REQUEST_BODY_LIMIT: usize = 14 * 1024 * 1024;
+
 /// The `api` role: the REST API under `/v1` and the embedded web app.
 pub fn router(platform: Arc<Platform>) -> Router {
     let mut router = Router::new();
@@ -88,6 +91,7 @@ pub fn router(platform: Arc<Platform>) -> Router {
         .route("/v1", axum::routing::any(api_not_found))
         .route("/v1/{*rest}", axum::routing::any(api_not_found))
         .fallback(web::serve)
+        .layer(axum::extract::DefaultBodyLimit::max(REQUEST_BODY_LIMIT))
         .layer(axum::middleware::from_fn(cors::desktop_origins))
         .with_state(platform)
 }

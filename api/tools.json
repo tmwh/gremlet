@@ -1116,6 +1116,449 @@
           "mcp_injected",
           "cli"
         ],
+        "gremlet/operation": "attachment.add"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Stores a file of at most 10 MiB and attaches it to an issue, or to one of its comments with comment_id. The content travels base64 encoded. Identical files are stored once per organization. Images and other files show on the issue.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A new attachment.",
+        "properties": {
+          "comment_id": {
+            "description": "A comment of this issue to attach the file to. Omit to attach it to the issue.",
+            "examples": [
+              "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^cmt_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content_base64": {
+            "description": "The file's content, base64 encoded (standard alphabet). At most 10 MiB decoded.",
+            "type": "string"
+          },
+          "filename": {
+            "description": "The file's name, 1 to 255 characters, without a path.",
+            "type": "string"
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The file's media type, for example `image/png`, 1 to 255 characters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue",
+          "filename",
+          "media_type",
+          "content_base64"
+        ],
+        "type": "object"
+      },
+      "name": "attachment_add",
+      "outputSchema": {
+        "description": "A file attached to an issue or to one of its comments.",
+        "properties": {
+          "comment_id": {
+            "description": "The comment it belongs to. Null when it is attached to the issue itself.",
+            "examples": [
+              "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^cmt_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When it was attached.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "filename": {
+            "description": "The file's name, as the uploader gave it.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The attachment's identifier.",
+            "examples": [
+              "att_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^att_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "issue_id": {
+            "description": "The issue it is on.",
+            "examples": [
+              "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^iss_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "media_type": {
+            "description": "The file's media type, as the uploader gave it, for example `image/png`.",
+            "type": "string"
+          },
+          "sha256": {
+            "description": "The SHA-256 of the content, as 64 lowercase hexadecimal digits.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "uploaded_by_agent_id": {
+            "description": "The agent who attached it. Null for a member's attachment.",
+            "examples": [
+              "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^agt_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploaded_by_member_id": {
+            "description": "The member who attached it. Null for an agent's attachment.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "filename",
+          "media_type",
+          "size",
+          "sha256",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "title": "Attach a file to an issue or a comment"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "attachment.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the files attached to an issue and to its comments, oldest first, without their content. Pages with next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which attachments to list.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "name": "attachment_list",
+      "outputSchema": {
+        "description": "One page of attachments, oldest first.",
+        "properties": {
+          "items": {
+            "description": "The attachments on this page.",
+            "items": {
+              "description": "A file attached to an issue or to one of its comments.",
+              "properties": {
+                "comment_id": {
+                  "description": "The comment it belongs to. Null when it is attached to the issue itself.",
+                  "examples": [
+                    "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^cmt_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "description": "When it was attached.",
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "filename": {
+                  "description": "The file's name, as the uploader gave it.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "The attachment's identifier.",
+                  "examples": [
+                    "att_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^att_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "issue_id": {
+                  "description": "The issue it is on.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "media_type": {
+                  "description": "The file's media type, as the uploader gave it, for example `image/png`.",
+                  "type": "string"
+                },
+                "sha256": {
+                  "description": "The SHA-256 of the content, as 64 lowercase hexadecimal digits.",
+                  "type": "string"
+                },
+                "size": {
+                  "description": "The size in bytes.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "uploaded_by_agent_id": {
+                  "description": "The agent who attached it. Null for a member's attachment.",
+                  "examples": [
+                    "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^agt_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "uploaded_by_member_id": {
+                  "description": "The member who attached it. Null for an agent's attachment.",
+                  "examples": [
+                    "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "issue_id",
+                "filename",
+                "media_type",
+                "size",
+                "sha256",
+                "created_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "List an issue's attachments"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "attachment.read"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns an attachment with its content, base64 encoded, to any member who can see its issue. The content is checked against its hash on the way out.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which attachment to read.",
+        "properties": {
+          "attachment_id": {
+            "description": "The attachment's identifier.",
+            "examples": [
+              "att_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^att_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachment_id"
+        ],
+        "type": "object"
+      },
+      "name": "attachment_read",
+      "outputSchema": {
+        "description": "An attachment with its content.",
+        "properties": {
+          "attachment": {
+            "description": "The attachment.",
+            "properties": {
+              "comment_id": {
+                "description": "The comment it belongs to. Null when it is attached to the issue itself.",
+                "examples": [
+                  "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^cmt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "description": "When it was attached.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "filename": {
+                "description": "The file's name, as the uploader gave it.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The attachment's identifier.",
+                "examples": [
+                  "att_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^att_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "issue_id": {
+                "description": "The issue it is on.",
+                "examples": [
+                  "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^iss_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "media_type": {
+                "description": "The file's media type, as the uploader gave it, for example `image/png`.",
+                "type": "string"
+              },
+              "sha256": {
+                "description": "The SHA-256 of the content, as 64 lowercase hexadecimal digits.",
+                "type": "string"
+              },
+              "size": {
+                "description": "The size in bytes.",
+                "format": "int64",
+                "type": "integer"
+              },
+              "uploaded_by_agent_id": {
+                "description": "The agent who attached it. Null for a member's attachment.",
+                "examples": [
+                  "agt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^agt_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "uploaded_by_member_id": {
+                "description": "The member who attached it. Null for an agent's attachment.",
+                "examples": [
+                  "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "issue_id",
+              "filename",
+              "media_type",
+              "size",
+              "sha256",
+              "created_at"
+            ],
+            "type": "object"
+          },
+          "content_base64": {
+            "description": "The file's content, base64 encoded.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachment",
+          "content_base64"
+        ],
+        "type": "object"
+      },
+      "title": "Read an attachment's content"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
         "gremlet/operation": "comment.add"
       },
       "annotations": {
