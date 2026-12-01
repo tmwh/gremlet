@@ -140,6 +140,7 @@ jobs:
         with:
           filters: |
             desktop:
+              - '.github/workflows/ci.yml'
               - 'apps/desktop/**'
               - 'crates/gremlet-worker/**'
 

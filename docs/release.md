@@ -14,11 +14,12 @@ A tag always builds all six binary targets and the desktop bundle.
 Neither dry-run trigger can publish a release, push to GHCR, or request a
 signing identity.
 
-CI on `master` and pull requests uses only Linux runners. When desktop or
-worker paths change, it runs the desktop crate's clippy and mock-runtime
-tests against Linux. This does not check the macOS build, macOS-specific
-code, or the `.app` bundle; the macOS release job runs the same checks on
-Apple Silicon and packages the app. It does not launch the real UI.
+CI on `master` and pull requests uses only Linux runners. When desktop
+paths, worker paths, or the CI workflow change, it runs the desktop crate's
+clippy and mock-runtime tests against Linux. This does not check the macOS
+build, macOS-specific code, or the `.app` bundle; the macOS release job runs
+the same checks on Apple Silicon and packages the app. It does not launch
+the real UI.
 
 The run summary inventories `release-bundle` (the archives, checksums, SBOMs,
 and planned image digest) and `image-multiarch` (the OCI archive). The
