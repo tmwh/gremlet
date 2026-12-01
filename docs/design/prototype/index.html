@@ -403,7 +403,8 @@ button.step:hover { background: var(--muted); }
 .opt { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border-radius: calc(var(--radius) * 0.875); box-shadow: inset 0 0 0 1px var(--border); font-weight: 500; }
 .opt:hover { background: var(--muted); box-shadow: inset 0 0 0 1px var(--input); }
 .opt small { display: block; font-weight: 400; color: var(--muted-foreground); font-size: 12px; }
-.opt > span:last-child { min-width: 0; text-align: left; }
+.opt > span:not(.kbd) { min-width: 0; text-align: left; flex: 1; }
+.opt[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 1px var(--ring); }
 .opt:disabled, .ask .input:disabled { opacity: 0.55; cursor: not-allowed; }
 .ask-p { font-size: 12.5px; color: var(--muted-foreground); }
 .ask-free { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -904,7 +905,7 @@ button.rule:hover { background: var(--muted); }
   .tbl.bud td:first-child .row { flex-wrap: wrap; }
   .tbl.bud td[data-l]::before { content: attr(data-l); color: var(--faint-foreground); font-size: 12px; margin-right: 6px; }
   .setrow.login > .d { order: 2 !important; }
-  .setrow.login > .btn { order: 3; }
+  .setrow.login > .btn, .setrow.login > .lbtns { order: 3; }
   .setrow.login .status { white-space: normal; }
 }
 
@@ -1322,7 +1323,8 @@ var DATA = {
     "mira-mbp": { name: "mira-mbp", kind: "Personal", owner: "mira", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 2, cap: 3, cpu: 46, mem: 58, version: "0.3.1", desktop: true,
       // A worker has at most one login per harness (D67): the one at the harness's standard place for the worker's user (D70).
       // "found" is a login already on the computer that Gremlet does not use until its notice is read.
-      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
+      // oh-my-pi keeps several providers' logins on one machine. One of them is the worker's oh-my-pi login at a time (D28, D67).
+      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", provider: "Anthropic", others: [["OpenAI", "ChatGPT Pro"], ["xAI", "SuperGrok"]], state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
     "tomas-mbp": { name: "tomas-mbp", kind: "Personal", owner: "tomas", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 1, cap: 2, cpu: 12, mem: 41, version: "0.3.1", desktop: true,
       harnesses: [{ name: "Codex CLI", version: "0.98.0", login: { label: "ChatGPT Pro", state: "limited", used: 100, resets: "14:20", seen: "13:44" } }] },
     atlas: { name: "atlas", kind: "Server", owner: null, os: "Ubuntu 26.04 · x64", isolation: "Containers", state: "online", pool: "servers", workspaces: 3, cap: 8, cpu: 21, mem: 33, version: "0.3.1",
@@ -1435,6 +1437,7 @@ var state = {
   logins: {},
   keys: {},
   took: {},
+  ompProvider: {},
   askErr: null,
 };
 var Screens = {};
@@ -3677,7 +3680,22 @@ function loginState(w, h) {
   return base;
 }
 function loginPays(st) { return st === "signed" || st === "limited"; }
-function loginLabel(w, h) { return h.login ? h.login.label : h.name === "Codex CLI" ? "ChatGPT Pro" : "Claude Max"; }
+// The providers of oh-my-pi on a worker: the ones it is signed in to on that machine, then the ones Gremlet can sign it in to.
+var OMP_SIGNS_IN = ["Anthropic", "OpenAI"], OMP_PLANS = { Anthropic: "Claude Max", OpenAI: "ChatGPT Pro", xAI: "SuperGrok" };
+function ompProviders(w) {
+  var h = w.harnesses.filter(function (x) { return x.name === "oh-my-pi"; })[0], l = h && h.login, list = [];
+  if (l) { list.push([l.provider || "Anthropic", l.label, true]); (l.others || []).forEach(function (o) { list.push([o[0], o[1], true]); }); }
+  if (state.ompProvider[w.name] && !list.some(function (x) { return x[0] === state.ompProvider[w.name]; })) list.push([state.ompProvider[w.name], OMP_PLANS[state.ompProvider[w.name]], true]);
+  OMP_SIGNS_IN.forEach(function (p) { if (!list.some(function (x) { return x[0] === p; })) list.push([p, null, false]); });
+  return list;
+}
+function ompInUse(w) { var h = w.harnesses.filter(function (x) { return x.name === "oh-my-pi"; })[0]; return state.ompProvider[w.name] || (h && h.login && h.login.provider) || "Anthropic"; }
+function ompOnMachine(w) { return ompProviders(w).filter(function (x) { return x[2]; }); }
+function sayList(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+function loginLabel(w, h) {
+  if (h.name === "oh-my-pi") { var p = ompInUse(w); return p + " · " + (OMP_PLANS[p] || "subscription"); }
+  return h.login ? h.login.label : h.name === "Codex CLI" ? "ChatGPT Pro" : "Claude Max";
+}
 function workerNeedsSignIn(w) { return w.harnesses.some(function (h) { return !loginPays(loginState(w, h)) && !orgKey(h.name); }); }
 function HarnessLogins(w) {
   var mine = managesLogins(w), shared = !w.owner, first = w.owner ? esc(person(w.owner).name.split(" ")[0]) : "";
@@ -3691,10 +3709,13 @@ function HarnessLogins(w) {
     var signBtn = '<button class="btn btn-outline btn-sm"' + dis + act("dialog", "signin") + ' data-arg2="' + arg + '">Sign in</button>';
     var stopBtn = '<button class="btn btn-outline btn-sm"' + act("dialog", "stop-login") + ' data-arg2="' + arg + '">Stop using</button>';
     var head, btn = "", d = "";
+    var omp = h.name === "oh-my-pi", here = omp ? ompOnMachine(w) : [], others = here.filter(function (x) { return x[0] !== ompInUse(w); }).map(function (x) { return x[0]; });
+    var moved = omp && state.ompProvider[w.name] && state.ompProvider[w.name] !== l.provider;
     if (st === "signed") {
       head = status("done", "Signed in") + label + risk;
-      btn = stopBtn;
-      d = l.used != null ? l.used + "% of the 5-hour window · resets " + l.resets + " (seen " + l.seen + ")." : "Signed in just now. No limit seen yet.";
+      btn = others.length ? '<span class="lbtns"><button class="btn btn-outline btn-sm"' + dis + act("dialog", "signin") + ' data-arg2="' + arg + '|use">Change provider</button>' + stopBtn + "</span>" : stopBtn;
+      d = l.used != null && !moved ? l.used + "% of the 5-hour window · resets " + l.resets + " (seen " + l.seen + ")." : "In use since just now. No limit seen yet.";
+      if (others.length) d += " oh-my-pi is also signed in to " + sayList(others) + " on this computer. Gremlet uses one provider's login at a time.";
       if (h.name === "oh-my-pi" && !shared) d += " oh-my-pi keeps its settings with its login, so this user's own oh-my-pi settings also apply to team sessions here.";
     } else if (st === "limited") {
       head = status("waiting", "Limited until " + l.resets) + label + risk;
@@ -3713,7 +3734,7 @@ function HarnessLogins(w) {
       btn = signBtn;
       d = esc(w.name) + " could not read this login when it last checked. Signing in again settles it." + until;
     } else if (st === "found") {
-      head = status("done", "Signed in on this computer") + label + risk;
+      head = status("done", "Signed in on this computer") + (omp && here.length > 1 ? ' <span class="muted">· ' + sayList(here.map(function (x) { return x[0]; })) + "</span>" : label) + risk;
       btn = forbid ? "" : '<button class="btn btn-outline btn-sm"' + dis + act("dialog", "signin") + ' data-arg2="' + arg + '|use">Use this login</button>';
       d = forbid ? "Gremlet does not use it: this organization forbids subscription logins through unofficial clients." :
         esc(h.name) + " is already signed in for the user this worker runs as. Gremlet uses the login once the notice is read." + until;
@@ -3733,14 +3754,17 @@ function HarnessLogins(w) {
 
 // ---- sign a worker in to a harness: the provider where a harness has several, the notice, then a terminal that runs one command ----
 var NOTICE_VERSION = 3;
-function signCommand(h, provider) { return h === "Claude Code" ? "claude auth login" : h === "oh-my-pi" ? (provider === "OpenAI" ? "omp login openai-codex" : "omp login anthropic") : "codex login --device-auth"; }
+function signCommand(h, provider) { return h === "Claude Code" ? "claude auth login" : h === "oh-my-pi" ? "omp login " + (provider === "OpenAI" ? "openai-codex" : String(provider || "anthropic").toLowerCase()) : "codex login --device-auth"; }
 Dialogs.signin = function (arg) {
   var p = String(arg || "").split("|"), picked = !!p[0];
   var h = picked ? p[0] : state.signHarness || "Codex CLI", wn = p[1] || "atlas", use = p[2] === "use";
   var forKey = h + "|" + wn + "|" + (use ? "use" : "");
   if (state.signFor !== forKey) { state.signFor = forKey; state.signStep = 1; state.signOk = false; state.signErr = false; state.signProvider = p[3] || null; state.signPick = ""; }
   var w = DATA.workers[wn] || DATA.workers.atlas, shared = !w.owner, s = state.signStep || 1, omp = h === "oh-my-pi";
-  var provider = omp ? state.signProvider : h === "Codex CLI" ? "OpenAI" : "Anthropic", plan = provider === "OpenAI" ? "ChatGPT Pro" : "Claude Max";
+  var provider = omp ? state.signProvider : h === "Codex CLI" ? "OpenAI" : "Anthropic", plan = OMP_PLANS[provider] || "Subscription";
+  // For oh-my-pi a provider that is already signed in on the machine is taken into use; any other is signed in through the terminal.
+  var change = omp && use;
+  if (omp && provider) use = ompOnMachine(w).some(function (x) { return x[0] === provider; });
   var noticeName = (omp ? "Risk warning" : "Provider terms") + " · version " + NOTICE_VERSION;
   // The harness and the worker: fixed when the dialog was opened for one, a choice when it was opened from pairing.
   var where = function (notice) {
@@ -3750,13 +3774,16 @@ Dialogs.signin = function (arg) {
   var cmd = signCommand(h, provider), b, f;
   if (s === 1 && omp && !provider) {
     // oh-my-pi signs in to several providers, and each has its own notice: the provider comes first.
-    b = where(false) + '<label for="s-prov" style="font-weight:600">Provider</label><select id="s-prov" class="select"><option value=""' + (state.signPick ? "" : " selected") + " disabled>Choose a provider</option>" + ["Anthropic", "OpenAI"].map(function (x) { return "<option" + (x === state.signPick ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select>" +
-      '<p class="help">' + (use ? "oh-my-pi is signed in on this computer. Choose the provider whose login Gremlet should use." : "oh-my-pi signs in to one provider at a time.") + " Read the provider's notice before " + esc(wn) + " uses a login.</p>";
+    var inUse = loginPays(loginState(w, w.harnesses.filter(function (x) { return x.name === "oh-my-pi"; })[0] || {})) ? ompInUse(w) : null;
+    b = where(false) + '<div class="sec-h" style="margin:4px 0 0" id="s-prov-l">Provider</div><div class="col" style="gap:6px" role="group" aria-labelledby="s-prov-l">' + ompProviders(w).map(function (x) {
+      return '<button class="opt" aria-pressed="' + (state.signPick === x[0]) + '"' + act("sign-pick", x[0]) + "><span>" + x[0] + "<small>" + (x[2] ? "Signed in on this computer" + (x[1] ? " · " + x[1] : "") + (inUse === x[0] ? " · in use now" : "") : "Not signed in here · the terminal signs it in") + "</small></span>" + (state.signPick === x[0] ? icon("check", "sm") : "") + "</button>";
+    }).join("") + "</div>" +
+      '<p class="help">oh-my-pi keeps several providers\' logins. ' + esc(wn) + " uses one of them at a time, and each has its own notice to read first.</p>";
     f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><button class="btn btn-primary"' + (state.signPick ? act("sign-provider") : " disabled") + ">Read the notice</button>";
   } else if (s === 1) {
     b = where(true) +
       (omp ?
-        '<div class="callout bad">' + icon("alert") + "<span><b>oh-my-pi is not " + provider + "'s official client.</b> " + (provider === "OpenAI" ? "With a ChatGPT plan it signs in under Codex CLI's identity, not through OpenAI's program for other tools." : "With a Claude subscription it identifies itself to Anthropic as Claude Code, which Anthropic prohibits and has enforced against.") + " <b>" + provider + " may restrict or ban this account</b>, and that affects every use of it, not only Gremlet. " + (provider === "OpenAI" ? "An OpenAI" : "An Anthropic") + " API key carries none of this.</span></div>" :
+        '<div class="callout bad">' + icon("alert") + "<span><b>oh-my-pi is not " + provider + "'s official client.</b> " + (provider === "OpenAI" ? "With a ChatGPT plan it signs in under Codex CLI's identity, not through OpenAI's program for other tools." : provider === "Anthropic" ? "With a Claude subscription it identifies itself to Anthropic as Claude Code, which Anthropic prohibits and has enforced against." : "It uses your " + provider + " subscription from a client that " + provider + " did not make.") + " <b>" + provider + " may restrict or ban this account</b>, and that affects every use of it, not only Gremlet. " + (/^[AEIOUx]/.test(provider) ? "An " : "A ") + provider + " API key carries none of this.</span></div>" :
         '<div class="callout">' + icon("shield") + "<span><b>" + (h === "Claude Code" ? "Anthropic's terms for Claude subscriptions" : "OpenAI's terms for ChatGPT plans") + ".</b> " + (use ? "This is the login already on this computer, in the unmodified " + esc(h) + "." : "You sign in yourself, into the unmodified " + esc(h) + ".") + " Plan limits assume ordinary, individual use. For heavy unattended use the provider recommends an API key.</span></div>") +
       (shared ? '<div class="callout warn">' + icon("alert") + "<span><b>Every member's teams that run on " + esc(wn) + " will use this login.</b> The provider treats a subscription as one person's. An API key is recommended for shared workers. <a class=\"link\" href=\"" + href("settings/api-keys") + '">Set the organization\'s key instead</a></span></div>' : "") +
       '<p class="muted" style="font-size:12.5px">Gremlet never sees, stores, or moves this login. It lives where ' + esc(h) + " always keeps it on this computer, and it also works outside Gremlet. You are asked again when the notice changes.</p>" +
@@ -3772,14 +3799,14 @@ Dialogs.signin = function (arg) {
     b = '<div class="empty" style="padding:16px 0">' + icon("st-done") + "<h2>" + esc(wn) + " is signed in to " + esc(h) + "</h2><p>" + plan + ". " + (shared ? "Every team that runs on " + esc(wn) + " uses this login for " + esc(h) + " from its next run." : "Runs placed on " + esc(wn) + " use it from their next start.") + " It also works on that computer outside Gremlet.</p></div>";
     f = '<button class="btn btn-primary"' + act("sign-done", h + "|" + wn) + ">Done</button>";
   }
-  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="si-h"><div class="dlg-h"><h2 id="si-h">' + (change && s === 1 ? "Choose the oh-my-pi login " + esc(wn) + " uses" : use ? "Use the " + esc(h) + " login on " + esc(wn) : picked ? "Sign " + esc(wn) + " in to " + esc(h) : "Sign a worker in to a harness") + "</h2>" +
     (use ? "" : '<span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">' + (omp ? "Risk" : "Terms") + "</span>" + icon("right", "sm") + '<span class="' + (s >= 2 ? "on" : "") + '">Sign in</span></span>') + '</div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + f + "</div></div>";
 };
 document.addEventListener("change", function (ev) {
   if (ev.target.id === "s-h") { state.signHarness = ev.target.value; state.signOk = false; state.signProvider = null; state.signPick = ""; render(); }
-  if (ev.target.id === "s-prov") { state.signPick = ev.target.value; render(); }
   if (ev.target.id === "sec-unofficial") { state.unofficial = ev.target.value === "Forbidden" ? "forbidden" : "allowed"; toast(state.unofficial === "forbidden" ? "Forbidden. Such logins are not used for new runs." : "Allowed again. Logins that were signed in are used from the next run."); render(); }
 });
+Actions["sign-pick"] = function (p) { state.signPick = p; };
 Actions["sign-provider"] = function () { state.signProvider = state.signPick; state.signOk = false; };
 Actions["sign-step"] = function (n) { state.signStep = Number(n); state.signErr = false; };
 Actions["sign-ok"] = function (a, el) { state.signOk = el.checked; };
@@ -3789,10 +3816,12 @@ Actions["sign-ack"] = function (arg) {
   state.signErr = false;
   if (p[0] !== "use") { state.signStep = 2; return; }
   state.logins[p[2] + "/" + p[1]] = "signed"; state.dialog = null; state.signOk = false; state.signFor = null;
-  toast("Gremlet now uses the " + p[1] + " login on " + p[2]);
+  if (p[1] === "oh-my-pi") state.ompProvider[p[2]] = state.signProvider;
+  toast("Gremlet now uses the " + p[1] + " login on " + p[2] + (p[1] === "oh-my-pi" ? ", for " + state.signProvider : ""));
 };
 Actions["sign-done"] = function (arg) {
   var p = arg.split("|");
+  if (p[0] === "oh-my-pi") state.ompProvider[p[1]] = state.signProvider;
   state.logins[p[1] + "/" + p[0]] = "signed"; state.dialog = null; state.signStep = 1; state.signOk = false; state.signHarness = null; state.signFor = null; state.moveSigned = true;
   toast(p[1] + " is signed in to " + p[0]);
 };

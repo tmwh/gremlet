@@ -348,7 +348,7 @@ button.rule:hover { background: var(--muted); }
   .tbl.bud td:first-child .row { flex-wrap: wrap; }
   .tbl.bud td[data-l]::before { content: attr(data-l); color: var(--faint-foreground); font-size: 12px; margin-right: 6px; }
   .setrow.login > .d { order: 2 !important; }
-  .setrow.login > .btn { order: 3; }
+  .setrow.login > .btn, .setrow.login > .lbtns { order: 3; }
   .setrow.login .status { white-space: normal; }
 }
 

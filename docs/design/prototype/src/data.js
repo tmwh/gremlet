@@ -85,7 +85,8 @@ var DATA = {
     "mira-mbp": { name: "mira-mbp", kind: "Personal", owner: "mira", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 2, cap: 3, cpu: 46, mem: 58, version: "0.3.1", desktop: true,
       // A worker has at most one login per harness (D67): the one at the harness's standard place for the worker's user (D70).
       // "found" is a login already on the computer that Gremlet does not use until its notice is read.
-      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
+      // oh-my-pi keeps several providers' logins on one machine. One of them is the worker's oh-my-pi login at a time (D28, D67).
+      harnesses: [{ name: "oh-my-pi", version: "0.74.2", login: { label: "Claude Max", provider: "Anthropic", others: [["OpenAI", "ChatGPT Pro"], ["xAI", "SuperGrok"]], state: "signed", used: 62, resets: "16:40", seen: "14:05" } }, { name: "Claude Code", version: "2.1.332", login: { label: "Claude Max", state: "found" } }] },
     "tomas-mbp": { name: "tomas-mbp", kind: "Personal", owner: "tomas", os: "macOS 26 · arm64", isolation: "Worktree", state: "online", pool: "laptops", workspaces: 1, cap: 2, cpu: 12, mem: 41, version: "0.3.1", desktop: true,
       harnesses: [{ name: "Codex CLI", version: "0.98.0", login: { label: "ChatGPT Pro", state: "limited", used: 100, resets: "14:20", seen: "13:44" } }] },
     atlas: { name: "atlas", kind: "Server", owner: null, os: "Ubuntu 26.04 · x64", isolation: "Containers", state: "online", pool: "servers", workspaces: 3, cap: 8, cpu: 21, mem: 33, version: "0.3.1",

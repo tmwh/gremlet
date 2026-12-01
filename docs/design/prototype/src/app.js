@@ -27,6 +27,7 @@ var state = {
   logins: {},
   keys: {},
   took: {},
+  ompProvider: {},
   askErr: null,
 };
 var Screens = {};
