@@ -120,6 +120,7 @@ impl Tenant {
                     $4 = ANY(coalesce((SELECT m.push_kinds FROM member m WHERE m.id = $3),
                         $10::text[]))
                     AND EXISTS (SELECT 1 FROM push_subscription s WHERE s.member_id = $3)
+                WHERE member_reads_issue($3, $5)
                 ON CONFLICT (org_id, member_id, reference) DO NOTHING
                 RETURNING *
             )
@@ -162,7 +163,7 @@ impl Tenant {
             r#"
             WITH changed AS (
                 SELECT * FROM notification
-                WHERE member_id = $1
+                WHERE member_id = $1 AND member_reads_issue(member_id, issue_id)
                   AND ($2::uuid IS NULL OR id < $2)
                   AND (NOT $3 OR read_at IS NULL)
                   AND (NOT $4 OR (action_required AND resolved_at IS NULL))
@@ -199,7 +200,7 @@ impl Tenant {
             SELECT count(*) FILTER (WHERE read_at IS NULL) AS "unread!",
                 count(*) FILTER (WHERE action_required AND resolved_at IS NULL)
                     AS "action_required!"
-            FROM notification WHERE member_id = $1
+            FROM notification WHERE member_id = $1 AND member_reads_issue(member_id, issue_id)
             "#,
             member_id,
         )
@@ -221,6 +222,7 @@ impl Tenant {
                 UPDATE notification
                 SET read_at = CASE WHEN $3 THEN clock_timestamp() END
                 WHERE member_id = $1 AND id = ANY($2) AND (read_at IS NULL) = $3
+                  AND member_reads_issue(member_id, issue_id)
                 RETURNING *
             )
             SELECT n.id AS "id!", n.member_id AS "member_id!", n.kind AS "kind!", n.issue_id,
@@ -256,6 +258,7 @@ impl Tenant {
                 UPDATE notification
                 SET read_at = clock_timestamp()
                 WHERE member_id = $1 AND read_at IS NULL
+                  AND member_reads_issue(member_id, issue_id)
                   AND ($2::uuid IS NULL OR issue_id = $2)
                   AND ($3::timestamptz IS NULL OR created_at <= $3)
                 RETURNING *
@@ -300,6 +303,7 @@ impl Tenant {
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
+            WHERE member_reads_issue(n.member_id, n.issue_id)
             "#,
             reference,
         )
@@ -331,6 +335,7 @@ impl Tenant {
             FROM changed n
             LEFT JOIN issue i ON i.id = n.issue_id
             LEFT JOIN project p ON p.id = i.project_id
+            WHERE member_reads_issue(n.member_id, n.issue_id)
             "#,
             issue_id,
             kinds,
@@ -361,8 +366,8 @@ impl Tenant {
         .map(drop)
     }
 
-    /// Records a subscription. Registering an endpoint again keeps its id, moves it to this
-    /// member, takes the new keys, and clears its failures.
+    /// Records a subscription. Registering an endpoint again keeps its id, takes the new keys,
+    /// and clears its failures; the caller removes another member's registration first.
     pub async fn upsert_push_subscription(
         &mut self,
         new: &NewPushSubscription<'_>,
@@ -403,6 +408,23 @@ impl Tenant {
             member_id,
         )
         .fetch_all(self.conn())
+        .await
+    }
+
+    /// The subscription registered at `endpoint`, whoever it is.
+    pub async fn push_subscription_at(
+        &mut self,
+        endpoint: &str,
+    ) -> Result<Option<PushSubscriptionRow>, Error> {
+        sqlx::query_as!(
+            PushSubscriptionRow,
+            r#"
+            SELECT id, member_id, device, created_at, last_success_at, failed_count
+            FROM push_subscription WHERE endpoint = $1
+            "#,
+            endpoint,
+        )
+        .fetch_optional(self.conn())
         .await
     }
 
@@ -451,7 +473,8 @@ impl Tenant {
             JOIN push_subscription s ON s.member_id = c.member_id
             LEFT JOIN issue i ON i.id = c.issue_id
             LEFT JOIN project p ON p.id = i.project_id
-            WHERE s.retry_after IS NULL OR s.retry_after <= now()
+            WHERE (s.retry_after IS NULL OR s.retry_after <= now())
+              AND member_reads_issue(c.member_id, c.issue_id)
             ORDER BY c.id, s.id
             "#,
             limit,

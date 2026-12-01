@@ -1,5 +1,6 @@
 //! Domain types, identifiers, errors, and the permission model. No I/O.
 
+pub mod address;
 pub mod blob;
 pub mod build_info;
 pub mod context;

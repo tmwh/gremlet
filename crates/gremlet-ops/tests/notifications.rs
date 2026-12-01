@@ -166,6 +166,44 @@ impl World {
         )
     }
 
+    /// An issue for the team that `who` is responsible for, and the run the orchestrator starts.
+    async fn run_for(&self, who: &Principal, title: &str) -> Run {
+        let issue = self
+            .ok(
+                "issue.create",
+                json!({ "title": title, "project_id": self.project, "assignee_team_id": self.team }),
+            )
+            .await;
+        self.ok(
+            "issue.update",
+            json!({ "issue": issue["id"], "responsible_member_id": who.member_id() }),
+        )
+        .await;
+        self.orchestrate().await;
+        let issue: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+        let runs = self.ok("run.list", json!({ "issue": issue })).await;
+        Run {
+            issue,
+            run: runs["items"][0]["id"].as_str().unwrap().parse().unwrap(),
+        }
+    }
+
+    /// The pushes waiting to be sent, by subscription, taken so they are not sent.
+    async fn take_pushes(&self) -> Vec<PushSubscriptionId> {
+        let mut tenant = self
+            .test
+            .database()
+            .begin_tenant(self.org.id.uuid())
+            .await
+            .unwrap();
+        let taken = tenant.claim_push_deliveries(100).await.unwrap();
+        tenant.commit().await.unwrap();
+        taken
+            .into_iter()
+            .map(|delivery| PushSubscriptionId::from_uuid(delivery.subscription_id))
+            .collect()
+    }
+
     /// A subscription of `who` at `endpoint`, which may be plain http for the fake.
     async fn subscribe(
         &self,
@@ -401,6 +439,247 @@ async fn us_21_1_the_inbox_lists_what_the_member_may_answer_with_read_state_per_
     assert_eq!(next["items"][0]["id"], all[2]["id"]);
 }
 
+/// A card shows what its issue holds, so a member gets cards only about issues they may read:
+/// a project turned private takes its cards out of a member's inbox, badge, and pushes, and
+/// nothing is raised for them while it stays private, not even an agent's mention.
+#[tokio::test]
+async fn a_member_gets_no_card_about_an_issue_they_may_not_read() {
+    let Some(w) = world(PushSettings::default()).await else {
+        return;
+    };
+    let mia = w.member("mia").await;
+    let phone = w
+        .subscribe(&mia, "http://push.invalid/mia", &BrowserKeys::new())
+        .await;
+
+    let failed = w.run_for(&mia, "Price the offer").await;
+    w.report(&failed, RunReport::Running).await;
+    w.report(
+        &failed,
+        RunReport::Ended {
+            failure: Some("offer price 41.5M rejected by the board".to_owned()),
+            note: None,
+        },
+    )
+    .await;
+    let asked = w.run_for(&mia, "Draft the letter").await;
+    w.tool(
+        &asked,
+        "q-1",
+        "ask_question",
+        json!({ "prompt": "Which tone for the board?" }),
+    )
+    .await;
+    w.report(
+        &asked,
+        RunReport::Ended {
+            failure: None,
+            note: None,
+        },
+    )
+    .await;
+    let owners = w.run("Write the board memo").await;
+    w.tool(
+        &owners,
+        "c-1",
+        "comment_add",
+        json!({ "issue": owners.issue, "body": "Mia, the board wants 41.5M", "mentions": [mia.member_id()] }),
+    )
+    .await;
+    let before = kinds(&w.inbox(&mia, "all").await)
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    assert!(before.contains(&"run_failed".to_owned()), "{before:?}");
+    assert!(before.contains(&"ask".to_owned()), "{before:?}");
+    assert!(before.contains(&"mention".to_owned()), "{before:?}");
+
+    w.ok(
+        "project.update",
+        json!({ "project_id": w.project, "visibility": "private" }),
+    )
+    .await;
+    assert!(
+        w.inbox(&mia, "all").await.is_empty(),
+        "the issues are private"
+    );
+    assert_eq!(w.count(&mia).await, (0, 0), "and so is the badge");
+    assert!(
+        !w.take_pushes().await.contains(&phone),
+        "nothing about them reaches mia's phone"
+    );
+    let marked = w.call(&mia, "notification.mark_all_read", json!({})).await;
+    assert_eq!(marked["updated"], 0, "nor is anything marked for her");
+    w.tool(
+        &owners,
+        "c-2",
+        "comment_add",
+        json!({ "issue": owners.issue, "body": "Mia, it is 42M now", "mentions": [mia.member_id()] }),
+    )
+    .await;
+
+    w.ok(
+        "project.update",
+        json!({ "project_id": w.project, "visibility": "organization" }),
+    )
+    .await;
+    let after = kinds(&w.inbox(&mia, "all").await)
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        after, before,
+        "the cards come back with the access, and none was raised while the project was private"
+    );
+}
+
+/// A push endpoint is the push service's: one at a loopback, private, link-local, or reserved
+/// address is refused, however it is written; a member registers at most 30; and an endpoint
+/// another member registers again leaves the first member's devices, which they see.
+#[tokio::test]
+async fn push_endpoints_are_push_services_and_one_members_each() {
+    let Some(w) = world(PushSettings::default()).await else {
+        return;
+    };
+    let colleague = w.member("colleague").await;
+    let keys = BrowserKeys::new();
+    use base64::Engine as _;
+    let b64 = |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+    let at = |endpoint: &str| {
+        json!({ "endpoint": endpoint,
+            "keys": { "p256dh": b64(&keys.p256dh), "auth": b64(&keys.auth) } })
+    };
+    for endpoint in [
+        "https://127.0.0.1:5432/x",
+        "https://169.254.169.254/latest/meta-data",
+        "https://[::ffff:10.0.0.1]/push",
+        "https://[fec0::1]/push",
+        "https://2130706433/push",
+        "https://localhost/push",
+        "https://LOCALHOST./push",
+    ] {
+        let error = w
+            .platform()
+            .call(
+                w.org.principal.clone(),
+                Via::Api,
+                "push_subscription.create",
+                at(endpoint),
+            )
+            .await
+            .expect_err(endpoint);
+        assert_eq!(
+            error.code,
+            gremlet_core::ErrorCode::InvalidInput,
+            "{endpoint}"
+        );
+        assert!(error.to_string().contains("address"), "{endpoint}: {error}");
+    }
+
+    let shared = w
+        .call(
+            &colleague,
+            "push_subscription.create",
+            at("https://push.example.net/push/shared"),
+        )
+        .await;
+    let mine = w
+        .ok(
+            "push_subscription.create",
+            at("https://push.example.net/push/shared"),
+        )
+        .await;
+    assert_ne!(mine["id"], shared["id"], "a new subscription, the owner's");
+    assert!(
+        w.subscriptions(&colleague).await.is_empty(),
+        "it left the colleague's devices"
+    );
+    let shared_id: PushSubscriptionId = shared["id"].as_str().unwrap().parse().unwrap();
+    let told: Vec<String> = sqlx::query_scalar(
+        "SELECT audience FROM change_event
+         WHERE entity_type = 'push_subscription' AND operation = 'deleted' AND entity_id = $1",
+    )
+    .bind(shared_id.uuid())
+    .fetch_all(w.test.database().pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        told,
+        [format!("member:{}", colleague.member_id())],
+        "the colleague's devices list is told"
+    );
+
+    for n in 1..30 {
+        w.ok(
+            "push_subscription.create",
+            at(&format!("https://push.example.net/push/{n}")),
+        )
+        .await;
+    }
+    let error = w
+        .platform()
+        .call(
+            w.org.principal.clone(),
+            Via::Api,
+            "push_subscription.create",
+            at("https://push.example.net/push/31"),
+        )
+        .await
+        .expect_err("over the cap");
+    assert_eq!(error.code, gremlet_core::ErrorCode::Conflict, "{error}");
+    w.ok(
+        "push_subscription.create",
+        at("https://push.example.net/push/1"),
+    )
+    .await;
+}
+
+/// An endpoint stored before the rules, or a name that rebinds to a private address after it was
+/// registered, is refused when the instance connects, however the name is written: the client
+/// connects only to addresses the rules allow, whatever name it asks about.
+#[tokio::test]
+async fn a_push_never_connects_to_a_private_address() {
+    let Some(w) = world(PushSettings::default()).await else {
+        return;
+    };
+    let push = FakePushService::start().await;
+    let port = push.endpoint("x");
+    let port = port
+        .trim_start_matches("http://127.0.0.1:")
+        .trim_end_matches("/x");
+    let owner = w.org.principal.clone();
+    let keys = BrowserKeys::new();
+    for host in [
+        "127.0.0.1",
+        "localhost",
+        "localhost.",
+        "LocalHost.",
+        "ⓛocalhost",
+    ] {
+        w.subscribe(&owner, &format!("http://{host}:{port}/{host}"), &keys)
+            .await;
+    }
+    let run = w.run("Set up the database").await;
+    w.tool(
+        &run,
+        "q-1",
+        "ask_question",
+        json!({ "prompt": "Which database?" }),
+    )
+    .await;
+    w.orchestrate().await;
+    let failed = eventually("every push refused", async || {
+        let subscriptions = w.subscriptions(&owner).await;
+        subscriptions
+            .iter()
+            .all(|subscription| subscription["failed_count"] == 1)
+            .then_some(subscriptions)
+    })
+    .await;
+    assert_eq!(failed.len(), 5);
+    assert!(push.received().is_empty(), "nothing reached the address");
+}
+
 /// A deliverable a team submits asks the responsible member for a review until someone reviews
 /// it, and a review by someone else tells the responsible member what was decided.
 #[tokio::test]
@@ -520,6 +799,7 @@ async fn us_21_2_an_ask_pushes_the_issue_to_the_subscribed_browser() {
     let Some(w) = world(PushSettings {
         subject: "https://gremlet.example.test".to_owned(),
         timeout: Duration::from_secs(5),
+        allow_private: true,
     })
     .await
     else {
@@ -669,6 +949,7 @@ async fn a_push_that_fails_or_hangs_never_blocks_what_raised_it() {
     let timeout = Duration::from_secs(2);
     let Some(w) = world(PushSettings {
         timeout,
+        allow_private: true,
         ..PushSettings::default()
     })
     .await

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            WITH changed AS (\n                UPDATE notification\n                SET read_at = CASE WHEN $3 THEN clock_timestamp() END\n                WHERE member_id = $1 AND id = ANY($2) AND (read_at IS NULL) = $3\n                RETURNING *\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            ORDER BY n.id DESC\n            ",
+  "query": "\n            WITH changed AS (\n                UPDATE notification\n                SET resolved_at = clock_timestamp()\n                WHERE issue_id = $1 AND kind = ANY($2) AND action_required\n                  AND resolved_at IS NULL\n                RETURNING *\n            )\n            SELECT n.id AS \"id!\", n.member_id AS \"member_id!\", n.kind AS \"kind!\", n.issue_id,\n                p.key || '-' || i.number AS \"issue_key?\", i.title AS \"issue_title?\",\n                n.reference AS \"reference!\", n.title AS \"title!\", n.excerpt,\n                n.action_required AS \"action_required!\", n.created_at AS \"created_at!\",\n                n.read_at, n.resolved_at\n            FROM changed n\n            LEFT JOIN issue i ON i.id = n.issue_id\n            LEFT JOIN project p ON p.id = i.project_id\n            WHERE member_reads_issue(n.member_id, n.issue_id)\n            ",
   "describe": {
     "columns": [
       {
@@ -145,8 +145,7 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "UuidArray",
-        "Bool"
+        "TextArray"
       ]
     },
     "nullable": [
@@ -155,7 +154,7 @@
       false,
       true,
       null,
-      false,
+      true,
       false,
       false,
       true,
@@ -165,5 +164,5 @@
       true
     ]
   },
-  "hash": "5e860d89501290543e9c94213733b4310dbd13e3e39c8f7e94eb6c3862890889"
+  "hash": "24976f3375d52ad49df75a215033dd8ee22a52edabfa03620ea2f2273f7fcc48"
 }

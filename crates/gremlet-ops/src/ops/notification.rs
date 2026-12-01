@@ -4,6 +4,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
+use gremlet_core::address::forbidden;
 use gremlet_core::id::{MemberId, NotificationId, PushSubscriptionId};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -556,6 +557,43 @@ fn base64url(name: &str, text: &str, len: usize) -> Result<Vec<u8>> {
 
 pub struct PushSubscriptionCreate;
 
+/// The browsers and devices one member may register.
+const MAX_SUBSCRIPTIONS: usize = 30;
+
+/// Refuses an endpoint at an address the instance does not reach: an address written in the URL,
+/// or one its name resolves to now. A name that does not resolve now is accepted, since every
+/// push resolves it again and connects only where the address rules allow.
+async fn reachable(endpoint: &url::Url) -> Result<()> {
+    let refuse = |kind: &str| {
+        Error::invalid_input(format!(
+            "endpoint is {kind}; register the push service's own https URL"
+        ))
+    };
+    let host = match endpoint.host() {
+        Some(url::Host::Ipv4(ip)) => {
+            return forbidden(ip.into()).map_or(Ok(()), |kind| Err(refuse(kind)));
+        }
+        Some(url::Host::Ipv6(ip)) => {
+            return forbidden(ip.into()).map_or(Ok(()), |kind| Err(refuse(kind)));
+        }
+        Some(url::Host::Domain(host)) => host.to_owned(),
+        None => return Ok(()),
+    };
+    let port = endpoint.port_or_known_default().unwrap_or(443);
+    let lookup = tokio::net::lookup_host((host.as_str(), port));
+    if let Ok(Ok(addrs)) = tokio::time::timeout(LOOKUP_TIMEOUT, lookup).await {
+        for addr in addrs {
+            if let Some(kind) = forbidden(addr.ip()) {
+                return Err(refuse(&format!("a name for {kind}")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// How long registering waits for the endpoint's name to resolve.
+const LOOKUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
 impl Operation for PushSubscriptionCreate {
     type Input = PushSubscriptionCreateInput;
     type Output = PushSubscription;
@@ -566,8 +604,10 @@ impl Operation for PushSubscriptionCreate {
         description: "Registers a browser or device of yours for web push: post what the \
             browser's PushSubscription.toJSON() gives, after subscribing with the key from \
             push.public_key. Registering an endpoint again keeps the subscription, takes the new \
-            keys and label, clears its failures, and makes it yours. Which notifications push is \
-            set by your push rules.",
+            keys and label, and clears its failures; an endpoint another member registered is \
+            removed from their devices and becomes yours. An endpoint at a loopback, private, \
+            link-local, or reserved address is refused, and a member registers at most 30. \
+            Which notifications push is set by your push rules.",
         http: HttpBinding::post("/v1/push-subscriptions").created(),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -603,7 +643,43 @@ impl Operation for PushSubscriptionCreate {
         if device.is_some_and(|device| device.chars().count() > 100) {
             return Err(Error::invalid_input("device is at most 100 characters"));
         }
+        if !cx.push.allows_private() {
+            reachable(&parsed).await?;
+        }
         let member = member(cx);
+        let registered = cx
+            .tenant()
+            .push_subscription_at(endpoint)
+            .await
+            .map_err(internal)?;
+        match registered {
+            Some(row) if row.member_id == member.uuid() => {}
+            registered => {
+                if let Some(row) = registered {
+                    let before = MemberId::from_uuid(row.member_id);
+                    if let Some(row) = cx
+                        .tenant()
+                        .delete_push_subscription(row.member_id, row.id)
+                        .await
+                        .map_err(internal)?
+                    {
+                        PushSubscription::from_row(row).changed(cx, before, ChangeKind::Deleted)?;
+                    }
+                }
+                let held = cx
+                    .tenant()
+                    .push_subscriptions(member.uuid())
+                    .await
+                    .map_err(internal)?
+                    .len();
+                if held >= MAX_SUBSCRIPTIONS {
+                    return Err(Error::conflict(format!(
+                        "you have {MAX_SUBSCRIPTIONS} browsers and devices registered for push; \
+                         remove one with push_subscription.delete first"
+                    )));
+                }
+            }
+        }
         let row = cx
             .tenant()
             .upsert_push_subscription(&NewPushSubscription {

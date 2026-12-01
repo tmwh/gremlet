@@ -368,6 +368,9 @@ pub struct PushSettings {
     pub subject: String,
     /// How long a push service has to answer one push.
     pub timeout: Duration,
+    /// Register and push to endpoints at loopback, private, link-local, and reserved
+    /// addresses. Off on every instance; a test with a local push service turns it on.
+    pub allow_private: bool,
 }
 
 impl Default for PushSettings {
@@ -375,6 +378,7 @@ impl Default for PushSettings {
         Self {
             subject: "mailto:admin@localhost".to_owned(),
             timeout: Duration::from_secs(10),
+            allow_private: false,
         }
     }
 }
@@ -425,6 +429,11 @@ impl PushService {
         }
     }
 
+    /// Whether endpoints at private and reserved addresses may be registered and pushed to.
+    pub(crate) fn allows_private(&self) -> bool {
+        self.inner.settings.allow_private
+    }
+
     /// The VAPID public key, base64url, that browsers subscribe with.
     pub async fn public_key(&self) -> Result<String> {
         Ok(self.sender().await?.vapid().public_key_base64())
@@ -439,6 +448,7 @@ impl PushService {
                     vapid,
                     self.inner.settings.subject.clone(),
                     self.inner.settings.timeout,
+                    self.inner.settings.allow_private,
                 )
                 .map_err(internal)?;
                 Ok(Arc::new(sender))

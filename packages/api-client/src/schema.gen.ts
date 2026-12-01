@@ -1711,7 +1711,7 @@ export interface paths {
         put?: never;
         /**
          * Register a browser for web push
-         * @description Registers a browser or device of yours for web push: post what the browser's PushSubscription.toJSON() gives, after subscribing with the key from push.public_key. Registering an endpoint again keeps the subscription, takes the new keys and label, clears its failures, and makes it yours. Which notifications push is set by your push rules.
+         * @description Registers a browser or device of yours for web push: post what the browser's PushSubscription.toJSON() gives, after subscribing with the key from push.public_key. Registering an endpoint again keeps the subscription, takes the new keys and label, and clears its failures; an endpoint another member registered is removed from their devices and becomes yours. An endpoint at a loopback, private, link-local, or reserved address is refused, and a member registers at most 30. Which notifications push is set by your push rules.
          */
         post: operations["push_subscription_create"];
         delete?: never;

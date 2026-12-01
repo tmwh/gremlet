@@ -3,10 +3,13 @@
 //! with the instance's VAPID key (RFC 8292), and posted to the endpoint the browser's push service
 //! gave. Push services see only ciphertext.
 
+use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use gremlet_core::address::forbidden;
 use hkdf::Hkdf;
 use ring::rand::{SecureRandom as _, SystemRandom};
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair as _};
@@ -40,6 +43,8 @@ pub enum WebPushError {
     PayloadTooLarge,
     #[error("the push endpoint is not an absolute http or https URL")]
     InvalidEndpoint,
+    #[error("the push endpoint is {0}, which the instance does not reach")]
+    ForbiddenEndpoint(&'static str),
     #[error("a cryptographic operation failed")]
     Crypto,
     #[error("the push client cannot be built: {0}")]
@@ -281,12 +286,45 @@ pub struct WebPush {
     http: reqwest::Client,
     vapid: VapidKey,
     subject: String,
+    allow_private: bool,
+}
+
+/// Resolves a push service's name and fails when any of its addresses is one the instance does
+/// not reach (`gremlet_core::address`). The client connects only to the addresses it returns,
+/// for whatever form of the name it asks about, so a name that rebinds to a private address
+/// between registration and a push is refused at the push.
+struct CheckedResolver;
+
+impl reqwest::dns::Resolve for CheckedResolver {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            let addrs: Vec<SocketAddr> =
+                tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
+            if let Some(kind) = addrs.iter().find_map(|addr| forbidden(addr.ip())) {
+                return Err(format!(
+                    "{host} resolves to {kind}, which the instance does not reach"
+                )
+                .into());
+            }
+            if addrs.is_empty() {
+                return Err(format!("{host} has no address").into());
+            }
+            Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
 }
 
 impl WebPush {
     /// A sender signing with `vapid`, naming `subject` as the contact, and giving each push
-    /// service `timeout` to answer.
-    pub fn new(vapid: VapidKey, subject: String, timeout: Duration) -> Result<Self, WebPushError> {
+    /// service `timeout` to answer. It reaches loopback, private, link-local, and reserved
+    /// addresses only with `allow_private`, which only a test sets.
+    pub fn new(
+        vapid: VapidKey,
+        subject: String,
+        timeout: Duration,
+        allow_private: bool,
+    ) -> Result<Self, WebPushError> {
         use rustls_platform_verifier::BuilderVerifierExt as _;
         let failed = |error: rustls::Error| WebPushError::Client(error.to_string());
         let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
@@ -296,17 +334,23 @@ impl WebPush {
             .with_platform_verifier()
             .map_err(failed)?
             .with_no_client_auth();
-        let http = reqwest::Client::builder()
+        let mut http = reqwest::Client::builder()
             .tls_backend_preconfigured(tls)
             .user_agent(concat!("gremlet/", env!("CARGO_PKG_VERSION")))
             .timeout(timeout)
             .redirect(reqwest::redirect::Policy::none())
+            .no_proxy();
+        if !allow_private {
+            http = http.dns_resolver(Arc::new(CheckedResolver));
+        }
+        let http = http
             .build()
             .map_err(|error| WebPushError::Client(error.to_string()))?;
         Ok(Self {
             http,
             vapid,
             subject,
+            allow_private,
         })
     }
 
@@ -347,8 +391,17 @@ impl WebPush {
             .endpoint
             .parse()
             .map_err(|_| WebPushError::InvalidEndpoint)?;
-        if !matches!(endpoint.scheme(), "https" | "http") || endpoint.host().is_none() {
+        let ip = match endpoint.host() {
+            Some(url::Host::Ipv4(ip)) => Some(std::net::IpAddr::V4(ip)),
+            Some(url::Host::Ipv6(ip)) => Some(std::net::IpAddr::V6(ip)),
+            Some(url::Host::Domain(_)) => None,
+            None => return Err(WebPushError::InvalidEndpoint),
+        };
+        if !matches!(endpoint.scheme(), "https" | "http") {
             return Err(WebPushError::InvalidEndpoint);
+        }
+        if let Some(kind) = ip.and_then(forbidden).filter(|_| !self.allow_private) {
+            return Err(WebPushError::ForbiddenEndpoint(kind));
         }
         let body = encrypt(subscription.p256dh, subscription.auth, payload)?;
         let token = self.vapid.token(
