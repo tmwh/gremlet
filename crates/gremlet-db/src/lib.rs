@@ -14,6 +14,7 @@ mod identity;
 mod issue;
 mod orchestration;
 mod organization;
+mod placement;
 mod registry;
 mod run;
 mod secret;
@@ -49,6 +50,7 @@ pub use orchestration::{
     TriggerRow, WaitRow,
 };
 pub use organization::{MemberRow, OrganizationRow};
+pub use placement::{PlacementRunRow, PlacementWorkerRow};
 pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
 pub use run::{
     AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,

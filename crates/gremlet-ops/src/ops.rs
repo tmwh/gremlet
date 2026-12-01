@@ -23,6 +23,7 @@ pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate}
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub(crate) use issue::issue_view;
+pub(crate) use workspace::placement_policies;
 pub use issue::{
     Comment, CommentAdd, CommentCancel, CommentList, CommentUpdate, Issue, IssueAssign,
     IssueCreate, IssueGet, IssueList, IssueMarkRead, IssueMove, IssueRelationAdd,

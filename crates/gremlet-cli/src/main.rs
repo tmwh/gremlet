@@ -94,6 +94,9 @@ enum WorkerCommand {
         /// The largest reconnect delay, in milliseconds.
         #[arg(long, default_value_t = 60_000, hide = true)]
         reconnect_max_ms: u64,
+        /// The most attempts this worker runs at once.
+        #[arg(long, env = "GREMLET_WORKER_MAX_ATTEMPTS", default_value_t = gremlet_worker::DEFAULT_MAX_ATTEMPTS)]
+        max_attempts: u32,
         /// The scripted stub harness, for tests: runs of harness `stub` use it.
         #[arg(
             long,
@@ -334,6 +337,7 @@ async fn worker(args: WorkerArgs) -> ExitCode {
         WorkerCommand::Run {
             reconnect_min_ms,
             reconnect_max_ms,
+            max_attempts,
             stub_harness,
             stub_script,
         } => {
@@ -349,7 +353,10 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 Err(error) => return fail(&error),
             };
             let worker = match Worker::load(dir, options) {
-                Ok(worker) => worker.with_supervisor(supervisor).with_accounts(accounts),
+                Ok(worker) => worker
+                    .with_supervisor(supervisor)
+                    .with_accounts(accounts)
+                    .with_max_attempts(max_attempts),
                 Err(error) => return fail(&error.to_string()),
             };
             let shutdown = CancellationToken::new();

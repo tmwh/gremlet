@@ -9,7 +9,7 @@ use tokio::time::{Instant, sleep_until, timeout};
 use uuid::Uuid;
 
 use gremlet_proto::v1::{
-    AccountPresence, AvailabilityState, Close, CloseCode, FetchShape, Hello, Limits, PlatformFrame,
+    AccountPresence, AvailabilityState, Close, CloseCode, FetchShape, Hello, Inventory, Limits, PlatformFrame,
     RepositoryHolding, RunReconcile, RunReconcileAction, TokenRefresh, Unsupported, Welcome,
     WorkerFrame, platform_frame, worker_frame,
 };
@@ -18,8 +18,10 @@ use gremlet_proto::{PROTOCOL_VERSION, WORKER_FRAME_FIELDS, negotiate, unknown_fi
 use crate::runs::{self, Reply, RunSession};
 use crate::{Gateway, http};
 use gremlet_core::id::WorkerId;
-use gremlet_core::model::{PresenceState, WorkerAvailability};
-use gremlet_core::worker::{AccountReport, Connection, Presence, WorkerCredential};
+use gremlet_core::model::{Harness, PresenceState, WorkerAvailability};
+use gremlet_core::worker::{
+    AccountReport, Capabilities, Connection, HarnessInstallation, Presence, WorkerCredential,
+};
 
 /// How long a closing side waits for the other to close.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
@@ -146,6 +148,19 @@ pub(crate) async fn run(
             .await
     {
         tracing::error!(%error, %worker_id, "could not record the account homes");
+    }
+    if let Some(inventory) = &hello.inventory
+        && let Err(error) = gateway
+            .store()
+            .set_capabilities(
+                &credential,
+                connection_id,
+                capabilities(inventory),
+                SystemTime::now(),
+            )
+            .await
+    {
+        tracing::error!(%error, %worker_id, "could not record what the worker can run");
     }
     tracing::info!(
         %worker_id,
@@ -459,19 +474,37 @@ async fn handle(
             tracing::warn!(%worker_id, field = unsupported.frame_field, kind = %unsupported.frame_kind, "worker does not support a frame");
             None
         }
-        worker_frame::Frame::Inventory(inventory) => presence(
-            gateway
-                .store()
-                .set_accounts(
-                    credential,
-                    connection_id,
-                    account_reports(&inventory.accounts),
-                    SystemTime::now(),
-                )
-                .await,
-            worker_id,
-            "account homes",
-        ),
+        worker_frame::Frame::Inventory(inventory) => {
+            let accounts = presence(
+                gateway
+                    .store()
+                    .set_accounts(
+                        credential,
+                        connection_id,
+                        account_reports(&inventory.accounts),
+                        SystemTime::now(),
+                    )
+                    .await,
+                worker_id,
+                "account homes",
+            );
+            if accounts.is_some() {
+                return accounts;
+            }
+            presence(
+                gateway
+                    .store()
+                    .set_capabilities(
+                        credential,
+                        connection_id,
+                        capabilities(&inventory),
+                        SystemTime::now(),
+                    )
+                    .await,
+                worker_id,
+                "harnesses",
+            )
+        }
         worker_frame::Frame::TerminalOutput(output) => {
             gateway.terminal_output(worker_id, output);
             None
@@ -570,6 +603,32 @@ async fn flush(
         tracing::error!(%error, worker_id = %credential.worker_id, "could not record sent commands");
     }
     Ok(())
+}
+
+/// What a worker's inventory says it can run. Harness names are accepted as the worker names
+/// them (`claude-code`, `omp`) and as a team does.
+fn capabilities(inventory: &Inventory) -> Capabilities {
+    let harnesses = inventory
+        .harnesses
+        .iter()
+        .filter_map(|installed| {
+            let harness = match installed.harness.as_str() {
+                "claude-code" | "claude_code" => Harness::ClaudeCode,
+                "codex" => Harness::Codex,
+                "omp" | "oh-my-pi" | "oh_my_pi" => Harness::OhMyPi,
+                _ => return None,
+            };
+            let version = installed.version.trim();
+            (!version.is_empty() && version.len() <= 100).then(|| HarnessInstallation {
+                harness,
+                version: version.to_owned(),
+            })
+        })
+        .collect();
+    Capabilities {
+        harnesses,
+        max_attempts: inventory.max_attempts,
+    }
 }
 
 /// How a session goes on after the store recorded a frame.

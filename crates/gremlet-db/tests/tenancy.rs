@@ -268,6 +268,12 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
     .execute(tenant.connection())
     .await
     .expect("worker repository");
+    sqlx::query(
+        "INSERT INTO worker_harness (org_id, worker_id, harness, version) SELECT org_id, id, 'codex', '0.9.0' FROM worker",
+    )
+    .execute(tenant.connection())
+    .await
+    .expect("worker harness");
     let new_issue = |id: Uuid, title: &'static str| NewIssue {
         id,
         project_id: project,

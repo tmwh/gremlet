@@ -1,0 +1,460 @@
+//! Placement through the scheduler (US-05, US-06, US-07; architecture sections 7.4, 7.5 and
+//! 7.7, WRK-7, WRK-20, AGT-17): a queued run goes only to a worker that qualifies, waits with one
+//! named cause while none does, and starts by itself once one does. A run is never placed
+//! through an account of anyone but its responsible member.
+
+#![allow(clippy::unwrap_used)]
+
+use std::time::SystemTime;
+
+use gremlet_core::id::{MemberId, UserId, WorkerId};
+use gremlet_core::model::{Harness, PresenceState, Role, Via};
+use gremlet_core::principal::Principal;
+use gremlet_core::worker::{
+    AccountReport, Capabilities, HarnessInstallation, RepositoryHolding, WorkerStore,
+};
+use gremlet_ops::scheduler::{Scheduler, accepts};
+use gremlet_ops::testing::{RecordingChannel, TestOrganization, TestPlatform};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+const FAKE_KEY: &str = "sk-test-placement-not-a-real-key";
+const REPO: &str = "https://example.test/acme/core.git";
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    channel: RecordingChannel,
+    project: String,
+}
+
+async fn world(default_pool: Option<&str>, repository: bool) -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    let mut input = json!({ "name": "Core", "key": "CORE", "default_pool": default_pool });
+    if repository {
+        input["repository"] =
+            json!({ "provider": "git", "remote_url": REPO, "default_branch": "main" });
+    }
+    let project = test
+        .platform
+        .call(org.principal.clone(), Via::Api, "project.create", input)
+        .await
+        .unwrap();
+    Some(World {
+        project: project["id"].as_str().unwrap().to_owned(),
+        test,
+        org,
+        channel: RecordingChannel::default(),
+    })
+}
+
+impl World {
+    async fn call(&self, principal: &Principal, name: &str, input: Value) -> Value {
+        self.test
+            .platform
+            .call(principal.clone(), Via::Api, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    fn admin(&self) -> Principal {
+        self.org.principal.clone()
+    }
+
+    async fn member(&self, email: &str) -> Principal {
+        let (user_id, member_id) = (UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user_id.uuid(), email, email, None)
+            .await
+            .unwrap();
+        system
+            .add_member(member_id.uuid(), self.org.id.uuid(), user_id.uuid(), "member")
+            .await
+            .unwrap();
+        Principal::Member {
+            org_id: self.org.id,
+            member_id,
+            user_id,
+            role: Role::Member,
+        }
+    }
+
+    async fn team(&self, extra: Value) -> String {
+        let mut input = json!({ "project_id": self.project, "name": "Builders", "harness": "codex",
+            "lead": { "name": "Lead" } });
+        for (key, value) in extra.as_object().unwrap() {
+            input[key] = value.clone();
+        }
+        let team = self.call(&self.admin(), "team.create", input).await;
+        team["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn issue(&self, by: &Principal, team: &str) -> String {
+        let issue = self
+            .call(
+                by,
+                "issue.create",
+                json!({ "title": "Do the thing", "assignee_team_id": team,
+                    "project_id": self.project }),
+            )
+            .await;
+        issue["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn pass(&self) {
+        self.test
+            .platform
+            .orchestrate(self.org.id, &Scheduler, &self.channel)
+            .await
+            .unwrap();
+    }
+
+    async fn run(&self, issue: &str) -> Value {
+        self.call(&self.admin(), "run.list", json!({ "issue": issue }))
+            .await["items"][0]
+            .clone()
+    }
+
+    async fn blocked(&self, issue: &str) -> Option<String> {
+        self.pass().await;
+        self.run(issue).await["blocked_reason"]
+            .as_str()
+            .map(str::to_owned)
+    }
+
+    fn placed_on(&self, issue: &str) -> Option<WorkerId> {
+        self.channel
+            .assignments()
+            .iter()
+            .rev()
+            .find(|a| a.issue_id.to_string() == issue)
+            .map(|a| a.worker_id)
+    }
+
+    async fn worker(&self, name: &str, pool: Option<&str>) -> Worker {
+        let (id, connection) = self.test.enrolled_worker(self.org.id, name, pool).await;
+        Worker { id, connection }
+    }
+
+    async fn offer(&self, worker: &Worker, versions: &[&str], max_attempts: Option<u32>) {
+        let credential = self.test.database().credential(worker.id).await.unwrap().unwrap();
+        self.test
+            .database()
+            .set_capabilities(
+                &credential,
+                worker.connection,
+                Capabilities {
+                    harnesses: versions
+                        .iter()
+                        .map(|v| HarnessInstallation {
+                            harness: Harness::Codex,
+                            version: (*v).to_owned(),
+                        })
+                        .collect(),
+                    max_attempts,
+                },
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn signed_in(&self, worker: &Worker, accounts: &[&Value]) {
+        let credential = self.test.database().credential(worker.id).await.unwrap().unwrap();
+        self.test
+            .database()
+            .set_accounts(
+                &credential,
+                worker.connection,
+                accounts
+                    .iter()
+                    .map(|a| AccountReport {
+                        account_id: a["id"].as_str().unwrap().parse().unwrap(),
+                        state: PresenceState::SignedIn,
+                    })
+                    .collect(),
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn subscription(&self, by: &Principal, label: &str) -> Value {
+        let account = self
+            .call(
+                by,
+                "account.create",
+                json!({ "harness": "codex", "kind": "subscription", "label": label }),
+            )
+            .await;
+        self.call(
+            by,
+            "account.acknowledge",
+            json!({ "account_id": account["id"], "notice_version": account["notice"]["version"] }),
+        )
+        .await
+    }
+
+    async fn api_key(&self, by: &Principal) -> Value {
+        self.call(
+            by,
+            "account.create",
+            json!({ "harness": "codex", "kind": "api_key", "label": "Key", "api_key": FAKE_KEY }),
+        )
+        .await
+    }
+
+    async fn sql(&self, sql: &str, id: Uuid) {
+        sqlx::query(sqlx::AssertSqlSafe(sql.to_owned()))
+            .bind(id)
+            .execute(self.test.database().pool())
+            .await
+            .unwrap();
+    }
+}
+
+struct Worker {
+    id: WorkerId,
+    connection: Uuid,
+}
+
+fn member_uuid(principal: &Principal) -> Uuid {
+    let Principal::Member { member_id, .. } = principal;
+    member_id.uuid()
+}
+
+#[tokio::test]
+async fn a_run_waits_with_one_cause_until_a_worker_qualifies_and_then_starts_by_itself() {
+    let Some(w) = world(Some("linux"), false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let account = w.subscription(&w.admin(), "Work Codex").await;
+    let issue = w.issue(&w.admin(), &team).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("no_worker"));
+
+    let mac = w.worker("mac", Some("mac")).await;
+    w.offer(&mac, &["0.9.0"], Some(4)).await;
+    w.signed_in(&mac, &[&account]).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("no_worker"),
+        "a worker of another pool never takes the project's runs"
+    );
+
+    let linux = w.worker("linux", Some("linux")).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("harness_missing"));
+    w.offer(&linux, &["0.9.0"], Some(4)).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("account_missing"));
+    w.signed_in(&linux, &[&account]).await;
+    w.offer(&linux, &["0.9.0"], Some(0)).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("capacity"));
+    w.offer(&linux, &["0.9.0"], Some(4)).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(linux.id));
+    assert_eq!(w.run(&issue).await["state"], "starting");
+    assert!(w.channel.assignments().iter().all(|a| a.worker_id != mac.id));
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn the_team_target_its_version_pin_and_availability_decide() {
+    let Some(w) = world(Some("linux"), false).await else {
+        return;
+    };
+    let account = w.api_key(&w.admin()).await;
+    assert_eq!(account["kind"], "api_key");
+    let gpu = w.worker("gpu", Some("gpu")).await;
+    let linux = w.worker("linux", Some("linux")).await;
+    w.offer(&gpu, &["1.20.0"], Some(2)).await;
+    w.offer(&linux, &["1.2.3"], Some(2)).await;
+
+    let pinned = w
+        .team(json!({ "name": "Pinned", "target_pool": "gpu", "harness_version_pin": "1.2" }))
+        .await;
+    let issue = w.issue(&w.admin(), &pinned).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("harness_missing"),
+        "1.2 does not accept 1.20.0, and the team's pool wins over the project's"
+    );
+    w.offer(&gpu, &["1.20.0", "1.2.9"], Some(2)).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(gpu.id));
+
+    let on_worker = w
+        .team(json!({ "name": "On one worker", "target_worker_id": linux.id }))
+        .await;
+    w.sql("UPDATE worker SET status = 'offline' WHERE id = $1", linux.id.uuid()).await;
+    let second = w.issue(&w.admin(), &on_worker).await;
+    assert_eq!(w.blocked(&second).await.as_deref(), Some("worker_offline"));
+    w.sql("UPDATE worker SET status = 'online' WHERE id = $1", linux.id.uuid()).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&second), Some(linux.id));
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn us_07_3_a_run_never_uses_another_members_account_even_when_it_is_the_only_way() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let b = w.member("b@acme.example").await;
+    let first = w.worker("first", None).await;
+    let second = w.worker("second", None).await;
+    for worker in [&first, &second] {
+        w.offer(worker, &["0.9.0"], Some(4)).await;
+    }
+    let a_account = w.subscription(&w.admin(), "A's Codex").await;
+    let a_key = w.api_key(&w.admin()).await;
+    w.signed_in(&first, &[&a_account]).await;
+
+    let b_issue = w.issue(&b, &team).await;
+    assert_eq!(
+        w.blocked(&b_issue).await.as_deref(),
+        Some("account_missing"),
+        "A's subscription and A's API key are the only accounts, and B's run may use neither"
+    );
+    assert_eq!(w.placed_on(&b_issue), None);
+    assert!(a_key["id"].is_string());
+
+    let b_account = w.subscription(&b, "B's Codex").await;
+    w.signed_in(&second, &[&b_account]).await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&b_issue),
+        Some(second.id),
+        "B's run goes where B is signed in, never where only A is"
+    );
+    let assignment = w.channel.assignments().last().unwrap().clone();
+    assert_eq!(assignment.responsible_member_id.uuid(), member_uuid(&b));
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn a_personal_worker_takes_only_its_owners_runs() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let b = w.member("b@acme.example").await;
+    let laptop = w.worker("a-laptop", None).await;
+    w.sql(
+        &format!("UPDATE worker SET owner_member_id = '{}' WHERE id = $1", member_uuid(&w.admin())),
+        laptop.id.uuid(),
+    )
+    .await;
+    w.offer(&laptop, &["0.9.0"], Some(4)).await;
+    w.api_key(&w.admin()).await;
+    w.api_key(&b).await;
+
+    let b_issue = w.issue(&b, &team).await;
+    assert_eq!(w.blocked(&b_issue).await.as_deref(), Some("no_worker"));
+    assert_eq!(w.placed_on(&b_issue), None);
+
+    let a_team = w.team(json!({ "name": "A's team" })).await;
+    let a_issue = w.issue(&w.admin(), &a_team).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&a_issue), Some(laptop.id));
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_its_turn() {
+    let Some(w) = world(None, true).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    w.api_key(&w.admin()).await;
+    let warm = w.worker("warm", None).await;
+    let cold = w.worker("cold", None).await;
+    w.offer(&warm, &["0.9.0"], Some(0)).await;
+    w.offer(&cold, &["0.9.0"], Some(4)).await;
+    let credential = w.test.database().credential(warm.id).await.unwrap().unwrap();
+    w.test
+        .database()
+        .set_repositories(
+            &credential,
+            warm.connection,
+            vec![RepositoryHolding {
+                remote_url: REPO.to_owned(),
+                fetch: "blobless".to_owned(),
+                size_bytes: 1,
+                last_fetch_at: None,
+                clone_millis: 1,
+                warm_checkout: false,
+            }],
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+
+    let issue = w.issue(&w.admin(), &team).await;
+    assert_eq!(
+        w.blocked(&issue).await.as_deref(),
+        Some("capacity"),
+        "the warm worker is busy, and the cold one waits for it up to max_cold_wait"
+    );
+    let run: Uuid = w.run(&issue).await["id"]
+        .as_str()
+        .unwrap()
+        .parse::<gremlet_core::id::RunId>()
+        .unwrap()
+        .uuid();
+    w.sql(
+        "UPDATE run SET started_at = started_at - interval '11 minutes' WHERE id = $1",
+        run,
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(cold.id));
+
+    let next = w.team(json!({ "name": "Second" })).await;
+    w.offer(&warm, &["0.9.0"], Some(4)).await;
+    let second = w.issue(&w.admin(), &next).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&second), Some(warm.id), "a free warm worker wins");
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn the_existing_checkout_mode_runs_only_on_the_responsible_members_own_worker() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    w.call(
+        &w.admin(),
+        "workspace_policy.set",
+        json!({ "project_id": w.project, "mode": "existing" }),
+    )
+    .await;
+    let team = w.team(json!({})).await;
+    w.api_key(&w.admin()).await;
+    let server = w.worker("server", None).await;
+    w.offer(&server, &["0.9.0"], Some(4)).await;
+    let issue = w.issue(&w.admin(), &team).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("no_worker"));
+
+    let laptop = w.worker("laptop", None).await;
+    w.sql(
+        &format!("UPDATE worker SET owner_member_id = '{}' WHERE id = $1", member_uuid(&w.admin())),
+        laptop.id.uuid(),
+    )
+    .await;
+    w.offer(&laptop, &["0.9.0"], Some(4)).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&issue), Some(laptop.id));
+    w.test.drop().await;
+}
+
+#[test]
+fn a_version_pin_accepts_itself_and_versions_under_it() {
+    assert!(accepts(None, "0.1.0"));
+    assert!(accepts(Some("2.1"), "2.1"));
+    assert!(accepts(Some("2.1"), "2.1.4"));
+    assert!(!accepts(Some("2.1"), "2.10.0"));
+    assert!(!accepts(Some("2.1.4"), "2.1"));
+}

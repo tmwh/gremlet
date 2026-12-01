@@ -116,11 +116,10 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
                 });
             }
             Role::Orchestrator => {
-                // The stand-in scheduler until placement (WP-06) replaces it. Runs reach
-                // workers through the run outbox, which every gateway replica sends.
+                // Runs reach workers through the run outbox, which every gateway replica sends.
                 let orchestrator = gremlet_orchestrator::Orchestrator::new(
                     platform.clone(),
-                    Arc::new(gremlet_ops::AnyOnlineWorker),
+                    Arc::new(gremlet_ops::scheduler::Scheduler),
                     Arc::new(platform.runs().clone()),
                 );
                 tokio::spawn(orchestrator.run(shutdown()));

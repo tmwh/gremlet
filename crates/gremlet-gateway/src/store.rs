@@ -12,7 +12,7 @@ use uuid::Uuid;
 use gremlet_core::id::{OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    AccountReport, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
+    AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
     Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential, WorkerStore,
 };
 
@@ -71,6 +71,7 @@ struct MemoryState {
     enrollment_tokens: HashMap<[u8; 32], EnrollmentToken>,
     repositories: HashMap<WorkerId, Vec<RepositoryHolding>>,
     accounts: HashMap<WorkerId, Vec<AccountReport>>,
+    capabilities: HashMap<WorkerId, Capabilities>,
     sign_in_terminals: HashMap<TerminalId, (SignInTerminal, [u8; 32], SystemTime)>,
 }
 
@@ -179,6 +180,11 @@ impl MemoryStore {
     /// The account homes a worker last reported.
     pub fn accounts(&self, id: WorkerId) -> Vec<AccountReport> {
         self.state().accounts.get(&id).cloned().unwrap_or_default()
+    }
+
+    /// What the worker last reported it can run.
+    pub fn capabilities(&self, id: WorkerId) -> Capabilities {
+        self.state().capabilities.get(&id).cloned().unwrap_or_default()
     }
 
     /// Add a sign-in terminal whose ticket hashes to `ticket_hash`, usable once until
@@ -414,6 +420,31 @@ impl WorkerStore for MemoryStore {
             return Ok(Presence::Replaced);
         }
         state.accounts.insert(worker.worker_id, accounts);
+        Ok(Presence::Current)
+    }
+
+    async fn set_capabilities(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        capabilities: Capabilities,
+        _now: SystemTime,
+    ) -> Result<Presence, StoreError> {
+        let mut state = self.state();
+        match state.credentials.get(&worker.worker_id) {
+            None => return Ok(Presence::Unknown),
+            Some(credential) if credential.revoked_at.is_some() => return Ok(Presence::Revoked),
+            Some(_) => {}
+        }
+        if state
+            .liveness
+            .get(&worker.worker_id)
+            .and_then(|l| l.connection_id)
+            != Some(connection_id)
+        {
+            return Ok(Presence::Replaced);
+        }
+        state.capabilities.insert(worker.worker_id, capabilities);
         Ok(Presence::Current)
     }
 

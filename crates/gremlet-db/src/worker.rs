@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use gremlet_core::id::{AccountId, MemberId, OrganizationId, TerminalId, WorkerId};
 use gremlet_core::model::WorkerAvailability;
 use gremlet_core::worker::{
-    AccountReport, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
+    AccountReport, Capabilities, ConfirmedPairing, Connection, Enrollment, NewPairing, Pairing, Presence,
     Registration, RepositoryHolding, SignInTerminal, StoreError, WorkerCredential, WorkerStore,
 };
 use sqlx::{Postgres, Transaction};
@@ -684,6 +684,85 @@ impl WorkerStore for Db {
                     .replace_account_presence(worker.worker_id.uuid(), &ids, &states, at(now))
                     .await
                     .map_err(backend)?;
+                Presence::Current
+            }
+        };
+        tenant.commit().await.map_err(backend)?;
+        Ok(presence)
+    }
+
+    async fn set_capabilities(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        capabilities: Capabilities,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError> {
+        let mut tenant = self
+            .begin_tenant(worker.organization_id.uuid())
+            .await
+            .map_err(backend)?;
+        let row = sqlx::query!(
+            r#"
+            SELECT k.revoked_at, w.connection_id
+            FROM worker w
+            JOIN worker_key k ON k.worker_id = w.id
+            WHERE w.id = $1
+            "#,
+            worker.worker_id.uuid(),
+        )
+        .fetch_optional(tenant.conn())
+        .await
+        .map_err(backend)?;
+        let presence = match row {
+            None => Presence::Unknown,
+            Some(row) if row.revoked_at.is_some() => Presence::Revoked,
+            Some(row) if row.connection_id != Some(connection_id) => Presence::Replaced,
+            Some(_) => {
+                let org_id = tenant.org_id();
+                let harnesses: Vec<String> = capabilities
+                    .harnesses
+                    .iter()
+                    .map(|h| h.harness.as_str().to_owned())
+                    .collect();
+                let versions: Vec<String> = capabilities
+                    .harnesses
+                    .iter()
+                    .map(|h| h.version.clone())
+                    .collect();
+                sqlx::query!(
+                    "DELETE FROM worker_harness WHERE worker_id = $1",
+                    worker.worker_id.uuid(),
+                )
+                .execute(tenant.conn())
+                .await
+                .map_err(backend)?;
+                sqlx::query!(
+                    r#"
+                    INSERT INTO worker_harness (org_id, worker_id, harness, version, updated_at)
+                    SELECT DISTINCT $1::uuid, $2::uuid, u.harness, u.version, $3::timestamptz
+                    FROM unnest($4::text[], $5::text[]) AS u(harness, version)
+                    "#,
+                    org_id,
+                    worker.worker_id.uuid(),
+                    at(now),
+                    &harnesses,
+                    &versions,
+                )
+                .execute(tenant.conn())
+                .await
+                .map_err(backend)?;
+                let max_attempts = capabilities
+                    .max_attempts
+                    .map(|n| i32::try_from(n.min(1000)).unwrap_or(1000));
+                sqlx::query!(
+                    "UPDATE worker SET max_attempts = $2 WHERE id = $1",
+                    worker.worker_id.uuid(),
+                    max_attempts,
+                )
+                .execute(tenant.conn())
+                .await
+                .map_err(backend)?;
                 Presence::Current
             }
         };

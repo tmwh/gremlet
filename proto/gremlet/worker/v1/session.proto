@@ -98,6 +98,9 @@ message Inventory {
   repeated AccountPresence accounts = 10;
   // Operator labels given at pairing or in the worker's configuration.
   map<string, string> labels = 11;
+  // The most attempts the worker runs at once (WRK-7). Unset from an older
+  // worker; zero when it takes none, for example below its free-disk threshold.
+  optional uint32 max_attempts = 12;
 }
 
 message HarnessInstallation {

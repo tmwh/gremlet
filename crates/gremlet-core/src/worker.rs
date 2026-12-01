@@ -185,6 +185,22 @@ pub struct AccountReport {
     pub state: PresenceState,
 }
 
+/// What a worker can run, from its inventory (WRK-5, WRK-7, sections 7.4 and 7.5): the
+/// harnesses installed at each version, and how many attempts it takes at once.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Capabilities {
+    pub harnesses: Vec<HarnessInstallation>,
+    /// None from a worker that does not report it.
+    pub max_attempts: Option<u32>,
+}
+
+/// One harness at one version on a worker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HarnessInstallation {
+    pub harness: crate::model::Harness,
+    pub version: String,
+}
+
 /// A sign-in terminal's ticket: `gst_<organization id as 32 hex digits>_<secret>`. It names its
 /// organization in clear so that the gateway looks the terminal up inside that organization;
 /// only its SHA-256 is stored, so editing the organization part finds nothing.
@@ -312,6 +328,15 @@ pub trait WorkerStore: Send + Sync + 'static {
         worker: &WorkerCredential,
         connection_id: Uuid,
         accounts: Vec<AccountReport>,
+        now: SystemTime,
+    ) -> Result<Presence, StoreError>;
+
+    /// Replace what a worker reports it can run, sent on a connection.
+    async fn set_capabilities(
+        &self,
+        worker: &WorkerCredential,
+        connection_id: Uuid,
+        capabilities: Capabilities,
         now: SystemTime,
     ) -> Result<Presence, StoreError>;
 

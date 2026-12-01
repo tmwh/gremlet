@@ -364,6 +364,8 @@ vocabulary!(
         CheckoutDirty => "checkout_dirty",
         /// The worker refused it: the member's checkout is in the middle of a merge or rebase.
         CheckoutUnfinished => "checkout_unfinished",
+        /// No worker the run may use offers the team's harness at a version it accepts.
+        HarnessMissing => "harness_missing",
     }
 );
 

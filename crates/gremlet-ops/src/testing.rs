@@ -513,6 +513,76 @@ impl TestPlatform {
         tenant.commit().await.expect("commit");
     }
 
+    /// A worker enrolled into `pool` and connected; returns it and its connection, on which
+    /// tests record what it reports.
+    pub async fn enrolled_worker(
+        &self,
+        org: OrganizationId,
+        hostname: &str,
+        pool: Option<&str>,
+    ) -> (gremlet_core::id::WorkerId, uuid::Uuid) {
+        let db = self.platform.db();
+        let mut token_hash = [0u8; 32];
+        token_hash[..16].copy_from_slice(uuid_v7().as_bytes());
+        let mut tenant = db
+            .begin_tenant(org.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .create_enrollment_token(&gremlet_db::NewEnrollmentToken {
+                id: uuid_v7(),
+                token_hash: &token_hash,
+                description: hostname,
+                pool,
+                labels: &serde_json::json!({}),
+                max_uses: 1,
+                expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+                created_by_member_id: None,
+            })
+            .await
+            .expect("an enrollment token is stored");
+        tenant.commit().await.expect("commit");
+        let worker_id = gremlet_core::id::WorkerId::new();
+        let mut public_key = [0u8; 32];
+        public_key[..16].copy_from_slice(worker_id.uuid().as_bytes());
+        let enrolled = db
+            .enroll(
+                org,
+                token_hash,
+                worker_id,
+                Registration {
+                    public_key,
+                    hostname: hostname.to_owned(),
+                    os: "linux".to_owned(),
+                    arch: "x86_64".to_owned(),
+                    worker_version: "0.0.0".to_owned(),
+                },
+                std::time::SystemTime::now(),
+            )
+            .await
+            .expect("a worker enrolls");
+        assert!(matches!(enrolled, Enrollment::Enrolled(_)));
+        let credential = db
+            .credential(worker_id)
+            .await
+            .expect("a credential")
+            .expect("a registered worker");
+        let connection_id = uuid_v7();
+        db.connected(
+            &credential,
+            gremlet_core::worker::Connection {
+                connection_id,
+                gateway_replica: "test".to_owned(),
+                at: std::time::SystemTime::now(),
+                worker_version: "0.0.0".to_owned(),
+                availability: gremlet_core::model::WorkerAvailability::Accepting,
+            },
+        )
+        .await
+        .expect("connected");
+        (worker_id, connection_id)
+    }
+
     pub fn database(&self) -> &gremlet_db::Db {
         &self.database.db
     }

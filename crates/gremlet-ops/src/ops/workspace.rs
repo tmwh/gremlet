@@ -14,7 +14,7 @@ use gremlet_db::{NewWorkspacePolicy, WorkerRepositoryRow, WorkspacePolicyRow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::project::{Project, load_project};
+use super::project::{Project, load_project, platform_project};
 use super::structure::managers_only;
 use super::team::load_team;
 use crate::operation::{
@@ -506,6 +506,32 @@ pub(crate) async fn policy_for_run(
         .collect::<Result<Vec<_>>>()?;
     let resolved = resolve(&project, &rows, Some(team_id), Some(worker_id));
     Ok((project, resolved))
+}
+
+/// The policy a team of the project gets on each of `workers`, for placement (section 7.7).
+pub(crate) async fn placement_policies(
+    tenant: &mut gremlet_db::Tenant,
+    project_id: ProjectId,
+    team_id: TeamId,
+    workers: &[WorkerId],
+) -> Result<Vec<(WorkerId, ResolvedWorkspacePolicy)>> {
+    let project = platform_project(tenant, project_id).await?;
+    let rows = tenant
+        .list_workspace_policies(project_id.uuid())
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(WorkspacePolicy::from_row)
+        .collect::<Result<Vec<_>>>()?;
+    Ok(workers
+        .iter()
+        .map(|&worker| {
+            (
+                worker,
+                resolve(&project, &rows, Some(team_id), Some(worker)),
+            )
+        })
+        .collect())
 }
 
 async fn policies_of(cx: &mut Cx, project_id: ProjectId) -> Result<Vec<WorkspacePolicy>> {

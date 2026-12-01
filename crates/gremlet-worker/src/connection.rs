@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 use gremlet_core::model::WorkerAvailability;
 use gremlet_proto::v1::{
-    Availability, AvailabilityState, Close, CloseCode, Hello, PlatformFrame, TokenRequest,
+    Availability, AvailabilityState, Close, CloseCode, Hello, Inventory, PlatformFrame, TokenRequest,
     Unsupported, Welcome, WorkerFrame, platform_frame, worker_frame,
 };
 use gremlet_proto::{
@@ -136,7 +136,11 @@ pub struct Worker {
     control: WorkerControl,
     supervisor: Option<Supervisor>,
     accounts: Option<Accounts>,
+    max_attempts: u32,
 }
+
+/// How many attempts a worker runs at once unless it is told otherwise (section 7.4).
+pub const DEFAULT_MAX_ATTEMPTS: u32 = 4;
 
 impl Worker {
     /// Load the registration and key from `dir`, and take the state
@@ -158,7 +162,25 @@ impl Worker {
             control: WorkerControl::default(),
             supervisor: None,
             accounts: None,
+            max_attempts: DEFAULT_MAX_ATTEMPTS,
         })
+    }
+
+    /// The most attempts this worker runs at once, reported in its inventory; the platform
+    /// never assigns more (section 7.4).
+    #[must_use]
+    pub fn with_max_attempts(mut self, max_attempts: u32) -> Self {
+        self.max_attempts = max_attempts;
+        self
+    }
+
+    async fn inventory(&self) -> Inventory {
+        let mut inventory = match &self.accounts {
+            Some(accounts) => accounts.inventory().await,
+            None => inventory::collect(self.dir.path()),
+        };
+        inventory.max_attempts = Some(self.max_attempts);
+        inventory
     }
 
     /// Run work: hand the platform's run frames to `supervisor` and send what it reports
@@ -336,10 +358,7 @@ impl Worker {
             protocol: Some(PROTOCOL_VERSION),
             worker_version: crate::VERSION.to_owned(),
             features: FEATURES.iter().map(|&feature| feature.to_owned()).collect(),
-            inventory: Some(match &self.accounts {
-                Some(accounts) => accounts.inventory().await,
-                None => inventory::collect(self.dir.path()),
-            }),
+            inventory: Some(self.inventory().await),
             runs: self
                 .supervisor
                 .as_ref()
@@ -463,11 +482,9 @@ impl Worker {
                     }
                 }
                 _ = accounts_check.tick(), if self.accounts.is_some() => {
-                    if let Some(accounts) = &self.accounts {
-                        let frame = worker_frame::Frame::Inventory(accounts.inventory().await);
-                        if send(socket, frame).await.is_err() {
-                            return lost;
-                        }
+                    let frame = worker_frame::Frame::Inventory(self.inventory().await);
+                    if send(socket, frame).await.is_err() {
+                        return lost;
                     }
                 }
                 () = shutdown.cancelled() => {

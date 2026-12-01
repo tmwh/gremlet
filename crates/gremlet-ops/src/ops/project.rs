@@ -133,6 +133,27 @@ pub(super) async fn load_project(cx: &mut Cx, id: ProjectId) -> Result<Project> 
     Project::from_row(row, repositories)
 }
 
+/// A project as the platform itself reads it, private or not: for placement, which acts for
+/// no principal.
+pub(super) async fn platform_project(
+    tenant: &mut gremlet_db::Tenant,
+    id: ProjectId,
+) -> Result<Project> {
+    let row = tenant
+        .get_project(id.uuid(), true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no project has this id"))?;
+    let repositories = tenant
+        .list_project_repositories(&[row.id])
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(ProjectRepository::from_row)
+        .collect::<Result<Vec<_>>>()?;
+    Project::from_row(row, repositories)
+}
+
 async fn repositories_of(cx: &mut Cx, ids: &[uuid::Uuid]) -> Result<Vec<ProjectRepository>> {
     cx.tenant()
         .list_project_repositories(ids)

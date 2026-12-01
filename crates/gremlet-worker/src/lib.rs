@@ -27,7 +27,7 @@ pub use accounts::Accounts;
 pub use api::CopyAnswer;
 pub use api::{Api, ApiError};
 pub use backoff::Backoff;
-pub use connection::{RunError, RunOptions, Status, Worker};
+pub use connection::{DEFAULT_MAX_ATTEMPTS, RunError, RunOptions, Status, Worker};
 pub use control::{ControlClient, ControlError, Snapshot, WorkerControl};
 pub use doctor::{Check, Outcome, doctor};
 pub use enroll::{EnrollError, enroll};

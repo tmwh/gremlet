@@ -13,6 +13,7 @@ pub mod orchestration;
 mod platform;
 mod registry;
 pub mod runs;
+pub mod scheduler;
 pub mod schema;
 mod secrets;
 mod sessions;

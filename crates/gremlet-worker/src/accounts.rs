@@ -14,10 +14,10 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::mpsc;
 
 use gremlet_core::id::AccountId;
-use gremlet_harness::host::login_env;
+use gremlet_harness::host::{HostRuntime, login_env};
 use gremlet_harness::{AccountHome, Credential, HarnessAdapter, LoginMethod};
 use gremlet_proto::v1::{
-    AccountPresence, Inventory, TerminalOpen, TerminalOutput, platform_frame, worker_frame,
+    AccountPresence, HarnessInstallation, Inventory, TerminalOpen, TerminalOutput, platform_frame, worker_frame,
 };
 
 use crate::inventory;
@@ -131,10 +131,35 @@ impl Accounts {
         out
     }
 
-    /// The inventory with the account homes as they are now.
+    /// The harnesses this worker can run and their versions, as each adapter's probe reports
+    /// them. A harness whose probe fails is not offered.
+    pub async fn harnesses(&self) -> Vec<HarnessInstallation> {
+        let runtime = HostRuntime::new(self.inner.root.join("probe"), login_env());
+        let mut out = Vec::new();
+        for (harness, adapter) in &self.inner.adapters {
+            match adapter.probe(&runtime).await {
+                Ok(installation) => out.push(HarnessInstallation {
+                    harness: match harness.as_str() {
+                        "claude_code" => "claude-code",
+                        "oh_my_pi" => "omp",
+                        other => other,
+                    }
+                    .to_owned(),
+                    version: installation.version,
+                }),
+                Err(error) => {
+                    tracing::warn!(%harness, %error, "a harness did not answer its version probe");
+                }
+            }
+        }
+        out
+    }
+
+    /// The inventory with the account homes and harnesses as they are now.
     pub(crate) async fn inventory(&self) -> Inventory {
         Inventory {
             accounts: self.presence().await,
+            harnesses: self.harnesses().await,
             ..inventory::collect(&self.inner.root)
         }
     }
