@@ -1,9 +1,11 @@
+import { Button } from "@gremlet/ui/components/button";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { SafeLink, safeHref } from "../safe-link";
 import {
   type ChangeDiff,
+  type ChangeDocument,
   type ChangedFile,
   type ChangeScope,
   type ChangesReport,
@@ -15,6 +17,7 @@ import {
   sumLines,
 } from "./changes-model";
 import { FileDiff } from "./diff-view";
+import { ChangedDocumentView } from "./document-view";
 import { type FileChange, unifiedHunks } from "./file-changes";
 import type { Deliverable } from "./queries";
 
@@ -24,6 +27,15 @@ export type LoadDiff = (request: {
   path: string;
   runId: string | null;
 }) => Promise<ChangeDiff>;
+
+export type LoadDocument = (request: {
+  repositoryId: string | null;
+  scope: ChangeScope;
+  path: string;
+  runId: string | null;
+}) => Promise<ChangeDocument>;
+
+type Reading = Parameters<LoadDocument>[0];
 
 const kib = (bytes: number | null | undefined) =>
   bytes == null ? null : Math.max(1, Math.round(bytes / 1024));
@@ -120,12 +132,14 @@ function FileRow({
   scope,
   runId,
   load,
+  onRead,
 }: {
   file: ChangedFile;
   repository: RepositoryChanges;
   scope: ChangeScope;
   runId: string | null;
   load: LoadDiff;
+  onRead?: (request: Reading) => void;
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -152,6 +166,25 @@ function FileRow({
         </code>
         <Counts file={file} />
       </button>
+      {file.document && onRead && (
+        <div className="px-3 pb-2">
+          <Button
+            size="sm"
+            variant="outline"
+            data-read-rendered={file.path}
+            onClick={() =>
+              onRead({
+                repositoryId: repository.repository_id ?? null,
+                scope,
+                path: file.path,
+                runId,
+              })
+            }
+          >
+            <Trans>Read rendered</Trans>
+          </Button>
+        </div>
+      )}
       {open && (
         <div className="px-3 pb-3">
           <DiffBody file={file} repository={repository} scope={scope} runId={runId} load={load} />
@@ -165,10 +198,12 @@ function Repository({
   repository,
   runId,
   load,
+  onRead,
 }: {
   repository: RepositoryChanges;
   runId: string | null;
   load: LoadDiff;
+  onRead?: (request: Reading) => void;
 }) {
   const { t } = useLingui();
   const [scope, setScope] = useState<ChangeScope>(() => firstScope(repository));
@@ -261,6 +296,7 @@ function Repository({
                     scope={scope}
                     runId={runId}
                     load={load}
+                    onRead={onRead}
                   />
                 ))}
               </ul>
@@ -301,6 +337,47 @@ function Repository({
         </details>
       )}
     </section>
+  );
+}
+
+function ReadingDocument({
+  request,
+  load,
+  onBack,
+}: {
+  request: Reading;
+  load: LoadDocument;
+  onBack: () => void;
+}) {
+  const query = useQuery({
+    queryKey: [
+      "issue-change-document",
+      request.runId,
+      request.repositoryId,
+      request.scope,
+      request.path,
+    ],
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: () => load(request),
+  });
+  if (query.data) return <ChangedDocumentView document={query.data} onBack={onBack} />;
+  return (
+    <div className="px-3 py-4 sm:px-5">
+      <Button size="sm" variant="ghost" onClick={onBack} data-document-back>
+        <Trans>Back to the changes</Trans>
+      </Button>
+      <p
+        role={query.isError ? "alert" : "status"}
+        className="px-5 py-10 text-center text-sm text-muted-foreground"
+      >
+        {query.isError ? (
+          <Trans>Could not load this document.</Trans>
+        ) : (
+          <Trans>Loading the document…</Trans>
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -395,6 +472,7 @@ function PullRequests({
 export function ChangesView({
   report,
   load,
+  loadDocument,
   workerName,
   workerOffline = false,
   onRun,
@@ -405,12 +483,18 @@ export function ChangesView({
   pullRequests?: Deliverable[];
   report: ChangesReport;
   load: LoadDiff;
+  loadDocument?: LoadDocument;
   workerName?: string;
   workerOffline?: boolean;
   onRun?: (runId: string) => void;
 }) {
   const { i18n, t } = useLingui();
+  const [reading, setReading] = useState<Reading>();
   const when = (iso: string) => new Date(iso).toLocaleString(i18n.locale);
+  if (reading && loadDocument)
+    return (
+      <ReadingDocument request={reading} load={loadDocument} onBack={() => setReading(undefined)} />
+    );
   if (!report.run_id || !report.reported_at)
     return (
       <>
@@ -480,6 +564,7 @@ export function ChangesView({
             repository={repository}
             runId={report.run_id ?? null}
             load={load}
+            onRead={loadDocument ? setReading : undefined}
           />
         ))
       )}

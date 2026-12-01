@@ -21,6 +21,7 @@ import {
   type Attachment,
   useActiveHolds,
   useChangeDiff,
+  useChangeDocument,
   useDeliverable,
   useDeliverables,
   useIssueAttachments,
@@ -92,6 +93,7 @@ export function IssueView({
   const [changesRun, setChangesRun] = useState<string>();
   const changes = useIssueChanges(issue.id, changesRun);
   const loadDiff = useChangeDiff(issue.id);
+  const loadDocument = useChangeDocument(issue.id);
   const changeCount = changedFileCount(changes.data);
   const [editing, setEditing] = useState<Comment>();
   const [draft, setDraft] = useState({ text: "", version: 0 });
@@ -389,6 +391,7 @@ export function IssueView({
           <ChangesView
             report={changes.data}
             load={loadDiff}
+            loadDocument={loadDocument}
             workerName={workspaceWorker?.hostname}
             workerOffline={
               Boolean(workers.find((worker) => worker.id === changes.data.worker_id)) &&

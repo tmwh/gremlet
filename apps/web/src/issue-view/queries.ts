@@ -322,6 +322,32 @@ export function useChangeDiff(issueId: string) {
   };
 }
 
+export function useChangeDocument(issueId: string) {
+  const company = useCompany();
+  return async ({
+    repositoryId,
+    scope,
+    path,
+    runId,
+  }: {
+    repositoryId: string | null;
+    scope: "committed" | "uncommitted";
+    path: string;
+    runId: string | null;
+  }) => {
+    const { client, header } = company.request();
+    return result(
+      await client.GET("/v1/issues/{issue}/changes/document", {
+        params: {
+          header,
+          path: { issue: issueId },
+          query: { repository_id: repositoryId, scope, path, run_id: runId },
+        },
+      }),
+    );
+  };
+}
+
 const emptyFeed: FeedSnapshot = { events: [], live: [], status: "loading" };
 
 export function useTranscript(issueId: string) {
