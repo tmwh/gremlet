@@ -21287,6 +21287,10 @@
                     "null"
                   ]
                 },
+                "container_runtime": {
+                  "description": "Whether the worker runs attempts in containers, from the features of its last connection\n(`runtime.container.v1`, section 7.3). A login that cannot serve a container, such as\noh-my-pi's, is not used on such a worker.",
+                  "type": "boolean"
+                },
                 "created_at": {
                   "description": "When the worker was paired.",
                   "format": "date-time",
@@ -21482,6 +21486,7 @@
                 "availability",
                 "created_at",
                 "workspace_modes",
+                "container_runtime",
                 "harnesses"
               ],
               "type": "object"

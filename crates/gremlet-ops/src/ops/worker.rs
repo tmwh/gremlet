@@ -19,6 +19,7 @@ use crate::operation::{
     OperationDef,
 };
 use crate::platform::internal;
+use crate::scheduler::RUNTIME_CONTAINER;
 
 const LIST_DEFAULT_LIMIT: u32 = 50;
 const LIST_MAX_LIMIT: u32 = 200;
@@ -74,6 +75,10 @@ pub struct Worker {
     /// The workspace modes the worker can make, from the features of its last connection
     /// (section 7.7): `worktree` always, `shared` and `existing` when the worker said so.
     pub workspace_modes: Vec<WorkspaceMode>,
+    /// Whether the worker runs attempts in containers, from the features of its last connection
+    /// (`runtime.container.v1`, section 7.3). A login that cannot serve a container, such as
+    /// oh-my-pi's, is not used on such a worker.
+    pub container_runtime: bool,
     /// The harnesses the worker offers, with the versions it found, from its last inventory
     /// (section 7.4). Empty until a worker that reports them connects.
     pub harnesses: Vec<WorkerHarness>,
@@ -133,6 +138,7 @@ impl Worker {
             last_seen_at: row.last_seen_at.map(Into::into),
             revoked_at: row.revoked_at.map(Into::into),
             workspace_modes: workspace_modes(&row.features),
+            container_runtime: row.features.iter().any(|f| f == RUNTIME_CONTAINER),
             harnesses,
             max_attempts: row
                 .max_attempts

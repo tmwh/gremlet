@@ -874,6 +874,40 @@ async fn worker_list_shows_each_workers_harness_versions_and_attempt_limit() {
     assert_eq!(silent["max_attempts"], Value::Null);
 }
 
+/// Architecture section 7.3: the worker's view says whether it runs attempts in containers, so
+/// a client can say that a login which cannot serve a container is not used there.
+#[tokio::test]
+async fn worker_list_says_which_workers_run_attempts_in_containers() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let server = w.worker("server", None).await;
+    let laptop = w.worker("laptop", None).await;
+    w.sql(
+        "UPDATE worker SET features = '{workspace.shared.v1,runtime.container.v1}' WHERE id = $1",
+        server.id.uuid(),
+    )
+    .await;
+    w.sql(
+        "UPDATE worker SET features = '{workspace.shared.v1}' WHERE id = $1",
+        laptop.id.uuid(),
+    )
+    .await;
+    let listed = w.call(&w.admin(), "worker.list", json!({})).await["items"].clone();
+    let container_runtime = |id: WorkerId| {
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|worker| worker["id"] == id.to_string())
+            .unwrap()["container_runtime"]
+            .clone()
+    };
+    assert_eq!(container_runtime(server.id), true);
+    assert_eq!(container_runtime(laptop.id), false);
+    w.test.drop().await;
+}
+
 #[tokio::test]
 async fn a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers() {
     let Some(w) = world(None, false).await else {

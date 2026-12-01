@@ -4816,6 +4816,12 @@ export interface components {
              */
             connected_at?: string | null;
             /**
+             * @description Whether the worker runs attempts in containers, from the features of its last connection
+             *     (`runtime.container.v1`, section 7.3). A login that cannot serve a container, such as
+             *     oh-my-pi's, is not used on such a worker.
+             */
+            container_runtime: boolean;
+            /**
              * Format: date-time
              * @description When the worker was paired.
              */
