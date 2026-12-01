@@ -197,6 +197,33 @@ The navigation is a tree, so these facts have to hold in the API (ux.md sections
 
 Budgets, approval levels and visibility are read as a chain (organization, project, team), and each screen states the level above in a sentence, so the API should return the effective value together with the level it comes from.
 
+### 2.5 The first release: a blank team, templates, the project's tree and changes
+
+ux.md 6.1 and 6.4 specify these, and inventory rows 44 to 50 list their states and routes. This is what each screen reads and calls, in the product's own names where it has them.
+
+**Changes (rows 49 and 50).**
+
+- The view reads `issue.changes` once: the report (its run, time and worker), the list of the issue's reports for the picker, and per repository the branch, `head_sha` and `pushed_sha`, the commits, and the two lists of files. The mark on a repository is derived: `pushed_sha` null is Not pushed, different from `head_sha` is Not all commits pushed, equal is Pushed; no commits, no mark. `run_id` null with no repository is "No run has finished yet".
+- A file's diff is read with `issue.change_diff` when its block is first shown, and parsed in the browser from the text of `git diff`. `too_large`, `binary` and `not_stored` are the three sentences of 6.1; the limits in the sentences come from the answer (`limit_bytes`) and not from the client.
+- The diff inside the conversation needs no read: it comes from the tool call's input (`file-changes.ts`), and the Changes view draws its files with the same component (`diff-view.tsx`) plus line numbers and hunk headings. Both wrap long lines; neither scrolls sideways.
+- A statement of freshness is part of the data, not decoration: every place that shows a report names its run and time, and says when a later run is going.
+- Not in the first release, and therefore not to be built from the older drawing: a pull request in the strip, checks, the change as merged, rendered documents, pictures side by side, folding generated files.
+
+**Templates (rows 27, 35, 45, 46).**
+
+- A template is named by its slug; a version is a number that never changes. The browser reads `template.list` (with archived ones for the Archived list) and `template.get` for the selected version: its node for "In it", its child entries for the tree.
+- "Change the tree" and "Save as a template" both end in a new version (`template.publish`) or a new template (`template.create`; saving a team as one needs an operation that reads the team into a version). Nothing is a draft on the server: unpublished changes live in the page until Publish or Discard.
+- Built-in templates (`source: builtin`) refuse publish and archive; the browser offers Save a copy instead.
+- Archive is `template.archive`; Bring back is the operation that reverses it.
+- Import is `template.import_preview` and `template.import_apply` with the preview's hash. A refusal because the hash no longer matches is the state "Something changed here since this preview"; `action: skip` on a version is "was already here and was not changed".
+- The drawing shows three things the shapes do not carry yet: who published a version, a line on what changed in it, and which teams were hired from each version. Until they exist, the Versions list shows the number and the time.
+
+**The project's tree and a team's place (rows 47, 48).**
+
+- The tree needs nothing new: a team's parent, its agents, its status and current issue, its marks. A team of another project appears only where the line to the top passes through it.
+- Changing who a team reports to is `team.move`; archiving is `team.archive`. The dialog's two refusals for archiving (teams report to it; a run is live) and the count of open issues are checked before the press and again by the platform.
+- A blank team is `team.create` with the fields of the form. The model field is a list in the drawing; it needs an operation that lists what a harness offers with a credential.
+
 ## 3. Build order for M1
 
 Ordered so that each step ends in something a person can use, and so that the path "empty instance to a team that works" is whole as early as possible. The prototype route for each screen is in ux.md section 5.
@@ -238,5 +265,10 @@ Each screen has the same checklist; the prototype's demo bar switches through it
 - Repository access: write, read and none; a change that waits for the next run; a refused write; an agent with less than its team where the harness enforces it and where it does not.
 - Cannot run: each cause, for a person who can clear it and for one who cannot; a cause that clears with time; the same cause on a parent two levels up, with one card in the inbox.
 - Guards: triggers held, with a person's message going through; a no-progress hold resumed, resumed with a higher count, stopped; a run that needs recovery, ended, and its worker back with unsaved work and a late usage report.
+- A blank team: each state of its form; a project without a repository; a member, who has no way in.
+- Templates: built in and the organization's own; a tree with unpublished changes, published and discarded; an entry that is refused; a team saved as a new version and as a new template; a slug that is taken; archived and brought back; an import read, added, refused as unreadable, and refused because something changed since the preview.
+- The project's tree: no team, one team, a tree, a parent from another project, a folded branch, a row opened; a member. Who a team reports to: a loop refused, a team hired on demand. Archiving: refused for teams under it and for a live run; the second press.
+- An edit in the conversation: each kind of step of ux.md 6.1, a diff longer than 24 lines, a call that was not applied; at 320 px.
+- Changes: a run going and a run ended; an earlier report; each state of the table in 6.1; a file that is binary, too large, not kept, renamed, deleted; two repositories; a phone, with a file opened and the next one reached.
 - Asks: each kind; answerable and not; reversible (undo) and irreversible (second press).
 - Themes: every built-in theme in light and dark. The generator's test covers the values; look at the issue view with a live run, the inbox, the organization chart and Usage in each. Reduced motion.

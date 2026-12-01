@@ -76,14 +76,6 @@ function StaffingNote(k) {
   var full = r && r.now >= r.max;
   return '<div class="callout' + (full ? " warn" : "") + '">' + icon("bolt") + "<span><b>" + esc(m.name) + " staffs this project.</b> It gives each issue to a free team, or hires another from the " + (r ? r.name : "") + " template to work in parallel: " + (r ? r.now + " of " + r.max + " " + r.name.toLowerCase() + " teams" : "") + (full ? ", so the next hire asks you first." : ", so it can hire " + (r.max - r.now) + " more without asking.") + ' <a class="link" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(m.name) + "</a></span></div>";
 }
-function ProjectTeams(k) {
-  var p = DATA.projects[k], ids = projectTree(k).map(function (x) { return x[0]; });
-  var gone = (p.dismissed || []).map(function (d) {
-    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + act("toast", d.name + " is hired again, with a new session") + ">Hire again</button></div>";
-  }).join("");
-  return '<div class="page"><div class="page-in stack-v" style="gap:16px">' + StaffingNote(k) + '<p class="lead">' + (p.repo ? "Teams hired into " + esc(p.name) + ". Each works in a checkout of " + esc(p.repo) + " and takes only this project\'s issues." : "Teams hired into " + esc(p.name) + ". They work in the project\'s Drive and take only this project\'s issues.") + ' <a class="link" href="' + href("org") + '">See who reports to whom</a></p><div class="grid3">' + ids.map(TeamCard).join("") +
-    '<button class="block hire-card"' + act("dialog", "hire") + ' data-arg2="' + k + '"><span class="person" style="--s:44px">' + icon("plus") + '</span><b style="font-weight:600">Hire a team</b><span class="muted" style="font-size:12.5px">From a template: ' + DATA.templates.map(function (x) { return x.name; }).join(", ") + ". More capacity is more teams.</span></button></div>" + (gone ? '<section><div class="sec-h">Dismissed</div><div class="block">' + gone + "</div></section>" : "") + "</div></div>";
-}
 function ProjectIssues(k) {
   var f = state.q.team, ids = projectTeams(k);
   var items = DATA.issues.filter(function (i) { return i.project === k && (!f || i.team === f); });

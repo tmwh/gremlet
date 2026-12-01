@@ -1030,6 +1030,98 @@ button.rule:hover { background: var(--muted); }
   .vh > .seg { order: 9; }
 }
 
+/* the project's tree, a template's child entries */
+.pt { display: flex; flex-direction: column; gap: 4px; }
+.pt-person { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px 8px; }
+.pt-kids { margin-left: 23px; padding-left: 14px; border-left: 1px solid var(--input); display: flex; flex-direction: column; gap: 4px; }
+.pt-node { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pt-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 28px; gap: 6px; align-items: center; padding: 6px 8px 6px 4px; border-radius: var(--radius); background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.pt-row.dim { background: none; box-shadow: inset 0 0 0 1px var(--border); opacity: 0.8; }
+.pt-main { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: center; min-width: 0; border-radius: calc(var(--radius) * 0.75); }
+.pt-main:hover b { text-decoration: underline; }
+.pt-main .t2 { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--muted-foreground); }
+.pt-main .t2 .key, .pt-main .t2 .faint { flex: none; white-space: nowrap; }
+.pt-agents { margin-left: 46px; padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.pt-fold { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 2px 8px 2px 5px; border-radius: calc(var(--radius) * 1.375); font-size: 12px; color: var(--muted-foreground); box-shadow: inset 0 0 0 1px var(--border); background: var(--card); text-align: left; }
+.pt-fold:hover { color: var(--foreground); }
+.tt-ed { gap: 8px 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted-foreground); }
+.tt-ed label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.tt-ed .input.num { width: 44px; height: 28px; text-align: center; }
+.tt-ed .select { height: 28px; width: auto; min-width: 0; flex: 0 1 auto; }
+.tt-row.ed { align-items: start; }
+.skel { border-radius: calc(var(--radius) * 0.75); background: var(--muted); }
+@media (max-width: 760px) {
+  .pt-kids { margin-left: 9px; padding-left: 8px; }
+  .pt-row { grid-template-columns: 24px minmax(0, 1fr) 28px; }
+  .pt-row > .only-desk { display: none; }
+  .pt-agents { margin-left: 30px; }
+  .tt-row.sub .btn { grid-column: 2; justify-self: start; }
+  .tt-ed label { min-height: 32px; }
+}
+
+/* a diff: in the conversation and in the Changes view */
+.dv { border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; background: var(--card); min-width: 0; }
+.dv-h { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px 4px 4px; background: var(--muted); border-bottom: 1px solid var(--border); font-size: 12.5px; min-width: 0; }
+.path { display: inline-flex; min-width: 0; font-family: var(--font-mono); font-size: 12px; }
+.path .dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); min-width: 24px; }
+.path .fn { white-space: nowrap; flex: none; }
+.dv-b { font: 12px/1.6 var(--font-mono); }
+.dv-in { display: grid; }
+.dl { display: grid; grid-template-columns: 40px 40px 18px minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dv.plain .dl { grid-template-columns: 18px minmax(0, 1fr); }
+.dl .n { text-align: right; padding-right: 8px; color: var(--faint-foreground); user-select: none; }
+.dl .s { text-align: center; color: var(--muted-foreground); user-select: none; }
+.dl code { font: inherit; padding-right: 10px; }
+.dl.a { background: color-mix(in oklab, var(--diff-add) 13%, transparent); }
+.dl.x { background: color-mix(in oklab, var(--diff-del) 12%, transparent); }
+.dh { padding: 2px 10px; background: var(--inset); color: var(--muted-foreground); white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.dv-b .dh:first-child { border-top: 0; }
+.dv-note { padding: 10px 12px; font-size: 12.5px; color: var(--muted-foreground); }
+.sdiff.off .dv-b { opacity: 0.6; }
+.sdiff { margin: 2px 0 6px 24px; width: calc(100% - 24px); }
+.estep { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.estep .cnt { flex: none; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
+.estep .path .fn { color: var(--foreground); }
+.sdiff-more { display: block; width: 100%; text-align: left; padding: 5px 10px; font-size: 12px; color: var(--muted-foreground); border-top: 1px solid var(--border); }
+.sdiff-more:hover { background: var(--muted); color: var(--foreground); }
+.sdiff-note { margin: 0 0 6px 24px; font-size: 12px; color: var(--muted-foreground); text-align: left; align-self: stretch; }
+.chg-line { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 24px; padding: 0 6px; margin-left: -6px; border-radius: calc(var(--radius) * 0.625); font-size: 12.5px; color: var(--muted-foreground); }
+.chg-line:hover { background: var(--muted); color: var(--foreground); }
+.chg-strip { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 12.5px; flex: none; }
+.chg-repo, .chg-rep { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.chg-repo .mono { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+.chg { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+.chg-side { border-right: 1px solid var(--border); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.chg-main { overflow-y: auto; padding: 12px 16px 32px; min-width: 0; }
+.chg-all { display: flex !important; flex-direction: column; gap: 12px; }
+.frow { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 8px; align-items: center; min-height: 30px; padding: 2px 6px; border-radius: calc(var(--radius) * 0.625); font-size: 12.5px; }
+.frow:hover, .frow[aria-current="true"] { background: var(--muted); }
+.pane .frow { margin: 0 -6px; }
+.crow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 4px 6px; font-size: 12.5px; }
+.crow .mono { font-size: 12px; color: var(--muted-foreground); padding-top: 1px; }
+.seg .count { font-weight: 400; color: var(--faint-foreground); }
+@media (max-width: 760px) {
+  .chg { grid-template-columns: minmax(0, 1fr); }
+  .chg[data-file] .chg-side, .chg-strip.in-file { display: none; }
+  .chg:not([data-file]) .chg-main { display: none; }
+  .chg-all { display: none !important; }
+  .chg-main { padding: 12px 12px 24px; }
+  .frow { min-height: 40px; }
+  .sdiff, .sdiff-note { margin-left: 0; }
+  .sdiff { width: 100%; }
+  .dv-h { flex-wrap: wrap; row-gap: 2px; padding-bottom: 6px; }
+  .dv-h .path { flex: 1 1 calc(100% - 44px); }
+  .dv-h .grow { display: none; }
+  .dv-h .chip { margin-left: 36px; }
+  .dv-h > .num { margin-left: auto; }
+  .chg-line { min-height: 32px; }
+}
+@media (max-width: 430px) {
+  .dl { grid-template-columns: 36px 16px minmax(0, 1fr); }
+  .dl .n.o, .dl.x .n.w { display: none; }
+  .dl.x .n.o { display: block; }
+}
+
 </style>
 </head>
 <body>
@@ -1729,7 +1821,7 @@ function workSum(id, text, who) {
 function prCard(compact) {
   return '<div class="card deliv"><span class="ico">' + icon("pr") + '</span><div class="col"><span class="trunc" style="font-weight:600">Pair workers by short-lived code</span>' +
     '<span class="muted trunc" style="font-size:12.5px"><span class="mono">gremlet#31</span> <span class="sep"></span> Draft <span class="sep"></span> <span class="num" style="color:var(--diff-add)">+412</span> <span class="num" style="color:var(--diff-del)">−38</span> <span class="sep"></span> 5 of 5 checks passed</span></div>' +
-    (compact ? "" : '<a class="btn btn-outline btn-sm" href="' + href("issue/GRM-142", { pane: "changes" }) + '">Open</a>') + "</div>";
+    (compact ? "" : '<a class="btn btn-outline btn-sm" href="' + href("issue/GRM-142/changes", { scope: "committed" }) + '">Changes</a>') + "</div>";
 }
 
 function rs3() { return RUNSTATE[state.run]; }
@@ -1741,12 +1833,12 @@ function issueStream() {
   h += AssignedLine("Assigned to Core team by Management");
   h += runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31"));
   h += '<div class="work">' + workSum("run1", "Worked for 6m 02s · 31 steps", ["Fizz", "Snag"]) +
-    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + "</div>";
+    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + RunChanges(1) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:26", "<p>Pairing works end to end: the worker asks for a code, a member confirms it, and the worker receives its identity. Draft pull request is up. Expiry and single use are not in yet. I am waiting on CI.</p>");
   h += prCard();
   h += runDiv(2, "a CI result", "Mon 17:41", "2m 10s · 31k tokens", status("done", "Finished"));
   h += '<div class="work">' + workSum("run2", "Worked for 2m 10s · 9 steps") +
-    (state.open.run2 ? step("terminal", "bash", "cargo clippy -p gremlet-server", "41s") + step("edit", "edit", 'crates/gremlet-server/src/pairing.rs <span class="add">+2</span> <span class="del">−2</span>', "0.8s") + step("branch", "bash", "git push", "3.2s") : "") + "</div>";
+    (state.open.run2 ? step("terminal", "bash", "cargo clippy -p gremlet-server", "41s") + editStep("edit", "crates/gremlet-server/src/pairing.rs", stepCount("r2"), "0.8s") + StepDiff("r2") + step("branch", "bash", "git push", "3.2s") : "") + RunChanges(2) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:43", "<p>CI failed on clippy: a needless borrow in <code>pairing.rs</code>. Fixed and pushed. All five checks pass now.</p>");
   h += personMsg("mira", "14:01", "<p>Codes should expire after 10 minutes and be single use. And show the key fingerprint on the confirm screen, so I can check I am pairing the machine in front of me.</p>");
   var live = state.run === "live" || state.run === "worker-offline" || state.run === "reseeded";
@@ -1761,13 +1853,13 @@ function issueStream() {
       '<p class="brief">Brief: add a 10-minute expiry and single use to pairing codes in gremlet-server. Reject a used or expired code with a typed error. Tests for both. Do not change the shape of the confirm response.</p>' +
       '<div class="steps">' +
       step("book", "read", "crates/gremlet-server/src/pairing.rs", "0.4s") +
-      step("edit", "edit", 'crates/gremlet-server/src/pairing.rs <span class="add">+48</span> <span class="del">−6</span>', "1.2s") +
-      step("edit", "edit", 'crates/gremlet-server/tests/pairing.rs <span class="add">+61</span>', "0.9s") +
+      editStep("edit", "crates/gremlet-server/src/pairing.rs", stepCount("r3a"), "1.2s") + StepDiff("r3a") +
+      editStep("edit", "crates/gremlet-server/tests/pairing.rs", stepCount("r3b"), "0.9s") + StepDiff("r3b") + OtherEdits() +
       (live ? step("st-working", "bash", "cargo nextest run -p gremlet-server pairing", "0:42", "running st-working") : step("terminal", "bash", "cargo nextest run -p gremlet-server pairing · 14 passed", "1m 04s")) +
       "</div></div>";
     h += '<div class="sub"><div class="sub-h">' + gremlinAv("Snag", 20, { mood: live ? "asleep" : null }) + "<b>Snag</b><span class=\"muted\">QA</span><span class=\"grow\"></span><span class=\"faint\" style=\"font-size:12px\">" + (live ? "Starts when Fizz is done" : "Not started") + "</span></div></div>";
   }
-  h += "</div>";
+  h += RunChanges(3) + "</div>";
   h += personMsg("mira", "14:05", "<p>Accept the code in lower case too.</p>", icon("steer") + "Steer · read after step 12");
   if (state.run === "needs") {
     h += agentMsg("Rivet", "Core team lead", "14:07", "<p>Expiry, single use, and case-insensitive codes are in, with 14 tests. All five checks pass on <code>9c41e7a</code>, and Management approved the change. One thing is yours.</p>");
@@ -1923,13 +2015,14 @@ Screens.issue = {
   render: function (args) {
     var i = issueByKey(args[0]) || DATA.issues[0];
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
+    if (args[1] === "changes") return IssueChanges(i);
     var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["terminal", "Terminal"], ["context", "Context"]];
     var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview, terminal: typeof PaneTerminal === "function" ? PaneTerminal : PaneOverview };
     var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
       '<section class="convo" aria-label="Conversation">' +
-      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + st + '</span><span class="grow"></span>' +
+      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + st + '</span><span class="grow"></span>' + ViewSwitch("convo") +
       '<a class="chip only-desk" href="' + href("team/core") + '">' + teamAv("core", 16) + "Core team</a>" +
       '<button class="btn btn-ghost btn-icon" title="More"' + act("menu", "issue") + ">" + icon("more") + '<span class="sr">More actions</span></button>' +
       '<button class="btn btn-ghost btn-icon only-desk" title="Toggle the context pane" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button>' +
@@ -2405,16 +2498,6 @@ function AgentSession(name) {
 }
 Actions["agent-filter"] = function (n) { state.agentFilter = n || null; state.stick = true; };
 
-function PaneChanges() {
-  return '<div class="sec"><div class="sec-h">Workspace<span class="count">3 files</span><span class="grow"></span><span class="num" style="color:var(--diff-add)">+109</span><span class="num" style="color:var(--diff-del)">−6</span></div>' +
-    [["crates/gremlet-server/src/pairing.rs", "+48", "−6"], ["crates/gremlet-server/tests/pairing.rs", "+61", ""], ["docs/architecture.md", "", ""]].map(function (f, n) {
-      return '<button class="lrow">' + icon("file") + '<span class="trunc mono" style="font-size:12px">' + f[0] + '</span><span class="t2 num">' + (n === 2 ? "read only" : '<span style="color:var(--diff-add)">' + f[1] + '</span> <span style="color:var(--diff-del)">' + f[2] + "</span>") + "</span></button>";
-    }).join("") + "</div>" +
-    '<div class="sec"><div class="diff"><div class="fh"><span class="trunc">crates/gremlet-server/src/pairing.rs</span></div>' +
-    '<div class="ln"> pub async fn confirm(&amp;self, code: &amp;str) -&gt; Result&lt;Worker&gt; {</div><div class="ln x">-    let pairing = self.find(code).await?;</div><div class="ln a">+    let pairing = self.find(&amp;code.to_uppercase()).await?;</div><div class="ln a">+    if pairing.used_at.is_some() {</div><div class="ln a">+        return Err(PairingError::AlreadyUsed);</div><div class="ln a">+    }</div><div class="ln a">+    if pairing.created_at + CODE_TTL &lt; now {</div><div class="ln a">+        return Err(PairingError::Expired);</div><div class="ln a">+    }</div></div>' +
-    '<p class="faint" style="font-size:12px;margin-top:8px">Uncommitted work in the issue\'s workspace on ' + runWorker() + ', checkpointed at 14:06. Comments on lines reach Rivet as comments on this issue.</p></div>' +
-    '<div class="sec"><div class="sec-h">Pull request</div><div class="lrow">' + icon("pr") + '<span class="col"><span style="font-weight:500">gremlet#31 · Draft</span><span class="t2">5 of 5 checks passed at 9c41e7a</span></span>' + icon("external", "sm") + "</div></div>";
-}
 function PaneContext() {
   var who = state.ctxAgent || "Rivet";
   var rules = {
@@ -2627,10 +2710,11 @@ function TeamSettings(id) {
     '<div class="block"><div class="block-h"><h3>Where it runs</h3></div><div class="setrow"><span><b style="font-weight:600">' + esc(t.worker) + '</b> <span class="muted">· ' + w.kind + " · " + w.isolation + '</span></span><button class="btn btn-outline btn-sm"' + act("dialog", "move") + ' data-arg2="' + id + '">Move to another worker</button><span class="d">Sessions and workspaces follow the team. A login does not: the team runs on the login of the worker it moves to, or on the organization\'s key.</span></div>' +
     '<div class="setrow"><span>Runs with</span><span class="muted">' + esc(t.account.worker) + "'s " + esc(t.account.label) + '</span><span class="d">The login of the worker it runs on. On a worker that is not signed in to ' + esc(t.harness) + ", the organization's key for it. Its limit: " + t.account.used + "% of the " + t.account.window + ", resets " + t.account.resets + " (seen " + t.account.seen + ").</span></div>" +
     '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div></div>' +
-    '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Usage is counted against this person unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to</span><span class="muted">' + esc(t.reportsTo) + '</span><span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("org") + '">See the organization</a></span></div></div>' +
+    '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Usage is counted against this person unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to <b style="font-weight:600">' + esc(t.reportsTo) + '</b></span>' + (isMember() ? "<span></span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "reports-to") + ' data-arg2="' + id + '">Change</button>') + '<span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("project/" + pr.key) + '">See it in ' + esc(pr.name) + '’s tree</a></span></div></div>' +
     '<div class="block"><div class="block-h"><h3 class="grow">Budget</h3><button class="btn btn-outline btn-sm"' + act("dialog", "raise") + '>Change</button></div><div class="block-b col" style="gap:6px"><span class="row"><b class="num" style="font-size:16px">' + b.used + " of " + b.limit + " " + b.unit + '</b><span class="muted">of run time this week</span></span><span class="meter' + (b.used / b.limit >= 0.8 ? " warn" : "") + '"><i style="width:' + Math.round((b.used / b.limit) * 100) + '%"></i></span><span class="faint" style="font-size:12px">You are told at 50% and 80%. At 100% the team is paused until someone raises the limit. A team cannot raise its own budget.</span></div></div>' +
     '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" +
-    '<div class="block"><div class="block-h"><h3>Template</h3></div><div class="setrow"><span>Hired from</span><span class="muted">' + esc(t.template) + ' template</span><span class="d">Hiring made a copy. Later changes to the template do not reach this team, and changes here do not reach the template.</span></div><div class="setrow"><span>Save this team as a template</span><button class="btn btn-outline btn-sm"' + act("toast", "Saved as the template “" + t.name + "”. Hire it into any project.") + '>Save as a template</button><span class="d">Lead, roster, the rules the team owns, and routines. Secrets and memory are left out. The template belongs to Gremlet HQ, so it can be hired into any project.</span></div><div class="setrow"><span>Export as a file</span><button class="btn btn-outline btn-sm"' + act("toast", slug + ".gremlet-team.json exported, secrets and memory left out") + '>Export</button><span class="d">The same package as a file, for another Gremlet.</span></div></div></div></div>';
+    '<div class="block"><div class="block-h"><h3>Template</h3></div><div class="setrow"><span>Hired from</span><span class="muted">' + esc(t.template) + ' template</span><span class="d">Hiring made a copy. Later changes to the template do not reach this team, and changes here do not reach the template.</span></div><div class="setrow"><span>Save this team as a template</span><button class="btn btn-outline btn-sm"' + act("dialog", "save-template") + ' data-arg2="' + id + '">Save as a template</button><span class="d">Lead, roster, instructions and the rules the team owns, as a new template or as the next version of the one it was hired from. Secrets and memory are left out. The template belongs to Gremlet HQ, so it can be hired into any project.</span></div><div class="setrow"><span>Export as a file</span><button class="btn btn-outline btn-sm"' + act("dialog", "export-template") + ' data-arg2="' + id + '">Export</button><span class="d">The same package as a file, for another Gremlet.</span></div></div>' +
+    (isMember() ? "" : '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(t.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("dialog", "archive-team") + ' data-arg2="' + id + '">Archive…</button><span class="d">The team leaves the lists and takes no new work. Its issues, conversations and sessions are kept. It is not brought back.</span></div></div>') + "</div></div>";
 }
 
 // ---- staffing: what a managing team may hire by itself ----
@@ -2659,9 +2743,9 @@ function TemplateTree(id) {
 }
 Dialogs.hire = function (arg) {
   if (arg && DATA.projects[arg]) { state.hireProject = arg; state.hireParent = null; state.dialog.arg = null; }
-  var s = state.hireStep || 1, tpl = state.hireTpl || "dev";
+  var s = state.hireStep || Number(state.q.step) || 1, tpl = state.hireTpl || state.q.tpl || "dev";
   var pk = state.hireProject || "GRM", pr = DATA.projects[pk];
-  var T = template(tpl) || template("dev"), tree = !!T.children;
+  var T = template(tpl) || template("dev"), tree = !!T.children, blank = tpl === "blank";
   var boss = state.hireParent != null ? state.hireParent : (pr.staffedBy && !tree ? pr.staffedBy : "");
   var bossName = boss ? team(boss).name : "you";
   var first = tree ? T.children.reduce(function (n, c) { return n + c.min; }, 0) : 0;
@@ -2670,12 +2754,14 @@ Dialogs.hire = function (arg) {
   var b = "";
   if (s === 1) {
     b = '<div class="form"><label for="h-project">Project</label><div><select id="h-project" class="select">' + Object.keys(DATA.projects).map(function (k) { return '<option value="' + k + '"' + (k === pk ? " selected" : "") + ">" + esc(DATA.projects[k].name) + " · " + (DATA.projects[k].repo ? esc(DATA.projects[k].repo) : "no repository") + "</option>"; }).join("") + '</select><p class="help">The team works only in this project: ' + (pr.repo ? "in checkouts of " + esc(pr.repo) : "in the project\'s Drive") + ", on this project\'s issues, under its rules.</p></div>" +
-      '<label for="h-parent">Reports to</label><div><select id="h-parent" class="select"><option value=""' + (boss ? "" : " selected") + ">Nobody: it reports to you</option>" + Object.keys(DATA.teams).filter(function (id) { return kids(id).length || team(id).staffing; }).map(function (id) { return '<option value="' + id + '"' + (boss === id ? " selected" : "") + ">" + esc(team(id).name) + " · " + esc(DATA.projects[team(id).project].name) + "</option>"; }).join("") + '</select><p class="help">Work comes down from there as issues. A managing team gives work only to the teams under it.</p></div></div>' +
-      '<div class="hire-cols"><div class="col" style="gap:6px"><div class="sec-h" style="margin:0">Template</div>' + DATA.templates.map(function (x) {
+      '<label for="h-parent">Reports to</label><div><select id="h-parent" class="select"><option value=""' + (boss ? "" : " selected") + ">Nobody: it reports to you</option>" + Object.keys(DATA.teams).filter(function (id) { return kids(id).length || team(id).staffing || boss === id; }).map(function (id) { return '<option value="' + id + '"' + (boss === id ? " selected" : "") + ">" + esc(team(id).name) + " · " + esc(DATA.projects[team(id).project].name) + "</option>"; }).join("") + '</select><p class="help">Work comes down from there as issues. A managing team gives work only to the teams under it.</p></div></div>' +
+      '<div class="hire-cols"><div class="col" style="gap:6px"><div class="sec-h" style="margin:0">Start from</div>' + BlankPick(tpl) + DATA.templates.map(function (x) {
         var used = x.children ? 0 : templateUses(x.name).filter(function (id) { return team(id).project === pk; }).length;
         return '<button class="pick tight" aria-pressed="' + (tpl === x.id) + '"' + (tpl === x.id ? " autofocus" : "") + act("hire-tpl", x.id) + ">" + gremlinAv(x.lead, 28) + '<span class="col"><b style="font-weight:600">' + x.name + (x.children ? "" : " team") + '</b><small class="trunc">' + x.roles + "</small></span>" + (x.children ? '<span class="chip line">Tree</span>' : used ? '<span class="chip line">' + used + " here</span>" : '<span class="faint" style="font-size:12px">' + (x.builtin ? "Built in" : "Yours") + "</span>") + "</button>";
-      }).join("") + '<div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm"' + act("dialog", "import") + ">" + icon("file", "sm") + 'From a file</button><button class="btn btn-ghost btn-sm"' + act("toast", "An empty team with only a lead") + ">" + icon("plus", "sm") + "From scratch</button></div></div>" +
-      '<div class="col" style="gap:6px"><div class="sec-h" style="margin:0">This hires</div>' + TemplateTree(T.id) + '<p class="muted" style="font-size:12.5px">' + (tree ? (1 + first) + " teams now, in " + esc(pr.name) + ", reporting to " + bossName + ". " + template(T.root).name + " may hire the rest on demand, inside these ranges, without asking." : "One team, in " + esc(pr.name) + ", reporting to " + bossName + "." + (boss && team(boss).staffing ? " " + esc(team(boss).name) + " can also hire this kind of team by itself, inside its ranges." : "")) + "</p></div></div>";
+      }).join("") + '<div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm"' + act("dialog", "import") + ">" + icon("file", "sm") + 'From a file</button></div></div>' +
+      '<div class="col" style="gap:6px"><div class="sec-h" style="margin:0">This hires</div>' + (blank ? BlankHires(pr, bossName) : TemplateTree(T.id) + '<p class="muted" style="font-size:12.5px">' + (tree ? (1 + first) + " teams now, in " + esc(pr.name) + ", reporting to " + bossName + ". " + template(T.root).name + " may hire the rest on demand, inside these ranges, without asking." : "One team, in " + esc(pr.name) + ", reporting to " + bossName + "." + (boss && team(boss).staffing ? " " + esc(team(boss).name) + " can also hire this kind of team by itself, inside its ranges." : "")) + "</p>") + "</div></div>";
+  } else if (s === 2 && blank) {
+    b = BlankSetup(pk, pr, boss);
   } else if (s === 2) {
     b = '<div class="form"><label for="h-name">Name</label><input id="h-name" class="input" value="' + name + '">' +
       '<label for="h-harness">Harness</label><div><select id="h-harness" class="select"><option>Codex CLI</option><option>oh-my-pi</option><option>Claude Code</option></select><p class="help">Every agent of the team runs on it.' + (tree ? " The teams under it start on the same harness; change it per team after hiring." : "") + "</p></div>" +
@@ -2687,7 +2773,7 @@ Dialogs.hire = function (arg) {
     b = '<dl class="facts"><dt>' + (tree ? "Teams" : "Team") + "</dt><dd>" + (tree ? name + " and " + first + " team under it now, from the " + T.name + " template" : name + ", from the " + T.name + " template") + "</dd><dt>Project</dt><dd>" + esc(pr.name) + " · " + (pr.repo ? "works in checkouts of " + esc(pr.repo) : "works in the project\'s Drive") + "</dd><dt>Reports to</dt><dd>" + (boss ? esc(team(boss).name) : "You") + '</dd><dt>Roster</dt><dd class="row" style="gap:6px;flex-wrap:wrap">' + crew.map(function (n) { return gremlinAv(n, 22); }).join("") + '<span class="muted">' + (tree ? "8 agents in 2 teams" : T.roles) + "</span></dd>" + (tree ? "<dt>On demand</dt><dd>" + template(T.root).name + " may hire up to " + T.children.map(function (c) { return c.max + " " + template(c.tpl).name.toLowerCase(); }).join(" and ") + " teams in all, without asking</dd>" : "") + "<dt>Harness</dt><dd>Codex CLI on atlas, in containers</dd><dt>Runs with</dt><dd>atlas's Codex CLI login once it is signed in, or the organization's key once it has one</dd><dt>Pays</dt><dd>Mira Kovač · she is responsible, and usage is counted against her</dd><dt>Budget</dt><dd>20 hours of run time a week, inside " + esc(pr.name) + "\'s " + pr.budget.split(" of ")[1] + "</dd><dt>Rules</dt><dd>4 rules come with the template. " + esc(pr.name) + "\'s rules apply on top" + (pr.repo && T.id !== "writing" ? "; the repository\'s AGENTS.md applies because the team is tagged engineering." : ".") + "</dd></dl>" +
       HirePreview(T, pk, boss) + '<p class="faint" style="font-size:12px">You can rename the gremlins and edit the roster after hiring. What is hired is a copy of the template: changing one later does not change the other.</p>';
   }
-  return '<div class="dialog' + (s !== 2 ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="h-h"><div class="dlg-h"><h2 id="h-h"' + (s === 3 ? ' tabindex="-1" autofocus style="outline:none"' : "") + '>Hire into ' + esc(pr.name) + '</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Template</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Setup</span>' + icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Review</span></span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s > 1 ? '<button class="btn btn-ghost"' + act("hire-step", s - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (s < 3 ? '<button class="btn btn-primary"' + act("hire-step", s + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("hire-done", name + (tree ? " and its first team are" : " is") + " hired into " + pr.name) + ">Hire " + name + (tree ? " and " + first + " team" : "") + "</button>") + "</div></div>";
+  return '<div class="dialog' + (s !== 2 ? " wide" : "") + '" role="dialog" aria-modal="true" aria-labelledby="h-h"><div class="dlg-h"><h2 id="h-h"' + (s === 3 ? ' tabindex="-1" autofocus style="outline:none"' : "") + '>Hire into ' + esc(pr.name) + '</h2><span class="grow"></span><span class="steps"><span class="' + (s === 1 ? "on" : "") + '">Template</span>' + icon("right", "sm") + '<span class="' + (s === 2 ? "on" : "") + '">Setup</span>' + (blank ? "" : icon("right", "sm") + '<span class="' + (s === 3 ? "on" : "") + '">Review</span>') + '</span></div><div class="dlg-b">' + b + '</div><div class="dlg-f">' + (s > 1 ? '<button class="btn btn-ghost"' + act("hire-step", s - 1) + ">Back</button>" : '<button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>") + '<span class="grow"></span>' + (blank && s === 2 ? BlankHireButton() : s < 3 ? '<button class="btn btn-primary"' + act("hire-step", s + 1) + ">Continue</button>" : '<button class="btn btn-primary"' + act("hire-done", name + (tree ? " and its first team are" : " is") + " hired into " + pr.name) + ">Hire " + name + (tree ? " and " + first + " team" : "") + "</button>") + "</div></div>";
 };
 Actions["hire-tpl"] = function (t) { state.hireTpl = t; };
 Actions["hire-step"] = function (n) { state.hireStep = Number(n); };
@@ -2796,14 +2882,6 @@ function StaffingNote(k) {
   var r = sf.ranges.filter(function (x) { return x.project === k; })[0];
   var full = r && r.now >= r.max;
   return '<div class="callout' + (full ? " warn" : "") + '">' + icon("bolt") + "<span><b>" + esc(m.name) + " staffs this project.</b> It gives each issue to a free team, or hires another from the " + (r ? r.name : "") + " template to work in parallel: " + (r ? r.now + " of " + r.max + " " + r.name.toLowerCase() + " teams" : "") + (full ? ", so the next hire asks you first." : ", so it can hire " + (r.max - r.now) + " more without asking.") + ' <a class="link" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(m.name) + "</a></span></div>";
-}
-function ProjectTeams(k) {
-  var p = DATA.projects[k], ids = projectTree(k).map(function (x) { return x[0]; });
-  var gone = (p.dismissed || []).map(function (d) {
-    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + act("toast", d.name + " is hired again, with a new session") + ">Hire again</button></div>";
-  }).join("");
-  return '<div class="page"><div class="page-in stack-v" style="gap:16px">' + StaffingNote(k) + '<p class="lead">' + (p.repo ? "Teams hired into " + esc(p.name) + ". Each works in a checkout of " + esc(p.repo) + " and takes only this project\'s issues." : "Teams hired into " + esc(p.name) + ". They work in the project\'s Drive and take only this project\'s issues.") + ' <a class="link" href="' + href("org") + '">See who reports to whom</a></p><div class="grid3">' + ids.map(TeamCard).join("") +
-    '<button class="block hire-card"' + act("dialog", "hire") + ' data-arg2="' + k + '"><span class="person" style="--s:44px">' + icon("plus") + '</span><b style="font-weight:600">Hire a team</b><span class="muted" style="font-size:12.5px">From a template: ' + DATA.templates.map(function (x) { return x.name; }).join(", ") + ". More capacity is more teams.</span></button></div>" + (gone ? '<section><div class="sec-h">Dismissed</div><div class="block">' + gone + "</div></section>" : "") + "</div></div>";
 }
 function ProjectIssues(k) {
   var f = state.q.team, ids = projectTeams(k);
@@ -3141,15 +3219,7 @@ Screens.settings = {
       body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select id="sec-unofficial" class="select" style="width:130px" aria-label="Unofficial client logins"><option' + (orgForbids() ? "" : " selected") + '>Allowed</option><option' + (orgForbids() ? " selected" : "") + '>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: whoever manages a worker\'s logins decides for it, after a warning that is recorded. Forbidden: such a login cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
         '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">Sign in with your account. Everything you can do here is a tool there, with your permissions.</span></div></div>';
     } else if (sec === "templates") {
-      var selT = template(state.tplSel || "org");
-      var usedAs = selT.children ? ["Management and the 4 teams under it"] : templateUses(selT.name).map(function (id) { return team(id).name + " in " + DATA.projects[team(id).project].name; });
-      body = '<h2 class="h2">Team templates</h2><p class="lead">A template is a team without a project, or a tree of them: a managing team with the kinds of team it has under it and how many of each. Hiring puts a template somewhere in the organization. What is hired is a copy.</p><div class="hire-cols tpl-cols"><div class="col" style="gap:6px">' + DATA.templates.map(function (x) {
-        return '<button class="pick tight" aria-pressed="' + (selT.id === x.id) + '"' + act("tpl-sel", x.id) + ">" + gremlinAv(x.lead, 28) + '<span class="col"><b style="font-weight:600">' + x.name + (x.children ? "" : " team") + '</b><small class="trunc">' + x.roles + "</small></span>" + (x.children ? '<span class="chip line">Tree</span>' : '<span class="faint" style="font-size:12px">' + (x.builtin ? "Built in" : "Yours") + "</span>") + "</button>";
-      }).join("") + '<button class="btn btn-ghost btn-sm" style="align-self:flex-start"' + act("dialog", "import") + ">" + icon("file", "sm") + "Import a template file</button></div>" +
-        '<div class="block"><div class="block-h"><h3 class="grow">' + selT.name + (selT.children ? "" : " team") + '</h3><button class="btn btn-ghost btn-sm"' + act("toast", selT.name.toLowerCase().replace(/ /g, "-") + ".gremlet-team.json exported, secrets and memory left out") + '>Export</button><button class="btn btn-primary btn-sm"' + act("hire-from", selT.id) + '>Hire…</button></div><div class="block-b col" style="gap:10px"><p class="muted" style="font-size:12.5px">' + selT.desc + "</p>" + TemplateTree(selT.id) +
-        (selT.children ? '<p class="muted" style="font-size:12.5px">Each line under the managing team is another template, taken by reference, with a range: how many teams stand from the start, and how many the managing team may reach by hiring on demand. The ranges can be changed on the managing team after hiring.</p><p class="faint" style="font-size:12px">Trees are composed here from existing templates. An editor for deeper trees comes later.</p>' : "") +
-        '<p class="faint" style="font-size:12px">' + (usedAs.length ? "Hired as " + usedAs.join(", ") + "." : "Not hired yet.") + "</p></div></div></div>" +
-        '<div class="callout">' + icon("book") + "<span><b>To make a template, save a team as one.</b> Open a team's settings and choose “Save as a template”. A later change to a template does not reach the teams already hired from it.</span></div>";
+      body = TemplatesPage();
     } else if (sec === "members") {
       body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
         var p = person(id);
@@ -3239,6 +3309,477 @@ Screens.desktop = {
 Dialogs.quit = function () {
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="q-h"><div class="dlg-h"><h2 id="q-h">Quit Gremlet?</h2></div><div class="dlg-b"><p>2 runs are working on this computer. If you quit, they wait and continue when Gremlet starts again. Nothing is lost.</p><p class="muted" style="font-size:12.5px">Closing the window does not stop them: Gremlet keeps working from the menu bar.</p></div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Keep running</button><button class="btn btn-solid"' + act("close-dialog", "force") + ">Quit and let them wait</button></div></div>";
 };
+
+// A team without a template, a template's versions and child entries, the project's tree, changing who a team
+// reports to, and archiving a team.
+function isMember() { return state.q.as === "member"; }
+
+// ---- templates: versions, sources, child entries ----
+// A version never changes once published. A child entry pins one version of another template.
+var OWN_TREE = { id: "ours", name: "Our organization", builtin: false, lead: "Sprocket", roles: "Management with our development and writing teams", desc: "Product organization as Gremlet HQ runs it: writing teams work in a project of their own. Saved as a copy by Mira.", root: "mgmt",
+  children: [{ tpl: "dev", min: 1, max: 3, v: 1, project: "in the parent’s project" }, { tpl: "writing", min: 0, max: 2, v: 1, project: "in a project of its own, “Launch”" }] };
+var TPL_MORE = {
+  org: { v: 1, source: "Built in", versions: [[1, "Comes with Gremlet", "Hired as Management and the 4 teams under it"]] },
+  mgmt: { v: 1, source: "Built in", versions: [[1, "Comes with Gremlet", "Pinned by Product organization, version 1, and Our organization, version 3"]] },
+  dev: { v: 2, source: "Built in", versions: [[2, "Comes with Gremlet since 0.3", "Hired as Core team 2. Pinned by Product organization, version 1"], [1, "Comes with Gremlet", "Hired as Core team and Web team. Pinned by Our organization, version 3"]] },
+  writing: { v: 1, source: "Yours", versions: [[1, "Published on 24 November by saving Launch team", "Hired as Docs team, now dismissed. Pinned by Product organization, version 1, and Our organization, version 3"]] },
+  ours: { v: 3, source: "Yours", versions: [[3, "Published on Monday", "Not hired yet"], [2, "Published on 26 November", "Not hired"], [1, "Published on 25 November as a copy of Product organization", "Not hired"]] },
+};
+var TPL_HARNESS = { mgmt: "Claude Code", dev: "oh-my-pi", writing: "Claude Code" };
+var TPL_RULES = { mgmt: ["planning", "review-before-merge", "weekly-report"], dev: ["rust-errors", "commit-messages", "tests-first", "review-checklist"], writing: ["house-style", "sources"] };
+function allTemplates() { return DATA.templates.concat([OWN_TREE]); }
+function tplGet(id) { return allTemplates().filter(function (x) { return x.id === id; })[0] || DATA.templates[0]; }
+function tplSlug(name) { return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+function tplTeam(x) { return x.name + (x.children ? "" : " team"); }
+
+function TemplateTree2(x, edit) {
+  var root = tplGet(x.root || x.id);
+  var h = '<div class="tt"><div class="tt-row">' + gremlinAv(root.lead, 28) + '<span class="col"><b style="font-weight:600">' + root.name + ' team</b><span class="muted trunc" style="font-size:12px">' + root.roles + (x.children ? " · version " + TPL_MORE[root.id].v : "") + '</span></span><span class="chip line">1</span></div>';
+  (x.children || []).forEach(function (c, n) {
+    var t = tplGet(c.tpl), cur = TPL_MORE[t.id].v, v = c.v || cur;
+    if (edit) {
+      h += '<div class="tt-row sub ed">' + gremlinAv(t.lead, 28) + '<span class="col" style="gap:6px"><b style="font-weight:600">' + t.name + ' team</b><span class="row tt-ed"><label>Version <select class="select" aria-label="Version of ' + t.name + '">' + [cur, cur - 1].filter(function (k) { return k > 0; }).map(function (k) { return "<option" + (k === v ? " selected" : "") + ">" + k + (k === cur ? " · current" : "") + "</option>"; }).join("") + '</select></label><label>At the start <input class="input num" value="' + c.min + '" aria-label="' + t.name + ' teams at the start"></label><label>Up to <input class="input num" value="' + (n === 1 ? 2 : c.max) + '" aria-label="Most ' + t.name + ' teams"></label><label>Works <select class="select" aria-label="Project of ' + t.name + ' teams"><option' + (c.project && c.project.indexOf("own") >= 0 ? "" : " selected") + '>in the parent’s project</option><option' + (c.project && c.project.indexOf("own") >= 0 ? " selected" : "") + ">in a project of its own</option></select></label></span></span>" + '<button class="btn btn-ghost btn-sm"' + act("toast", t.name + " is removed from the tree when you publish") + ">Remove</button></div>";
+    } else {
+      h += '<div class="tt-row sub">' + gremlinAv(t.lead, 28) + '<span class="col"><b style="font-weight:600">' + t.name + ' team</b><span class="muted" style="font-size:12px">version ' + v + (v < cur ? ' · <span style="color:var(--status-needs-you)">version ' + cur + " exists</span>" : "") + " · " + (c.project || "in the parent’s project") + '</span></span><span class="chip line">' + c.min + " at the start · up to " + c.max + "</span></div>";
+    }
+  });
+  if (edit) {
+    h += '<div class="tt-row sub ed">' + '<span class="person" style="--s:28px">' + icon("plus", "sm") + '</span><span class="col" style="gap:6px"><b style="font-weight:600">Add a team under it</b><span class="row tt-ed"><label>Template <select class="select" aria-label="Template to add"><option>Development · version 2</option><option>Writing · version 1</option><option>Management · version 1</option><option' + (tplBad() ? " selected" : "") + '>Our organization · version 3</option></select></label><label>At the start <input class="input num" value="' + (tplBad() ? 2 : 0) + '" aria-label="Teams at the start"></label><label>Up to <input class="input num" value="1" aria-label="Most teams"></label></span></span><button class="btn btn-outline btn-sm"' + (tplBad() ? " disabled" : act("toast", "Added to the changes. Nothing is published yet.")) + ">Add</button></div>";
+  }
+  return h + "</div>";
+}
+function tplBad() { return state.tplBad != null ? state.tplBad : state.q.bad === "1"; }
+function TemplateNode(x) {
+  var root = tplGet(x.root || x.id), crew = CREW[root.id] || [], acc = root.access || (root.id === "mgmt" ? "read" : "write");
+  var manages = !!x.children;
+  return '<dl class="facts"><dt>For</dt><dd>' + root.desc + "</dd><dt>Harness</dt><dd>" + TPL_HARNESS[root.id] + ". Every agent of the team runs on it.</dd><dt>Agents</dt><dd>" + crew.map(function (a, n) { return '<span class="row" style="gap:6px">' + gremlinAv(n ? a[0] : root.lead, 18) + "<span>" + (n ? "" : "<b style=\"font-weight:600\">" + root.lead + "</b> · ") + a[0] + ' <span class="muted">· ' + a[1] + " · " + a[2] + "</span></span></span>"; }).join("") + "</dd><dt>Repository</dt><dd>" + ACCESS[acc][0] + ". " + ACCESS[acc][1] + "</dd><dt>May do</dt><dd>" + (manages ? "Hires the teams under it, inside their ranges. " : "Does not hire: it lists no teams under it. ") + "Asks before it merges, publishes, sends, deploys or deletes.</dd><dt>Rules it owns</dt><dd>" + TPL_RULES[root.id].map(function (r) { return '<span class="mono" style="font-size:12px">' + r + "</span>"; }).join(", ") + "</dd><dt>Never in it</dt><dd>Secrets, memory, issues and sessions, a worker, a budget, who pays. Routines are not part of a template in this release.</dd></dl>" +
+    (manages ? '<p class="faint" style="font-size:12px">This is ' + root.name + ", the managing team. " + x.children.map(function (c) { return tplGet(c.tpl).name; }).join(" and ") + " are templates of their own: choose one in the list to see what is in it.</p>" : "");
+}
+function TemplatesPage() {
+  var sel = tplGet(state.tplSel || state.q.tpl || "org"), m = TPL_MORE[sel.id], own = !sel.builtin, tree = !!sel.children;
+  var edit = own && tree && (state.tplEdit != null ? state.tplEdit === sel.id : state.q.edit === "1");
+  var usedAs = sel.id === "org" ? ["Management and the 4 teams under it"] : sel.id === "ours" ? [] : templateUses(sel.name).map(function (id) { return team(id).name + " in " + DATA.projects[team(id).project].name; });
+  var list = allTemplates().map(function (x) {
+    return '<button class="pick tight" aria-pressed="' + (sel.id === x.id) + '"' + act("tpl-sel", x.id) + ">" + gremlinAv(x.lead, 28) + '<span class="col"><b style="font-weight:600">' + tplTeam(x) + '</b><small class="trunc">' + x.roles + '</small></span><span class="col" style="align-items:flex-end;gap:2px">' + (x.children ? '<span class="chip line">Tree</span>' : '<span class="faint" style="font-size:12px">' + TPL_MORE[x.id].source + "</span>") + '<span class="faint" style="font-size:11.5px">version ' + TPL_MORE[x.id].v + "</span></span></button>";
+  }).join("");
+  var arch = state.tplBack ? "" : '<div class="sec-h" style="margin:8px 0 0">Archived</div><div class="pick tight" style="opacity:.75">' + gremlinAv("Beaker", 28, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">Research team</b><small>Archived on 20 November by Mira Kovač. Not offered when hiring.</small></span><button class="btn btn-ghost btn-sm"' + (isMember() ? " disabled" : act("tpl-back")) + ">Bring back</button></div>";
+  var bar = edit ? (tplBad() ? '<div class="col" style="gap:4px"><div class="lim over">' + icon("alert", "sm") + "<span><b>A template cannot be under itself.</b> Our organization would hire Our organization, without end.</span><span></span></div>" + '<div class="lim over">' + icon("alert", "sm") + "<span><b>Up to is lower than at the start.</b> 2 teams stand from the start, so up to must be 2 or more.</span><span></span></div></div>" : "") +
+    '<div class="callout">' + icon("history") + '<span class="grow"><b>2 changes are not published.</b> Writing teams go up to 2, and Development is pinned at version 1. Publishing makes version ' + (m.v + 1) + " of " + sel.name + ". Teams already hired keep the version they were hired from.</span></div>" +
+    '<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm"' + act("tpl-bad") + ">" + (tplBad() ? "Show entries that publish" : "Show an entry that is refused") + '</button><span class="grow"></span><button class="btn btn-ghost btn-sm"' + act("tpl-edit", "") + '>Discard</button><button class="btn btn-primary btn-sm"' + (tplBad() ? " disabled" : act("tpl-publish", sel.name + ", version " + (m.v + 1) + ", is published and is the one hired from now on")) + ">Publish version " + (m.v + 1) + "</button></div>" :
+    tree ? (own ? (isMember() ? "" : '<div class="row"><button class="btn btn-outline btn-sm"' + act("tpl-edit", sel.id) + ">" + icon("edit", "sm") + "Change the tree</button></div>") : '<p class="faint" style="font-size:12px">Built in, so it cannot be changed here. ' + (isMember() ? "" : '<button class="link"' + act("toast", "Saved as “Copy of " + sel.name + "”, version 1. Change its tree there.") + ">Save a copy to change it</button>") + "</p>") : "";
+  var acts = '<button class="btn btn-ghost btn-sm"' + act("dialog", "export-template") + ' data-arg2="' + sel.id + '">Export</button>' + (isMember() ? "" : '<button class="btn btn-primary btn-sm"' + act("hire-from", sel.id === "ours" ? "org" : sel.id) + '>Hire…</button><button class="btn btn-ghost btn-sm btn-icon" title="More"' + act("tpl-menu", sel.id) + ">" + icon("more") + '<span class="sr">More actions for ' + sel.name + "</span></button>");
+  return '<h2 class="h2">Team templates</h2><p class="lead">A template is a team without a project, or a tree of them: a managing team with the kinds of team it has under it and how many of each. Hiring puts a template somewhere in the organization. What is hired is a copy.</p><div class="hire-cols tpl-cols"><div class="col" style="gap:6px">' + list +
+    (isMember() ? "" : '<button class="btn btn-ghost btn-sm" style="align-self:flex-start"' + act("dialog", "import") + ">" + icon("file", "sm") + "Import a template file</button>") + arch + "</div>" +
+    '<div class="block"><div class="block-h" style="flex-wrap:wrap"><h3 class="grow">' + tplTeam(sel) + ' <span class="faint" style="font-weight:400">· version ' + m.v + "</span></h3>" + acts + '</div><div class="block-b col" style="gap:12px"><p class="muted" style="font-size:12.5px">' + sel.desc + "</p>" +
+    '<div class="sec-h" style="margin:0">' + (tree ? "The tree it hires" : "It hires one team") + "</div>" + TemplateTree2(sel, edit) +
+    (tree && !edit ? '<p class="muted" style="font-size:12.5px">Each line under the managing team is another template, taken at one version, with a range: how many teams stand from the start, and how many the managing team may reach by hiring on demand. A newer version of that template is used only when the tree is published again with it.</p>' : "") + bar +
+    (tree && !edit ? '<p class="faint" style="font-size:12px">A tree is changed here one level deep. Deeper trees come as a file until their editor arrives.</p>' : "") +
+    '<div class="sec-h" style="margin:0">In it</div>' + TemplateNode(sel) +
+    '<div class="sec-h" style="margin:0">Versions</div><dl class="facts">' + m.versions.map(function (v) { return "<dt>Version " + v[0] + "</dt><dd>" + (v[0] === m.v ? '<span class="chip line">Current</span> ' : "") + v[1] + '. <span class="muted">' + v[2] + ".</span></dd>"; }).join("") + '</dl><p class="faint" style="font-size:12px">A version never changes. Hiring takes the current one; older versions stay because teams and trees were made from them.</p>' +
+    '<p class="faint" style="font-size:12px">' + (usedAs.length ? "Hired as " + usedAs.join(", ") + "." : "Not hired yet.") + "</p></div></div></div>" +
+    '<div class="callout">' + icon("book") + "<span><b>To make a template, save a team as one.</b> Open a team's settings and choose “Save as a template”. A later version of a template does not reach the teams already hired from it.</span></div>";
+}
+Actions["tpl-edit"] = function (id) { state.tplEdit = id; state.tplBad = false; };
+Actions["tpl-bad"] = function () { state.tplBad = !tplBad(); };
+Actions["tpl-back"] = function () { state.tplBack = true; toast("Research team is back in the list of templates"); };
+Actions["tpl-publish"] = function (text) { state.tplEdit = ""; toast(text); };
+Actions["tpl-menu"] = function (id, el) {
+  var x = tplGet(id);
+  openMenu(el, x.builtin ? [{ label: "Save a copy", sub: "Built-in templates cannot be changed or archived", icon: "copy", act: "toast", arg: "Saved as “Copy of " + x.name + "”, version 1" }] : [{ label: "Save a copy", icon: "copy", act: "toast", arg: "Saved as “Copy of " + x.name + "”, version 1" }, "-", { label: "Archive…", sub: "It leaves the list of templates to hire", icon: "x", act: "open-dlg", arg: "archive-template|" + id }]);
+  return false;
+};
+Actions["open-dlg"] = function (a) { var p = a.split("|"); state.dialog = { name: p[0], arg: p[1] }; state.confirming = null; };
+
+function limRow(ic, html) { return '<div class="lim">' + icon(ic, "sm") + "<span>" + html + "</span><span></span></div>"; }
+Dialogs["save-template"] = function (arg) {
+  var t = team(arg) || team("core"), from = t.template === "Product organization" ? "Management" : t.template, below = kids(t.id).length;
+  var fresh = !from || (state.saveNew != null ? state.saveNew : state.q.kind === "new"), next = from ? (TPL_MORE[{ Management: "mgmt", Development: "dev", Writing: "writing" }[from]] || { v: 1 }).v + 1 : 1;
+  var taken = fresh && state.q.err === "slug";
+  var pick = function (on, kind, title, sub) { return '<button class="pick tight" style="grid-template-columns:minmax(0,1fr)" aria-pressed="' + on + '"' + act("save-kind", kind) + '><span class="col"><b style="font-weight:600">' + title + "</b><small>" + sub + "</small></span></button>"; };
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="st-h"><div class="dlg-h"><h2 id="st-h">Save ' + esc(t.name) + ' as a template</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b col" style="gap:12px">' +
+    (from ? '<div class="col" style="gap:6px">' + pick(!fresh, "", "A new version of " + from, "Version " + next + ". It becomes the one hired from now on. Teams already hired from " + from + " keep the version they have.") + pick(fresh, "new", "A new template", "Its own name, starting at version 1. " + from + " stays as it is.") + "</div>" : '<p class="muted" style="font-size:12.5px">' + esc(t.name) + " was hired without a template, so this makes a new one.</p>") +
+    (fresh ? '<div class="form"><label for="st-name">Name</label><div><input id="st-name" class="input" value="' + esc(t.name) + '"' + (taken ? ' aria-invalid="true"' : "") + ">" + (taken ? '<div class="err" role="alert">' + icon("alert", "sm") + "<span>A template is already known as <span class=\"mono\">" + tplSlug(t.name) + "</span>. Choose another name.</span></div>" : '<p class="help">In files and in trees it is known as <span class="mono">' + tplSlug(t.name) + "</span>.</p>") + "</div></div>" : "") +
+    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0">What goes in</div>' + limRow("check", esc(t.lead) + " and " + (t.roster.length - 1) + " subagents, with their names, roles, models and effort") + limRow("check", "The harness, " + esc(t.harness) + ", and the disciplines the team works in") + limRow("check", "The team’s instructions and the " + (TPL_RULES[{ Management: "mgmt", Development: "dev", Writing: "writing" }[from]] || ["a"]).length + " rules it owns") + (DATA.projects[t.project].repo ? limRow("check", "Its repository access: " + (access(t.id) || "write")) : "") + (t.staffing ? limRow("check", "That it may hire. The child entries of " + from + " and their ranges stay as they are") : "") + "</div>" +
+    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0">What stays out</div>' + limRow("x", "Secrets and logins") + limRow("x", "Memory, issues, conversations and sessions") + limRow("x", "Its worker, its budget and who is responsible for it") + (below ? limRow("x", "The " + below + " teams under " + esc(t.name) + ". A tree lists templates, not teams: add them as child entries on the template.") : "") + "</div>" +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + (taken ? " disabled" : act("save-done", fresh ? "“" + t.name + "” is a template at version 1. Hire it into any project." : from + ", version " + next + ", is published. Teams already hired keep theirs.")) + ">" + (fresh ? "Save as a new template" : "Save as " + from + ", version " + next) + "</button></div></div>";
+};
+Actions["save-kind"] = function (k) { state.saveNew = k === "new"; };
+Actions["save-done"] = function (text) { state.dialog = null; state.saveNew = null; toast(text); };
+
+Dialogs["export-template"] = function (arg) {
+  var t = team(arg), x = t ? null : tplGet(arg || "org");
+  var name = t ? t.name : tplTeam(x);
+  var packs = t ? [name + ", as it is now"] : [x.name + ", version " + TPL_MORE[x.id].v].concat(x.children ? [tplGet(x.root).name + ", version " + TPL_MORE[x.root].v].concat(x.children.map(function (c) { return tplGet(c.tpl).name + ", version " + (c.v || TPL_MORE[c.tpl].v); })) : []);
+  var file = tplSlug(t ? t.name : x.name) + ".gremlet-template";
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ex-h"><div class="dlg-h"><h2 id="ex-h">Export ' + esc(name) + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b col" style="gap:12px"><p class="muted" style="font-size:12.5px">One file that another Gremlet can import as it is' + (packs.length > 1 ? ": this template and every template it refers to, each at the version the tree pins." : ".") + '</p>' +
+    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0">In the file</div>' + packs.map(function (p) { return limRow("check", esc(p)); }).join("") + limRow("check", "The rules " + (packs.length > 1 ? "these templates own" : "it owns") + ", as files") + limRow("check", "The names of the secrets it will ask for") + "</div>" +
+    '<div class="col" style="gap:2px"><div class="sec-h" style="margin:0">Never in the file</div>' + limRow("x", "The value of any secret") + limRow("x", "Accounts, logins and members") + limRow("x", "Memory, issues and sessions") + "</div>" +
+    '<span class="chip line" style="align-self:flex-start">' + icon("file", "sm") + '<span class="mono">' + file + "</span></span>" +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("save-done", file + " is saved to your downloads") + ">Export</button></div></div>";
+};
+Dialogs["archive-template"] = function (arg) {
+  var x = tplGet(arg || "writing"), pinned = x.id === "writing" || x.id === "dev" || x.id === "mgmt";
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="at-h"><div class="dlg-h"><h2 id="at-h">Archive ' + esc(tplTeam(x)) + '?</h2></div><div class="dlg-b col" style="gap:4px">' + limRow("check", esc(x.name) + " leaves the list of templates to hire.") + limRow("check", "Teams hired from it keep working as they are.") + (pinned ? limRow("check", "Product organization and Our organization pin one of its versions. They keep hiring that version.") : limRow("check", "No tree uses it.")) + limRow("history", "It can be brought back from Archived in the list.") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost" autofocus' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-outline" style="color:var(--destructive)"' + act("save-done", x.name + " is archived. Bring it back from Archived.") + ">Archive " + esc(x.name) + "</button></div></div>";
+};
+
+// ---- import: what the dialog says after Add, and a file that cannot be read ----
+function ImportOther(kind) {
+  var head = function (title, file) { return '<div class="dlg-h"><h2 id="im-h">' + title + '</h2><span class="grow"></span><span class="chip line">' + icon("file", "sm") + file + '</span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + "</button></div>"; };
+  var b, f;
+  if (kind === "done") {
+    b = head("Templates added", "support-desk.gremlet-template") + '<div class="dlg-b col" style="gap:10px"><div class="callout">' + icon("check") + "<span><b>Added Support desk, version 4, and Triage, version 2.</b> Development, version 2, was already here and was not changed.</span></div>" + '<p class="muted" style="font-size:12.5px">Nothing was hired. The templates are in Team templates, marked Imported. Hiring from one shows first everything it creates, with the defaults Gremlet applies.</p></div>';
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Close</button><span class="grow"></span><button class="btn btn-outline"' + act("import-done", "hire") + '>Hire…</button><button class="btn btn-primary"' + act("close-dialog", "force") + ">Open Support desk</button>";
+  } else if (kind === "changed") {
+    b = head("Import a template", "support-desk.gremlet-template") + '<div class="dlg-b col" style="gap:10px"><div class="callout bad">' + icon("alert") + "<span><b>Something changed here since this preview.</b> Development now has version 3, published a minute ago by Tomás Herrera. Nothing was added, because what would be added is no longer what you were shown.</span></div>" + '<p class="muted" style="font-size:12.5px">Preview the file again to see what it brings now.</p></div>';
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("import-reset") + ">Preview again</button>";
+  } else if (kind === "reading") {
+    b = head("Import a template", "support-desk.gremlet-template") + '<div class="dlg-b col" style="gap:10px"><div class="skel" style="height:14px;width:60%"></div><div class="skel" style="height:80px"></div><p class="muted" style="font-size:12.5px">Reading the file and working out what it brings. Nothing is created.</p></div>';
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary" disabled>Add templates</button>';
+  } else {
+    b = head("Import a template", "notes-backup.zip") + '<div class="dlg-b col" style="gap:10px"><div class="callout bad">' + icon("alert") + "<span><b>This is not a template file.</b> A template file ends in <span class=\"mono\">.gremlet-template</span> and is made by Export in Team templates. Nothing was created.</span></div>" + '<p class="muted" style="font-size:12.5px">A damaged file says “This file is damaged and cannot be read”, and a file from a newer Gremlet says “This file was made by a newer Gremlet. Update this one to import it.”</p></div>';
+    f = '<button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("import-reset") + ">Choose another file</button>";
+  }
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="im-h">' + b + '<div class="dlg-f" style="flex-wrap:wrap">' + f + "</div></div>";
+}
+Actions["import-reset"] = function () { state.importDone = null; delete state.q.imp; };
+(function () { var open = Actions.dialog; Actions.dialog = function (name, el) { if (name === "import") { state.importDone = null; delete state.q.imp; } return open(name, el); }; })();
+
+// ---- hiring without a template ----
+function BlankPick(tpl) {
+  return '<button class="pick tight" aria-pressed="' + (tpl === "blank") + '"' + (tpl === "blank" ? " autofocus" : "") + act("hire-tpl", "blank") + '><span class="person" style="--s:28px">' + icon("plus", "sm") + '</span><span class="col"><b style="font-weight:600">Blank team</b><small>No template. One agent, its lead.</small></span><span></span></button>';
+}
+function BlankHires(pr, bossName) {
+  return '<div class="tt"><div class="tt-row">' + gremlinAv("Bolt", 28) + '<span class="col"><b style="font-weight:600">A new team</b><span class="muted" style="font-size:12px">Its lead, and nobody else yet</span></span><span class="chip line">1</span></div></div><p class="muted" style="font-size:12.5px">One team with one agent, in ' + esc(pr.name) + ", reporting to " + bossName + ". You name the team, choose its harness and name its lead. Nothing else is created; add subagents in its roster afterwards.</p>";
+}
+function BlankSetup(pk, pr, boss) {
+  var v = state.q.blank || "", omp = v === "omp", harness = omp ? "oh-my-pi" : v === "noworker" ? "Codex CLI" : "Claude Code", more = state.blankMore;
+  var models = { "Claude Code": ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5"], "Codex CLI": ["GPT-6.2 Sol", "GPT-6 Luna"], "oh-my-pi": ["openai-codex / GPT-6.2 Sol", "anthropic / Opus 5.5", "anthropic / Sonnet 5.5"] }[harness];
+  var busy = v === "sending";
+  return '<div class="form"' + (busy ? ' aria-busy="true" style="opacity:.6;pointer-events:none"' : "") + '><label for="b-name">Name</label><div><input id="b-name" class="input" value="Tools team"' + (v === "taken" ? ' aria-invalid="true"' : "") + ">" + (v === "taken" ? '<div class="err" role="alert">' + icon("alert", "sm") + "A team of this project already has this name.</div>" : "") + "</div>" +
+    '<label for="b-purpose">What it is for</label><div><textarea id="b-purpose" class="input" rows="2" style="height:auto;min-height:54px;padding-top:6px;padding-bottom:6px">Keeps the build scripts and CI of the other teams working.</textarea><p class="help">The lead reads this at the start of every run.</p></div>' +
+    '<label for="b-harness">Harness</label><div><select id="b-harness" class="select">' + ["Claude Code", "Codex CLI", "oh-my-pi"].map(function (h) { return "<option" + (h === harness ? " selected" : "") + ">" + h + "</option>"; }).join("") + '</select><p class="help">Every agent of the team runs on it. ' + (v === "noworker" ? "" : "atlas and mira-mbp have " + harness + ".") + "</p></div>" +
+    HireAccessRow(pr, { access: "write" }).replace("The template says write. ", "A blank team starts with write. ") +
+    '<label for="b-lead">Lead</label><div><div class="row" style="gap:8px">' + gremlinAv("Bolt", 28) + '<input id="b-lead" class="input" value="Bolt" aria-label="Name of the lead"><button class="btn btn-ghost btn-sm"' + act("toast", "Another gremlin, another name") + '>Re-roll</button></div><p class="help">The team’s main agent. It takes every issue the team is given.</p></div>' +
+    '<label for="b-model">Model</label><div><select id="b-model" class="select">' + models.map(function (m) { return "<option>" + m + "</option>"; }).join("") + '</select><p class="help">From what ' + harness + " offers with the credential the team will run on." + (omp ? " For oh-my-pi a model is written as provider / model." : "") + "</p>" + (omp ? '<div class="callout warn" style="margin-top:6px">' + icon("st-needs") + "<span><b>mira-mbp’s oh-my-pi login is Anthropic.</b> A model of another provider runs on the organization’s key for that provider, or waits. Gremlet HQ has no OpenAI key for oh-my-pi. <a class=\"link\" href=\"" + href("settings/api-keys") + '">Set the key</a> · <a class="link" href="' + href("worker/mira-mbp") + '">Change provider</a></span></div>' : "") + "</div>" +
+    '<label for="b-effort">Effort</label><div><select id="b-effort" class="select"><option>The harness’s own</option><option>low</option><option>medium</option><option selected>high</option></select></div>' +
+    (more ? '<label for="b-worker">Runs on</label><div><select id="b-worker" class="select"><option>Pool: ' + pr.pool + " · " + esc(pr.name) + '’s default</option><option>atlas · server · 4 of 8 slots free</option><option>mira-mbp · your laptop</option></select></div><label for="b-resp">Responsible</label><div><select id="b-resp" class="select"><option>Mira Kovač (you)</option><option>Tomás Herrera</option></select><p class="help">Usage is counted against this person unless an issue has another responsible member.</p></div><label for="b-budget">Budget</label><div class="row"><input id="b-budget" class="input" style="width:90px" value="" placeholder="none"><span class="muted">hours of run time a week, inside ' + esc(pr.name) + "’s</span></div>" : "") + "</div>" +
+    (more ? "" : '<p class="muted" style="font-size:12.5px">Reports to ' + (boss ? esc(team(boss).name) : "you") + " · runs on " + esc(pr.name) + "’s default pool, " + pr.pool + ' · you are responsible for it · no budget of its own. <button class="link"' + act("blank-more") + ">Change</button></p>") +
+    (v === "noworker" ? '<div class="callout warn">' + icon("st-needs") + '<span><b>No worker in the pool has a credential for Codex CLI.</b> The team can be hired now, but it cannot run until a worker is signed in to Codex CLI or the organization has a key for it. <button class="link"' + act("dialog", "signin") + ' data-arg2="Codex CLI|atlas">Sign atlas in</button> · <a class="link" href="' + href("settings/api-keys") + '">Set the key</a></span></div>' : "") +
+    (v === "refused" ? '<div class="callout bad" role="alert">' + icon("alert") + "<span><b>Gremlet did not hire the team.</b> The project is archived. Nothing was created; what you entered is kept.</span></div>" : "");
+}
+function BlankHireButton() {
+  var v = state.q.blank || "";
+  return '<button class="btn btn-primary"' + (v === "taken" || v === "sending" ? " disabled" : act("blank-done")) + ">" + (v === "sending" ? "Hiring…" : "Hire Tools team") + "</button>";
+}
+Actions["blank-more"] = function () { state.blankMore = true; };
+Actions["blank-done"] = function () { state.dialog = null; state.hireStep = 1; state.hireTpl = null; state.blankMore = false; toast("Tools team is hired. Write to it and its first issue opens."); };
+
+// ---- the project's tree ----
+DATA.projects.GRM.archived = [{ name: "Infra team", lead: "Girder", when: "Monday", by: "Mira Kovač", did: "GRM-101 and GRM-109" }];
+function ptBranch(id, k, set) {
+  var t = team(id), st = teamState(id), foreign = t.project !== k, shown = !!(state.ptOpen || {})[id], shut = !!(state.ptShut || {})[id];
+  var open = DATA.issues.filter(function (i) { return i.team === id && i.status !== "done" && i.status !== "backlog"; }), cur = open[0];
+  var ks = kids(id).filter(function (c) { return set.indexOf(c) >= 0; });
+  var marks = (foreign ? '<span class="chip">' + projIcon(DATA.projects[t.project], "sm") + "in " + esc(DATA.projects[t.project].name) + "</span>" : "") + (t.staffing ? '<span class="chip line">' + icon("bolt", "sm") + "Hires</span>" : "") + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + (foreign ? "" : AccessChip(id));
+  var row = '<div class="pt-row' + (foreign ? " dim" : "") + '">' +
+    (foreign ? "<span></span>" : '<button class="btn btn-ghost btn-icon btn-sm pt-tog" aria-expanded="' + shown + '" title="' + (shown ? "Hide" : "Show") + " the agents of " + esc(t.name) + '"' + act("pt-open", id) + ">" + icon(shown ? "down" : "right", "sm") + '<span class="sr">Agents of ' + esc(t.name) + "</span></button>") +
+    '<a class="pt-main" href="' + href("team/" + id) + '">' + teamAv(id, 32, st[0] === "paused" ? "asleep" : null) + '<span class="col"><span class="row" style="gap:6px;flex-wrap:wrap"><b style="font-weight:600">' + esc(t.name) + '</b><span class="faint" style="font-size:12px">' + esc(t.harness) + "</span>" + marks + '</span><span class="t2">' + statusIcon(st[0]) + '<span class="trunc">' + esc(st[1]) + "</span></span>" +
+    (foreign ? "" : cur ? '<span class="t2"><span class="key">' + cur.key + '</span><span class="trunc">' + esc(cur.title) + "</span>" + (open.length > 1 ? '<span class="faint">+' + (open.length - 1) + "</span>" : "") + "</span>" : '<span class="t2 faint">No open issue</span>') + "</span></a>" +
+    '<span class="row only-desk" style="gap:3px">' + t.roster.map(function (a) { return gremlinAv(a.name, 18); }).join("") + "</span>" +
+    (foreign || isMember() ? "<span></span>" : '<button class="btn btn-ghost btn-icon btn-sm" title="Actions for ' + esc(t.name) + '"' + act("team-menu", id) + ">" + icon("more") + '<span class="sr">Actions for ' + esc(t.name) + "</span></button>") + "</div>";
+  if (shown) row += '<div class="pt-agents">' + t.roster.map(function (a, n) { return '<div class="row" style="gap:8px;flex-wrap:wrap">' + gremlinAv(a.name, 20) + '<b style="font-weight:600">' + esc(a.name) + '</b><span class="muted">' + esc(a.role) + '</span><span class="faint" style="font-size:12px">' + esc(a.model) + " · " + esc(a.effort) + "</span>" + (a.name === "Snag" ? '<span class="chip line">Reads only</span>' : "") + "</div>"; }).join("") + (t.roster.length === 1 ? '<span class="faint" style="font-size:12px">Only its lead. Add subagents in the roster.</span>' : "") + '<a class="link" style="font-size:12.5px" href="' + href("team/" + id + "/roster") + '">Open the roster</a></div>';
+  if (ks.length) {
+    var all = subtree(id).filter(function (c) { return set.indexOf(c) >= 0; }), roll = all.length + (all.length === 1 ? " team" : " teams");
+    if (shut) {
+      var needs = all.filter(function (c) { return teamState(c)[0] === "needs"; }).length, n = DATA.issues.filter(function (i) { return all.indexOf(i.team) >= 0 && i.status !== "done"; }).length;
+      roll += (needs ? " · " + needs + (needs === 1 ? " needs you" : " need you") : "") + " · " + n + " open issues";
+    }
+    row += '<div class="pt-kids"><button class="pt-fold" aria-expanded="' + !shut + '"' + act("pt-fold", id) + ">" + icon(shut ? "right" : "down", "sm") + roll + "</button>" + (shut ? "" : ks.map(function (c) { return ptBranch(c, k, set); }).join("")) + "</div>";
+  }
+  return '<div class="pt-node">' + row + "</div>";
+}
+function ProjectTree(k) {
+  var ids = state.q.tree === "empty" ? [] : projectTeams(k), set = ids.slice();
+  ids.forEach(function (id) { var p = team(id).parent; while (p) { if (set.indexOf(p) < 0) set.push(p); p = team(p).parent; } });
+  if (!ids.length) return '<div class="callout">' + icon("st-idle") + "<span><b>No teams yet.</b> Issues in this project wait until a team is hired into it." + (isMember() ? " Ask an owner or admin to hire one." : "") + "</span></div>";
+  var roots = orgRoots().filter(function (id) { return set.indexOf(id) >= 0; });
+  return '<div class="pt">' + roots.map(function (id) {
+    var m = person(team(id).responsible);
+    return '<div class="pt-person">' + personAv(team(id).responsible, 32) + '<span class="col"><b style="font-weight:600">' + esc(m.name) + '</b><span class="t2">' + esc(team(id).name) + " reports to " + (team(id).responsible === "mira" ? "you" : "them") + "</span></span></div>" + '<div class="pt-kids">' + ptBranch(id, k, set) + "</div>";
+  }).join("") + "</div>";
+}
+function ProjectTeams(k) {
+  var p = DATA.projects[k];
+  var gone = (p.dismissed || []).map(function (d) {
+    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + (isMember() ? " disabled" : act("toast", d.name + " is hired again, with a new session")) + ">Hire again</button></div>";
+  }).join("");
+  var arch = (p.archived || []).map(function (d) {
+    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr)">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + '</b><span class="muted" style="font-size:12.5px">Archived on ' + d.when + " by " + d.by + ". It finished " + d.did + "; its issues, conversations and sessions are kept and can be read. An archived team takes no work and is not brought back.</span></span></div>";
+  }).join("");
+  var none = state.q.tree === "empty";
+  return '<div class="page"><div class="page-in stack-v" style="gap:16px;max-width:860px">' + (none ? "" : StaffingNote(k)) + '<p class="lead">' + (p.repo ? "Teams hired into " + esc(p.name) + ". Each works in a checkout of " + esc(p.repo) + " and takes only this project’s issues." : "Teams hired into " + esc(p.name) + ". They work in the project’s Drive and take only this project’s issues.") + " The tree shows who reports to whom; a team of another project is shown where the line passes through it." + ' <a class="link" href="' + href("org") + '">The whole organization</a></p>' + ProjectTree(k) +
+    (isMember() ? '<p class="faint" style="font-size:12.5px">Owners and admins hire teams, change who a team reports to, and archive teams.</p>' : '<div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn btn-outline"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + 'Hire a team</button><span class="muted" style="font-size:12.5px">Blank, or from a template: ' + DATA.templates.map(function (x) { return x.name; }).join(", ") + ". More capacity is more teams.</span></div>") +
+    (gone && !none ? '<section><div class="sec-h">Dismissed</div><div class="block">' + gone + "</div></section>" : "") + (arch && !none ? '<section><div class="sec-h">Archived</div><div class="block">' + arch + "</div></section>" : "") + "</div></div>";
+}
+Actions["pt-open"] = function (id) { state.ptOpen = state.ptOpen || {}; state.ptOpen[id] = !state.ptOpen[id]; };
+Actions["pt-fold"] = function (id) { state.ptShut = state.ptShut || {}; state.ptShut[id] = !state.ptShut[id]; };
+Actions["team-menu"] = function (id, el) {
+  openMenu(el, [{ label: "Hire a team under it", icon: "plus", act: "hire-under", arg: id }, { label: "Change who it reports to", icon: "teams", act: "open-dlg", arg: "reports-to|" + id }, "-", { label: "Archive team…", icon: "x", act: "open-dlg", arg: "archive-team|" + id }]);
+  return false;
+};
+Actions["hire-under"] = function (id) { state.hireProject = team(id).project; state.hireParent = id; state.hireStep = 1; state.dialog = { name: "hire" }; };
+
+// ---- who a team reports to ----
+Dialogs["reports-to"] = function (arg) {
+  var t = team(arg) || team("core"), below = subtree(t.id), od = !!t.onDemand;
+  var pick = state.rtPick != null && state.rtFor === t.id ? state.rtPick : (t.parent || "");
+  var changed = pick !== (t.parent || ""), to = pick ? team(pick).name : "nobody";
+  var opt = function (val, av, title, sub, off) { return '<button class="pick tight" role="radio" aria-checked="' + (val === pick) + '" aria-pressed="' + (val === pick) + '"' + (off || od ? " disabled" : act("rt-pick", val)) + ">" + av + '<span class="col"><b style="font-weight:600">' + title + "</b><small>" + sub + "</small></span>" + (val === (t.parent || "") ? '<span class="faint" style="font-size:12px">Now</span>' : "<span></span>") + "</button>"; };
+  var groups = Object.keys(DATA.projects).map(function (k) {
+    var opts = projectTeams(k).filter(function (id) { return id !== t.id; }).map(function (id) { var loop = below.indexOf(id) >= 0, n = kids(id).length; return opt(id, teamAv(id, 28), esc(team(id).name), loop ? "Under " + esc(t.name) + ": that would make a loop" : n ? n + (n === 1 ? " team reports" : " teams report") + " to it" : "No team reports to it yet", loop); }).join("");
+    return opts ? '<div class="sec-h" style="margin:4px 0 0">' + esc(DATA.projects[k].name) + "</div>" + opts : "";
+  }).join("");
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rt-h"><div class="dlg-h"><h2 id="rt-h">Who ' + esc(t.name) + ' reports to</h2><span class="grow"></span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b col" style="gap:12px">' +
+    (od ? '<div class="callout warn">' + icon("bolt") + "<span><b>" + esc(t.name) + " was hired on demand.</b> It counts against " + esc(team(t.onDemand.byTeam).name) + "’s range and holds a budget carved from it, so it stays under " + esc(team(t.onDemand.byTeam).name) + ". Keep this team first; a standing team can report elsewhere.</span></div>" : "") +
+    '<p class="muted" style="font-size:12.5px">Work comes down to ' + esc(t.name) + " from there as issues, and what blocks it goes back up there.</p>" +
+    '<div class="col" style="gap:6px" role="radiogroup" aria-label="Reports to"><div class="sec-h" style="margin:0">A person, at the top</div>' + opt("", personAv(t.responsible, 28), "Nobody above it", "It reports to " + esc(person(t.responsible).name), false) + groups + "</div>" +
+    '<dl class="facts"><dt>Changes</dt><dd>Only the reporting line' + (changed ? ": " + (t.parent ? esc(team(t.parent).name) + " stops giving it work" : "it no longer reports to a person directly") + (pick ? ", and " + esc(to) + " may give it work, pause it and read its issues." : ", and it reports to " + esc(person(t.responsible).name) + ".") : ".") + "</dd><dt>Stays</dt><dd>Its project, " + esc(DATA.projects[t.project].name) + "; its issues; its worker; its rules; its budget and who pays.</dd></dl>" +
+    (below.length ? '<p class="faint" style="font-size:12px">The ' + below.length + (below.length === 1 ? " team" : " teams") + " under " + esc(t.name) + " move with it. A team cannot report to a team under itself, and a line can be at most 16 teams deep.</p>" : "") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span>' + (od ? '<button class="btn btn-outline"' + act("save-done", t.name + " is a standing team now") + ">Keep this team</button>" : "") + '<button class="btn btn-primary"' + (changed && !od ? act("rt-done", t.name + " reports to " + (pick ? to : person(t.responsible).name) + " now") : " disabled") + ">" + (changed ? "Report to " + esc(pick ? to : person(t.responsible).name) : "Choose another line") + "</button></div></div>";
+};
+Actions["rt-done"] = function (text) { state.dialog = null; state.rtPick = null; toast(text); };
+Actions["rt-pick"] = function (id) { state.rtPick = id; state.rtFor = (state.dialog && state.dialog.arg) || "core"; };
+
+// ---- archive a team ----
+Dialogs["archive-team"] = function (arg) {
+  var t = team(arg) || team("web"), under = kids(t.id);
+  var open = DATA.issues.filter(function (i) { return i.team === t.id && i.status !== "done"; });
+  var live = t.id === "core" && state.run !== "stopped" && open.length;
+  var sure = state.confirming === "arch-" + t.id;
+  var body, ok = !under.length && !live;
+  if (under.length) body = '<div class="callout bad">' + icon("alert") + "<span><b>" + esc(t.name) + " cannot be archived yet.</b> " + under.length + (under.length === 1 ? " team reports" : " teams report") + " to it: " + under.map(function (id) { return '<a class="link" href="' + href("team/" + id + "/settings") + '">' + esc(team(id).name) + "</a>"; }).join(", ") + ". Change who they report to, or archive them first.</span></div>";
+  else if (live) body = '<div class="callout warn">' + icon("st-working") + '<span class="grow"><b>' + esc(t.lead) + " is working on " + open[0].key + ".</b> A team is archived only when nothing runs on it. Stop the run, or wait until it ends; the session and the workspace are saved either way.<br><button class=\"btn btn-outline btn-sm\" style=\"margin-top:8px\"" + act("stop-run") + ">Stop the run</button></span></div>";
+  else body = "";
+  body += '<div class="col" style="gap:2px">' + limRow("check", esc(t.name) + " leaves the sidebar, the tree and every picker, and takes no new work.") + (open.length ? limRow("check", "Its " + open.length + " open " + (open.length === 1 ? "issue stays" : "issues stay") + " in " + esc(DATA.projects[t.project].name) + " with no team: " + open.map(function (i) { return '<span class="key">' + i.key + "</span>"; }).join(", ") + ". " + (open.length === 1 ? "It waits" : "They wait") + " until someone gives " + (open.length === 1 ? "it" : "them") + " to another team.") : limRow("check", "It has no open issue.")) + limRow("check", "Its issues, conversations and sessions are kept and can be read.") + limRow("alert", "<b>This is not undone.</b> To have such a team again, hire one" + (t.template ? " from the " + esc(t.template === "Product organization" ? "Management" : t.template) + " template." : ".")) + "</div>";
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="ar-h"><div class="dlg-h"><h2 id="ar-h">Archive ' + esc(t.name) + '?</h2></div><div class="dlg-b col" style="gap:12px">' + body + '</div><div class="dlg-f">' + (sure ? '<span class="muted grow" style="font-size:12.5px">The team is archived at once.</span>' : "") + '<button class="btn btn-ghost" autofocus' + act("close-dialog", "force") + ">Cancel</button>" + (sure ? "" : '<span class="grow"></span>') + '<button class="btn btn-danger"' + (ok ? act(sure ? "arch-done" : "arch-sure", t.id) : " disabled") + ">" + (sure ? "Archive for good" : "Archive " + esc(t.name)) + "</button></div></div>";
+};
+Actions["arch-sure"] = function (id) { state.confirming = "arch-" + id; };
+Actions["arch-done"] = function (id) { state.dialog = null; state.confirming = null; toast(team(id).name + " is archived. Its open issues wait for another team."); };
+
+// A team's changes: an edit as a diff inside the conversation, and the issue's Changes view.
+// The Changes view shows what the worker reported when a run ended, and says which run and when.
+var CHG_REPORTS = [[3, "14:06"], [2, "Mon 17:44"], [1, "Mon 17:26"]];
+var CHG = {
+  repo: "gremlet/gremlet", branch: "grm-142-pairing-code", base: "master",
+  commits: [["9c41e7a", "Fix a needless borrow in pairing.rs", "Mon 17:42", 2], ["a81f3c2", "Pair a worker by a short-lived code", "Mon 17:24", 1]],
+  uncommitted: [
+    { path: "crates/gremlet-server/src/pairing.rs", kind: "changed", add: 48, del: 6, total: 54, hunks: [
+      ["@@ -12,6 +12,9 @@ use crate::workers::Worker;", [" ", " const CODE_LEN: usize = 8;", "+/// A code is good for ten minutes and for one confirmation.", "+const CODE_TTL: Duration = Duration::minutes(10);", "+", " pub struct Pairing {", "     workers: Workers,"]],
+      ["@@ -41,7 +44,15 @@ impl Pairing {", ["     pub async fn confirm(&self, code: &str) -> Result<Worker> {", "-        let pairing = self.find(code).await?;", "+        let pairing = self.find(&code.to_uppercase()).await?;", "+        if pairing.used_at.is_some() {", "+            return Err(PairingError::AlreadyUsed);", "+        }", "+        if pairing.created_at + CODE_TTL < now {", "+            return Err(PairingError::Expired);", "+        }", "         let worker = self.workers.create(&pairing).await?;", "         self.mark_used(&pairing).await?;", "         Ok(worker)"]]] },
+    { path: "crates/gremlet-server/tests/pairing.rs", kind: "changed", add: 61, del: 0, total: 61, hunks: [
+      ["@@ -88,3 +88,22 @@ async fn confirm_returns_worker() {", ["     assert_eq!(worker.pool, \"laptops\");", " }", "+", "+#[tokio::test]", "+async fn code_is_single_use() {", "+    let app = app().await;", "+    let code = app.pairing().request().await.code;", "+    app.pairing().confirm(&code).await.unwrap();", "+    let again = app.pairing().confirm(&code).await;", "+    assert!(matches!(again, Err(PairingError::AlreadyUsed)));", "+}", "+", "+#[tokio::test]", "+async fn code_expires_after_ten_minutes() {", "+    let app = app().await;", "+    let code = app.pairing().request().await.code;", "+    app.clock().advance(Duration::minutes(11));", "+    let late = app.pairing().confirm(&code).await;", "+    assert!(matches!(late, Err(PairingError::Expired)));", "+}"]]] },
+  ],
+  committed: [
+    { path: "crates/gremlet-server/src/pairing.rs", kind: "added", add: 128, del: 16, hunks: [["@@ -0,0 +1,8 @@", ["+//! Pairing a worker by a short-lived code.", "+use crate::workers::Worker;", "+", "+const CODE_LEN: usize = 8;", "+pub struct Pairing {", "+    workers: Workers,", "+    codes: Codes,", "+}"]]] },
+    { path: "crates/gremlet-server/src/routes/workers.rs", old: "crates/gremlet-server/src/workers.rs", kind: "renamed", add: 38, del: 9, hunks: [["@@ -18,6 +18,8 @@ pub fn routes() -> Router {", ["     Router::new()", "         .route(\"/workers\", get(list))", "+        .route(\"/workers/pairing\", post(request_code))", "+        .route(\"/workers/pairing/confirm\", post(confirm))", "         .route(\"/workers/:id\", get(read))"]]] },
+    { path: "crates/gremlet-server/tests/pairing.rs", kind: "added", add: 81, del: 0, hunks: [["@@ -0,0 +1,6 @@", ["+use gremlet_server::pairing::PairingError;", "+", "+#[tokio::test]", "+async fn confirm_returns_worker() {", "+    let app = app().await;", "+    let code = app.pairing().request().await.code;"]]] },
+    { path: "crates/gremlet-worker/src/enroll.rs", kind: "changed", add: 89, del: 0, hunks: [["@@ -30,6 +30,9 @@ pub async fn enroll(cfg: &Config) -> Result<Identity> {", ["     let client = Client::new(&cfg.platform_url);", "+    let code = client.request_code().await?;", "+    println!(\"Pair this worker: {} (code {})\", code.link, code.code);", "+    let identity = client.wait_for_confirmation(&code).await?;", "     Ok(identity)"]]] },
+    { path: "crates/gremlet-worker/src/token_file.rs", kind: "deleted", add: 0, del: 11, hunks: [["@@ -1,11 +0,0 @@", ["-//! Reads a pre-shared token from a file.", "-pub fn read(path: &Path) -> Result<String> {", "-    let raw = std::fs::read_to_string(path)?;", "-    Ok(raw.trim().to_owned())", "-}"]]] },
+    { path: "crates/gremlet-db/migrations/0042_pairing_codes.sql", kind: "added", add: 24, del: 0, hunks: [["@@ -0,0 +1,6 @@", ["+create table pairing_code (", "+  id uuid primary key,", "+  code text not null unique,", "+  created_at timestamptz not null,", "+  used_at timestamptz", "+);"]]] },
+    { path: "docs/architecture.md", kind: "changed", add: 12, del: 2, hunks: [["@@ -412,7 +412,9 @@ ### 4.2 Pairing", [" A worker joins an organization by pairing.", "-The operator copies a token into the worker's configuration.", "+The worker prints a short code and a link. A member opens the link,", "+checks the code, and picks the owner and the pool.", "+A code is good for ten minutes and for one confirmation.", " "]]] },
+    { path: "docs/images/pairing-flow.png", kind: "added", add: 0, del: 0, bin: true },
+    { path: "Cargo.lock", kind: "changed", add: 40, del: 0, hunks: [["@@ -1204,6 +1204,12 @@", [" [[package]]", "+name = \"base32\"", "+version = \"0.5.1\"", "+source = \"registry+https://github.com/rust-lang/crates.io-index\"", "+", "+[[package]]", " name = \"base64\""]]] },
+  ],
+};
+var CHG_SITE = { repo: "gremlet/site", branch: "grm-142-pairing-code", base: "main", commits: [["5d20b1e", "Document pairing by code", "Mon 17:25", 1]], uncommitted: [],
+  committed: [{ path: "content/workers/pairing.md", kind: "added", add: 6, del: 0, hunks: [["@@ -0,0 +1,6 @@", ["+# Pair a worker", "+", "+Start the worker. It prints a short code and a link.", "+Open the link, check the code, and pick the owner and the pool.", "+", "+A code is good for ten minutes and for one confirmation."]]] }] };
+var KIND = { changed: "Changed", added: "New file", deleted: "Deleted", renamed: "Renamed", copied: "Copied", type: "Type changed" };
+function chgState() { return state.q.chg || ""; }
+function chgLive() { return state.run === "live" || state.run === "worker-offline" || state.run === "reseeded"; }
+// One report for each run that has ended, newest first. A run that is going has not reported yet.
+function chgReports() {
+  var v = chgState();
+  if (v === "none" || v === "readonly" || v === "norepo") return [];
+  return chgLive() ? CHG_REPORTS.slice(1) : CHG_REPORTS;
+}
+function chgReport() { var all = chgReports(), n = Number(state.q.report); return all.filter(function (r) { return r[0] === n; })[0] || all[0]; }
+function chgRepos() {
+  var rep = chgReport(), v = chgState();
+  if (!rep || v === "error" || v === "loading") return [];
+  var main = { repo: CHG.repo, branch: CHG.branch, base: CHG.base,
+    commits: v === "first" || v === "clean" ? [] : CHG.commits.filter(function (c) { return c[3] <= rep[0]; }),
+    committed: v === "first" || v === "clean" ? [] : CHG.committed,
+    uncommitted: v === "clean" ? [] : rep[0] === 3 || v === "first" ? CHG.uncommitted : [] };
+  return v === "repos" ? [main, CHG_SITE] : [main];
+}
+function chgFiles(scope) { return chgRepos().reduce(function (a, r) { return a.concat(r[scope]); }, []); }
+function chref(extra) {
+  var q = {};
+  ["chg", "report"].forEach(function (k) { if (state.q[k]) q[k] = state.q[k]; });
+  Object.keys(extra || {}).forEach(function (k) { if (extra[k] != null) q[k] = extra[k]; });
+  return href("issue/GRM-142/changes", q);
+}
+function sumOf(files) { return files.reduce(function (a, f) { return [a[0] + f.add, a[1] + f.del]; }, [0, 0]); }
+function counts(a, d) { return (a ? '<span class="num" style="color:var(--diff-add)">+' + a + "</span>" : "") + (a && d ? " " : "") + (d ? '<span class="num" style="color:var(--diff-del)">−' + d + "</span>" : ""); }
+function pathHtml(p) { var i = p.lastIndexOf("/"); return '<span class="path">' + (i < 0 ? "" : '<span class="dir">' + esc(p.slice(0, i + 1)) + "</span>") + '<span class="fn">' + esc(p.slice(i + 1)) + "</span></span>"; }
+
+// Lines of a diff. With numbers, each hunk's heading gives where it starts in the old and the new file.
+function diffLines(hunks, numbers) {
+  var h = "";
+  hunks.forEach(function (hk) {
+    var m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(hk[0]) || [0, 1, 1], o = Number(m[1]), n = Number(m[2]);
+    if (hk[0]) h += '<div class="dh">' + esc(hk[0]) + "</div>";
+    hk[1].forEach(function (ln) {
+      var s = ln.charAt(0), cls = s === "+" ? " a" : s === "-" ? " x" : "";
+      h += '<div class="dl' + cls + '">' + (numbers ? '<span class="n o">' + (s === "+" ? "" : o) + '</span><span class="n w">' + (s === "-" ? "" : n) + "</span>" : "") + '<span class="s">' + (s === " " ? "" : s === "-" ? "−" : "+") + "</span><code>" + esc(ln.slice(1)) + " </code></div>";
+      if (s !== "+") o++; if (s !== "-") n++;
+    });
+  });
+  return h;
+}
+// What the platform holds for one file: its diff, or the reason there is none.
+function fileState(f) {
+  var v = chgState();
+  if (f.bin) return "binary";
+  if (v === "big" && f.path === "Cargo.lock") return "too_large";
+  if (v === "notkept" && (f.path === "Cargo.lock" || f.path === "docs/architecture.md")) return "not_stored";
+  return "stored";
+}
+var NO_DIFF = {
+  binary: "A binary file. It has no lines to show.",
+  too_large: "This file’s diff is too large to show: 1.2 MB, and the limit is 256 KB.",
+  not_stored: "This file’s diff was not kept. The report had reached its limit: 4 MB of diffs, or 300 files with a diff in one list.",
+};
+function FileDiff(f, n, scope) {
+  var shut = !!state.open["shut-" + scope + n], st = fileState(f);
+  var body = shut ? "" : st !== "stored" ? '<p class="dv-note">' + NO_DIFF[st] + "</p>" : '<div class="dv-b"><div class="dv-in">' + diffLines(f.hunks, true) + "</div></div>";
+  return '<section class="dv" id="f-' + scope + n + '" aria-label="' + esc(f.path) + '"><div class="dv-h"><button class="btn btn-ghost btn-icon btn-sm" aria-expanded="' + !shut + '" title="' + (shut ? "Show" : "Hide") + ' this file"' + act("toggle", "shut-" + scope + n) + ">" + icon(shut ? "right" : "down", "sm") + '<span class="sr">' + (shut ? "Show " : "Hide ") + esc(f.path) + "</span></button>" + pathHtml(f.path) + '<span class="chip line">' + KIND[f.kind] + '</span><span class="grow"></span><span class="num" style="font-size:12px;white-space:nowrap">' + (f.bin ? '<span class="faint">binary</span>' : counts(f.add, f.del)) + "</span></div>" +
+    (f.old && !shut ? '<p class="dv-note" style="border-bottom:1px solid var(--border)">Was <span class="mono">' + esc(f.old) + "</span></p>" : "") + body + "</section>";
+}
+
+// ---- in the conversation: the diff of one edit, read from what the tool call was given ----
+var STEP_DIFF = {
+  r2: { lines: ["-        let key = &pairing.public_key.clone();", "+        let key = &pairing.public_key;", "-        self.codes.insert(&key, &code).await?;", "+        self.codes.insert(key, &code).await?;"] },
+  r3a: { lines: ["-        let pairing = self.find(code).await?;", "+        let pairing = self.find(&code.to_uppercase()).await?;", "+        let now = self.clock.now();", "+        if pairing.used_at.is_some() {", "+            return Err(PairingError::AlreadyUsed);", "+        }", "+        if pairing.created_at + CODE_TTL < now {", "+            return Err(PairingError::Expired);", "+        }", "-        self.workers.create(&pairing).await", "+        let worker = self.workers.create(&pairing).await?;", "+        self.mark_used(&pairing, now).await?;", "+        Ok(worker)", "+    }", "+", "+    /// Marks a code as used, so that a second confirmation is refused.", "+    async fn mark_used(&self, pairing: &PairingRow, now: DateTime<Utc>) -> Result<()> {", "+        sqlx::query(\"update pairing_code set used_at = $1 where id = $2\")", "+            .bind(now)", "+            .bind(pairing.id)", "+            .execute(&self.db)", "+            .await?;", "+        Ok(())", "+    }", "+", "+    /// Codes older than the time to live, for the sweeper.", "+    pub async fn expired(&self, now: DateTime<Utc>) -> Result<Vec<PairingRow>> {", "+        let before = now - CODE_TTL;", "+        self.codes.created_before(before).await"] },
+  r3b: { lines: ["+#[tokio::test]", "+async fn code_is_single_use() {", "+    let app = app().await;", "+    let code = app.pairing().request().await.code;", "+    app.pairing().confirm(&code).await.unwrap();", "+    let again = app.pairing().confirm(&code).await;", "+    assert!(matches!(again, Err(PairingError::AlreadyUsed)));", "+}", "+", "+#[tokio::test]", "+async fn code_expires_after_ten_minutes() {", "+    let app = app().await;", "+    let code = app.pairing().request().await.code;"] },
+  made: { lines: ["+//! Removes pairing codes that were never confirmed.", "+pub async fn sweep(pairing: &Pairing, now: DateTime<Utc>) -> Result<usize> {", "+    let old = pairing.expired(now).await?;", "+    pairing.remove(&old).await?;", "+    Ok(old.len())", "+}"] },
+  gone: { lines: ["-//! Reads a pre-shared token from a file.", "-pub fn read(path: &Path) -> Result<String> {", "-    let raw = std::fs::read_to_string(path)?;", "-    Ok(raw.trim().to_owned())", "-}"] },
+  omp: { head: "Replaces lines 31-33", lines: ["+    let code = client.request_code().await?;", "+    println!(\"Pair this worker: {} (code {})\", code.link, code.code);", "+    let identity = client.wait_for_confirmation(&code).await?;"] },
+  denied: { off: "the call was denied", lines: ["-base32 = \"0.5\"", "+base32 = { version = \"0.5\", features = [\"std\"] }"] },
+};
+var STEP_CUT = 24;
+function StepDiff(key) {
+  var d = STEP_DIFF[key], all = !!state.open["d-" + key], more = d.lines.length > STEP_CUT;
+  return '<div class="sdiff dv plain' + (d.off ? " off" : "") + '">' + (d.off ? '<p class="dv-note" style="border-bottom:1px solid var(--border)">Not applied: ' + d.off + ".</p>" : "") + '<div class="dv-b"><div class="dv-in">' + diffLines([[d.head || "", all || !more ? d.lines : d.lines.slice(0, STEP_CUT)]], false) + "</div></div>" +
+    (more ? '<button class="sdiff-more"' + act("toggle", "d-" + key) + ">" + (all ? "Show the first " + STEP_CUT + " lines" : "Show all " + d.lines.length + " lines") + "</button>" : "") + "</div>";
+}
+function stepCount(key) {
+  var a = 0, x = 0;
+  STEP_DIFF[key].lines.forEach(function (l) { if (l.charAt(0) === "+") a++; else if (l.charAt(0) === "-") x++; });
+  return (a ? '<span class="add">+' + a + "</span>" : "") + (a && x ? " " : "") + (x ? '<span class="del">−' + x + "</span>" : "");
+}
+function editStep(what, path, cnt, dur) {
+  return '<div class="step">' + icon("edit") + '<span class="estep"><span class="what">' + what + "</span>" + pathHtml(path) + (cnt ? '<span class="cnt">' + cnt + "</span>" : "") + '</span><span class="dur num">' + (dur || "") + "</span></div>";
+}
+function stepNote(text) { return '<p class="sdiff-note">' + text + "</p>"; }
+// The other kinds of change a step can make, and the two limits. Shown with ?edits=all.
+function OtherEdits() {
+  if (state.q.edits !== "all") return "";
+  return editStep("write", "crates/gremlet-server/src/pairing/sweeper.rs", '<span class="add">new file</span> ' + stepCount("made"), "0.2s") + StepDiff("made") +
+    editStep("delete", "crates/gremlet-worker/src/token_file.rs", stepCount("gone"), "0.1s") + StepDiff("gone") +
+    editStep("rename", "crates/gremlet-server/src/routes/workers.rs", "", "0.1s") + stepNote('Renamed from <span class="mono">crates/gremlet-server/src/workers.rs</span>.') +
+    editStep("edit", "crates/gremlet-worker/src/enroll.rs", stepCount("omp"), "0.7s") + StepDiff("omp") + stepNote("An edit by oh-my-pi shows its new lines, not the lines they replaced.") +
+    editStep("edit", "Cargo.toml", stepCount("denied"), "") + StepDiff("denied");
+}
+// Under a run that has ended: the way to what it left. A run that is going has no report yet.
+function RunChanges(n) {
+  if (!chgReports().some(function (r) { return r[0] === n; })) return "";
+  return '<a class="chg-line" href="' + href("issue/GRM-142/changes", { report: n }) + '">' + icon("file", "sm") + "<span>Changes when this run ended</span></a>";
+}
+function ViewSwitch(on) {
+  var n = chgFiles("uncommitted").length + chgFiles("committed").length;
+  if (on === "convo") return '<a class="chip only-desk" href="' + href("issue/GRM-142/changes") + '">' + icon("file", "sm") + "Changes" + (n ? ' <span class="count">' + n + "</span>" : "") + "</a>";
+  return '<span class="seg only-desk" role="group" aria-label="View of this issue"><button aria-pressed="' + (on === "convo") + '"' + act("go", "issue/GRM-142") + '>Conversation</button><button aria-pressed="' + (on === "changes") + '"' + act("go", "issue/GRM-142/changes") + ">Changes" + (n ? ' <span class="count">' + n + "</span>" : "") + "</button></span>";
+}
+
+// ---- the strip: each repository's branch and whether it is pushed, then which report this is ----
+function pushChip(r) {
+  var v = chgState();
+  if (!r.commits.length) return "";
+  if (v === "unpushed") return '<span class="chip line" style="color:var(--status-needs-you)">Not pushed</span>';
+  if (v === "partly" && r.repo === CHG.repo) return '<span class="chip line" style="color:var(--status-needs-you)">Not all commits pushed</span>';
+  return '<span class="chip line">' + icon("check", "sm") + "Pushed</span>";
+}
+function reportLine() {
+  var rep = chgReport(), latest = rep === chgReports()[0];
+  return "As of the report at " + rep[1] + " from " + esc(runWorker()) + ", when run " + rep[0] + " ended." +
+    (!latest ? ' A later run has reported since. <a class="link" href="' + chref({ report: chgReports()[0][0], scope: state.q.scope }) + '">See the latest</a>' :
+      chgState() === "released" ? " The workspace was released when the issue closed; this report is kept." :
+      chgLive() ? " Run 3 is going; its changes appear when it ends." : "");
+}
+function ChgStrip(inFile) {
+  var rep = chgReport();
+  return '<div class="chg-strip' + (inFile ? " in-file" : "") + '">' + chgRepos().map(function (r) { return '<div class="chg-repo">' + icon("branch", "sm") + '<b style="font-weight:600">' + r.repo + '</b><span class="mono">' + r.branch + "</span>" + pushChip(r) + "</div>"; }).join("") +
+    '<div class="chg-rep">' + (chgReports().length > 1 ? '<button class="chip" aria-haspopup="menu" aria-label="Which report: run ' + rep[0] + '"' + act("chg-report") + ">Run " + rep[0] + icon("down", "sm") + "</button>" : "") + '<span class="muted">' + reportLine() + "</span></div></div>";
+}
+function chgEmpty() {
+  var v = chgState(), rep = chgReport();
+  var say = v === "readonly" ? ["No changes are reported for this issue", "Management reads gremlet/gremlet and cannot change it, so its runs report no changes."] :
+    v === "norepo" ? ["No repository in this project", "Launch has no repository, so its runs report no changes."] :
+    v === "error" ? ["Changes could not be loaded", "The conversation is not affected."] :
+    rep ? ["Nothing has changed", "When run " + rep[0] + " ended, the workspace was as the repository was when the work started."] :
+    ["No run has finished yet", "A team’s changes are reported when a run ends. Until then, each edit is in the conversation as it is made."];
+  return '<div class="empty">' + icon(v === "error" ? "alert" : "file") + "<h2>" + say[0] + "</h2><p>" + say[1] + "</p>" + (v === "error" ? '<button class="btn btn-outline btn-sm"' + act("toast", "Loading again") + ">Try again</button>" : "") + "</div>";
+}
+function fileRows(files, scope, cur, from) {
+  return files.map(function (f, n) {
+    var at = (from || 0) + n + 1;
+    return '<a class="frow" href="' + chref({ scope: scope, file: at }) + '"' + (cur === at ? ' aria-current="true"' : "") + ">" + icon("file", "sm") + pathHtml(f.path) + '<span class="num" style="font-size:12px;white-space:nowrap">' + (f.kind === "deleted" ? '<span class="faint">deleted </span>' : f.kind === "added" ? '<span class="faint">new </span>' : f.kind === "renamed" ? '<span class="faint">renamed </span>' : "") + (f.bin ? '<span class="faint">binary</span>' : counts(f.add, f.del)) + "</span></a>";
+  }).join("");
+}
+function IssueChanges(i) {
+  var v = chgState(), repos = chgRepos(), un = chgFiles("uncommitted"), co = chgFiles("committed");
+  var scope = state.q.scope === "committed" || (state.q.scope !== "uncommitted" && !un.length && co.length) ? "committed" : "uncommitted";
+  var files = scope === "committed" ? co : un, cur = Number(state.q.file) || 0, f = files[cur - 1];
+  var none = !un.length && !co.length, loading = v === "loading", many = repos.length > 1;
+  var head = '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + (cur ? chref({ scope: scope }) : href("issue/GRM-142")) + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + (cur && f ? '<span class="only-phone">' + esc(f.path.slice(f.path.lastIndexOf("/") + 1)) + '</span><span class="only-desk">' + esc(i.title) + "</span>" : esc(i.title)) + "</h1></div>" + (cur && f && !f.bin ? '<span class="only-phone num" style="font-size:12px;white-space:nowrap">' + counts(f.add, f.del) + "</span>" : "") + '<span class="grow"></span>' + ViewSwitch("changes") + "</header>";
+  if (loading) return head + '<div class="chg-strip"><span class="skel" style="height:14px;width:260px;max-width:100%"></span></div><div class="chg"><div class="chg-side"><div class="skel" style="height:24px"></div><div class="skel" style="height:120px"></div></div><div class="chg-main"><div class="skel" style="height:180px"></div></div></div>';
+  if (none) return head + (repos.length ? ChgStrip() : "") + chgEmpty();
+  var sum = sumOf(files);
+  var seg = '<span class="seg" role="group" aria-label="Which changes"><button aria-pressed="' + (scope === "uncommitted") + '"' + act("chg-scope", "uncommitted") + '>Not committed <span class="count">' + un.length + '</span></button><button aria-pressed="' + (scope === "committed") + '"' + act("chg-scope", "committed") + '>Committed <span class="count">' + co.length + "</span></button></span>";
+  var at = 0, lists = "";
+  repos.forEach(function (r) {
+    var fs = r[scope], cs = scope === "committed" ? r.commits : [];
+    if (!fs.length && !cs.length) return;
+    lists += (many ? '<div class="sec-h" style="margin-bottom:-6px">' + icon("branch", "sm") + r.repo + "</div>" : "") +
+      (cs.length ? '<div><div class="sec-h">Commits<span class="count">' + cs.length + '</span></div><div class="col" style="gap:2px">' + cs.map(function (c) { return '<div class="crow"><span class="mono">' + c[0] + '</span><span class="col"><span>' + esc(c[1]) + '</span><span class="faint" style="font-size:12px">Rivet · ' + c[2] + " · run " + c[3] + "</span></span></div>"; }).join("") + "</div></div>" : "") +
+      (fs.length ? '<div><div class="sec-h">Files<span class="count">' + fs.length + '</span><span class="grow"></span>' + (many ? "" : '<span class="num" style="font-weight:400">' + counts(sum[0], sum[1]) + "</span>") + '</div><div class="col" style="gap:1px">' + fileRows(fs, scope, cur, at) + "</div></div>" : "");
+    at += fs.length;
+  });
+  var side = '<div class="chg-side">' + seg + (files.length ? "" : '<p class="muted" style="font-size:12.5px">' + (scope === "committed" ? "Nothing is committed yet. The work so far is under Not committed." : "Nothing was left out of a commit when the run ended.") + "</p>") + lists +
+    '<p class="faint" style="font-size:12px">' + (scope === "committed" ? (many ? "What the commits on each branch changed, against the branch it started from." : "What the commits on " + CHG.branch + " changed, against " + CHG.base + ".") : "Edits in the workspace that no commit held when the run ended, new files among them.") + "</p></div>";
+  var main = '<div class="chg-main">' + (cur && f ? '<div class="only-phone">' + FileDiff(f, cur - 1, scope) + '<div class="row" style="margin-top:12px;gap:8px">' + (cur > 1 ? '<a class="btn btn-outline grow" href="' + chref({ scope: scope, file: cur - 1 }) + '">Previous file</a>' : "") + (cur < files.length ? '<a class="btn btn-outline grow" href="' + chref({ scope: scope, file: cur + 1 }) + '">Next file</a>' : "") + "</div></div>" : "") +
+    '<div class="only-desk chg-all">' + files.map(function (x, n) { return FileDiff(x, n, scope); }).join("") + "</div></div>";
+  return head + ChgStrip(cur && f) + '<div class="chg"' + (cur && f ? ' data-file="1"' : "") + ">" + side + main + "</div>";
+}
+Actions["chg-scope"] = function (k) { location.hash = chref({ scope: k }); return false; };
+Actions["chg-report"] = function (arg, el) {
+  openMenu(el, chgReports().map(function (r, n) { return { label: "When run " + r[0] + " ended", sub: r[1] + (n === 0 ? " · the latest report" : ""), icon: r === chgReport() ? "check" : null, act: "chg-pick", arg: String(r[0]) }; }));
+  return false;
+};
+Actions["chg-pick"] = function (n) { state.menu = null; location.hash = chref({ report: n, scope: state.q.scope }); };
+
+// ---- the short form in the issue's pane ----
+function PaneChanges() {
+  var repos = chgRepos(), un = chgFiles("uncommitted"), co = chgFiles("committed"), su = sumOf(un), sc = sumOf(co);
+  if (!un.length && !co.length) return '<div class="sec">' + chgEmpty() + "</div>";
+  var nc = repos.reduce(function (a, r) { return a + r.commits.length; }, 0);
+  var list = function (files, scope, max) { return fileRows(files.slice(0, max), scope, 0) + (files.length > max ? '<a class="frow" href="' + chref({ scope: scope }) + '"><span></span><span class="muted">' + (files.length - max) + " more files</span><span></span></a>" : ""); };
+  return '<div class="sec"><div class="col" style="gap:6px;font-size:12.5px">' + repos.map(function (r) { return '<span class="row" style="gap:6px;flex-wrap:wrap">' + icon("branch", "sm") + '<span class="mono" style="font-size:12px;overflow-wrap:anywhere;min-width:0">' + r.branch + "</span>" + pushChip(r) + "</span>"; }).join("") + '<span class="muted">' + reportLine() + '</span><a class="btn btn-outline btn-sm" style="align-self:flex-start" href="' + chref() + '">Open changes</a></div></div>' +
+    (un.length ? '<div class="sec"><div class="sec-h">Not committed<span class="count">' + un.length + (un.length === 1 ? " file" : " files") + '</span><span class="grow"></span><span class="num" style="font-weight:400">' + counts(su[0], su[1]) + "</span></div>" + list(un, "uncommitted", 6) + "</div>" : "") +
+    (co.length ? '<div class="sec"><div class="sec-h">Committed<span class="count">' + co.length + " files · " + nc + (nc === 1 ? " commit" : " commits") + '</span><span class="grow"></span><span class="num" style="font-weight:400">' + counts(sc[0], sc[1]) + "</span></div>" + list(co, "committed", 4) + "</div>" : "");
+}
 
 // Hiring policy, budgets along the tree, hire requests, the import preview, the workspace policy of a project,
 // and repository access. Each function here is called from the screen it belongs to.
@@ -3429,6 +3970,8 @@ function HirePreview(T, pk, boss) {
 }
 // ---- import a template file ----
 Dialogs.import = function () {
+  var imp = state.importDone || state.q.imp;
+  if (imp) return ImportOther(imp);
   var bad = !!state.importBad;
   var tree = '<div class="tt"><div class="tt-row">' + gremlinAv("Ledger", 28) + '<span class="col"><b style="font-weight:600">Support desk</b><span class="muted trunc" style="font-size:12px">Lead, dispatcher, analyst · a new project, “Support”, with no repository</span></span><span class="chip line">1</span></div><div class="tt-row sub">' + gremlinAv("Docket", 28) + '<span class="col"><b style="font-weight:600">Triage team</b><span class="muted trunc" style="font-size:12px">Lead, two responders · in Support</span></span><span class="chip line">1 at the start · up to 3</span></div><div class="tt-row sub">' + gremlinAv("Rivet", 28) + '<span class="col"><b style="font-weight:600">Development team</b><span class="muted trunc" style="font-size:12px">Lead, engineering manager, developer, QA · in a project you pick</span></span><span class="chip line">0 at the start · up to 1</span></div></div>';
   var body = bad ? '<div class="callout bad">' + icon("alert") + "<span><b>This file cannot be imported.</b> Nothing was created.</span></div>" +
@@ -3445,10 +3988,10 @@ Dialogs.import = function () {
       secrets: [["HELPDESK_TOKEN", "Asked for at the first hire"], ["STATUS_PAGE_KEY", "Asked for at the first hire"]],
       defaults: [["Model of the two Triage responders", "The harness’s default model"], ["Budget of a Triage team", "None of its own: only what Support desk carves for it"], ["Repository access of Triage", "None: its project has no repository"]],
     }) + "</div>";
-  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="im-h"><div class="dlg-h"><h2 id="im-h">Import a template</h2><span class="grow"></span><span class="chip line">' + icon("file", "sm") + (bad ? "old-desk.gremlet-team.json" : "support-desk.gremlet-team.json") + '</span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b">' + body + '</div><div class="dlg-f" style="flex-wrap:wrap"><button class="btn btn-ghost btn-sm"' + act("import-bad") + ">" + (bad ? "Show a file that imports" : "Show a file that is refused") + '</button><span class="grow"></span><button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>" + (bad ? '<button class="btn btn-primary" disabled>Add 2 templates</button>' : '<button class="btn btn-outline"' + act("import-done", "hire") + '>Add and hire…</button><button class="btn btn-primary"' + act("import-done") + ">Add 2 templates</button>") + "</div></div>";
+  return '<div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="im-h"><div class="dlg-h"><h2 id="im-h">Import a template</h2><span class="grow"></span><span class="chip line">' + icon("file", "sm") + (bad ? "old-desk.gremlet-template" : "support-desk.gremlet-template") + '</span><button class="btn btn-ghost btn-icon" autofocus aria-label="Close"' + act("close-dialog", "force") + ">" + icon("x") + '</button></div><div class="dlg-b">' + body + '</div><div class="dlg-f" style="flex-wrap:wrap"><button class="btn btn-ghost btn-sm"' + act("import-bad") + ">" + (bad ? "Show a file that imports" : "Show a file that is refused") + '</button><span class="grow"></span><button class="btn btn-ghost"' + act("close-dialog", "force") + ">Cancel</button>" + (bad ? '<button class="btn btn-primary" disabled>Add 2 templates</button>' : '<button class="btn btn-outline"' + act("import-done", "hire") + '>Add and hire…</button><button class="btn btn-primary"' + act("import-done") + ">Add 2 templates</button>") + "</div></div>";
 };
 Actions["import-bad"] = function () { state.importBad = !state.importBad; };
-Actions["import-done"] = function (then) { state.dialog = then ? { name: "hire" } : null; toast("Support desk and Triage are in Team templates. Development was already there."); };
+Actions["import-done"] = function (then) { state.importDone = null; if (then) { state.dialog = { name: "hire" }; toast("Support desk and Triage are in Team templates. Development was already there."); } else state.importDone = "done"; };
 
 // ---- workspace policy of a project ----
 var WS_FIELD = { mode: "Checkouts", disk: "Disk budget", root: "Where", paths: "Paths" };

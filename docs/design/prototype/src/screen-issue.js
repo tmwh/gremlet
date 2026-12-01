@@ -23,7 +23,7 @@ function workSum(id, text, who) {
 function prCard(compact) {
   return '<div class="card deliv"><span class="ico">' + icon("pr") + '</span><div class="col"><span class="trunc" style="font-weight:600">Pair workers by short-lived code</span>' +
     '<span class="muted trunc" style="font-size:12.5px"><span class="mono">gremlet#31</span> <span class="sep"></span> Draft <span class="sep"></span> <span class="num" style="color:var(--diff-add)">+412</span> <span class="num" style="color:var(--diff-del)">−38</span> <span class="sep"></span> 5 of 5 checks passed</span></div>' +
-    (compact ? "" : '<a class="btn btn-outline btn-sm" href="' + href("issue/GRM-142", { pane: "changes" }) + '">Open</a>') + "</div>";
+    (compact ? "" : '<a class="btn btn-outline btn-sm" href="' + href("issue/GRM-142/changes", { scope: "committed" }) + '">Changes</a>') + "</div>";
 }
 
 function rs3() { return RUNSTATE[state.run]; }
@@ -35,12 +35,12 @@ function issueStream() {
   h += AssignedLine("Assigned to Core team by Management");
   h += runDiv(1, "assignment", "Mon 17:20", "6m 02s · 88k tokens" + compactMeta(), status("waiting", "Waiting on CI for gremlet#31"));
   h += '<div class="work">' + workSum("run1", "Worked for 6m 02s · 31 steps", ["Fizz", "Snag"]) +
-    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + "</div>";
+    (state.open.run1 ? step("book", "read", "docs/architecture.md", "0.3s") + step("bolt", "Fizz", "Developer · 22 steps", "4m 48s") + CompactStep() + step("bolt", "Snag", "QA · 6 steps", "58s") + step("pr", "deliverable_submit", "gremlet#31", "1.1s") + step("clock", "wait", "CI on gremlet#31", "") : "") + RunChanges(1) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:26", "<p>Pairing works end to end: the worker asks for a code, a member confirms it, and the worker receives its identity. Draft pull request is up. Expiry and single use are not in yet. I am waiting on CI.</p>");
   h += prCard();
   h += runDiv(2, "a CI result", "Mon 17:41", "2m 10s · 31k tokens", status("done", "Finished"));
   h += '<div class="work">' + workSum("run2", "Worked for 2m 10s · 9 steps") +
-    (state.open.run2 ? step("terminal", "bash", "cargo clippy -p gremlet-server", "41s") + step("edit", "edit", 'crates/gremlet-server/src/pairing.rs <span class="add">+2</span> <span class="del">−2</span>', "0.8s") + step("branch", "bash", "git push", "3.2s") : "") + "</div>";
+    (state.open.run2 ? step("terminal", "bash", "cargo clippy -p gremlet-server", "41s") + editStep("edit", "crates/gremlet-server/src/pairing.rs", stepCount("r2"), "0.8s") + StepDiff("r2") + step("branch", "bash", "git push", "3.2s") : "") + RunChanges(2) + "</div>";
   h += agentMsg("Rivet", "Core team lead", "Mon 17:43", "<p>CI failed on clippy: a needless borrow in <code>pairing.rs</code>. Fixed and pushed. All five checks pass now.</p>");
   h += personMsg("mira", "14:01", "<p>Codes should expire after 10 minutes and be single use. And show the key fingerprint on the confirm screen, so I can check I am pairing the machine in front of me.</p>");
   var live = state.run === "live" || state.run === "worker-offline" || state.run === "reseeded";
@@ -55,13 +55,13 @@ function issueStream() {
       '<p class="brief">Brief: add a 10-minute expiry and single use to pairing codes in gremlet-server. Reject a used or expired code with a typed error. Tests for both. Do not change the shape of the confirm response.</p>' +
       '<div class="steps">' +
       step("book", "read", "crates/gremlet-server/src/pairing.rs", "0.4s") +
-      step("edit", "edit", 'crates/gremlet-server/src/pairing.rs <span class="add">+48</span> <span class="del">−6</span>', "1.2s") +
-      step("edit", "edit", 'crates/gremlet-server/tests/pairing.rs <span class="add">+61</span>', "0.9s") +
+      editStep("edit", "crates/gremlet-server/src/pairing.rs", stepCount("r3a"), "1.2s") + StepDiff("r3a") +
+      editStep("edit", "crates/gremlet-server/tests/pairing.rs", stepCount("r3b"), "0.9s") + StepDiff("r3b") + OtherEdits() +
       (live ? step("st-working", "bash", "cargo nextest run -p gremlet-server pairing", "0:42", "running st-working") : step("terminal", "bash", "cargo nextest run -p gremlet-server pairing · 14 passed", "1m 04s")) +
       "</div></div>";
     h += '<div class="sub"><div class="sub-h">' + gremlinAv("Snag", 20, { mood: live ? "asleep" : null }) + "<b>Snag</b><span class=\"muted\">QA</span><span class=\"grow\"></span><span class=\"faint\" style=\"font-size:12px\">" + (live ? "Starts when Fizz is done" : "Not started") + "</span></div></div>";
   }
-  h += "</div>";
+  h += RunChanges(3) + "</div>";
   h += personMsg("mira", "14:05", "<p>Accept the code in lower case too.</p>", icon("steer") + "Steer · read after step 12");
   if (state.run === "needs") {
     h += agentMsg("Rivet", "Core team lead", "14:07", "<p>Expiry, single use, and case-insensitive codes are in, with 14 tests. All five checks pass on <code>9c41e7a</code>, and Management approved the change. One thing is yours.</p>");
@@ -217,13 +217,14 @@ Screens.issue = {
   render: function (args) {
     var i = issueByKey(args[0]) || DATA.issues[0];
     if (typeof IssueOther === "function" && i.key !== "GRM-142") return IssueOther(i);
+    if (args[1] === "changes") return IssueChanges(i);
     var paneTabs = [["overview", "Overview"], ["session", "Session"], ["changes", "Changes"], ["terminal", "Terminal"], ["context", "Context"]];
     var panes = { overview: PaneOverview, session: typeof PaneSession === "function" ? PaneSession : PaneOverview, changes: typeof PaneChanges === "function" ? PaneChanges : PaneOverview, context: typeof PaneContext === "function" ? PaneContext : PaneOverview, terminal: typeof PaneTerminal === "function" ? PaneTerminal : PaneOverview };
     var st = state.run === "needs" && !state.answered.n1 ? status("needs", "Needs you") : state.run === "stopped" ? status("paused", "Stopped") : rs3() && rs3().head ? status(rs3().head[0], rs3().head[1]) : status("working", "In progress");
     return (typeof ScenarioBanner === "function" ? ScenarioBanner() : "") +
       '<div class="issue" data-pane="' + (state.paneOpen ? "open" : "closed") + '" data-sheet="' + (state.sheet ? "open" : "closed") + '">' +
       '<section class="convo" aria-label="Conversation">' +
-      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + st + '</span><span class="grow"></span>' +
+      '<header class="vh"><a class="btn btn-ghost btn-icon only-phone" href="' + href("issues") + '" aria-label="Back">' + icon("back") + '</a><div class="vh-t"><span class="key">' + i.key + '</span><h1 class="trunc">' + esc(i.title) + '</h1></div><span class="only-desk">' + st + '</span><span class="grow"></span>' + ViewSwitch("convo") +
       '<a class="chip only-desk" href="' + href("team/core") + '">' + teamAv("core", 16) + "Core team</a>" +
       '<button class="btn btn-ghost btn-icon" title="More"' + act("menu", "issue") + ">" + icon("more") + '<span class="sr">More actions</span></button>' +
       '<button class="btn btn-ghost btn-icon only-desk" title="Toggle the context pane" aria-pressed="' + state.paneOpen + '"' + act("toggle-pane") + ">" + icon("pane") + '<span class="sr">Context pane</span></button>' +
