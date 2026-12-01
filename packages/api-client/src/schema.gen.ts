@@ -168,6 +168,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/holds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List holds
+         * @description Lists the holds that stop work, active ones first, on the whole organization or on one issue, team, or project. include_released adds the released ones.
+         */
+        get: operations["hold_list"];
+        put?: never;
+        /**
+         * Pause an issue, a team, a project, or the organization
+         * @description Places a hold: the held issue, team, project, or the whole organization starts no runs until a person releases it with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it.
+         */
+        post: operations["hold_place"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/holds/{hold_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a hold
+         * @description Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin.
+         */
+        post: operations["hold_release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues": {
         parameters: {
             query?: never;
@@ -374,6 +418,26 @@ export interface paths {
          * @description Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.
          */
         post: operations["issue_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/waits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what an issue waits for
+         * @description Lists an issue's waits: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue.
+         */
+        get: operations["wait_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -632,6 +696,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List runs
+         * @description Lists runs newest first, on one issue, of one team, or both, each with its state and, once ended, its outcome and note.
+         */
+        get: operations["run_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a run
+         * @description Returns one run: its issue and team, where it is (queued, starting, running, ending, ended), why a queued run has not started, and, once it ended, its outcome (finished, waiting, needs_you, failed, stopped) with the note and the detail.
+         */
+        get: operations["run_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a run
+         * @description Stops a run and holds its issue: the worker is told to cancel, the run ends as stopped, and the issue starts no run until a person releases the hold with hold.release. A run no worker has yet ends at once. The team is free to take its next issue as soon as the run has ended.
+         */
+        post: operations["run_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/secrets": {
         parameters: {
             query?: never;
@@ -866,6 +990,26 @@ export interface paths {
          * @description Moves a team, with everything under it, to report to another team in any project or to a member, and returns it. Give exactly one of parent_team_id and reports_to_member_id. A move that would make a team report to its own subordinate, or make the chart deeper than 16 levels, is refused with a conflict. Owners and admins only.
          */
         post: operations["team_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/teams/{team_id}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a team's queue
+         * @description Returns what a team will do next and why: its active run, the holds that stop it, and the issues waiting for it in the order it takes them, by priority and then by how long their oldest trigger has waited. A team runs one issue at a time; a waiting issue does not hold the team, and rejoins the queue when what it waits for happens.
+         */
+        get: operations["team_queue"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1366,6 +1510,84 @@ export interface components {
         GitProvider: "github" | "git";
         /** @description The harness a team runs on: one per team (D17). */
         Harness: "claude_code" | "codex" | "oh_my_pi";
+        /**
+         * @description A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person
+         *     releases the hold.
+         */
+        Hold: {
+            /**
+             * Format: date-time
+             * @description When it was placed.
+             */
+            created_at: string;
+            /** @description The hold's identifier. */
+            id: components["schemas"]["HoldId"];
+            /** @description What the person who placed it said. */
+            note?: string | null;
+            /** @description Why it was placed. */
+            reason: components["schemas"]["HoldReason"];
+            /**
+             * Format: date-time
+             * @description When it was released. Null while it holds.
+             */
+            released_at?: string | null;
+            /** @description Who released it. */
+            released_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The organization, project, team, or issue it covers. */
+            scope_id: string;
+            /** @description What the hold covers. */
+            scope_type: components["schemas"]["HoldScope"];
+            /** @description Who placed it. Null when the platform did. */
+            set_by_member_id?: components["schemas"]["MemberId"] | null;
+        };
+        /**
+         * @description A hold's identifier.
+         * @example hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        HoldId: string;
+        /** @description Which holds to list. */
+        HoldListInput: {
+            /** @description Also list released holds. Defaults to false. */
+            include_released?: boolean | null;
+            /** @description Only the holds on this issue: an id or a key. */
+            issue?: string | null;
+            /**
+             * Format: uint32
+             * @description How many holds to return, 1 to 100. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description Only the holds on this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only the holds on this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Holds, active ones first. */
+        HoldListing: {
+            /** @description The holds. */
+            items: components["schemas"]["Hold"][];
+        };
+        /** @description What to hold. Name exactly one scope. */
+        HoldPlaceInput: {
+            /** @description Pause one issue: an id or a key. */
+            issue?: string | null;
+            /** @description Why, up to 500 characters. */
+            note?: string | null;
+            /** @description Stop the whole organization: every team. Owners and admins only. */
+            organization?: boolean | null;
+            /** @description Pause every team of a project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Pause one team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Why a hold was placed. */
+        HoldReason: "stopped" | "paused" | "budget" | "no_progress";
+        /** @description The hold to release. */
+        HoldReleaseInput: {
+            /** @description The hold's identifier. */
+            hold_id: components["schemas"]["HoldId"];
+        };
+        /** @description What a hold covers (section 5.7). */
+        HoldScope: "organization" | "project" | "team" | "issue" | "budget";
         /** @description Ignored files when a shared checkout passes to the next team. */
         IgnoredFiles: "keep" | "clean";
         /** @description An issue: the unit of work and its record. */
@@ -1877,6 +2099,29 @@ export interface components {
             /** @description Who can see the project. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /** @description An issue in a team's queue. */
+        QueueEntry: {
+            /** @description The issue. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The issue's key. */
+            issue_key: string;
+            /**
+             * Format: uint32
+             * @description The place in the queue, from 1.
+             */
+            position: number;
+            /** @description The issue's priority: the first sort key. */
+            priority: components["schemas"]["IssuePriority"];
+            /** @description What it will react to, oldest first. */
+            triggers: components["schemas"]["TriggerKind"][];
+            /**
+             * Format: date-time
+             * @description When its oldest pending trigger arrived: the second sort key.
+             */
+            waiting_since: string;
+        };
+        /** @description Why the team does what it does next. */
+        QueueState: "running" | "held" | "ready" | "idle";
         /** @description Which way a relation points, as seen from the issue that lists it. */
         RelationDirection: "blocks" | "blocked_by" | "relates";
         /** @description How two issues relate. */
@@ -1963,6 +2208,93 @@ export interface components {
         };
         /** @description A member's role in an organization. */
         Role: "owner" | "admin" | "member";
+        /** @description One execution of a team on an issue (section 5.1). */
+        Run: {
+            /**
+             * Format: uint32
+             * @description The number of the current placement on a worker; 0 before the first.
+             */
+            attempt: number;
+            /** @description Why a queued run has not started. Null when nothing stops it. */
+            blocked_reason?: components["schemas"]["RunBlockedReason"] | null;
+            /**
+             * Format: date-time
+             * @description When the run ended. Null while it has not.
+             */
+            ended_at?: string | null;
+            /** @description The run's identifier. */
+            id: components["schemas"]["RunId"];
+            /** @description The issue the run works on. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The issue's key. */
+            issue_key: string;
+            /** @description The run's one-line note. */
+            note?: string | null;
+            /** @description How the run ended. Null until it has. */
+            outcome?: components["schemas"]["RunOutcome"] | null;
+            /** @description The error of a failed run, or why a stopped one stopped. */
+            outcome_detail?: string | null;
+            /** @description The member whose accounts pay for the run and whose permissions bound it. */
+            responsible_member_id: components["schemas"]["MemberId"];
+            /**
+             * Format: date-time
+             * @description When the team took the issue.
+             */
+            started_at: string;
+            /** @description Where the run is: queued, starting, running, ending, or ended. */
+            state: components["schemas"]["RunState"];
+            /** @description Why the run was asked to stop, if it was. */
+            stop_reason?: components["schemas"]["StopReason"] | null;
+            /** @description The team that runs. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description Why a queued run has not started (section 5.4). */
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit";
+        /** @description The run to read. */
+        RunGetInput: {
+            /** @description The run's identifier. */
+            run_id: components["schemas"]["RunId"];
+        };
+        /**
+         * @description A run's identifier.
+         * @example run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        RunId: string;
+        /** @description Which runs to list. */
+        RunListInput: {
+            /** @description Only the runs on this issue: an id or a key. */
+            issue?: string | null;
+            /**
+             * Format: uint32
+             * @description How many runs to return, 1 to 100. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description Only the runs of this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description Runs, newest first. */
+        RunListing: {
+            /** @description The runs. */
+            items: components["schemas"]["Run"][];
+        };
+        /** @description How a run ended (RUN-8). */
+        RunOutcome: "finished" | "waiting" | "needs_you" | "failed" | "stopped";
+        /** @description Where a run is in its life (section 5.4). */
+        RunState: "queued" | "starting" | "running" | "ending" | "ended";
+        /** @description The run to stop. */
+        RunStopInput: {
+            /** @description Why, up to 500 characters: kept on the hold. */
+            note?: string | null;
+            /** @description The run's identifier. */
+            run_id: components["schemas"]["RunId"];
+        };
+        /** @description A run asked to stop, and the hold that keeps its issue from starting again. */
+        RunStopped: {
+            /** @description The hold on the issue, released with hold.release. */
+            hold: components["schemas"]["Hold"];
+            /** @description The run: ended at once if no worker had it, else ending until the worker confirms. */
+            run: components["schemas"]["Run"];
+        };
         /** @description A secret's name and metadata. Its value is never returned. */
         Secret: {
             /**
@@ -2208,6 +2540,8 @@ export interface components {
         };
         /** @description Every status carries a type, so views across teams with different workflows still work (ISS-8). */
         StatusType: "open" | "closed";
+        /** @description Why a run was asked to stop. */
+        StopReason: "stopped" | "held" | "reassigned" | "closed";
         /** @description The `data` of a `change` event: one entity a committed operation changed. */
         StreamChange: {
             /** @description The entity's new public representation, exactly as the REST API returns it. */
@@ -2416,6 +2750,33 @@ export interface components {
             /** @description Pass as cursor to get the next page. Null on the last page. */
             next_cursor?: string | null;
         };
+        /** @description What a team will do next, and why (section 5.3). */
+        TeamQueue: {
+            /** @description The run the team is on, when it has one. */
+            active_run?: components["schemas"]["Run"] | null;
+            /**
+             * @description The issues with pending triggers, in the order the team takes them: by priority, then by
+             *     the age of the oldest pending trigger. Held issues and issues another run holds are left
+             *     out.
+             */
+            entries: components["schemas"]["QueueEntry"][];
+            /** @description The holds that stop the team: on it, its project, or the organization. */
+            holds: components["schemas"]["Hold"][];
+            /** @description What the team does next. */
+            state: components["schemas"]["QueueState"];
+            /** @description The team. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description The team whose queue to read. */
+        TeamQueueInput: {
+            /**
+             * Format: uint32
+             * @description How many entries to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
         /** @description Changes to a team. Fields left out stay as they are. */
         TeamUpdateInput: {
             /** @description The disciplines the team works in. Replaces the list. */
@@ -2447,6 +2808,8 @@ export interface components {
             /** @description Who can see the team. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /** @description What happened, as a trigger records it (section 5.2). */
+        TriggerKind: "assignment" | "comment" | "ask_answered" | "approval_decided" | "review_decided" | "sub_issue" | "timer" | "command_exit" | "resume";
         /**
          * @description A person's identifier on the instance.
          * @example usr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -2465,6 +2828,66 @@ export interface components {
         };
         /** @description Who can see a project or a team. */
         Visibility: "organization" | "private";
+        /** @description What a waiting issue waits for (section 5.8). */
+        Wait: {
+            /**
+             * Format: date-time
+             * @description When it was registered.
+             */
+            created_at: string;
+            /** @description The run that registered it. */
+            created_by_run_id?: components["schemas"]["RunId"] | null;
+            /**
+             * Format: date-time
+             * @description For a timer: when it comes due.
+             */
+            due_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the wait resolves as timed out if nothing else resolved it.
+             */
+            expires_at: string;
+            /** @description The wait's identifier. */
+            id: components["schemas"]["WaitId"];
+            /** @description The issue that waits. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description What it waits for. */
+            kind: components["schemas"]["WaitKind"];
+            /** @description What the wait is for, as the run that registered it said. */
+            note?: string | null;
+            /** @description For an ask, approval, deliverable, or command wait: what resolves it. */
+            reference?: string | null;
+            /** @description How it resolved. */
+            resolution?: components["schemas"]["WaitResolution"] | null;
+            /**
+             * Format: date-time
+             * @description When it resolved. Null while it is open.
+             */
+            resolved_at?: string | null;
+            /** @description For an issue wait: the issue waited on. */
+            waited_issue_id?: components["schemas"]["IssueId"] | null;
+        };
+        /**
+         * @description A wait's identifier.
+         * @example wait_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        WaitId: string;
+        /** @description What a waiting issue waits for (section 5.8). */
+        WaitKind: "timer" | "issue" | "ask" | "approval" | "deliverable" | "command";
+        /** @description The issue whose waits to list. */
+        WaitListInput: {
+            /** @description Also list resolved waits. Defaults to false. */
+            include_resolved?: boolean | null;
+            /** @description The issue: an id or a key. */
+            issue: string;
+        };
+        /** @description An issue's waits, open ones first. */
+        WaitListing: {
+            /** @description The waits. */
+            items: components["schemas"]["Wait"][];
+        };
+        /** @description How a wait ended. */
+        WaitResolution: "done" | "timed_out" | "canceled";
         /** @description A machine that runs agents for the organization. */
         Worker: {
             /** @description The CPU architecture: `aarch64` or `x86_64`. */
@@ -3065,6 +3488,111 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    hold_list: {
+        parameters: {
+            query?: {
+                /** @description Also list released holds. Defaults to false. */
+                include_released?: boolean | null;
+                /** @description Only the holds on this issue: an id or a key. */
+                issue?: string | null;
+                /** @description How many holds to return, 1 to 100. Defaults to 50. */
+                limit?: number | null;
+                /** @description Only the holds on this project. */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description Only the holds on this team. */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List holds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoldListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hold_place: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "note": "Pausing while we review the roster.",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+                 *     }
+                 */
+                "application/json": components["schemas"]["HoldPlaceInput"];
+            };
+        };
+        responses: {
+            /** @description Pause an issue, a team, a project, or the organization */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hold"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hold_release: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The hold's identifier. */
+                hold_id: components["schemas"]["HoldId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "hold_id": "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Release a hold */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hold"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     issue_list: {
         parameters: {
             query?: {
@@ -3614,6 +4142,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    wait_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Also list resolved waits. Defaults to false.
+                 * @example true
+                 */
+                include_resolved?: boolean | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue: an id or a key. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List what an issue waits for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitListing"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -4193,6 +4754,107 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    run_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Only the runs on this issue: an id or a key.
+                 * @example iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+                 */
+                issue?: string | null;
+                /** @description How many runs to return, 1 to 100. Defaults to 50. */
+                limit?: number | null;
+                /** @description Only the runs of this team. */
+                team_id?: components["schemas"]["TeamId"] | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    run_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The run's identifier. */
+                run_id: components["schemas"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    run_stop: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The run's identifier. */
+                run_id: components["schemas"]["RunId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "note": "Wrong approach; I will explain on the issue.",
+                 *       "run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description Why, up to 500 characters: kept on the hold. */
+                    note?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Stop a run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunStopped"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     secret_list: {
         parameters: {
             query?: {
@@ -4732,6 +5394,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_queue: {
+        parameters: {
+            query?: {
+                /** @description How many entries to return, 1 to 200. Defaults to 50. */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read a team's queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamQueue"];
                 };
             };
             default: components["responses"]["Problem"];

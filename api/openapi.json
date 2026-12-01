@@ -1281,6 +1281,273 @@
           }
         ]
       },
+      "Hold": {
+        "description": "A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person\nreleases the hold.",
+        "properties": {
+          "created_at": {
+            "description": "When it was placed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/HoldId",
+            "description": "The hold's identifier."
+          },
+          "note": {
+            "description": "What the person who placed it said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/HoldReason",
+            "description": "Why it was placed."
+          },
+          "released_at": {
+            "description": "When it was released. Null while it holds.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who released it."
+          },
+          "scope_id": {
+            "description": "The organization, project, team, or issue it covers.",
+            "type": "string"
+          },
+          "scope_type": {
+            "$ref": "#/components/schemas/HoldScope",
+            "description": "What the hold covers."
+          },
+          "set_by_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who placed it. Null when the platform did."
+          }
+        },
+        "required": [
+          "id",
+          "scope_type",
+          "scope_id",
+          "reason",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "HoldId": {
+        "description": "A hold's identifier.",
+        "examples": [
+          "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^hold_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "HoldListInput": {
+        "additionalProperties": false,
+        "description": "Which holds to list.",
+        "properties": {
+          "include_released": {
+            "description": "Also list released holds. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "Only the holds on this issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many holds to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the holds on this project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the holds on this team."
+          }
+        },
+        "type": "object"
+      },
+      "HoldListing": {
+        "description": "Holds, active ones first.",
+        "properties": {
+          "items": {
+            "description": "The holds.",
+            "items": {
+              "$ref": "#/components/schemas/Hold"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "HoldPlaceInput": {
+        "additionalProperties": false,
+        "description": "What to hold. Name exactly one scope.",
+        "properties": {
+          "issue": {
+            "description": "Pause one issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Why, up to 500 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organization": {
+            "description": "Stop the whole organization: every team. Owners and admins only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pause every team of a project."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pause one team."
+          }
+        },
+        "type": "object"
+      },
+      "HoldReason": {
+        "description": "Why a hold was placed.",
+        "oneOf": [
+          {
+            "const": "stopped",
+            "description": "A person stopped a run.",
+            "type": "string"
+          },
+          {
+            "const": "paused",
+            "description": "A person paused the scope.",
+            "type": "string"
+          },
+          {
+            "const": "budget",
+            "description": "A budget ran out.",
+            "type": "string"
+          },
+          {
+            "const": "no_progress",
+            "description": "The issue's runs stopped making progress.",
+            "type": "string"
+          }
+        ]
+      },
+      "HoldReleaseInput": {
+        "additionalProperties": false,
+        "description": "The hold to release.",
+        "properties": {
+          "hold_id": {
+            "$ref": "#/components/schemas/HoldId",
+            "description": "The hold's identifier."
+          }
+        },
+        "required": [
+          "hold_id"
+        ],
+        "type": "object"
+      },
+      "HoldScope": {
+        "description": "What a hold covers (section 5.7).",
+        "oneOf": [
+          {
+            "const": "organization",
+            "description": "Every team of the organization: the global stop.",
+            "type": "string"
+          },
+          {
+            "const": "project",
+            "description": "Every team of one project.",
+            "type": "string"
+          },
+          {
+            "const": "team",
+            "description": "One team.",
+            "type": "string"
+          },
+          {
+            "const": "issue",
+            "description": "One issue.",
+            "type": "string"
+          },
+          {
+            "const": "budget",
+            "description": "Everything charged to one budget.",
+            "type": "string"
+          }
+        ]
+      },
       "IgnoredFiles": {
         "description": "Ignored files when a shared checkout passes to the next team.",
         "oneOf": [
@@ -2765,6 +3032,75 @@
         ],
         "type": "object"
       },
+      "QueueEntry": {
+        "description": "An issue in a team's queue.",
+        "properties": {
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
+          },
+          "issue_key": {
+            "description": "The issue's key.",
+            "type": "string"
+          },
+          "position": {
+            "description": "The place in the queue, from 1.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/IssuePriority",
+            "description": "The issue's priority: the first sort key."
+          },
+          "triggers": {
+            "description": "What it will react to, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/TriggerKind"
+            },
+            "type": "array"
+          },
+          "waiting_since": {
+            "description": "When its oldest pending trigger arrived: the second sort key.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "issue_id",
+          "issue_key",
+          "priority",
+          "waiting_since",
+          "triggers"
+        ],
+        "type": "object"
+      },
+      "QueueState": {
+        "description": "Why the team does what it does next.",
+        "oneOf": [
+          {
+            "const": "running",
+            "description": "The team has an active run; it takes nothing else until that run ends.",
+            "type": "string"
+          },
+          {
+            "const": "held",
+            "description": "A hold on the team, its project, or the organization stops it; see holds.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "The team takes the first entry next.",
+            "type": "string"
+          },
+          {
+            "const": "idle",
+            "description": "Nothing waits for the team.",
+            "type": "string"
+          }
+        ]
+      },
       "RelationDirection": {
         "description": "Which way a relation points, as seen from the issue that lists it.",
         "oneOf": [
@@ -3033,6 +3369,324 @@
             "type": "string"
           }
         ]
+      },
+      "Run": {
+        "description": "One execution of a team on an issue (section 5.1).",
+        "properties": {
+          "attempt": {
+            "description": "The number of the current placement on a worker; 0 before the first.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunBlockedReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why a queued run has not started. Null when nothing stops it."
+          },
+          "ended_at": {
+            "description": "When the run ended. Null while it has not.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run's identifier."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue the run works on."
+          },
+          "issue_key": {
+            "description": "The issue's key.",
+            "type": "string"
+          },
+          "note": {
+            "description": "The run's one-line note.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the run ended. Null until it has."
+          },
+          "outcome_detail": {
+            "description": "The error of a failed run, or why a stopped one stopped.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "responsible_member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member whose accounts pay for the run and whose permissions bound it."
+          },
+          "started_at": {
+            "description": "When the team took the issue.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState",
+            "description": "Where the run is: queued, starting, running, ending, or ended."
+          },
+          "stop_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StopReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run was asked to stop, if it was."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team that runs."
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "issue_key",
+          "team_id",
+          "responsible_member_id",
+          "state",
+          "attempt",
+          "started_at"
+        ],
+        "type": "object"
+      },
+      "RunBlockedReason": {
+        "description": "Why a queued run has not started (section 5.4).",
+        "oneOf": [
+          {
+            "const": "no_worker",
+            "description": "No worker can take the run.",
+            "type": "string"
+          },
+          {
+            "const": "worker_offline",
+            "description": "The run is pinned to a worker that is away.",
+            "type": "string"
+          },
+          {
+            "const": "account_missing",
+            "description": "No account is signed in for the team's harness.",
+            "type": "string"
+          },
+          {
+            "const": "account_limited",
+            "description": "Every usable account is at its limit.",
+            "type": "string"
+          },
+          {
+            "const": "capacity",
+            "description": "Every suitable worker is busy.",
+            "type": "string"
+          },
+          {
+            "const": "disk_pressure",
+            "description": "The worker refused it: its disk is too full.",
+            "type": "string"
+          },
+          {
+            "const": "workspace_limit",
+            "description": "The worker refused it: the project is at its workspace limit.",
+            "type": "string"
+          }
+        ]
+      },
+      "RunGetInput": {
+        "additionalProperties": false,
+        "description": "The run to read.",
+        "properties": {
+          "run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run's identifier."
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "RunId": {
+        "description": "A run's identifier.",
+        "examples": [
+          "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^run_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "RunListInput": {
+        "additionalProperties": false,
+        "description": "Which runs to list.",
+        "properties": {
+          "issue": {
+            "description": "Only the runs on this issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many runs to return, 1 to 100. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the runs of this team."
+          }
+        },
+        "type": "object"
+      },
+      "RunListing": {
+        "description": "Runs, newest first.",
+        "properties": {
+          "items": {
+            "description": "The runs.",
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "RunOutcome": {
+        "description": "How a run ended (RUN-8).",
+        "oneOf": [
+          {
+            "const": "finished",
+            "description": "The lead replied and declared nothing further.",
+            "type": "string"
+          },
+          {
+            "const": "waiting",
+            "description": "At least one wait is open: the issue wakes when it resolves.",
+            "type": "string"
+          },
+          {
+            "const": "needs_you",
+            "description": "A question or an approval created in the run is still open.",
+            "type": "string"
+          },
+          {
+            "const": "failed",
+            "description": "The harness failed or the start failed for good.",
+            "type": "string"
+          },
+          {
+            "const": "stopped",
+            "description": "A person stopped the run, a hold was placed, or the issue was reassigned or closed.",
+            "type": "string"
+          }
+        ]
+      },
+      "RunState": {
+        "description": "Where a run is in its life (section 5.4).",
+        "oneOf": [
+          {
+            "const": "queued",
+            "description": "The run holds both locks but has no live attempt yet.",
+            "type": "string"
+          },
+          {
+            "const": "starting",
+            "description": "A worker is preparing the workspace and launching the harness.",
+            "type": "string"
+          },
+          {
+            "const": "running",
+            "description": "The harness is working.",
+            "type": "string"
+          },
+          {
+            "const": "ending",
+            "description": "The turn is over or was cut; the worker is finishing up.",
+            "type": "string"
+          },
+          {
+            "const": "ended",
+            "description": "Terminal: the run has an outcome.",
+            "type": "string"
+          }
+        ]
+      },
+      "RunStopInput": {
+        "additionalProperties": false,
+        "description": "The run to stop.",
+        "properties": {
+          "note": {
+            "description": "Why, up to 500 characters: kept on the hold.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run's identifier."
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "RunStopped": {
+        "description": "A run asked to stop, and the hold that keeps its issue from starting again.",
+        "properties": {
+          "hold": {
+            "$ref": "#/components/schemas/Hold",
+            "description": "The hold on the issue, released with hold.release."
+          },
+          "run": {
+            "$ref": "#/components/schemas/Run",
+            "description": "The run: ended at once if no worker had it, else ending until the worker confirms."
+          }
+        },
+        "required": [
+          "run",
+          "hold"
+        ],
+        "type": "object"
       },
       "Secret": {
         "description": "A secret's name and metadata. Its value is never returned.",
@@ -3703,6 +4357,31 @@
           }
         ]
       },
+      "StopReason": {
+        "description": "Why a run was asked to stop.",
+        "oneOf": [
+          {
+            "const": "stopped",
+            "description": "A person stopped the run; the issue is held until a person resumes it.",
+            "type": "string"
+          },
+          {
+            "const": "held",
+            "description": "A hold was placed on the issue, its team, its project, or the organization.",
+            "type": "string"
+          },
+          {
+            "const": "reassigned",
+            "description": "The issue was given to another assignee.",
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "The issue was closed.",
+            "type": "string"
+          }
+        ]
+      },
       "StreamChange": {
         "description": "The `data` of a `change` event: one entity a committed operation changed.",
         "properties": {
@@ -4297,6 +4976,75 @@
         ],
         "type": "object"
       },
+      "TeamQueue": {
+        "description": "What a team will do next, and why (section 5.3).",
+        "properties": {
+          "active_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Run"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run the team is on, when it has one."
+          },
+          "entries": {
+            "description": "The issues with pending triggers, in the order the team takes them: by priority, then by\nthe age of the oldest pending trigger. Held issues and issues another run holds are left\nout.",
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            },
+            "type": "array"
+          },
+          "holds": {
+            "description": "The holds that stop the team: on it, its project, or the organization.",
+            "items": {
+              "$ref": "#/components/schemas/Hold"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/QueueState",
+            "description": "What the team does next."
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team."
+          }
+        },
+        "required": [
+          "team_id",
+          "state",
+          "holds",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "TeamQueueInput": {
+        "additionalProperties": false,
+        "description": "The team whose queue to read.",
+        "properties": {
+          "limit": {
+            "description": "How many entries to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
       "TeamUpdateInput": {
         "additionalProperties": false,
         "description": "Changes to a team. Fields left out stay as they are.",
@@ -4424,6 +5172,56 @@
         ],
         "type": "object"
       },
+      "TriggerKind": {
+        "description": "What happened, as a trigger records it (section 5.2).",
+        "oneOf": [
+          {
+            "const": "assignment",
+            "description": "The issue was assigned or reassigned to the team.",
+            "type": "string"
+          },
+          {
+            "const": "comment",
+            "description": "A person commented while no run was active.",
+            "type": "string"
+          },
+          {
+            "const": "ask_answered",
+            "description": "A question was answered.",
+            "type": "string"
+          },
+          {
+            "const": "approval_decided",
+            "description": "An approval was granted or rejected.",
+            "type": "string"
+          },
+          {
+            "const": "review_decided",
+            "description": "A reviewer decided on a deliverable.",
+            "type": "string"
+          },
+          {
+            "const": "sub_issue",
+            "description": "An issue the team waits on finished or became blocked.",
+            "type": "string"
+          },
+          {
+            "const": "timer",
+            "description": "A timer came due.",
+            "type": "string"
+          },
+          {
+            "const": "command_exit",
+            "description": "A background command exited.",
+            "type": "string"
+          },
+          {
+            "const": "resume",
+            "description": "A person released a hold.",
+            "type": "string"
+          }
+        ]
+      },
       "UserId": {
         "description": "A person's identifier on the instance.",
         "examples": [
@@ -4471,6 +5269,204 @@
           {
             "const": "private",
             "description": "Owners, admins, and members granted access.",
+            "type": "string"
+          }
+        ]
+      },
+      "Wait": {
+        "description": "What a waiting issue waits for (section 5.8).",
+        "properties": {
+          "created_at": {
+            "description": "When it was registered.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by_run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run that registered it."
+          },
+          "due_at": {
+            "description": "For a timer: when it comes due.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "description": "When the wait resolves as timed out if nothing else resolved it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/WaitId",
+            "description": "The wait's identifier."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue that waits."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WaitKind",
+            "description": "What it waits for."
+          },
+          "note": {
+            "description": "What the wait is for, as the run that registered it said.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "description": "For an ask, approval, deliverable, or command wait: what resolves it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitResolution"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it resolved."
+          },
+          "resolved_at": {
+            "description": "When it resolved. Null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "waited_issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For an issue wait: the issue waited on."
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "kind",
+          "expires_at",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "WaitId": {
+        "description": "A wait's identifier.",
+        "examples": [
+          "wait_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^wait_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "WaitKind": {
+        "description": "What a waiting issue waits for (section 5.8).",
+        "oneOf": [
+          {
+            "const": "timer",
+            "description": "A moment in time.",
+            "type": "string"
+          },
+          {
+            "const": "issue",
+            "description": "Another issue to finish or become blocked: a sub-issue or one filed for another team.",
+            "type": "string"
+          },
+          {
+            "const": "ask",
+            "description": "An answer to a question, a secret, or a manual step.",
+            "type": "string"
+          },
+          {
+            "const": "approval",
+            "description": "A decision on an approval.",
+            "type": "string"
+          },
+          {
+            "const": "deliverable",
+            "description": "A reviewer's decision on a deliverable.",
+            "type": "string"
+          },
+          {
+            "const": "command",
+            "description": "A background command to exit.",
+            "type": "string"
+          }
+        ]
+      },
+      "WaitListInput": {
+        "additionalProperties": false,
+        "description": "The issue whose waits to list.",
+        "properties": {
+          "include_resolved": {
+            "description": "Also list resolved waits. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "The issue: an id or a key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "WaitListing": {
+        "description": "An issue's waits, open ones first.",
+        "properties": {
+          "items": {
+            "description": "The waits.",
+            "items": {
+              "$ref": "#/components/schemas/Wait"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "WaitResolution": {
+        "description": "How a wait ended.",
+        "oneOf": [
+          {
+            "const": "done",
+            "description": "What it waited for happened.",
+            "type": "string"
+          },
+          {
+            "const": "timed_out",
+            "description": "It reached its maximum age.",
+            "type": "string"
+          },
+          {
+            "const": "canceled",
+            "description": "The issue closed, so nothing waits any more.",
             "type": "string"
           }
         ]
@@ -5858,6 +6854,241 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/holds": {
+      "get": {
+        "description": "Lists the holds that stop work, active ones first, on the whole organization or on one issue, team, or project. include_released adds the released ones.",
+        "operationId": "hold_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Also list released holds. Defaults to false.",
+            "in": "query",
+            "name": "include_released",
+            "required": false,
+            "schema": {
+              "description": "Also list released holds. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the holds on this issue: an id or a key.",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "Only the holds on this issue: an id or a key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many holds to return, 1 to 100. Defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many holds to return, 1 to 100. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the holds on this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the holds on this project."
+            }
+          },
+          {
+            "description": "Only the holds on this team.",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the holds on this team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HoldListing"
+                }
+              }
+            },
+            "description": "List holds"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List holds",
+        "tags": [
+          "hold"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until a person releases it with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it.",
+        "operationId": "hold_place",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "note": "Pausing while we review the roster.",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/HoldPlaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "Pause an issue, a team, a project, or the organization"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Pause an issue, a team, a project, or the organization",
+        "tags": [
+          "hold"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/holds/{hold_id}/release": {
+      "post": {
+        "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin.",
+        "operationId": "hold_release",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The hold's identifier.",
+            "in": "path",
+            "name": "hold_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/HoldId",
+              "description": "The hold's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "hold_id": "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The hold to release.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hold"
+                }
+              }
+            },
+            "description": "Release a hold"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Release a hold",
+        "tags": [
+          "hold"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/issues": {
       "get": {
         "description": "Lists the issues of the current organization that the caller can see and that are not archived, newest first, filtered by project, team, member, status or status type, priority, label, parent, or unread state. Pages with next_cursor.",
@@ -7095,6 +8326,70 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/issues/{issue}/waits": {
+      "get": {
+        "description": "Lists an issue's waits: timers, other issues, answers, approvals, reviews, and background commands. When one resolves, or reaches its maximum age, the issue gets a trigger and rejoins its team's queue.",
+        "operationId": "wait_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue: an id or a key.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue: an id or a key.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Also list resolved waits. Defaults to false.",
+            "example": true,
+            "in": "query",
+            "name": "include_resolved",
+            "required": false,
+            "schema": {
+              "description": "Also list resolved waits. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitListing"
+                }
+              }
+            },
+            "description": "List what an issue waits for"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List what an issue waits for",
+        "tags": [
+          "wait"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
     "/v1/labels": {
       "get": {
         "description": "Lists every label an issue of the current organization has had, by name. Labels are created by naming them on an issue.",
@@ -8249,6 +9544,219 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/runs": {
+      "get": {
+        "description": "Lists runs newest first, on one issue, of one team, or both, each with its state and, once ended, its outcome and note.",
+        "operationId": "run_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only the runs on this issue: an id or a key.",
+            "example": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "in": "query",
+            "name": "issue",
+            "required": false,
+            "schema": {
+              "description": "Only the runs on this issue: an id or a key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many runs to return, 1 to 100. Defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many runs to return, 1 to 100. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only the runs of this team.",
+            "in": "query",
+            "name": "team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the runs of this team."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunListing"
+                }
+              }
+            },
+            "description": "List runs"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List runs",
+        "tags": [
+          "run"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/runs/{run_id}": {
+      "get": {
+        "description": "Returns one run: its issue and team, where it is (queued, starting, running, ending, ended), why a queued run has not started, and, once it ended, its outcome (finished, waiting, needs_you, failed, stopped) with the note and the detail.",
+        "operationId": "run_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The run's identifier.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RunId",
+              "description": "The run's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Get a run"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get a run",
+        "tags": [
+          "run"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/runs/{run_id}/stop": {
+      "post": {
+        "description": "Stops a run and holds its issue: the worker is told to cancel, the run ends as stopped, and the issue starts no run until a person releases the hold with hold.release. A run no worker has yet ends at once. The team is free to take its next issue as soon as the run has ended.",
+        "operationId": "run_stop",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The run's identifier.",
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RunId",
+              "description": "The run's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "note": "Wrong approach; I will explain on the issue.",
+                "run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The run to stop.",
+                "properties": {
+                  "note": {
+                    "description": "Why, up to 500 characters: kept on the hold.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStopped"
+                }
+              }
+            },
+            "description": "Stop a run"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Stop a run",
+        "tags": [
+          "run"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/secrets": {
       "get": {
         "description": "Lists the names and metadata of the secrets in one scope, by name: the organization's, a project's, your own (member_id), or an issue's. Values are never returned. A member's secrets are listed only to that member.",
@@ -9347,6 +10855,72 @@
         ],
         "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/queue": {
+      "get": {
+        "description": "Returns what a team will do next and why: its active run, the holds that stop it, and the issues waiting for it in the order it takes them, by priority and then by how long their oldest trigger has waited. A team runs one issue at a time; a waiting issue does not hold the team, and rejoins the queue when what it waits for happens.",
+        "operationId": "team_queue",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          },
+          {
+            "description": "How many entries to return, 1 to 200. Defaults to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many entries to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamQueue"
+                }
+              }
+            },
+            "description": "Read a team's queue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read a team's queue",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/teams/{team_id}/update": {

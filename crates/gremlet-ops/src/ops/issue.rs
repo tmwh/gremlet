@@ -11,10 +11,10 @@ use gremlet_db::{
     CommentRow, IssueChanges, IssueFilter, IssueRow, NewComment, NewIssue, Tenant,
     issue_tree_violation, unique_violation,
 };
-use uuid::Uuid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use time::{Date, Month};
+use uuid::Uuid;
 
 use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sees_private};
 use super::worker::limit;
@@ -186,7 +186,11 @@ async fn hydrate(cx: &mut Cx, rows: Vec<IssueRow>) -> Result<Vec<Issue>> {
 }
 
 /// An issue as the orchestrator reports it in the change feed, seen by `viewer`.
-pub(crate) async fn issue_view(tenant: &mut Tenant, id: Uuid, viewer: Uuid) -> Result<Option<Issue>> {
+pub(crate) async fn issue_view(
+    tenant: &mut Tenant,
+    id: Uuid,
+    viewer: Uuid,
+) -> Result<Option<Issue>> {
     let Some(row) = tenant.get_issue(id, viewer, true).await.map_err(internal)? else {
         return Ok(None);
     };

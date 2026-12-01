@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT i.assignee_team_id AS \"team_id!\"\n            FROM trigger t JOIN issue i ON i.id = t.issue_id\n            WHERE t.consumed_by_run_id IS NULL\n              AND i.assignee_team_id IS NOT NULL\n              AND NOT EXISTS (SELECT 1 FROM run r WHERE r.team_id = i.assignee_team_id AND r.state <> 'ended')\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "assignee_team_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8c490469f9e5de0ecb6bca88f0b1ff4363e439a2e8bd9a0f8ac9e3ca66adef04"
+}

@@ -7,8 +7,8 @@ use gremlet_core::id::{
     HoldId, IssueId, MemberId, OrganizationId, ProjectId, RunId, TeamId, WaitId,
 };
 use gremlet_core::model::{
-    HoldReason, HoldScope, IssuePriority, RunBlockedReason, RunOutcome, RunState, Role,
-    StopReason, TriggerKind, WaitKind, WaitResolution,
+    HoldReason, HoldScope, IssuePriority, Role, RunBlockedReason, RunOutcome, RunState, StopReason,
+    TriggerKind, WaitKind, WaitResolution,
 };
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
@@ -593,25 +593,19 @@ impl Operation for RunStop {
             HoldScope::Issue,
             row.issue_id,
             HoldReason::Stopped,
+            StopReason::Stopped,
             note,
             member_id,
         )
         .await?;
-        let mut changes = Vec::new();
-        let stopped = stop_run(
-            cx.tenant(),
-            &mut changes,
-            row.id,
-            StopReason::Stopped,
-            Some(hold.id.uuid()),
-        )
-        .await?
-        .unwrap_or(row);
+        let stopped = cx
+            .tenant()
+            .get_run(row.id)
+            .await
+            .map_err(internal)?
+            .unwrap_or(row);
         let see_private = sees_private(cx);
         let run = Run::load(cx.tenant(), stopped, see_private).await?;
-        for change in changes {
-            cx.changed(change);
-        }
         Ok(RunStopped { run, hold })
     }
 }
@@ -622,6 +616,7 @@ async fn place(
     scope: HoldScope,
     scope_id: Uuid,
     reason: HoldReason,
+    stop_reason: StopReason,
     note: &str,
     member_id: MemberId,
 ) -> Result<Hold> {
@@ -646,7 +641,14 @@ async fn place(
         .map_err(internal)?;
     let mut changes = Vec::new();
     for run in runs {
-        stop_run(cx.tenant(), &mut changes, run, StopReason::Held, Some(hold.id.uuid())).await?;
+        stop_run(
+            cx.tenant(),
+            &mut changes,
+            run,
+            stop_reason,
+            Some(hold.id.uuid()),
+        )
+        .await?;
     }
     for change in changes {
         cx.changed(change);
@@ -726,14 +728,20 @@ impl Operation for HoldPlace {
         let scope = input.scope()?;
         let note = optional("note", input.note.as_deref(), NOTE_MAX_CHARS)?;
         let scope_id = match scope {
-            HoldScope::Issue => find_row(cx, input.issue.as_deref().unwrap_or_default()).await?.id,
+            HoldScope::Issue => {
+                find_row(cx, input.issue.as_deref().unwrap_or_default())
+                    .await?
+                    .id
+            }
             HoldScope::Team => {
                 visible_team(cx, input.team_id.ok_or_else(|| Error::internal("no team"))?)
                     .await?
                     .id
             }
             HoldScope::Project => {
-                let project = input.project_id.ok_or_else(|| Error::internal("no project"))?;
+                let project = input
+                    .project_id
+                    .ok_or_else(|| Error::internal("no project"))?;
                 let see_private = sees_private(cx);
                 cx.tenant()
                     .get_project(project.uuid(), see_private)
@@ -745,7 +753,16 @@ impl Operation for HoldPlace {
             HoldScope::Organization | HoldScope::Budget => cx.principal().org_id().uuid(),
         };
         let (member_id, _) = member(cx);
-        place(cx, scope, scope_id, HoldReason::Paused, note, member_id).await
+        place(
+            cx,
+            scope,
+            scope_id,
+            HoldReason::Paused,
+            StopReason::Held,
+            note,
+            member_id,
+        )
+        .await
     }
 }
 
@@ -881,7 +898,11 @@ impl Operation for HoldList {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let limit = limit(input.limit)?.min(100);
-        let named = [input.issue.is_some(), input.team_id.is_some(), input.project_id.is_some()];
+        let named = [
+            input.issue.is_some(),
+            input.team_id.is_some(),
+            input.project_id.is_some(),
+        ];
         if named.iter().filter(|named| **named).count() > 1 {
             return Err(Error::invalid_input(
                 "name at most one of issue, team_id, or project_id",
@@ -892,7 +913,9 @@ impl Operation for HoldList {
         } else if let Some(team) = input.team_id {
             Some((HoldScope::Team, visible_team(cx, team).await?.id))
         } else {
-            input.project_id.map(|project| (HoldScope::Project, project.uuid()))
+            input
+                .project_id
+                .map(|project| (HoldScope::Project, project.uuid()))
         };
         let rows = cx
             .tenant()
@@ -904,7 +927,10 @@ impl Operation for HoldList {
             .await
             .map_err(internal)?;
         Ok(HoldListing {
-            items: rows.into_iter().map(Hold::from_row).collect::<Result<_>>()?,
+            items: rows
+                .into_iter()
+                .map(Hold::from_row)
+                .collect::<Result<_>>()?,
         })
     }
 }
@@ -957,7 +983,10 @@ impl Operation for WaitList {
             .await
             .map_err(internal)?;
         Ok(WaitListing {
-            items: rows.into_iter().map(Wait::from_row).collect::<Result<_>>()?,
+            items: rows
+                .into_iter()
+                .map(Wait::from_row)
+                .collect::<Result<_>>()?,
         })
     }
 }

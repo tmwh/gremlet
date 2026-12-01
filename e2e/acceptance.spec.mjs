@@ -202,6 +202,39 @@ acceptance(
   },
 );
 
+acceptance(
+  "US-12.3",
+  "runs an issue with one team at a time, and a reassigned issue only with its new team",
+  async ({ platform }) => {
+    const api = await platform.setup();
+    const create = (path, data) => api(path, { method: "POST", status: 201, data });
+    const shop = await create("/v1/projects", { name: "Shop", key: "SHOP" });
+    const team = (name) =>
+      create("/v1/teams", { project_id: shop.id, name, harness: "codex", lead: { name } });
+    const design = await team("Design");
+    const build = await team("Build");
+    const issue = await create("/v1/issues", { title: "Checkout", assignee_team_id: design.id });
+    const runs = async () =>
+      (await api(`/v1/runs?issue=${issue.id}`)).items.map(({ team_id, state, outcome }) => [
+        team_id,
+        state,
+        outcome,
+      ]);
+    await expect.poll(runs).toEqual([[design.id, "queued", null]]);
+
+    await api(`/v1/issues/${issue.id}/assign`, { method: "POST", data: { team_id: build.id } });
+    await expect
+      .poll(runs)
+      .toEqual([
+        [build.id, "queued", null],
+        [design.id, "ended", "stopped"],
+      ]);
+    const { state, active_run } = await api(`/v1/teams/${design.id}/queue`);
+    expect(state).toBe("idle");
+    expect(active_run).toBeNull();
+  },
+);
+
 test("smoke/attachment stores a multi-megabyte file on a comment and serves it back", async ({
   platform,
 }) => {

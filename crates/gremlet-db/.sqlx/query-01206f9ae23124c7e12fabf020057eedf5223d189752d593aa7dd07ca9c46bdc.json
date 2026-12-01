@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE wait SET resolved_at = clock_timestamp(), resolution = 'canceled' WHERE issue_id = $1 AND resolved_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "01206f9ae23124c7e12fabf020057eedf5223d189752d593aa7dd07ca9c46bdc"
+}

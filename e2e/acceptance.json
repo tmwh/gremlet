@@ -47,7 +47,7 @@
   { "id": "US-11.6", "tag": "stub", "waitsFor": ["WP-19", "WP-38"] },
   { "id": "US-12.1", "tag": "stub", "waitsFor": ["WP-05", "WP-06", "WP-36"] },
   { "id": "US-12.2", "tag": "stub", "waitsFor": ["WP-18", "WP-37"] },
-  { "id": "US-12.3", "tag": "stub", "waitsFor": ["WP-05"] },
+  { "id": "US-12.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-12.4", "tag": "stub", "waitsFor": ["WP-18", "WP-34", "G1"] },
   { "id": "US-12.5", "tag": "stub", "waitsFor": ["WP-18", "WP-34", "WP-37"] },
   { "id": "US-12.6", "tag": "stub", "waitsFor": ["WP-18", "WP-19", "WP-44"] },

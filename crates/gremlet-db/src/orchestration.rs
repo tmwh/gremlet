@@ -198,7 +198,10 @@ impl Tenant {
 
     /// Locks a team for dispatch, or returns None when it is archived or another dispatcher
     /// holds it (section 5.3, step 1).
-    pub async fn lock_team_for_dispatch(&mut self, team_id: Uuid) -> Result<Option<LockedTeam>, Error> {
+    pub async fn lock_team_for_dispatch(
+        &mut self,
+        team_id: Uuid,
+    ) -> Result<Option<LockedTeam>, Error> {
         sqlx::query_as!(
             LockedTeam,
             "SELECT id, project_id FROM team WHERE id = $1 AND archived_at IS NULL FOR UPDATE SKIP LOCKED",
@@ -209,7 +212,11 @@ impl Tenant {
     }
 
     /// The active holds that stop a team: on the team, its project, or the organization.
-    pub async fn team_holds(&mut self, team_id: Uuid, project_id: Uuid) -> Result<Vec<HoldRow>, Error> {
+    pub async fn team_holds(
+        &mut self,
+        team_id: Uuid,
+        project_id: Uuid,
+    ) -> Result<Vec<HoldRow>, Error> {
         let org_id = self.org_id;
         sqlx::query_as!(
             HoldRow,
@@ -233,7 +240,11 @@ impl Tenant {
 
     /// A team's queue in the order it will take the issues: priority, then the age of the
     /// oldest pending trigger (section 5.3).
-    pub async fn team_queue(&mut self, team_id: Uuid, limit: i64) -> Result<Vec<QueueEntryRow>, Error> {
+    pub async fn team_queue(
+        &mut self,
+        team_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<QueueEntryRow>, Error> {
         sqlx::query_as!(
             QueueEntryRow,
             r#"
@@ -292,7 +303,11 @@ impl Tenant {
     }
 
     /// Marks an issue's pending triggers consumed by a run, and the comments among them taken.
-    pub async fn consume_triggers(&mut self, issue_id: Uuid, run_id: Uuid) -> Result<Vec<TriggerRow>, Error> {
+    pub async fn consume_triggers(
+        &mut self,
+        issue_id: Uuid,
+        run_id: Uuid,
+    ) -> Result<Vec<TriggerRow>, Error> {
         let consumed = sqlx::query_as!(
             TriggerRow,
             r#"
@@ -434,7 +449,11 @@ impl Tenant {
     }
 
     /// The runs a hold on this scope covers that have not ended.
-    pub async fn active_runs_in_scope(&mut self, scope_type: &str, scope_id: Uuid) -> Result<Vec<Uuid>, Error> {
+    pub async fn active_runs_in_scope(
+        &mut self,
+        scope_type: &str,
+        scope_id: Uuid,
+    ) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
             SELECT r.id FROM run r JOIN team t ON t.id = r.team_id
@@ -516,7 +535,12 @@ impl Tenant {
 
     /// Takes back an attempt the gateway never sent: the run returns to the queue with the
     /// attempt number it had, so no token is spent on a worker that was not connected.
-    pub async fn return_attempt(&mut self, id: Uuid, attempt: i32, reason: &str) -> Result<bool, Error> {
+    pub async fn return_attempt(
+        &mut self,
+        id: Uuid,
+        attempt: i32,
+        reason: &str,
+    ) -> Result<bool, Error> {
         let updated = sqlx::query!(
             r#"
             UPDATE run SET state = 'queued', current_attempt = current_attempt - 1, blocked_reason = $3
@@ -595,7 +619,10 @@ impl Tenant {
 
     /// Steering messages a run never acknowledged, now converted: each becomes a trigger, so
     /// nothing a person wrote is dropped (section 5.7).
-    pub async fn convert_unacknowledged_comments(&mut self, issue_id: Uuid) -> Result<Vec<(Uuid, Option<Uuid>)>, Error> {
+    pub async fn convert_unacknowledged_comments(
+        &mut self,
+        issue_id: Uuid,
+    ) -> Result<Vec<(Uuid, Option<Uuid>)>, Error> {
         let rows = sqlx::query!(
             r#"
             UPDATE comment SET delivery_state = 'converted'
@@ -606,7 +633,10 @@ impl Tenant {
         )
         .fetch_all(self.conn())
         .await?;
-        Ok(rows.into_iter().map(|row| (row.id, row.author_member_id)).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, row.author_member_id))
+            .collect())
     }
 
     pub async fn insert_wait(&mut self, new: &NewWait<'_>) -> Result<WaitRow, Error> {
@@ -635,7 +665,11 @@ impl Tenant {
     }
 
     /// An issue's waits, open ones first, then newest first.
-    pub async fn list_waits(&mut self, issue_id: Uuid, include_resolved: bool) -> Result<Vec<WaitRow>, Error> {
+    pub async fn list_waits(
+        &mut self,
+        issue_id: Uuid,
+        include_resolved: bool,
+    ) -> Result<Vec<WaitRow>, Error> {
         sqlx::query_as!(
             WaitRow,
             r#"
@@ -726,9 +760,11 @@ impl Tenant {
 
     /// The earliest moment an open wait comes due or expires.
     pub async fn next_wait_due(&mut self) -> Result<Option<OffsetDateTime>, Error> {
-        sqlx::query_scalar!("SELECT min(least(due_at, expires_at)) FROM wait WHERE resolved_at IS NULL")
-            .fetch_one(self.conn())
-            .await
+        sqlx::query_scalar!(
+            "SELECT min(least(due_at, expires_at)) FROM wait WHERE resolved_at IS NULL"
+        )
+        .fetch_one(self.conn())
+        .await
     }
 
     pub async fn insert_hold(&mut self, new: &NewHold<'_>) -> Result<HoldRow, Error> {
@@ -768,7 +804,11 @@ impl Tenant {
     }
 
     /// Releases a hold. Returns None when it was released already.
-    pub async fn release_hold(&mut self, id: Uuid, member_id: Uuid) -> Result<Option<HoldRow>, Error> {
+    pub async fn release_hold(
+        &mut self,
+        id: Uuid,
+        member_id: Uuid,
+    ) -> Result<Option<HoldRow>, Error> {
         sqlx::query_as!(
             HoldRow,
             r#"
@@ -920,7 +960,10 @@ impl System<'_> {
         )
         .fetch_all(self.pool)
         .await?;
-        Ok(rows.into_iter().map(|row| (row.org_id, row.due_at)).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.org_id, row.due_at))
+            .collect())
     }
 
     /// Sets when an organization is next due, unless something made it due again while it was

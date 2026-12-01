@@ -60,6 +60,19 @@ impl TestDatabase {
         })
     }
 
+    /// The URL of this database, for a second connection pool or another process.
+    pub fn url(&self) -> String {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");
+        let (base, query) = url
+            .split_once('?')
+            .map_or((url.as_str(), None), |(b, q)| (b, Some(q)));
+        let server = base.rsplit_once('/').map_or(base, |(server, _)| server);
+        match query {
+            Some(query) => format!("{server}/{}?{query}", self.name),
+            None => format!("{server}/{}", self.name),
+        }
+    }
+
     /// Drops the database. A test that panics leaves its database behind.
     pub async fn drop(self) {
         self.db.close().await;

@@ -280,12 +280,16 @@ pub(crate) async fn insert_wait(tenant: &mut Tenant, spec: &WaitSpec) -> Result<
             return Err(Error::invalid_input("a timer wait needs due_at"));
         }
         WaitKind::Issue if spec.waited_issue_id.is_none() => {
-            return Err(Error::invalid_input("an issue wait names the issue it waits on"));
+            return Err(Error::invalid_input(
+                "an issue wait names the issue it waits on",
+            ));
         }
         WaitKind::Ask | WaitKind::Approval | WaitKind::Deliverable | WaitKind::Command
             if spec.reference.as_deref().is_none_or(str::is_empty) =>
         {
-            return Err(Error::invalid_input("this wait needs the reference that resolves it"));
+            return Err(Error::invalid_input(
+                "this wait needs the reference that resolves it",
+            ));
         }
         _ => {}
     }
@@ -294,7 +298,9 @@ pub(crate) async fn insert_wait(tenant: &mut Tenant, spec: &WaitSpec) -> Result<
     }
     let max_age = spec.max_age.unwrap_or(WAIT_MAX_AGE);
     if max_age <= Duration::ZERO || max_age > WAIT_MAX_AGE * 4 {
-        return Err(Error::invalid_input("a wait's maximum age is between a second and 28 days"));
+        return Err(Error::invalid_input(
+            "a wait's maximum age is between a second and 28 days",
+        ));
     }
     let wait = tenant
         .insert_wait(&NewWait {
@@ -317,7 +323,13 @@ pub(crate) async fn insert_wait(tenant: &mut Tenant, spec: &WaitSpec) -> Result<
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no issue has this id"))?;
         if settles_waits(status.parse().map_err(internal)?) {
-            resolve(tenant, &wait, WaitResolution::Done, json!({ "status": status })).await?;
+            resolve(
+                tenant,
+                &wait,
+                WaitResolution::Done,
+                json!({ "status": status }),
+            )
+            .await?;
         }
     }
     Ok(wait)
@@ -347,9 +359,19 @@ pub(crate) async fn stop_run(
     Ok(Some(row))
 }
 
-pub(crate) async fn run_change(tenant: &mut Tenant, row: &RunRow, kind: ChangeKind) -> Result<Change> {
+pub(crate) async fn run_change(
+    tenant: &mut Tenant,
+    row: &RunRow,
+    kind: ChangeKind,
+) -> Result<Change> {
     let run = Run::load(tenant, row.clone(), true).await?;
-    Change::new("run", row.id, kind, format!("run on {}", run.issue_key), &run)
+    Change::new(
+        "run",
+        row.id,
+        kind,
+        format!("run on {}", run.issue_key),
+        &run,
+    )
 }
 
 /// An issue was assigned: a run of another assignee stops, and a new team gets a trigger.
@@ -361,7 +383,10 @@ pub(crate) async fn assigned(
     team: Option<Uuid>,
     actor: Option<Uuid>,
 ) -> Result<()> {
-    if let Some(run) = tenant.active_run_of_issue(issue_id).await.map_err(internal)?
+    if let Some(run) = tenant
+        .active_run_of_issue(issue_id)
+        .await
+        .map_err(internal)?
         && Some(run.team_id) != team
     {
         stop_run(tenant, changes, run.id, StopReason::Reassigned, None).await?;
@@ -398,7 +423,13 @@ pub(crate) async fn commented(
         return Ok(());
     }
     let steering = matches!(delivery, "steer" | "interrupt");
-    if steering && tenant.active_run_of_issue(issue_id).await.map_err(internal)?.is_some() {
+    if steering
+        && tenant
+            .active_run_of_issue(issue_id)
+            .await
+            .map_err(internal)?
+            .is_some()
+    {
         return Ok(());
     }
     add_trigger(
@@ -444,7 +475,11 @@ pub(crate) async fn status_changed(
     status: IssueStatus,
 ) -> Result<()> {
     if status.status_type() == StatusType::Closed {
-        if let Some(run) = tenant.active_run_of_issue(issue_id).await.map_err(internal)? {
+        if let Some(run) = tenant
+            .active_run_of_issue(issue_id)
+            .await
+            .map_err(internal)?
+        {
             stop_run(tenant, changes, run.id, StopReason::Closed, None).await?;
         }
         tenant.cancel_open_waits(issue_id).await.map_err(internal)?;
@@ -463,7 +498,11 @@ pub(crate) async fn status_changed(
 }
 
 /// The outcome of a run whose turn ended, by the rules of section 5.4, in order.
-fn outcome(run: &RunRow, failure: Option<&str>, open_waits: &[WaitRow]) -> (RunOutcome, Option<String>) {
+fn outcome(
+    run: &RunRow,
+    failure: Option<&str>,
+    open_waits: &[WaitRow],
+) -> (RunOutcome, Option<String>) {
     if let Some(reason) = &run.stop_reason {
         return (RunOutcome::Stopped, Some(reason.clone()));
     }
@@ -490,7 +529,10 @@ async fn end_run(
     failure: Option<&str>,
     note: Option<&str>,
 ) -> Result<RunRow> {
-    let open = tenant.list_waits(run.issue_id, false).await.map_err(internal)?;
+    let open = tenant
+        .list_waits(run.issue_id, false)
+        .await
+        .map_err(internal)?;
     let (outcome, detail) = outcome(run, failure, &open);
     let ended = tenant
         .end_run(
@@ -589,7 +631,10 @@ impl Platform {
     }
 
     async fn commit(&self, work: Work) -> Result<()> {
-        let Work { mut tenant, changes } = work;
+        let Work {
+            mut tenant,
+            changes,
+        } = work;
         for change in &changes {
             tenant
                 .append_change_event(&NewChangeEvent {
@@ -612,7 +657,10 @@ impl Platform {
     /// Wakes the orchestrator when a trigger is inserted, a run ends or is asked to stop, a hold
     /// is released, or a wait is registered, on any replica.
     pub async fn orchestration_signals(&self) -> Result<OrchestrationSignals> {
-        self.database().orchestration_signals().await.map_err(internal)
+        self.database()
+            .orchestration_signals()
+            .await
+            .map_err(internal)
     }
 
     /// One pass over every organization whose orchestration is due. Safe to run on several
@@ -829,7 +877,8 @@ impl Platform {
                         .map_err(internal)?
                         && let Some(row) = work.tenant.get_run(run.id).await.map_err(internal)?
                     {
-                        let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
+                        let change =
+                            run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                         work.changes.push(change);
                     }
                     self.commit(work).await?;
@@ -871,7 +920,11 @@ impl Platform {
     }
 
     /// Sends a cancel, once, for every run asked to stop that a worker may be running.
-    pub async fn send_cancels(&self, org: OrganizationId, channel: &dyn RunChannel) -> Result<usize> {
+    pub async fn send_cancels(
+        &self,
+        org: OrganizationId,
+        channel: &dyn RunChannel,
+    ) -> Result<usize> {
         let mut tenant = self.tenant(org.uuid()).await?;
         let claimed = tenant.claim_cancels(BATCH).await.map_err(internal)?;
         tenant.commit().await.map_err(internal)?;

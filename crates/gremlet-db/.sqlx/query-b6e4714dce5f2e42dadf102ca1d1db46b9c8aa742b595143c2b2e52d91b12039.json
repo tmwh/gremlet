@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE run SET state = 'running' WHERE id = $1 AND state = 'starting' AND current_attempt = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6e4714dce5f2e42dadf102ca1d1db46b9c8aa742b595143c2b2e52d91b12039"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM trigger WHERE comment_id = $1 AND consumed_by_run_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b124ef35944d27d0a1eaf9f51208cdb1665481f62aec598b7f016e0dd10722a"
+}

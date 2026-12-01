@@ -1,0 +1,845 @@
+//! The orchestrator through the operation registry and the platform (architecture sections 5.2
+//! to 5.8, WP-05): triggers, the team queue and its two locks, waits and the timer sweep,
+//! outcomes, and stop and pause. Stories US-12, US-15, and US-25; their end-to-end parts wait
+//! for placement (WP-06), the run frames (WP-07), and the toolset (WP-18).
+
+#![allow(clippy::unwrap_used)]
+
+use std::time::Duration;
+
+use gremlet_core::ErrorCode;
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::model::{Role, RunBlockedReason, TriggerKind, Via, WaitKind};
+use gremlet_core::principal::Principal;
+use gremlet_ops::testing::{OneWorker, RecordingChannel, TestOrganization, TestPlatform};
+use gremlet_ops::{RunReport, WaitSpec};
+use serde_json::{Value, json};
+use time::OffsetDateTime;
+
+struct World {
+    test: TestPlatform,
+    org: TestOrganization,
+    channel: RecordingChannel,
+    scheduler: OneWorker,
+    project: Option<String>,
+}
+
+async fn world() -> Option<World> {
+    let test = TestPlatform::new().await?;
+    let org = test.organization("acme", "ACME").await;
+    Some(World {
+        test,
+        org,
+        channel: RecordingChannel::default(),
+        scheduler: OneWorker(WorkerId::new()),
+        project: None,
+    })
+}
+
+impl World {
+    async fn call_as(
+        &self,
+        principal: &Principal,
+        name: &str,
+        input: Value,
+    ) -> gremlet_core::Result<Value> {
+        self.test
+            .platform
+            .call(principal.clone(), Via::Api, name, input)
+            .await
+    }
+
+    async fn ok(&self, name: &str, input: Value) -> Value {
+        self.call_as(&self.org.principal, name, input)
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    async fn team(&mut self, name: &str) -> String {
+        if self.project.is_none() {
+            let project = self
+                .ok("project.create", json!({ "name": "Core", "key": "CORE" }))
+                .await;
+            self.project = Some(project["id"].as_str().unwrap().to_owned());
+        }
+        let team = self
+            .ok(
+                "team.create",
+                json!({ "project_id": self.project, "name": name, "harness": "codex",
+                    "lead": { "name": format!("{name} lead") } }),
+            )
+            .await;
+        team["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn issue(&self, title: &str, team: Option<&str>, priority: &str) -> String {
+        let issue = self
+            .ok(
+                "issue.create",
+                json!({ "title": title, "assignee_team_id": team, "priority": priority,
+                    "project_id": self.project }),
+            )
+            .await;
+        issue["id"].as_str().unwrap().to_owned()
+    }
+
+    /// One orchestrator pass over the organization.
+    async fn pass(&self) {
+        self.test
+            .platform
+            .orchestrate(self.org.id, &self.scheduler, &self.channel)
+            .await
+            .unwrap();
+    }
+
+    async fn runs(&self, issue: &str) -> Vec<Value> {
+        self.ok("run.list", json!({ "issue": issue })).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    /// The issue's newest run.
+    async fn run(&self, issue: &str) -> Value {
+        self.runs(issue)
+            .await
+            .into_iter()
+            .next()
+            .expect("the issue has a run")
+    }
+
+    async fn report(&self, run: &Value, report: RunReport) {
+        let id: RunId = run["id"].as_str().unwrap().parse().unwrap();
+        let attempt = u32::try_from(run["attempt"].as_u64().unwrap()).unwrap();
+        self.test
+            .platform
+            .report_run(self.org.id, id, attempt, report)
+            .await
+            .unwrap();
+    }
+
+    async fn end(&self, issue: &str, failure: Option<&str>, note: Option<&str>) -> Value {
+        let run = self.run(issue).await;
+        self.report(
+            &run,
+            RunReport::Ended {
+                failure: failure.map(str::to_owned),
+                note: note.map(str::to_owned),
+            },
+        )
+        .await;
+        self.run(issue).await
+    }
+
+    async fn queue(&self, team: &str) -> Value {
+        self.ok("team.queue", json!({ "team_id": team })).await
+    }
+
+    async fn wait(&self, issue: &str, kind: WaitKind, build: impl FnOnce(&mut WaitSpec)) {
+        let mut spec = WaitSpec {
+            issue_id: issue.parse().unwrap(),
+            kind,
+            created_by_run_id: None,
+            waited_issue_id: None,
+            reference: None,
+            note: None,
+            due_at: None,
+            max_age: None,
+        };
+        build(&mut spec);
+        self.test
+            .platform
+            .add_wait(self.org.id, spec)
+            .await
+            .unwrap();
+    }
+
+    fn assigned_issues(&self) -> Vec<String> {
+        self.channel
+            .assignments()
+            .iter()
+            .map(|assignment| assignment.issue_id.to_string())
+            .collect()
+    }
+
+    fn last_triggers(&self) -> Vec<TriggerKind> {
+        self.channel
+            .assignments()
+            .last()
+            .unwrap()
+            .triggers
+            .iter()
+            .map(|trigger| trigger.kind)
+            .collect()
+    }
+}
+
+fn keys(queue: &Value) -> Vec<String> {
+    queue["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["issue_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A second person in the organization, as an ordinary member.
+async fn member(world: &World) -> Principal {
+    let (user_id, member_id) = (UserId::new(), MemberId::new());
+    let system = world.test.database().system();
+    system
+        .create_user(user_id.uuid(), "member@acme.example", "member", None)
+        .await
+        .unwrap();
+    system
+        .add_member(
+            member_id.uuid(),
+            world.org.id.uuid(),
+            user_id.uuid(),
+            "member",
+        )
+        .await
+        .unwrap();
+    Principal::Member {
+        org_id: world.org.id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    }
+}
+
+#[tokio::test]
+async fn us_12_1_an_issue_given_to_a_team_starts_a_run_of_its_lead() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Management").await;
+    let issue = w.issue("Plan the release", Some(&team), "high").await;
+    w.pass().await;
+
+    let assignments = w.channel.assignments();
+    assert_eq!(assignments.len(), 1, "one run is sent to a worker");
+    let assignment = &assignments[0];
+    assert_eq!(assignment.issue_id.to_string(), issue);
+    assert_eq!(assignment.team_id.to_string(), team);
+    assert_eq!(assignment.attempt, 1);
+    assert_eq!(assignment.worker_id, w.scheduler.0);
+    assert_eq!(w.last_triggers(), vec![TriggerKind::Assignment]);
+
+    let run = w.run(&issue).await;
+    assert_eq!(run["state"], "starting");
+    w.report(&run, RunReport::Running).await;
+    assert_eq!(w.run(&issue).await["state"], "running");
+    let queue = w.queue(&team).await;
+    assert_eq!(queue["state"], "running");
+    assert_eq!(queue["active_run"]["id"], run["id"]);
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn us_12_3_an_issue_is_run_by_one_team_at_a_time() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let first = w.team("Design").await;
+    let second = w.team("Development").await;
+    let issue = w.issue("Build the checkout", Some(&first), "medium").await;
+    w.pass().await;
+    let first_run = w.run(&issue).await;
+    assert_eq!(first_run["team_id"], first.as_str());
+
+    // The issue lock: no second active run on the issue, whatever the code path.
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    let issue_id: IssueId = issue.parse().unwrap();
+    let second_id: gremlet_core::id::TeamId = second.parse().unwrap();
+    let MemberId { .. } = MemberId::new();
+    let Principal::Member { member_id, .. } = w.org.principal;
+    let duplicate = tenant
+        .insert_run(
+            RunId::new().uuid(),
+            issue_id.uuid(),
+            second_id.uuid(),
+            member_id.uuid(),
+        )
+        .await;
+    assert!(
+        duplicate.is_err(),
+        "the database refuses a second active run on an issue"
+    );
+    drop(tenant);
+
+    // Reassigning stops the first team's run before the second team may start.
+    w.ok("issue.assign", json!({ "issue": issue, "team_id": second }))
+        .await;
+    let stopping = w.run(&issue).await;
+    assert_eq!(stopping["state"], "ending");
+    assert_eq!(stopping["stop_reason"], "reassigned");
+    w.pass().await;
+    let cancels = w.channel.cancels();
+    assert_eq!(cancels.len(), 1);
+    assert_eq!(
+        cancels[0].run_id.to_string(),
+        first_run["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        w.runs(&issue).await.len(),
+        1,
+        "the second team waits for the issue lock"
+    );
+    assert_eq!(w.queue(&second).await["state"], "idle");
+
+    let ended = w.end(&issue, None, None).await;
+    assert_eq!(ended["outcome"], "stopped");
+    assert_eq!(ended["outcome_detail"], "reassigned");
+    w.pass().await;
+    let runs = w.runs(&issue).await;
+    assert_eq!(runs.len(), 2);
+    assert_eq!(runs[0]["team_id"], second.as_str());
+    assert_eq!(
+        runs.iter().filter(|run| run["state"] != "ended").count(),
+        1,
+        "at most one run of the issue is active"
+    );
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn the_queue_is_ordered_by_priority_then_age_and_a_waiting_issue_frees_the_team() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let low = w.issue("Tidy the logs", Some(&team), "low").await;
+    let high = w.issue("Fix the login", Some(&team), "high").await;
+    let later_high = w.issue("Fix the signup", Some(&team), "high").await;
+    let urgent_elsewhere = w.issue("Unassigned", None, "urgent").await;
+
+    let queue = w.queue(&team).await;
+    assert_eq!(queue["state"], "ready");
+    assert_eq!(
+        keys(&queue),
+        vec![high.clone(), later_high.clone(), low.clone()]
+    );
+    assert_eq!(queue["entries"][0]["position"], 1);
+    assert_eq!(queue["entries"][0]["triggers"], json!(["assignment"]));
+    assert!(!keys(&queue).contains(&urgent_elsewhere));
+
+    w.pass().await;
+    assert_eq!(w.assigned_issues(), vec![high.clone()]);
+    let queue = w.queue(&team).await;
+    assert_eq!(queue["state"], "running");
+    assert_eq!(keys(&queue), vec![later_high.clone(), low.clone()]);
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        1,
+        "one run per team at a time"
+    );
+
+    // The lead registers a timer and ends its turn: the issue waits, the team moves on.
+    w.wait(&high, WaitKind::Timer, |spec| {
+        spec.due_at = Some(OffsetDateTime::now_utc() + time::Duration::hours(1));
+    })
+    .await;
+    assert_eq!(w.end(&high, None, None).await["outcome"], "waiting");
+    w.pass().await;
+    assert_eq!(w.assigned_issues(), vec![high, later_high]);
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn us_15_5_a_timer_and_a_background_command_wake_the_issue_after_its_run_ended() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let issue = w.issue("Ship the pull request", Some(&team), "high").await;
+    w.pass().await;
+    w.wait(&issue, WaitKind::Timer, |spec| {
+        spec.due_at = Some(OffsetDateTime::now_utc() + time::Duration::milliseconds(300));
+        spec.note = Some("check CI again".to_owned());
+    })
+    .await;
+    w.wait(&issue, WaitKind::Command, |spec| {
+        spec.reference = Some("cmd-build-1".to_owned());
+    })
+    .await;
+    assert_eq!(w.end(&issue, None, None).await["outcome"], "waiting");
+
+    let other = w.issue("Review the docs", Some(&team), "urgent").await;
+    w.pass().await;
+    assert_eq!(
+        w.assigned_issues(),
+        vec![issue.clone(), other.clone()],
+        "the team took other work"
+    );
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    w.pass().await;
+    let resolved = w
+        .test
+        .platform
+        .resolve_waits(
+            w.org.id,
+            WaitKind::Command,
+            "cmd-build-1",
+            json!({ "exit_code": 0 }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resolved, 1);
+    let queue = w.queue(&team).await;
+    assert_eq!(
+        keys(&queue),
+        vec![issue.clone()],
+        "each event put the issue back in the queue"
+    );
+    assert_eq!(
+        queue["entries"][0]["triggers"],
+        json!(["timer", "command_exit"])
+    );
+
+    w.end(&other, None, None).await;
+    w.pass().await;
+    assert_eq!(w.assigned_issues().last().unwrap(), &issue);
+    assert_eq!(
+        w.last_triggers(),
+        vec![TriggerKind::Timer, TriggerKind::CommandExit]
+    );
+    let waits = w
+        .ok(
+            "wait.list",
+            json!({ "issue": issue, "include_resolved": true }),
+        )
+        .await;
+    let resolutions: Vec<&Value> = waits["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|wait| &wait["resolution"])
+        .collect();
+    assert_eq!(resolutions, vec![&json!("done"), &json!("done")]);
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn waits_on_a_sub_issue_and_on_an_answer_release_the_issue() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Management").await;
+    let parent = w.issue("Launch the product", Some(&team), "high").await;
+    let sub = w.issue("Write the copy", None, "medium").await;
+    w.pass().await;
+    w.wait(&parent, WaitKind::Issue, |spec| {
+        spec.waited_issue_id = Some(sub.parse().unwrap());
+    })
+    .await;
+    w.wait(&parent, WaitKind::Ask, |spec| {
+        spec.reference = Some("ask-1".to_owned())
+    })
+    .await;
+    assert_eq!(w.end(&parent, None, None).await["outcome"], "needs_you");
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": parent })).await["status"],
+        "needs_you"
+    );
+
+    w.ok("issue.update", json!({ "issue": sub, "status": "done" }))
+        .await;
+    w.test
+        .platform
+        .resolve_waits(w.org.id, WaitKind::Ask, "ask-1", json!({ "answer": "yes" }))
+        .await
+        .unwrap();
+    w.pass().await;
+    assert_eq!(w.channel.assignments().len(), 2);
+    assert_eq!(
+        w.last_triggers(),
+        vec![TriggerKind::SubIssue, TriggerKind::AskAnswered]
+    );
+
+    // A wait on an issue that has already finished resolves at once.
+    w.wait(&parent, WaitKind::Issue, |spec| {
+        spec.waited_issue_id = Some(sub.parse().unwrap());
+    })
+    .await;
+    let waits = w.ok("wait.list", json!({ "issue": parent })).await;
+    assert_eq!(waits["items"], json!([]));
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn the_timer_sweep_resolves_each_wait_once_across_replicas() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue("Many timers", None, "none").await;
+    for _ in 0..40 {
+        w.wait(&issue, WaitKind::Timer, |spec| {
+            spec.due_at = Some(OffsetDateTime::now_utc() - time::Duration::seconds(1));
+        })
+        .await;
+    }
+    let replicas = [
+        w.test.replica().await,
+        w.test.replica().await,
+        w.test.replica().await,
+    ];
+    let sweeps = replicas
+        .iter()
+        .map(|replica| replica.sweep_waits(w.org.id))
+        .chain([w.test.platform.sweep_waits(w.org.id)]);
+    let resolved: usize = futures_sum(sweeps).await;
+    assert_eq!(resolved, 40, "every wait is resolved by exactly one sweep");
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    let triggers: i64 = sqlx::query_scalar("SELECT count(*) FROM trigger WHERE kind = 'timer'")
+        .fetch_one(tenant.connection())
+        .await
+        .unwrap();
+    assert_eq!(triggers, 40, "each resolved wait made one trigger");
+    drop(tenant);
+    assert_eq!(w.test.platform.sweep_waits(w.org.id).await.unwrap(), 0);
+    w.test.drop().await;
+}
+
+async fn futures_sum<F>(sweeps: impl Iterator<Item = F>) -> usize
+where
+    F: std::future::Future<Output = gremlet_core::Result<usize>>,
+{
+    let mut total = 0;
+    let handles: Vec<_> = sweeps.collect();
+    for result in join_all(handles).await {
+        total += result.unwrap();
+    }
+    total
+}
+
+async fn join_all<F: std::future::Future>(futures: Vec<F>) -> Vec<F::Output> {
+    let mut pinned: Vec<_> = futures.into_iter().map(Box::pin).collect();
+    let mut outputs: Vec<Option<F::Output>> = pinned.iter().map(|_| None).collect();
+    std::future::poll_fn(|cx| {
+        let mut pending = false;
+        for (future, output) in pinned.iter_mut().zip(outputs.iter_mut()) {
+            if output.is_none() {
+                match future.as_mut().poll(cx) {
+                    std::task::Poll::Ready(value) => *output = Some(value),
+                    std::task::Poll::Pending => pending = true,
+                }
+            }
+        }
+        if pending {
+            std::task::Poll::Pending
+        } else {
+            std::task::Poll::Ready(())
+        }
+    })
+    .await;
+    outputs.into_iter().map(Option::unwrap).collect()
+}
+
+#[tokio::test]
+async fn us_12_5_a_run_ends_with_an_outcome_and_the_issue_follows_it() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let failing = w.issue("Migrate the database", Some(&team), "high").await;
+    let fine = w.issue("Answer a question", Some(&team), "medium").await;
+    let review = w.issue("Write the guide", Some(&team), "low").await;
+
+    w.pass().await;
+    let failed = w
+        .end(&failing, Some("the harness exited with status 1"), None)
+        .await;
+    assert_eq!(failed["outcome"], "failed");
+    assert_eq!(failed["outcome_detail"], "the harness exited with status 1");
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": failing })).await["status"],
+        "blocked"
+    );
+
+    w.pass().await;
+    let finished = w.end(&fine, None, Some("Answered on the issue")).await;
+    assert_eq!(finished["outcome"], "finished");
+    assert_eq!(finished["note"], "Answered on the issue");
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": fine })).await["status"],
+        "todo"
+    );
+
+    w.pass().await;
+    w.wait(&review, WaitKind::Deliverable, |spec| {
+        spec.reference = Some("dlv-1".to_owned())
+    })
+    .await;
+    assert_eq!(w.end(&review, None, None).await["outcome"], "waiting");
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": review })).await["status"],
+        "in_review"
+    );
+
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        3,
+        "nothing is left for the team"
+    );
+    assert_eq!(w.queue(&team).await["state"], "idle");
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn us_25_5_stop_pause_and_the_global_stop_hold_until_a_person_resumes() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let issue = w.issue("Refactor billing", Some(&team), "high").await;
+    w.pass().await;
+
+    // Stop on a run: the worker is told, the run ends stopped, the issue holds.
+    let run = w.run(&issue).await;
+    let stopped = w
+        .ok(
+            "run.stop",
+            json!({ "run_id": run["id"], "note": "Wrong approach" }),
+        )
+        .await;
+    assert_eq!(stopped["run"]["state"], "ending");
+    assert_eq!(stopped["hold"]["scope_type"], "issue");
+    assert_eq!(stopped["hold"]["reason"], "stopped");
+    w.pass().await;
+    assert_eq!(w.channel.cancels()[0].reason.as_str(), "stopped");
+    assert_eq!(w.end(&issue, None, None).await["outcome"], "stopped");
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "Try the other way." }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        1,
+        "a held issue starts nothing"
+    );
+    w.ok("hold.release", json!({ "hold_id": stopped["hold"]["id"] }))
+        .await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        2,
+        "released, the issue runs again"
+    );
+    assert_eq!(
+        w.last_triggers(),
+        vec![TriggerKind::Comment, TriggerKind::Resume]
+    );
+
+    // Pause on a team: its active run stops and it starts nothing until resumed.
+    let paused = w.ok("hold.place", json!({ "team_id": team })).await;
+    let held = w.run(&issue).await;
+    assert_eq!(held["stop_reason"], "held");
+    w.end(&issue, None, None).await;
+    let next = w.issue("Another one", Some(&team), "urgent").await;
+    w.pass().await;
+    assert_eq!(w.channel.assignments().len(), 2);
+    let queue = w.queue(&team).await;
+    assert_eq!(queue["state"], "held");
+    assert_eq!(queue["holds"][0]["id"], paused["id"]);
+    w.ok("hold.release", json!({ "hold_id": paused["id"] }))
+        .await;
+    w.pass().await;
+    assert_eq!(
+        w.assigned_issues().last().unwrap(),
+        &next,
+        "the urgent issue goes first"
+    );
+    w.end(&next, None, None).await;
+
+    // The global stop: owners and admins only, and nothing in the organization starts.
+    let person = member(&w).await;
+    let refused = w
+        .call_as(&person, "hold.place", json!({ "organization": true }))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Forbidden);
+    let paused_issue = w.ok("hold.place", json!({ "issue": next })).await;
+    assert_eq!(paused_issue["scope_type"], "issue");
+    w.ok("hold.release", json!({ "hold_id": paused_issue["id"] }))
+        .await;
+    let global = w
+        .ok(
+            "hold.place",
+            json!({ "organization": true, "note": "Incident" }),
+        )
+        .await;
+    w.pass().await;
+    let count = w.channel.assignments().len();
+    w.issue("During the incident", Some(&team), "urgent").await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        count,
+        "the global stop holds everything"
+    );
+    let refused = w
+        .call_as(&person, "hold.release", json!({ "hold_id": global["id"] }))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Forbidden);
+    w.ok("hold.release", json!({ "hold_id": global["id"] }))
+        .await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        count + 1,
+        "released, the organization runs again"
+    );
+    let holds = w.ok("hold.list", json!({})).await;
+    assert_eq!(holds["items"], json!([]), "no hold is left");
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn a_steering_message_the_run_never_took_becomes_a_trigger() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let issue = w.issue("Add the export", Some(&team), "high").await;
+    w.pass().await;
+    let comment = w
+        .ok(
+            "comment.add",
+            json!({ "issue": issue, "body": "Use CSV.", "delivery": "steer" }),
+        )
+        .await;
+    assert!(
+        keys(&w.queue(&team).await).is_empty(),
+        "a steering message is for the active run"
+    );
+    w.end(&issue, None, None).await;
+    let comments = w.ok("comment.list", json!({ "issue": issue })).await;
+    assert_eq!(comments["items"][0]["id"], comment["comment"]["id"]);
+    assert_eq!(comments["items"][0]["delivery_state"], "converted");
+    w.pass().await;
+    assert_eq!(w.last_triggers(), vec![TriggerKind::Comment]);
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn a_comment_wakes_an_idle_team_until_it_is_withdrawn() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Support").await;
+    let issue = w.issue("Customer question", Some(&team), "medium").await;
+    w.pass().await;
+    w.end(&issue, None, None).await;
+
+    let withdrawn = w
+        .ok(
+            "comment.add",
+            json!({ "issue": issue, "body": "Wait, never mind." }),
+        )
+        .await;
+    w.ok(
+        "comment.cancel",
+        json!({ "comment_id": withdrawn["comment"]["id"] }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        1,
+        "a withdrawn comment wakes nobody"
+    );
+
+    let comment = w
+        .ok(
+            "comment.add",
+            json!({ "issue": issue, "body": "One more thing." }),
+        )
+        .await;
+    w.pass().await;
+    assert_eq!(w.channel.assignments().len(), 2);
+    assert_eq!(
+        w.channel.assignments()[1].triggers[0]
+            .comment_id
+            .unwrap()
+            .to_string(),
+        comment["comment"]["id"].as_str().unwrap()
+    );
+    let comments = w.ok("comment.list", json!({ "issue": issue })).await;
+    assert_eq!(comments["items"][1]["delivery_state"], "delivered");
+    w.test.drop().await;
+}
+
+#[tokio::test]
+async fn reports_from_another_attempt_change_nothing_and_a_refusal_requeues_the_run() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let issue = w.issue("Build the thing", Some(&team), "medium").await;
+    w.pass().await;
+    let run = w.run(&issue).await;
+    let id: RunId = run["id"].as_str().unwrap().parse().unwrap();
+
+    let ended = RunReport::Ended {
+        failure: None,
+        note: None,
+    };
+    w.test
+        .platform
+        .report_run(w.org.id, id, 2, ended)
+        .await
+        .unwrap();
+    assert_eq!(
+        w.run(&issue).await["state"],
+        "starting",
+        "a report from attempt 2 is fenced"
+    );
+
+    w.report(
+        &run,
+        RunReport::Refused {
+            reason: RunBlockedReason::DiskPressure,
+        },
+    )
+    .await;
+    let refused = w.run(&issue).await;
+    assert_eq!(refused["state"], "queued");
+    assert_eq!(refused["blocked_reason"], "disk_pressure");
+
+    w.channel
+        .refuse
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    w.pass().await;
+    let offline = w.run(&issue).await;
+    assert_eq!(offline["state"], "queued");
+    assert_eq!(offline["blocked_reason"], "worker_offline");
+    assert_eq!(
+        offline["attempt"], 1,
+        "an assignment that was never sent spends no attempt"
+    );
+
+    w.channel
+        .refuse
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    w.pass().await;
+    assert_eq!(w.channel.assignments().last().unwrap().attempt, 2);
+    assert_eq!(w.run(&issue).await["blocked_reason"], Value::Null);
+    w.test.drop().await;
+}

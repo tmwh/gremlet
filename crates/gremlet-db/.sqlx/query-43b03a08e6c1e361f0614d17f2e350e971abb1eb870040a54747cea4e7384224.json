@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orchestration_due SET due_at = $3 WHERE org_id = $1 AND due_at = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43b03a08e6c1e361f0614d17f2e350e971abb1eb870040a54747cea4e7384224"
+}

@@ -349,8 +349,12 @@ impl TestPlatform {
         let first_team: TeamId = format!("team_{}", id("30")).parse().expect("a team id");
         let second_team: TeamId = format!("team_{}", id("31")).parse().expect("a team id");
         let third_team: TeamId = format!("team_{}", id("32")).parse().expect("a team id");
-        for (suffix, issue, team) in [("30", first_issue, first_team), ("31", second_issue, second_team)] {
-            let run: gremlet_core::id::RunId = format!("run_{}", id(suffix)).parse().expect("a run id");
+        for (suffix, issue, team) in [
+            ("30", first_issue, first_team),
+            ("31", second_issue, second_team),
+        ] {
+            let run: gremlet_core::id::RunId =
+                format!("run_{}", id(suffix)).parse().expect("a run id");
             tenant
                 .insert_run(run.uuid(), issue.uuid(), team.uuid(), member_id.uuid())
                 .await
@@ -362,7 +366,8 @@ impl TestPlatform {
                     .expect("a run ends");
             }
         }
-        let hold: gremlet_core::id::HoldId = format!("hold_{}", id("30")).parse().expect("a hold id");
+        let hold: gremlet_core::id::HoldId =
+            format!("hold_{}", id("30")).parse().expect("a hold id");
         tenant
             .insert_hold(&gremlet_db::NewHold {
                 id: hold.uuid(),
@@ -407,6 +412,19 @@ impl TestPlatform {
             )
             .await
             .expect("a secret is set");
+    }
+
+    /// Another platform on the same database with its own connections, as a second replica
+    /// would be.
+    pub async fn replica(&self) -> Platform {
+        Platform::connect(&self.database.url(), 8, Keyring::new(master_key()))
+            .await
+            .expect("a second platform connects")
+    }
+
+    /// The database's URL, for a platform in another process.
+    pub fn database_url(&self) -> String {
+        self.database.url()
     }
 
     pub fn database(&self) -> &gremlet_db::Db {
@@ -458,11 +476,7 @@ pub struct OneWorker(pub gremlet_core::id::WorkerId);
 
 #[async_trait::async_trait]
 impl WorkerChooser for OneWorker {
-    async fn choose(
-        &self,
-        _: &Platform,
-        _: &PlacementRequest,
-    ) -> gremlet_core::Result<Placement> {
+    async fn choose(&self, _: &Platform, _: &PlacementRequest) -> gremlet_core::Result<Placement> {
         Ok(Placement::Worker(self.0))
     }
 }

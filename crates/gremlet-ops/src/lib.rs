@@ -35,16 +35,14 @@ pub use ops::{
     WorkerRepository, WorkspaceMode, WorkspacePolicies, WorkspacePolicy, resolve,
 };
 pub use ops::{
-    Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait,
-};
-pub use orchestration::{
-    AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
-    RunChannel, RunReport, RunTrigger, WaitSpec, WorkerChooser,
-};
-pub use ops::{
     Agent, Comment, Issue, IssueCreate, IssueList, Organization, OrganizationGet, Project,
     ProjectRepository, Secret, Team, TeamGrant, Worker, WorkerList, WorkerOwner,
     WorkerPairingConfirm,
+};
+pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
+pub use orchestration::{
+    AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
+    RunChannel, RunReport, RunTrigger, WaitSpec, WorkerChooser,
 };
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;

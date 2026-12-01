@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.id FROM team t\n            JOIN worker w ON (t.target_worker_id IS NULL OR w.id = t.target_worker_id)\n                AND (t.target_pool IS NULL OR w.pool = t.target_pool)\n            WHERE t.id = $1 AND w.status = 'online' AND w.availability = 'accepting'\n            ORDER BY w.last_seen_at DESC NULLS LAST, w.id\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "107c729b4c321ff5207f17591fca07bee4155c64097b249184aab48e69a78600"
+}

@@ -1856,6 +1856,7 @@ dependencies = [
  "gremlet-core",
  "gremlet-ops",
  "serde_json",
+ "time",
  "tokio",
  "tracing",
 ]
@@ -5289,7 +5290,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",

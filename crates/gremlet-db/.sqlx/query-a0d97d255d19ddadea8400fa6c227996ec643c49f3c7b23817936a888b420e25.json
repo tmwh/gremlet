@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, issue_id, kind, payload, actor_member_id, comment_id, wait_id, consumed_by_run_id, created_at\n            FROM trigger\n            WHERE issue_id = $1 AND consumed_by_run_id IS NOT DISTINCT FROM $2\n            ORDER BY created_at, id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "payload",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "actor_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "actor_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "comment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "comment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "wait_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "wait_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "consumed_by_run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "consumed_by_run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "trigger",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "a0d97d255d19ddadea8400fa6c227996ec643c49f3c7b23817936a888b420e25"
+}
