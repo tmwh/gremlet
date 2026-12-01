@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT i.id, p.key || '-' || i.number AS \"key!\"\n            FROM issue i JOIN project p ON p.id = i.project_id\n            WHERE i.id = ANY($1) AND ($2 OR p.visibility = 'organization')\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "key!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "87a3abd94448d91929b1196aafaae253a7a8b1bf1e1d70662eb6b9a5dc84aa2a"
+}

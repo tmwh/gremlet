@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE issue SET\n                title = COALESCE($2, title),\n                description = COALESCE($3, description),\n                status = COALESCE($4, status),\n                closed_at = CASE\n                    WHEN $4::text IS NULL THEN closed_at\n                    WHEN $5 THEN coalesce(closed_at, now())\n                    ELSE NULL END,\n                priority = COALESCE($6, priority),\n                assignee_team_id = CASE WHEN $7 THEN $8 ELSE assignee_team_id END,\n                assignee_member_id = CASE WHEN $7 THEN $9 ELSE assignee_member_id END,\n                parent_issue_id = CASE WHEN $10 THEN $11 ELSE parent_issue_id END,\n                due_date = CASE WHEN $12 THEN $13 ELSE due_date END,\n                updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Bool",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "33585d224a14d072ab5f467e0a43a41a627198c172136df7d664e61b61becdf4"
+}

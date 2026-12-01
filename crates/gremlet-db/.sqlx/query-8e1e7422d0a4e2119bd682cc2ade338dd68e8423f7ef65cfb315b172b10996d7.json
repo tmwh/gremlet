@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO issue_label (org_id, issue_id, label_id)\n                SELECT $1, $2, id FROM label WHERE lower(name) = lower($3)\n                ON CONFLICT DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8e1e7422d0a4e2119bd682cc2ade338dd68e8423f7ef65cfb315b172b10996d7"
+}

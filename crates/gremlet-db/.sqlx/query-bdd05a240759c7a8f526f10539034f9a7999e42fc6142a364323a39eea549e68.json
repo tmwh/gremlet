@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO issue_relation (org_id, issue_id, related_issue_id, kind)\n            VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bdd05a240759c7a8f526f10539034f9a7999e42fc6142a364323a39eea549e68"
+}

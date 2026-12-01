@@ -101,6 +101,28 @@ acceptance(
   },
 );
 
+acceptance(
+  "US-14.4",
+  "returns the first comment marked as a duplicate for a repeated client key",
+  async ({ platform }) => {
+    const api = await platform.setup();
+    const issue = await api("/v1/issues", { method: "POST", status: 201, data: { title: "Comment twice" } });
+    const send = () =>
+      api(`/v1/issues/${issue.id}/comments`, {
+        method: "POST",
+        status: 201,
+        data: { body: "Please cover the retry limit.", client_key: "client-key-0001" },
+      });
+    const first = await send();
+    const second = await send();
+    expect(first.duplicate).toBe(false);
+    expect(second.duplicate).toBe(true);
+    expect(second.comment.id).toBe(first.comment.id);
+    const { items } = await api(`/v1/issues/${issue.id}/comments`);
+    expect(items.map(({ body }) => body)).toEqual(["Please cover the retry limit."]);
+  },
+);
+
 test("smoke/sign-in signs in and shows a seeded issue", async ({ page, platform }) => {
   const api = await platform.setup();
   const issue = await api("/v1/issues", {

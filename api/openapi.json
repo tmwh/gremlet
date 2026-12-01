@@ -479,6 +479,311 @@
           }
         ]
       },
+      "Comment": {
+        "description": "A comment on an issue: a message of the conversation and of the team's chat.",
+        "properties": {
+          "author_agent_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The agent who wrote it. Null for a member's comment."
+          },
+          "author_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member who wrote it. Null for an agent's comment."
+          },
+          "body": {
+            "description": "The text, in Markdown.",
+            "type": "string"
+          },
+          "created_at": {
+            "description": "When it was written.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/CommentDelivery",
+            "description": "How it reaches a working team."
+          },
+          "delivery_state": {
+            "$ref": "#/components/schemas/DeliveryState",
+            "description": "Where it is on its way: pending until a run takes it."
+          },
+          "edited_at": {
+            "description": "When its text was last edited. Null if it never was.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/CommentId",
+            "description": "The comment's identifier."
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it is on."
+          },
+          "mentions": {
+            "description": "The members it mentions.",
+            "items": {
+              "$ref": "#/components/schemas/MemberId"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "body",
+          "delivery",
+          "delivery_state",
+          "mentions",
+          "created_at"
+        ],
+        "type": "object"
+      },
+      "CommentAddInput": {
+        "additionalProperties": false,
+        "description": "A new comment.",
+        "properties": {
+          "body": {
+            "description": "The text, in Markdown, 1 to 100000 characters.",
+            "type": "string"
+          },
+          "client_key": {
+            "description": "A key the client makes up for this message, up to 100 characters. Sending the same key again\nreturns the first comment, marked as a duplicate, instead of adding another.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it reaches a working team. Defaults to trigger."
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "mentions": {
+            "description": "The members the comment mentions, at most 50.",
+            "items": {
+              "$ref": "#/components/schemas/MemberId"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue",
+          "body"
+        ],
+        "type": "object"
+      },
+      "CommentAdded": {
+        "description": "A comment just added.",
+        "properties": {
+          "comment": {
+            "$ref": "#/components/schemas/Comment",
+            "description": "The comment: the first one, when the client key was used before."
+          },
+          "duplicate": {
+            "description": "True when the client key had been used before and nothing was added.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "comment",
+          "duplicate"
+        ],
+        "type": "object"
+      },
+      "CommentCancelInput": {
+        "additionalProperties": false,
+        "description": "The comment to withdraw.",
+        "properties": {
+          "comment_id": {
+            "$ref": "#/components/schemas/CommentId",
+            "description": "The comment's identifier."
+          }
+        },
+        "required": [
+          "comment_id"
+        ],
+        "type": "object"
+      },
+      "CommentDelivery": {
+        "description": "How a comment reaches a working team (RUN-5).",
+        "oneOf": [
+          {
+            "const": "trigger",
+            "description": "Wakes the assigned team when it is idle; read at the next run otherwise.",
+            "type": "string"
+          },
+          {
+            "const": "steer",
+            "description": "Delivered after the current step of a working run.",
+            "type": "string"
+          },
+          {
+            "const": "interrupt",
+            "description": "Stops the current step of a working run and is delivered at once.",
+            "type": "string"
+          },
+          {
+            "const": "queue",
+            "description": "Delivered after the run.",
+            "type": "string"
+          }
+        ]
+      },
+      "CommentId": {
+        "description": "A comment's identifier.",
+        "examples": [
+          "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^cmt_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "CommentListInput": {
+        "additionalProperties": false,
+        "description": "Which comments to list.",
+        "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "How many comments to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "CommentPage": {
+        "description": "One page of comments, oldest first.",
+        "properties": {
+          "items": {
+            "description": "The comments on this page, canceled ones included with their state.",
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CommentUpdateInput": {
+        "additionalProperties": false,
+        "description": "Changes to a comment that no run has taken yet.",
+        "properties": {
+          "body": {
+            "description": "The new text.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "$ref": "#/components/schemas/CommentId",
+            "description": "The comment's identifier."
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommentDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new way it reaches the team: send now by changing queue to steer, for example."
+          }
+        },
+        "required": [
+          "comment_id"
+        ],
+        "type": "object"
+      },
+      "DeliveryState": {
+        "description": "Where a comment is on its way to the team.",
+        "oneOf": [
+          {
+            "const": "pending",
+            "description": "Not taken yet: it can still be edited or canceled.",
+            "type": "string"
+          },
+          {
+            "const": "delivered",
+            "description": "Handed to a run.",
+            "type": "string"
+          },
+          {
+            "const": "accepted",
+            "description": "Acknowledged by the run.",
+            "type": "string"
+          },
+          {
+            "const": "converted",
+            "description": "Filed as a new issue instead.",
+            "type": "string"
+          },
+          {
+            "const": "canceled",
+            "description": "Withdrawn before it was taken.",
+            "type": "string"
+          }
+        ]
+      },
       "EnrollmentToken": {
         "description": "A token that registers machines as workers of the organization without a person, for servers\nand autoscaled workers. The token itself is shown once, when it is created.",
         "properties": {
@@ -733,6 +1038,44 @@
       "Issue": {
         "description": "An issue: the unit of work and its record.",
         "properties": {
+          "archived_at": {
+            "description": "When the issue was archived. Null while it is not.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member the issue is assigned to."
+          },
+          "assignee_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team the issue is assigned to. At most one of the team and the member is set."
+          },
+          "closed_at": {
+            "description": "When the issue was closed. Null while it is open.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "description": "When the issue was created.",
             "format": "date-time",
@@ -753,22 +1096,58 @@
             "description": "The description, in Markdown. Empty when there is none.",
             "type": "string"
           },
+          "due_date": {
+            "description": "The due date, as YYYY-MM-DD.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/IssueId",
             "description": "The issue's identifier."
           },
           "key": {
-            "description": "The human key: the organization's prefix and the issue's number, as in `GRM-12`.",
+            "description": "The human key: the project's prefix and the issue's number, as in `GRM-12`. A key the issue\nhad before it moved or before its project's prefix changed still finds it.",
             "type": "string"
           },
+          "labels": {
+            "description": "The labels, by name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "number": {
-            "description": "The issue's number, unique in the organization.",
+            "description": "The issue's number, unique in its project.",
             "format": "int64",
             "type": "integer"
+          },
+          "parent_issue_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The issue this one is a sub-issue of."
           },
           "priority": {
             "$ref": "#/components/schemas/IssuePriority",
             "description": "How urgent the issue is."
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project the issue belongs to. An issue assigned to a team belongs to the team's project."
+          },
+          "relations": {
+            "description": "Relations to other issues the caller can see.",
+            "items": {
+              "$ref": "#/components/schemas/IssueRelation"
+            },
+            "type": "array"
           },
           "responsible_member_id": {
             "$ref": "#/components/schemas/MemberId",
@@ -778,9 +1157,23 @@
             "$ref": "#/components/schemas/IssueStatus",
             "description": "Where the issue is in its life."
           },
+          "status_type": {
+            "$ref": "#/components/schemas/StatusType",
+            "description": "Whether the status is an open or a closed one."
+          },
           "title": {
             "description": "The title.",
             "type": "string"
+          },
+          "unread_comments": {
+            "description": "Comments by others since the caller last read the issue.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "unread_mentions": {
+            "description": "Of those, the ones that mention the caller.",
+            "format": "int64",
+            "type": "integer"
           },
           "updated_at": {
             "description": "When the issue last changed.",
@@ -792,13 +1185,55 @@
           "id",
           "key",
           "number",
+          "project_id",
           "title",
           "description",
           "status",
+          "status_type",
           "priority",
+          "labels",
+          "relations",
           "responsible_member_id",
+          "unread_comments",
+          "unread_mentions",
           "created_at",
           "updated_at"
+        ],
+        "type": "object"
+      },
+      "IssueAssignInput": {
+        "additionalProperties": false,
+        "description": "The issue to assign, and to whom.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The member to assign the issue to."
+          },
+          "team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The team to assign the issue to: one of the issue's project."
+          }
+        },
+        "required": [
+          "issue"
         ],
         "type": "object"
       },
@@ -806,8 +1241,54 @@
         "additionalProperties": false,
         "description": "A new issue.",
         "properties": {
+          "assignee_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assigns the issue to a member. Not with assignee_team_id."
+          },
+          "assignee_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Assigns the issue to a team. Not with assignee_member_id."
+          },
           "description": {
             "description": "The description, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_date": {
+            "description": "The due date, as YYYY-MM-DD.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "description": "Labels, by name. A name no issue has used is created.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "parent_issue": {
+            "description": "The issue this one is a sub-issue of: an id or a key.",
             "type": [
               "string",
               "null"
@@ -823,6 +1304,17 @@
               }
             ],
             "description": "The priority. Defaults to `none`."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project. Defaults to the project of the assigned team, or to the organization's only\nproject. An assigned team's project is the issue's project."
           },
           "status": {
             "anyOf": [
@@ -845,6 +1337,20 @@
         ],
         "type": "object"
       },
+      "IssueGetInput": {
+        "additionalProperties": false,
+        "description": "The issue to read.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
       "IssueId": {
         "description": "An issue's identifier.",
         "examples": [
@@ -857,8 +1363,44 @@
         "additionalProperties": false,
         "description": "Which issues to list.",
         "properties": {
+          "assignee_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues assigned to this member."
+          },
+          "assignee_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues assigned to this team."
+          },
           "cursor": {
             "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_archived": {
+            "description": "Include archived issues. Defaults to false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "label": {
+            "description": "Only issues with this label.",
             "type": [
               "string",
               "null"
@@ -874,6 +1416,46 @@
               "null"
             ]
           },
+          "parent_issue": {
+            "description": "Only sub-issues of this issue: an id or a key.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues with this priority."
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProjectId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues of this project."
+          },
+          "responsible_member_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only issues this member is responsible for."
+          },
           "status": {
             "anyOf": [
               {
@@ -884,8 +1466,59 @@
               }
             ],
             "description": "Only issues with this status."
+          },
+          "status_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatusType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only open or only closed issues."
+          },
+          "unread": {
+            "description": "Only issues with comments by others that the caller has not read.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         },
+        "type": "object"
+      },
+      "IssueMarkReadInput": {
+        "additionalProperties": false,
+        "description": "The issue to mark read.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "IssueMoveInput": {
+        "additionalProperties": false,
+        "description": "The issue to move, and where.",
+        "properties": {
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project to move it to."
+          }
+        },
+        "required": [
+          "issue",
+          "project_id"
+        ],
         "type": "object"
       },
       "IssuePage": {
@@ -941,6 +1574,77 @@
           }
         ]
       },
+      "IssueReadState": {
+        "description": "What a member has read of an issue.",
+        "properties": {
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member who read it."
+          },
+          "unread_comments": {
+            "description": "The issue as that member now sees it: nothing unread.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "issue_id",
+          "member_id",
+          "unread_comments"
+        ],
+        "type": "object"
+      },
+      "IssueRelation": {
+        "description": "A relation between this issue and another.",
+        "properties": {
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The other issue."
+          },
+          "key": {
+            "description": "The other issue's key.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RelationDirection",
+            "description": "How the other issue relates to this one."
+          }
+        },
+        "required": [
+          "kind",
+          "issue_id",
+          "key"
+        ],
+        "type": "object"
+      },
+      "IssueRelationInput": {
+        "additionalProperties": false,
+        "description": "A relation to add or remove.",
+        "properties": {
+          "issue": {
+            "description": "The issue the relation starts from: an id or a key. For blocks, this is the blocking issue.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RelationKind",
+            "description": "blocks: the first issue blocks the second. relates: the issues are related."
+          },
+          "related_issue": {
+            "description": "The other issue: an id or a key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue",
+          "related_issue",
+          "kind"
+        ],
+        "type": "object"
+      },
       "IssueStatus": {
         "description": "Where an issue is in its life (ISS-8).",
         "oneOf": [
@@ -985,6 +1689,101 @@
             "type": "string"
           }
         ]
+      },
+      "IssueUpdateInput": {
+        "additionalProperties": false,
+        "description": "Changes to an issue. Fields left out stay as they are.",
+        "properties": {
+          "description": {
+            "description": "The description, in Markdown.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_date": {
+            "description": "The due date, as YYYY-MM-DD. Null clears it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          },
+          "labels": {
+            "description": "The labels, by name. Replaces the list.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "parent_issue": {
+            "description": "The parent issue: an id or a key. Null makes the issue a top-level one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The priority."
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The status. A closed status closes the issue; an open one reopens it."
+          },
+          "title": {
+            "description": "The title, 1 to 500 characters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "issue"
+        ],
+        "type": "object"
+      },
+      "LabelListInput": {
+        "additionalProperties": false,
+        "description": "No input: the labels of the current organization.",
+        "type": "object"
+      },
+      "LabelPage": {
+        "description": "The labels in use.",
+        "properties": {
+          "items": {
+            "description": "Every label name, alphabetically.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "MemberId": {
         "description": "A member's identifier: one person in one organization.",
@@ -1547,6 +2346,41 @@
         ],
         "type": "object"
       },
+      "RelationDirection": {
+        "description": "Which way a relation points, as seen from the issue that lists it.",
+        "oneOf": [
+          {
+            "const": "blocks",
+            "description": "This issue blocks the other.",
+            "type": "string"
+          },
+          {
+            "const": "blocked_by",
+            "description": "The other issue blocks this one.",
+            "type": "string"
+          },
+          {
+            "const": "relates",
+            "description": "The issues are related.",
+            "type": "string"
+          }
+        ]
+      },
+      "RelationKind": {
+        "description": "How two issues relate.",
+        "oneOf": [
+          {
+            "const": "blocks",
+            "description": "The first issue blocks the second.",
+            "type": "string"
+          },
+          {
+            "const": "relates",
+            "description": "The issues are related, in no direction.",
+            "type": "string"
+          }
+        ]
+      },
       "RepoAccess": {
         "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
         "oneOf": [
@@ -1838,6 +2672,21 @@
           "organizations"
         ],
         "type": "object"
+      },
+      "StatusType": {
+        "description": "Every status carries a type, so views across teams with different workflows still work (ISS-8).",
+        "oneOf": [
+          {
+            "const": "open",
+            "description": "Work on the issue is not over.",
+            "type": "string"
+          },
+          {
+            "const": "closed",
+            "description": "The issue is finished or dropped.",
+            "type": "string"
+          }
+        ]
       },
       "StreamChange": {
         "description": "The `data` of a `change` event: one entity a committed operation changed.",
@@ -3159,6 +4008,161 @@
         "x-gremlet-effect": "write"
       }
     },
+    "/v1/comments/{comment_id}/cancel": {
+      "post": {
+        "description": "Withdraws the caller's own comment while it is still pending: no run will take it. Once a run has taken the comment the answer is a conflict saying it is too late.",
+        "operationId": "comment_cancel",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The comment's identifier.",
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CommentId",
+              "description": "The comment's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The comment to withdraw.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            },
+            "description": "Withdraw a pending comment"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Withdraw a pending comment",
+        "tags": [
+          "comment"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/comments/{comment_id}/update": {
+      "post": {
+        "description": "Edits the text or the delivery of the caller's own comment while it is still pending, which is what the strip of undelivered messages above the composer offers. Once a run has taken the comment the answer is a conflict saying it is too late.",
+        "operationId": "comment_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The comment's identifier.",
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CommentId",
+              "description": "The comment's identifier."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Please also cover the timeout.",
+                "comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "delivery": "steer"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Changes to a comment that no run has taken yet.",
+                "properties": {
+                  "body": {
+                    "description": "The new text.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "delivery": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/CommentDelivery"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The new way it reaches the team: send now by changing queue to steer, for example."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            },
+            "description": "Edit a pending comment"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Edit a pending comment",
+        "tags": [
+          "comment"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/enrollment-tokens": {
       "get": {
         "description": "Lists the current organization's enrollment tokens, newest first, including expired, used up, and revoked ones, without the tokens themselves. Pages with next_cursor. Owners and admins only.",
@@ -3338,11 +4342,45 @@
     },
     "/v1/issues": {
       "get": {
-        "description": "Lists the issues of the current organization that are not archived, newest first, optionally only those with one status. Pages with next_cursor.",
+        "description": "Lists the issues of the current organization that the caller can see and that are not archived, newest first, filtered by project, team, member, status or status type, priority, label, parent, or unread state. Pages with next_cursor.",
         "operationId": "issue_list",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Only issues assigned to this member.",
+            "in": "query",
+            "name": "assignee_member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MemberId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues assigned to this member."
+            }
+          },
+          {
+            "description": "Only issues assigned to this team.",
+            "in": "query",
+            "name": "assignee_team_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TeamId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues assigned to this team."
+            }
           },
           {
             "description": "The `next_cursor` of the previous page.",
@@ -3351,6 +4389,32 @@
             "required": false,
             "schema": {
               "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Include archived issues. Defaults to false.",
+            "in": "query",
+            "name": "include_archived",
+            "required": false,
+            "schema": {
+              "description": "Include archived issues. Defaults to false.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only issues with this label.",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "description": "Only issues with this label.",
               "type": [
                 "string",
                 "null"
@@ -3375,8 +4439,71 @@
             }
           },
           {
+            "description": "Only sub-issues of this issue: an id or a key.",
+            "in": "query",
+            "name": "parent_issue",
+            "required": false,
+            "schema": {
+              "description": "Only sub-issues of this issue: an id or a key.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only issues with this priority.",
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IssuePriority"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues with this priority."
+            }
+          },
+          {
+            "description": "Only issues of this project.",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ProjectId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues of this project."
+            }
+          },
+          {
+            "description": "Only issues this member is responsible for.",
+            "in": "query",
+            "name": "responsible_member_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MemberId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only issues this member is responsible for."
+            }
+          },
+          {
             "description": "Only issues with this status.",
-            "example": "todo",
             "in": "query",
             "name": "status",
             "required": false,
@@ -3390,6 +4517,37 @@
                 }
               ],
               "description": "Only issues with this status."
+            }
+          },
+          {
+            "description": "Only open or only closed issues.",
+            "example": "open",
+            "in": "query",
+            "name": "status_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StatusType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only open or only closed issues."
+            }
+          },
+          {
+            "description": "Only issues with comments by others that the caller has not read.",
+            "in": "query",
+            "name": "unread",
+            "required": false,
+            "schema": {
+              "description": "Only issues with comments by others that the caller has not read.",
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           }
         ],
@@ -3424,7 +4582,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Creates an issue in the current organization and returns it with its key. The caller becomes the issue's responsible member.",
+        "description": "Creates an issue and returns it with its key. The key is the project's prefix and the project's next number. The issue belongs to project_id, or to the assigned team's project, or to the organization's only project; with several projects and none named it is refused. The caller becomes the issue's responsible member. Assigning it to a team or a member is optional; a sub-issue names its parent.",
         "operationId": "issue_create",
         "parameters": [
           {
@@ -3435,7 +4593,12 @@
           "content": {
             "application/json": {
               "example": {
+                "due_date": "2027-01-15",
+                "labels": [
+                  "backend"
+                ],
                 "priority": "high",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
                 "title": "Add a retry to webhook delivery"
               },
               "schema": {
@@ -3474,6 +4637,808 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}": {
+      "get": {
+        "description": "Returns one issue by its identifier or by any key it has had: a key from before the issue moved to another project, or from before its project's prefix changed, finds the issue, which comes back with its current key. The unread counts are the caller's.",
+        "operationId": "issue_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had, such as GRM-12.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Get an issue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get an issue",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/issues/{issue}/assign": {
+      "post": {
+        "description": "Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time.",
+        "operationId": "issue_assign",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The issue to assign, and to whom.",
+                "properties": {
+                  "member_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MemberId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The member to assign the issue to."
+                  },
+                  "team_id": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TeamId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The team to assign the issue to: one of the issue's project."
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Assign an issue to a team or a member"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Assign an issue to a team or a member",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/comments": {
+      "get": {
+        "description": "Lists an issue's comments, oldest first, each with its author, delivery, delivery state, and mentions. Pages with next_cursor.",
+        "operationId": "comment_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many comments to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many comments to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPage"
+                }
+              }
+            },
+            "description": "List an issue's comments"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List an issue's comments",
+        "tags": [
+          "comment"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      },
+      "post": {
+        "description": "Adds a comment to an issue as the caller and returns it as the receipt. delivery says how it reaches the assigned team: trigger (wakes it when idle), steer (after the current step), interrupt (stops the step), or queue (after the run); it is pending until a run takes it. mentions lists members to notify. A person's comment on a closed issue reopens it. Sending the same client_key again returns the first comment with duplicate set.",
+        "operationId": "comment_add",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "body": "Please also cover the retry limit.",
+                "client_key": "cmp_example_0001",
+                "delivery": "steer",
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A new comment.",
+                "properties": {
+                  "body": {
+                    "description": "The text, in Markdown, 1 to 100000 characters.",
+                    "type": "string"
+                  },
+                  "client_key": {
+                    "description": "A key the client makes up for this message, up to 100 characters. Sending the same key again\nreturns the first comment, marked as a duplicate, instead of adding another.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "delivery": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/CommentDelivery"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "How it reaches a working team. Defaults to trigger."
+                  },
+                  "mentions": {
+                    "description": "The members the comment mentions, at most 50.",
+                    "items": {
+                      "$ref": "#/components/schemas/MemberId"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "body"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentAdded"
+                }
+              }
+            },
+            "description": "Comment on an issue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Comment on an issue",
+        "tags": [
+          "comment"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/move": {
+      "post": {
+        "description": "Moves an issue to another project, where it gets the next number of that project and so a new key; its old keys keep finding it. The issue is unassigned from its team, since a team works in its own project. Only an owner, an admin, or the issue's responsible member can move an issue.",
+        "operationId": "issue_move",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The issue to move, and where.",
+                "properties": {
+                  "project_id": {
+                    "$ref": "#/components/schemas/ProjectId",
+                    "description": "The project to move it to."
+                  }
+                },
+                "required": [
+                  "project_id"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Move an issue to another project"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Move an issue to another project",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/read": {
+      "post": {
+        "description": "Marks everything on an issue read for the caller. Read state lives on the server per member, so every client of that member shows the same unread counts.",
+        "operationId": "issue_mark_read",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "The issue to mark read.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueReadState"
+                }
+              }
+            },
+            "description": "Mark an issue read"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Mark an issue read",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/relations": {
+      "post": {
+        "description": "Records that one issue blocks another, or that two issues are related, and returns the first issue with its relations. Adding a relation that exists changes nothing.",
+        "operationId": "issue_relation_add",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue the relation starts from: an id or a key. For blocks, this is the blocking issue.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue the relation starts from: an id or a key. For blocks, this is the blocking issue.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "kind": "blocks",
+                "related_issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A relation to add or remove.",
+                "properties": {
+                  "kind": {
+                    "$ref": "#/components/schemas/RelationKind",
+                    "description": "blocks: the first issue blocks the second. relates: the issues are related."
+                  },
+                  "related_issue": {
+                    "description": "The other issue: an id or a key.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "related_issue",
+                  "kind"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Relate two issues"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Relate two issues",
+        "tags": [
+          "issue_relation"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/relations/remove": {
+      "post": {
+        "description": "Removes a blocks or relates relation and returns the first issue with its remaining relations. A relation that does not exist is not found.",
+        "operationId": "issue_relation_remove",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue the relation starts from: an id or a key. For blocks, this is the blocking issue.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue the relation starts from: an id or a key. For blocks, this is the blocking issue.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "kind": "blocks",
+                "related_issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A relation to add or remove.",
+                "properties": {
+                  "kind": {
+                    "$ref": "#/components/schemas/RelationKind",
+                    "description": "blocks: the first issue blocks the second. relates: the issues are related."
+                  },
+                  "related_issue": {
+                    "description": "The other issue: an id or a key.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "related_issue",
+                  "kind"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Remove a relation between two issues"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove a relation between two issues",
+        "tags": [
+          "issue_relation"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/update": {
+      "post": {
+        "description": "Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.",
+        "operationId": "issue_update",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "due_date": null,
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "labels": [
+                  "backend",
+                  "bug"
+                ],
+                "status": "in_progress"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "Changes to an issue. Fields left out stay as they are.",
+                "properties": {
+                  "description": {
+                    "description": "The description, in Markdown.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "due_date": {
+                    "description": "The due date, as YYYY-MM-DD. Null clears it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "labels": {
+                    "description": "The labels, by name. Replaces the list.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "parent_issue": {
+                    "description": "The parent issue: an id or a key. Null makes the issue a top-level one.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "priority": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IssuePriority"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The priority."
+                  },
+                  "status": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IssueStatus"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The status. A closed status closes the issue; an open one reopens it."
+                  },
+                  "title": {
+                    "description": "The title, 1 to 500 characters.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            },
+            "description": "Edit an issue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Edit an issue",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/labels": {
+      "get": {
+        "description": "Lists every label an issue of the current organization has had, by name. Labels are created by naming them on an issue.",
+        "operationId": "label_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelPage"
+                }
+              }
+            },
+            "description": "List labels"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List labels",
+        "tags": [
+          "label"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/organization": {

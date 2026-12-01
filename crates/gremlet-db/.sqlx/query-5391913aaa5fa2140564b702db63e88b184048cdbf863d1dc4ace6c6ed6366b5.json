@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM issue_relation WHERE issue_id = $1 AND related_issue_id = $2 AND kind = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5391913aaa5fa2140564b702db63e88b184048cdbf863d1dc4ace6c6ed6366b5"
+}

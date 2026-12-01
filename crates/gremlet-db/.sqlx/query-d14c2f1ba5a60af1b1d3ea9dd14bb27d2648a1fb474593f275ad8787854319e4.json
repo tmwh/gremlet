@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ik.issue_id FROM project_key pk\n            JOIN issue_key ik ON ik.project_id = pk.project_id\n            WHERE pk.key = $1 AND ik.number = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue_key",
+            "name": "issue_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d14c2f1ba5a60af1b1d3ea9dd14bb27d2648a1fb474593f275ad8787854319e4"
+}

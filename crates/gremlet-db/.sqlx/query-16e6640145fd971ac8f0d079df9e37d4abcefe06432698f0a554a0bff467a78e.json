@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE issue SET project_id = $2, number = $3, assignee_team_id = NULL, updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "16e6640145fd971ac8f0d079df9e37d4abcefe06432698f0a554a0bff467a78e"
+}

@@ -1,0 +1,255 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                i.id, i.project_id, p.key AS project_key, i.number, i.title, i.description,\n                i.status, i.priority, i.assignee_team_id, i.assignee_member_id, i.parent_issue_id,\n                i.due_date,\n                array(\n                    SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id\n                    WHERE il.issue_id = i.id ORDER BY lower(l.name)\n                ) AS \"labels!\",\n                i.responsible_member_id, i.created_by_member_id,\n                (\n                    SELECT count(*) FROM comment c\n                    WHERE c.issue_id = i.id AND c.delivery_state <> 'canceled'\n                      AND c.author_member_id IS DISTINCT FROM $1\n                      AND c.created_at > coalesce(\n                          (SELECT s.last_read_at FROM issue_read_state s\n                           WHERE s.issue_id = i.id AND s.member_id = $1), '-infinity')\n                ) AS \"unread_comments!\",\n                (\n                    SELECT count(*) FROM comment_mention cm JOIN comment c ON c.id = cm.comment_id\n                    WHERE c.issue_id = i.id AND cm.member_id = $1 AND c.delivery_state <> 'canceled'\n                      AND c.author_member_id IS DISTINCT FROM $1\n                      AND c.created_at > coalesce(\n                          (SELECT s.last_read_at FROM issue_read_state s\n                           WHERE s.issue_id = i.id AND s.member_id = $1), '-infinity')\n                ) AS \"unread_mentions!\",\n                i.created_at, i.updated_at, i.closed_at, i.archived_at\n            FROM issue i JOIN project p ON p.id = i.project_id\n            WHERE i.id = $2 AND ($3 OR p.visibility = 'organization')\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "project",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "priority",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "assignee_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "assignee_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "assignee_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "assignee_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "parent_issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "parent_issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "due_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "due_date"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "labels!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "created_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "unread_comments!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "unread_mentions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "closed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "closed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "archived_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      null,
+      false,
+      true,
+      null,
+      null,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "9a9d06c5f2be50d9e721fe46a1c1389ac01db9dd034d653c678f87245ccd206c"
+}

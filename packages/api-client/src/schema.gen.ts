@@ -64,6 +64,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/comments/{comment_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw a pending comment
+         * @description Withdraws the caller's own comment while it is still pending: no run will take it. Once a run has taken the comment the answer is a conflict saying it is too late.
+         */
+        post: operations["comment_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/comments/{comment_id}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a pending comment
+         * @description Edits the text or the delivery of the caller's own comment while it is still pending, which is what the strip of undelivered messages above the composer offers. Once a run has taken the comment the answer is a conflict saying it is too late.
+         */
+        post: operations["comment_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/enrollment-tokens": {
         parameters: {
             query?: never;
@@ -117,15 +157,199 @@ export interface paths {
         };
         /**
          * List issues
-         * @description Lists the issues of the current organization that are not archived, newest first, optionally only those with one status. Pages with next_cursor.
+         * @description Lists the issues of the current organization that the caller can see and that are not archived, newest first, filtered by project, team, member, status or status type, priority, label, parent, or unread state. Pages with next_cursor.
          */
         get: operations["issue_list"];
         put?: never;
         /**
          * Create an issue
-         * @description Creates an issue in the current organization and returns it with its key. The caller becomes the issue's responsible member.
+         * @description Creates an issue and returns it with its key. The key is the project's prefix and the project's next number. The issue belongs to project_id, or to the assigned team's project, or to the organization's only project; with several projects and none named it is refused. The caller becomes the issue's responsible member. Assigning it to a team or a member is optional; a sub-issue names its parent.
          */
         post: operations["issue_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an issue
+         * @description Returns one issue by its identifier or by any key it has had: a key from before the issue moved to another project, or from before its project's prefix changed, finds the issue, which comes back with its current key. The unread counts are the caller's.
+         */
+        get: operations["issue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign an issue to a team or a member
+         * @description Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time.
+         */
+        post: operations["issue_assign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List an issue's comments
+         * @description Lists an issue's comments, oldest first, each with its author, delivery, delivery state, and mentions. Pages with next_cursor.
+         */
+        get: operations["comment_list"];
+        put?: never;
+        /**
+         * Comment on an issue
+         * @description Adds a comment to an issue as the caller and returns it as the receipt. delivery says how it reaches the assigned team: trigger (wakes it when idle), steer (after the current step), interrupt (stops the step), or queue (after the run); it is pending until a run takes it. mentions lists members to notify. A person's comment on a closed issue reopens it. Sending the same client_key again returns the first comment with duplicate set.
+         */
+        post: operations["comment_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move an issue to another project
+         * @description Moves an issue to another project, where it gets the next number of that project and so a new key; its old keys keep finding it. The issue is unassigned from its team, since a team works in its own project. Only an owner, an admin, or the issue's responsible member can move an issue.
+         */
+        post: operations["issue_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an issue read
+         * @description Marks everything on an issue read for the caller. Read state lives on the server per member, so every client of that member shows the same unread counts.
+         */
+        post: operations["issue_mark_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Relate two issues
+         * @description Records that one issue blocks another, or that two issues are related, and returns the first issue with its relations. Adding a relation that exists changes nothing.
+         */
+        post: operations["issue_relation_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/relations/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a relation between two issues
+         * @description Removes a blocks or relates relation and returns the first issue with its remaining relations. A relation that does not exist is not found.
+         */
+        post: operations["issue_relation_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit an issue
+         * @description Changes an issue's title, description, status, priority, parent, due date, or labels and returns it. Fields left out stay as they are; a null parent_issue or due_date clears it. Moving the issue to a closed status closes it, and to an open one reopens it. Use issue.assign to change the assignee and issue.move to change the project.
+         */
+        post: operations["issue_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List labels
+         * @description Lists every label an issue of the current organization has had, by name. Labels are created by naming them on an issue.
+         */
+        get: operations["label_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -692,6 +916,100 @@ export interface components {
         };
         /** @description The kind of client a session belongs to (section 10.1). */
         ClientKind: "web" | "cli" | "native";
+        /** @description A comment on an issue: a message of the conversation and of the team's chat. */
+        Comment: {
+            /** @description The agent who wrote it. Null for a member's comment. */
+            author_agent_id?: components["schemas"]["AgentId"] | null;
+            /** @description The member who wrote it. Null for an agent's comment. */
+            author_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The text, in Markdown. */
+            body: string;
+            /**
+             * Format: date-time
+             * @description When it was written.
+             */
+            created_at: string;
+            /** @description How it reaches a working team. */
+            delivery: components["schemas"]["CommentDelivery"];
+            /** @description Where it is on its way: pending until a run takes it. */
+            delivery_state: components["schemas"]["DeliveryState"];
+            /**
+             * Format: date-time
+             * @description When its text was last edited. Null if it never was.
+             */
+            edited_at?: string | null;
+            /** @description The comment's identifier. */
+            id: components["schemas"]["CommentId"];
+            /** @description The issue it is on. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The members it mentions. */
+            mentions: components["schemas"]["MemberId"][];
+        };
+        /** @description A new comment. */
+        CommentAddInput: {
+            /** @description The text, in Markdown, 1 to 100000 characters. */
+            body: string;
+            /**
+             * @description A key the client makes up for this message, up to 100 characters. Sending the same key again
+             *     returns the first comment, marked as a duplicate, instead of adding another.
+             */
+            client_key?: string | null;
+            /** @description How it reaches a working team. Defaults to trigger. */
+            delivery?: components["schemas"]["CommentDelivery"] | null;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /** @description The members the comment mentions, at most 50. */
+            mentions?: components["schemas"]["MemberId"][] | null;
+        };
+        /** @description A comment just added. */
+        CommentAdded: {
+            /** @description The comment: the first one, when the client key was used before. */
+            comment: components["schemas"]["Comment"];
+            /** @description True when the client key had been used before and nothing was added. */
+            duplicate: boolean;
+        };
+        /** @description The comment to withdraw. */
+        CommentCancelInput: {
+            /** @description The comment's identifier. */
+            comment_id: components["schemas"]["CommentId"];
+        };
+        /** @description How a comment reaches a working team (RUN-5). */
+        CommentDelivery: "trigger" | "steer" | "interrupt" | "queue";
+        /**
+         * @description A comment's identifier.
+         * @example cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        CommentId: string;
+        /** @description Which comments to list. */
+        CommentListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /**
+             * Format: uint32
+             * @description How many comments to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description One page of comments, oldest first. */
+        CommentPage: {
+            /** @description The comments on this page, canceled ones included with their state. */
+            items: components["schemas"]["Comment"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description Changes to a comment that no run has taken yet. */
+        CommentUpdateInput: {
+            /** @description The new text. */
+            body?: string | null;
+            /** @description The comment's identifier. */
+            comment_id: components["schemas"]["CommentId"];
+            /** @description The new way it reaches the team: send now by changing queue to steer, for example. */
+            delivery?: components["schemas"]["CommentDelivery"] | null;
+        };
+        /** @description Where a comment is on its way to the team. */
+        DeliveryState: "pending" | "delivered" | "accepted" | "converted" | "canceled";
         /**
          * @description A token that registers machines as workers of the organization without a person, for servers
          *     and autoscaled workers. The token itself is shown once, when it is created.
@@ -798,6 +1116,20 @@ export interface components {
         Issue: {
             /**
              * Format: date-time
+             * @description When the issue was archived. Null while it is not.
+             */
+            archived_at?: string | null;
+            /** @description The member the issue is assigned to. */
+            assignee_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The team the issue is assigned to. At most one of the team and the member is set. */
+            assignee_team_id?: components["schemas"]["TeamId"] | null;
+            /**
+             * Format: date-time
+             * @description When the issue was closed. Null while it is open.
+             */
+            closed_at?: string | null;
+            /**
+             * Format: date-time
              * @description When the issue was created.
              */
             created_at: string;
@@ -805,39 +1137,93 @@ export interface components {
             created_by_member_id?: components["schemas"]["MemberId"] | null;
             /** @description The description, in Markdown. Empty when there is none. */
             description: string;
+            /** @description The due date, as YYYY-MM-DD. */
+            due_date?: string | null;
             /** @description The issue's identifier. */
             id: components["schemas"]["IssueId"];
-            /** @description The human key: the organization's prefix and the issue's number, as in `GRM-12`. */
+            /**
+             * @description The human key: the project's prefix and the issue's number, as in `GRM-12`. A key the issue
+             *     had before it moved or before its project's prefix changed still finds it.
+             */
             key: string;
+            /** @description The labels, by name. */
+            labels: string[];
             /**
              * Format: int64
-             * @description The issue's number, unique in the organization.
+             * @description The issue's number, unique in its project.
              */
             number: number;
+            /** @description The issue this one is a sub-issue of. */
+            parent_issue_id?: components["schemas"]["IssueId"] | null;
             /** @description How urgent the issue is. */
             priority: components["schemas"]["IssuePriority"];
+            /** @description The project the issue belongs to. An issue assigned to a team belongs to the team's project. */
+            project_id: components["schemas"]["ProjectId"];
+            /** @description Relations to other issues the caller can see. */
+            relations: components["schemas"]["IssueRelation"][];
             /** @description The member whose accounts pay for work on the issue and whose permissions bound it. */
             responsible_member_id: components["schemas"]["MemberId"];
             /** @description Where the issue is in its life. */
             status: components["schemas"]["IssueStatus"];
+            /** @description Whether the status is an open or a closed one. */
+            status_type: components["schemas"]["StatusType"];
             /** @description The title. */
             title: string;
+            /**
+             * Format: int64
+             * @description Comments by others since the caller last read the issue.
+             */
+            unread_comments: number;
+            /**
+             * Format: int64
+             * @description Of those, the ones that mention the caller.
+             */
+            unread_mentions: number;
             /**
              * Format: date-time
              * @description When the issue last changed.
              */
             updated_at: string;
         };
+        /** @description The issue to assign, and to whom. */
+        IssueAssignInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /** @description The member to assign the issue to. */
+            member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The team to assign the issue to: one of the issue's project. */
+            team_id?: components["schemas"]["TeamId"] | null;
+        };
         /** @description A new issue. */
         IssueCreateInput: {
+            /** @description Assigns the issue to a member. Not with assignee_team_id. */
+            assignee_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Assigns the issue to a team. Not with assignee_member_id. */
+            assignee_team_id?: components["schemas"]["TeamId"] | null;
             /** @description The description, in Markdown. */
             description?: string | null;
+            /** @description The due date, as YYYY-MM-DD. */
+            due_date?: string | null;
+            /** @description Labels, by name. A name no issue has used is created. */
+            labels?: string[] | null;
+            /** @description The issue this one is a sub-issue of: an id or a key. */
+            parent_issue?: string | null;
             /** @description The priority. Defaults to `none`. */
             priority?: components["schemas"]["IssuePriority"] | null;
+            /**
+             * @description The project. Defaults to the project of the assigned team, or to the organization's only
+             *     project. An assigned team's project is the issue's project.
+             */
+            project_id?: components["schemas"]["ProjectId"] | null;
             /** @description The initial status. Defaults to `todo`. */
             status?: components["schemas"]["IssueStatus"] | null;
             /** @description The title: one line, 1 to 500 characters. */
             title: string;
+        };
+        /** @description The issue to read. */
+        IssueGetInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+            issue: string;
         };
         /**
          * @description An issue's identifier.
@@ -846,15 +1232,47 @@ export interface components {
         IssueId: string;
         /** @description Which issues to list. */
         IssueListInput: {
+            /** @description Only issues assigned to this member. */
+            assignee_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Only issues assigned to this team. */
+            assignee_team_id?: components["schemas"]["TeamId"] | null;
             /** @description The `next_cursor` of the previous page. */
             cursor?: string | null;
+            /** @description Include archived issues. Defaults to false. */
+            include_archived?: boolean | null;
+            /** @description Only issues with this label. */
+            label?: string | null;
             /**
              * Format: uint32
              * @description How many issues to return, 1 to 200. Defaults to 50.
              */
             limit?: number | null;
+            /** @description Only sub-issues of this issue: an id or a key. */
+            parent_issue?: string | null;
+            /** @description Only issues with this priority. */
+            priority?: components["schemas"]["IssuePriority"] | null;
+            /** @description Only issues of this project. */
+            project_id?: components["schemas"]["ProjectId"] | null;
+            /** @description Only issues this member is responsible for. */
+            responsible_member_id?: components["schemas"]["MemberId"] | null;
             /** @description Only issues with this status. */
             status?: components["schemas"]["IssueStatus"] | null;
+            /** @description Only open or only closed issues. */
+            status_type?: components["schemas"]["StatusType"] | null;
+            /** @description Only issues with comments by others that the caller has not read. */
+            unread?: boolean | null;
+        };
+        /** @description The issue to mark read. */
+        IssueMarkReadInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+        };
+        /** @description The issue to move, and where. */
+        IssueMoveInput: {
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /** @description The project to move it to. */
+            project_id: components["schemas"]["ProjectId"];
         };
         /** @description One page of issues, newest first. */
         IssuePage: {
@@ -865,8 +1283,64 @@ export interface components {
         };
         /** @description How urgent an issue is. A team's queue is ordered by it (TEAM-7). */
         IssuePriority: "none" | "low" | "medium" | "high" | "urgent";
+        /** @description What a member has read of an issue. */
+        IssueReadState: {
+            /** @description The issue. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The member who read it. */
+            member_id: components["schemas"]["MemberId"];
+            /**
+             * Format: int64
+             * @description The issue as that member now sees it: nothing unread.
+             */
+            unread_comments: number;
+        };
+        /** @description A relation between this issue and another. */
+        IssueRelation: {
+            /** @description The other issue. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The other issue's key. */
+            key: string;
+            /** @description How the other issue relates to this one. */
+            kind: components["schemas"]["RelationDirection"];
+        };
+        /** @description A relation to add or remove. */
+        IssueRelationInput: {
+            /** @description The issue the relation starts from: an id or a key. For blocks, this is the blocking issue. */
+            issue: string;
+            /** @description blocks: the first issue blocks the second. relates: the issues are related. */
+            kind: components["schemas"]["RelationKind"];
+            /** @description The other issue: an id or a key. */
+            related_issue: string;
+        };
         /** @description Where an issue is in its life (ISS-8). */
         IssueStatus: "backlog" | "todo" | "in_progress" | "in_review" | "needs_you" | "blocked" | "done" | "canceled";
+        /** @description Changes to an issue. Fields left out stay as they are. */
+        IssueUpdateInput: {
+            /** @description The description, in Markdown. */
+            description?: string | null;
+            /** @description The due date, as YYYY-MM-DD. Null clears it. */
+            due_date?: string | null;
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
+            /** @description The labels, by name. Replaces the list. */
+            labels?: string[] | null;
+            /** @description The parent issue: an id or a key. Null makes the issue a top-level one. */
+            parent_issue?: string | null;
+            /** @description The priority. */
+            priority?: components["schemas"]["IssuePriority"] | null;
+            /** @description The status. A closed status closes the issue; an open one reopens it. */
+            status?: components["schemas"]["IssueStatus"] | null;
+            /** @description The title, 1 to 500 characters. */
+            title?: string | null;
+        };
+        /** @description No input: the labels of the current organization. */
+        LabelListInput: Record<string, never>;
+        /** @description The labels in use. */
+        LabelPage: {
+            /** @description Every label name, alphabetically. */
+            items: string[];
+        };
         /**
          * @description A member's identifier: one person in one organization.
          * @example mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
@@ -1095,6 +1569,10 @@ export interface components {
             /** @description Who can see the project. */
             visibility?: components["schemas"]["Visibility"] | null;
         };
+        /** @description Which way a relation points, as seen from the issue that lists it. */
+        RelationDirection: "blocks" | "blocked_by" | "relates";
+        /** @description How two issues relate. */
+        RelationKind: "blocks" | "relates";
         /** @description What a team or an agent may do to the project's repositories (TEAM-20). */
         RepoAccess: "write" | "read" | "none";
         /** @description A repository to attach. */
@@ -1199,6 +1677,8 @@ export interface components {
             /** @description The signed-in person. */
             user: components["schemas"]["UserView"];
         };
+        /** @description Every status carries a type, so views across teams with different workflows still work (ISS-8). */
+        StatusType: "open" | "closed";
         /** @description The `data` of a `change` event: one entity a committed operation changed. */
         StreamChange: {
             /** @description The entity's new public representation, exactly as the REST API returns it. */
@@ -1692,6 +2172,85 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    comment_cancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The comment's identifier. */
+                comment_id: components["schemas"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Withdraw a pending comment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    comment_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The comment's identifier. */
+                comment_id: components["schemas"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Please also cover the timeout.",
+                 *       "comment_id": "cmt_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "delivery": "steer"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The new text. */
+                    body?: string | null;
+                    /** @description The new way it reaches the team: send now by changing queue to steer, for example. */
+                    delivery?: components["schemas"]["CommentDelivery"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Edit a pending comment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     enrollment_token_list: {
         parameters: {
             query?: {
@@ -1796,18 +2355,38 @@ export interface operations {
     issue_list: {
         parameters: {
             query?: {
+                /** @description Only issues assigned to this member. */
+                assignee_member_id?: components["schemas"]["MemberId"] | null;
+                /** @description Only issues assigned to this team. */
+                assignee_team_id?: components["schemas"]["TeamId"] | null;
                 /** @description The `next_cursor` of the previous page. */
                 cursor?: string | null;
+                /** @description Include archived issues. Defaults to false. */
+                include_archived?: boolean | null;
+                /** @description Only issues with this label. */
+                label?: string | null;
                 /**
                  * @description How many issues to return, 1 to 200. Defaults to 50.
                  * @example 20
                  */
                 limit?: number | null;
-                /**
-                 * @description Only issues with this status.
-                 * @example todo
-                 */
+                /** @description Only sub-issues of this issue: an id or a key. */
+                parent_issue?: string | null;
+                /** @description Only issues with this priority. */
+                priority?: components["schemas"]["IssuePriority"] | null;
+                /** @description Only issues of this project. */
+                project_id?: components["schemas"]["ProjectId"] | null;
+                /** @description Only issues this member is responsible for. */
+                responsible_member_id?: components["schemas"]["MemberId"] | null;
+                /** @description Only issues with this status. */
                 status?: components["schemas"]["IssueStatus"] | null;
+                /**
+                 * @description Only open or only closed issues.
+                 * @example open
+                 */
+                status_type?: components["schemas"]["StatusType"] | null;
+                /** @description Only issues with comments by others that the caller has not read. */
+                unread?: boolean | null;
             };
             header: {
                 /** @description The organization the request is made in, as its identifier. */
@@ -1844,7 +2423,12 @@ export interface operations {
             content: {
                 /**
                  * @example {
+                 *       "due_date": "2027-01-15",
+                 *       "labels": [
+                 *         "backend"
+                 *       ],
                  *       "priority": "high",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
                  *       "title": "Add a retry to webhook delivery"
                  *     }
                  */
@@ -1859,6 +2443,404 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get an issue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_assign: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The member to assign the issue to. */
+                    member_id?: components["schemas"]["MemberId"] | null;
+                    /** @description The team to assign the issue to: one of the issue's project. */
+                    team_id?: components["schemas"]["TeamId"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Assign an issue to a team or a member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    comment_list: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description How many comments to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List an issue's comments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    comment_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Please also cover the retry limit.",
+                 *       "client_key": "cmp_example_0001",
+                 *       "delivery": "steer",
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The text, in Markdown, 1 to 100000 characters. */
+                    body: string;
+                    /**
+                     * @description A key the client makes up for this message, up to 100 characters. Sending the same key again
+                     *     returns the first comment, marked as a duplicate, instead of adding another.
+                     */
+                    client_key?: string | null;
+                    /** @description How it reaches a working team. Defaults to trigger. */
+                    delivery?: components["schemas"]["CommentDelivery"] | null;
+                    /** @description The members the comment mentions, at most 50. */
+                    mentions?: components["schemas"]["MemberId"][] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Comment on an issue */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentAdded"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_move: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The project to move it to. */
+                    project_id: components["schemas"]["ProjectId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Move an issue to another project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_mark_read: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Mark an issue read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IssueReadState"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_relation_add: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue the relation starts from: an id or a key. For blocks, this is the blocking issue. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "kind": "blocks",
+                 *       "related_issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description blocks: the first issue blocks the second. relates: the issues are related. */
+                    kind: components["schemas"]["RelationKind"];
+                    /** @description The other issue: an id or a key. */
+                    related_issue: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Relate two issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_relation_remove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue the relation starts from: an id or a key. For blocks, this is the blocking issue. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "kind": "blocks",
+                 *       "related_issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description blocks: the first issue blocks the second. relates: the issues are related. */
+                    kind: components["schemas"]["RelationKind"];
+                    /** @description The other issue: an id or a key. */
+                    related_issue: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Remove a relation between two issues */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "due_date": null,
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "labels": [
+                 *         "backend",
+                 *         "bug"
+                 *       ],
+                 *       "status": "in_progress"
+                 *     }
+                 */
+                "application/json": {
+                    /** @description The description, in Markdown. */
+                    description?: string | null;
+                    /** @description The due date, as YYYY-MM-DD. Null clears it. */
+                    due_date?: string | null;
+                    /** @description The labels, by name. Replaces the list. */
+                    labels?: string[] | null;
+                    /** @description The parent issue: an id or a key. Null makes the issue a top-level one. */
+                    parent_issue?: string | null;
+                    /** @description The priority. */
+                    priority?: components["schemas"]["IssuePriority"] | null;
+                    /** @description The status. A closed status closes the issue; an open one reopens it. */
+                    status?: components["schemas"]["IssueStatus"] | null;
+                    /** @description The title, 1 to 500 characters. */
+                    title?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Edit an issue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Issue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    label_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List labels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelPage"];
                 };
             };
             default: components["responses"]["Problem"];
