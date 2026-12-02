@@ -392,7 +392,12 @@ async fn us_23_1_a_run_held_only_by_a_limited_login_waits_again_until_the_limit_
     assert_eq!(w.timers(&issue).await, vec![first_lift]);
     let notices = w.limit_notices(&issue).await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0]["account_id"], login["id"]);
+    assert_eq!(notices[0]["worker_id"], json!(shared.id));
+    assert_eq!(notices[0]["harness"], login["harness"]);
+    assert!(
+        notices[0].get("account_id").is_none(),
+        "a transcript never names a login"
+    );
     assert_eq!(at(&notices[0]["limited_until"]), first_lift);
 
     let second_lift = w.limit(&login, time::Duration::hours(2)).await;
@@ -412,7 +417,12 @@ async fn us_23_1_a_run_held_only_by_a_limited_login_waits_again_until_the_limit_
     );
     let notices = w.limit_notices(&issue).await;
     assert_eq!(notices.len(), 2);
-    assert_eq!(notices[1]["account_id"], login["id"]);
+    assert_eq!(notices[1]["worker_id"], json!(shared.id));
+    assert_eq!(notices[1]["harness"], login["harness"]);
+    assert!(
+        notices[1].get("account_id").is_none(),
+        "a transcript never names a login"
+    );
     assert_eq!(at(&notices[1]["limited_until"]), second_lift);
 
     w.limit(&login, -time::Duration::minutes(1)).await;

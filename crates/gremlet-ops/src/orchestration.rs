@@ -10,8 +10,7 @@
 
 use async_trait::async_trait;
 use gremlet_core::id::{
-    AccountId, CommentId, IssueId, MemberId, OrganizationId, RunId, TeamId, TriggerId, WaitId,
-    WorkerId,
+    CommentId, IssueId, MemberId, OrganizationId, RunId, TeamId, TriggerId, WaitId, WorkerId,
 };
 use gremlet_core::model::{
     Harness, IssueStatus, RunBlockedReason, RunOutcome, StatusType, StopReason, TriggerKind,
@@ -1443,7 +1442,8 @@ impl Platform {
                      waits and starts again by itself then; the team takes other work meanwhile.",
                     login.provider, login.harness,
                 ),
-                "account_id": AccountId::from_uuid(login.id).to_string(),
+                "worker_id": WorkerId::from_uuid(login.worker_id).to_string(),
+                "harness": login.harness,
                 "limited_until": until,
             }),
             occurred_at: now,
