@@ -423,7 +423,7 @@
       "summary": "Revoke a personal access token"
     },
     {
-      "description": "Lists every scope a personal access token may hold, each with what it lets a token call and whether your role holds it. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.",
+      "description": "Lists every scope a personal access token may hold, each with what it lets a token call, whether your role holds it, and whether it is elevated: one that changes what teams may do or where they run. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "No input.",

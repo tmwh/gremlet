@@ -1,10 +1,15 @@
 //! The registry's contract (section 9.1): validation, the transaction, and the
 //! audit and change-feed rows that every write produces.
 
-use gremlet_core::model::Via;
+use gremlet_core::id::{ApiTokenId, MemberId, UserId};
+use gremlet_core::model::{Role, Via};
+use gremlet_core::principal::Principal;
 use gremlet_core::{ErrorCode, Result};
 use gremlet_db::{NewAuditEvent, audit_hash};
-use gremlet_ops::credentials::{READ_SCOPE, SCOPES, TOKENS_MAY_CALL, TOKENS_NEVER_CALL, scope};
+use gremlet_ops::credentials::{
+    Audience, Caller, ELEVATED_OPERATIONS, Grant, READ_SCOPE, SCOPES, TOKENS_MAY_CALL,
+    TOKENS_NEVER_CALL, required_scope, scope,
+};
 use gremlet_ops::testing::TestPlatform;
 use gremlet_ops::{
     Capability, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef, Registry,
@@ -465,16 +470,33 @@ fn every_operation_says_whether_a_token_may_call_it() {
             def.name
         );
         assert!(
-            !may || def.effect == Effect::Read || scope(def.capability.as_str()).is_some(),
+            !may || def.effect == Effect::Read || scope(required_scope(def)).is_some(),
             "{} writes, and no scope names {}",
             def.name,
-            def.capability.as_str()
+            required_scope(def)
         );
     }
     for listed in TOKENS_MAY_CALL.iter().chain(TOKENS_NEVER_CALL) {
         assert!(
             defs.iter().any(|def| def.name == *listed),
             "{listed} is not in the registry"
+        );
+    }
+    for (name, needed) in ELEVATED_OPERATIONS {
+        let def = defs
+            .iter()
+            .find(|def| def.name == *name)
+            .unwrap_or_else(|| panic!("{name} is not in the registry"));
+        assert!(TOKENS_MAY_CALL.contains(name), "{name}");
+        assert_eq!(
+            def.effect,
+            Effect::Write,
+            "{name} must not be reachable under read"
+        );
+        assert_eq!(required_scope(def), *needed);
+        assert!(
+            scope(needed).is_some_and(|scope| scope.elevated),
+            "{name} is reachable under {needed}, which is not an elevated scope"
         );
     }
     for scope in SCOPES.iter().filter(|scope| scope.name != READ_SCOPE) {
@@ -495,7 +517,10 @@ fn every_operation_says_whether_a_token_may_call_it() {
         ]
         .iter()
         .any(|prefix| def.name.starts_with(prefix))
-            || (def.name.starts_with("worker_login.") && def.effect == Effect::Write)
+            || (["worker_login.", "member.", "invitation."]
+                .iter()
+                .any(|prefix| def.name.starts_with(prefix))
+                && def.effect == Effect::Write)
             || [
                 "api_token.create",
                 "member.revoke_credentials",
@@ -503,6 +528,7 @@ fn every_operation_says_whether_a_token_may_call_it() {
                 "secret.delete",
                 "organization_key.set",
                 "organization_key.delete",
+                "organization_settings.update",
                 "ask.answer",
                 "approval.decide",
                 "gate_policy.set",
@@ -520,5 +546,76 @@ fn every_operation_says_whether_a_token_may_call_it() {
             def.name
         );
     }
-    assert!(count >= 24, "{count}");
+    assert!(count >= 25, "{count}");
+}
+
+fn token_caller(principal: &Principal, scopes: &[&str]) -> Caller {
+    Caller {
+        principal: principal.clone(),
+        grant: Grant::Token {
+            id: ApiTokenId::new(),
+            audiences: vec![Audience::Api],
+            scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+            expires_at: (time::OffsetDateTime::now_utc() + time::Duration::days(1)).into(),
+        },
+    }
+}
+
+#[tokio::test]
+async fn a_token_changes_what_teams_may_do_only_with_an_elevated_scope_and_within_its_role() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    test.structure_fixtures(&org).await;
+    test.template_fixtures(&org).await;
+    let system = test.database().system();
+    let (user_id, member_id) = (UserId::new(), MemberId::new());
+    system
+        .create_user(user_id.uuid(), "pat@example.test", "pat", None)
+        .await
+        .expect("a user is created");
+    system
+        .add_member(member_id.uuid(), org.id.uuid(), user_id.uuid(), "member")
+        .await
+        .expect("a member is added");
+    let member = Principal::Member {
+        org_id: org.id,
+        member_id,
+        user_id,
+        role: Role::Member,
+    };
+    let not_elevated: Vec<&str> = SCOPES
+        .iter()
+        .filter(|scope| !scope.elevated)
+        .map(|scope| scope.name)
+        .collect();
+    let registry = Registry::standard();
+    for (name, needed) in ELEVATED_OPERATIONS {
+        let def = registry.definition(name).expect(name);
+        let example: Value = serde_json::from_str(def.example).expect(name);
+        let error = test
+            .platform
+            .call_as(
+                &token_caller(&org.principal, &not_elevated),
+                Via::Api,
+                name,
+                example.clone(),
+            )
+            .await
+            .expect_err(name);
+        assert_eq!(error.code, ErrorCode::Forbidden, "{name}: {error}");
+        assert!(error.message.contains(needed), "{name}: {error}");
+        if *name == "run.force_end" {
+            continue;
+        }
+        let error = test
+            .platform
+            .call_as(&token_caller(&member, &[needed]), Via::Api, name, example)
+            .await
+            .expect_err(name);
+        assert_eq!(error.code, ErrorCode::Forbidden, "{name}: {error}");
+        assert!(!error.message.contains("scopes"), "{name}: {error}");
+    }
+    test.drop().await;
 }

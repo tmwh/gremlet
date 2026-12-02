@@ -813,3 +813,62 @@ async fn a_tokens_stream_ends_at_its_heartbeat_once_its_members_role_changed() {
     );
     test.drop().await;
 }
+
+/// US-27.1, the personal access token half, over REST until `/mcp` lands: a member's token adds
+/// a project and hires a team into it, and only with the elevated scope ticked.
+#[tokio::test]
+async fn a_token_adds_a_project_and_hires_a_team_into_it() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let client = Client::new(test.platform.clone(), "198.51.100.19");
+    let token = client
+        .token(
+            &alpha,
+            &["api"],
+            &["read", "projects.manage", "teams.manage", "staffing"],
+        )
+        .await;
+    let (status, project) = client
+        .send(
+            Method::POST,
+            "/v1/projects",
+            &token,
+            None,
+            Some(json!({ "name": "From a client", "key": "FAC" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{project}");
+    let team = json!({
+        "project_id": project["id"],
+        "name": "Development",
+        "harness": "oh_my_pi",
+        "disciplines": ["engineering"],
+        "repo_access": "write",
+        "lead": { "name": "Pip", "role_description": "Leads the development team.", "model": "claude-sonnet-5-5" }
+    });
+    let without = client
+        .token(&alpha, &["api"], &["read", "issues", "projects.manage"])
+        .await;
+    let (status, error) = client
+        .send(
+            Method::POST,
+            "/v1/teams",
+            &without,
+            None,
+            Some(team.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert!(
+        error["detail"].as_str().unwrap().contains("teams.manage"),
+        "{error}"
+    );
+    let (status, hired) = client
+        .send(Method::POST, "/v1/teams", &token, None, Some(team))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{hired}");
+    assert_eq!(hired["project_id"], project["id"]);
+    test.drop().await;
+}

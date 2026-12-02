@@ -117,7 +117,7 @@ export interface paths {
         };
         /**
          * List the scopes a personal access token may hold
-         * @description Lists every scope a personal access token may hold, each with what it lets a token call and whether your role holds it. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.
+         * @description Lists every scope a personal access token may hold, each with what it lets a token call, whether your role holds it, and whether it is elevated: one that changes what teams may do or where they run. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.
          */
         get: operations["api_token_scopes"];
         put?: never;
@@ -3421,6 +3421,11 @@ export interface components {
             allowed_by_role: boolean;
             /** @description One line on what it lets a token call. */
             description: string;
+            /**
+             * @description Whether it changes what teams may do or where they run, so ticking it deserves a
+             *     second look.
+             */
+            elevated: boolean;
             /** @description The scope as `api_token.create` takes it, such as `read` or `teams.manage`. */
             name: string;
         };

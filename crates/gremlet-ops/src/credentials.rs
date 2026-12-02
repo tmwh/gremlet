@@ -83,6 +83,9 @@ pub struct Scope {
     pub description: &'static str,
     /// Whether only owners and admins hold it. A member's token is refused it at creation.
     pub admins_only: bool,
+    /// Whether it changes what teams may do or where they run. The operations in
+    /// [`ELEVATED_OPERATIONS`] need one of these scopes, never `read` or `issues`.
+    pub elevated: bool,
 }
 
 impl Scope {
@@ -95,58 +98,97 @@ impl Scope {
 
 /// Every scope a token may hold. Creating a token, listing the scopes, and the check of every
 /// call read this one table. `secrets.manage` and `pull_requests` are not scopes: a token
-/// calls none of their operations.
+/// writes no secret, and only a team's run calls the pull request operations. Listing secrets
+/// without their values is a read, under `read`.
 pub const SCOPES: &[Scope] = &[
     Scope {
         name: READ_SCOPE,
         description: "Every read, within what you may see.",
         admins_only: false,
+        elevated: false,
     },
     Scope {
         name: "issues",
         description: "Issues, comments, attachments, deliverables, rules, memory, Drives, holds, \
-            runs, notifications, and your own tokens.",
+            stopping runs, notifications, and your own tokens.",
         admins_only: false,
+        elevated: false,
     },
     Scope {
         name: "workers",
-        description: "Remove your own workers; owners and admins also manage every worker and \
-            pool.",
+        description: "Changes where teams run: end a run without its worker, remove your own \
+            workers, and as an owner or admin set pools and fetch a project's repositories onto \
+            a worker.",
         admins_only: false,
+        elevated: true,
     },
     Scope {
         name: "projects.manage",
         description: "Create, change, and archive projects, their repositories, and their \
             intake.",
         admins_only: true,
+        elevated: false,
     },
     Scope {
         name: "teams.manage",
-        description: "Create and change teams, agents, and templates, and restore a team's \
-            memory.",
+        description: "Changes what teams may do: create, move, and change teams and agents, \
+            their grants, tools, repository access, and responsible member, and make teams from \
+            templates.",
         admins_only: false,
+        elevated: true,
     },
     Scope {
         name: "accounts.manage",
-        description: "Change the organization's settings.",
-        admins_only: true,
+        description: "Read workers' harness logins and the organization's harness keys, never \
+            their values.",
+        admins_only: false,
+        elevated: false,
     },
     Scope {
         name: "budgets.manage",
         description: "Set budgets and model prices.",
         admins_only: true,
+        elevated: false,
     },
     Scope {
         name: "usage.read",
         description: "Read budgets, model prices, and what runs used.",
         admins_only: false,
+        elevated: false,
     },
     Scope {
         name: "staffing",
-        description: "Draft, submit, and withdraw hires, and dismiss hired teams.",
+        description: "Changes what teams may do: draft and submit hires, which make teams, and \
+            dismiss hired teams.",
         admins_only: false,
+        elevated: true,
     },
 ];
+
+/// The operations that change what teams may do or where they run, and the elevated scope each
+/// needs, whatever its capability group: a token calls them only with that scope ticked.
+pub const ELEVATED_OPERATIONS: &[(&str, &str)] = &[
+    ("agent.add", "teams.manage"),
+    ("agent.update", "teams.manage"),
+    ("team.create", "teams.manage"),
+    ("team.move", "teams.manage"),
+    ("team.update", "teams.manage"),
+    ("template.import_apply", "teams.manage"),
+    ("template.instantiate", "teams.manage"),
+    ("template.save_team", "teams.manage"),
+    ("hire.submit", "staffing"),
+    ("run.force_end", "workers"),
+    ("worker_repository.prefetch", "workers"),
+];
+
+/// The scope a token needs for an operation: the elevated one for the operations that change
+/// what teams may do or where they run, else the operation's capability group.
+pub fn required_scope(def: &OperationDef) -> &'static str {
+    ELEVATED_OPERATIONS
+        .iter()
+        .find(|(name, _)| *name == def.name)
+        .map_or(def.capability.as_str(), |(_, scope)| scope)
+}
 
 /// The scope with this name.
 pub fn scope(name: &str) -> Option<&'static Scope> {
@@ -282,7 +324,6 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "template.save_team",
     "secret.list",
     "organization_key.list",
-    "organization_settings.update",
     "worker_login.list",
     "worker_login.notice",
     "budget.archive",
@@ -341,6 +382,7 @@ pub const TOKENS_NEVER_CALL: &[&str] = &[
     "secret.set",
     "organization_key.delete",
     "organization_key.set",
+    "organization_settings.update",
     "worker_login.acknowledge",
     "worker_login.choose",
     "worker_login.sign_in",
@@ -387,7 +429,7 @@ impl Grant {
                 )
             }));
         }
-        let needed = def.capability.as_str();
+        let needed = required_scope(def);
         let read = def.effect == Effect::Read;
         if scopes
             .iter()

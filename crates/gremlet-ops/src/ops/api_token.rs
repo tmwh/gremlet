@@ -304,6 +304,9 @@ pub struct ApiTokenScope {
     pub description: &'static str,
     /// Whether your role holds it now, so a token of yours may have it.
     pub allowed_by_role: bool,
+    /// Whether it changes what teams may do or where they run, so ticking it deserves a
+    /// second look.
+    pub elevated: bool,
 }
 
 /// Every scope a personal access token may hold.
@@ -323,7 +326,8 @@ impl Operation for ApiTokenScopesList {
         name: "api_token.scopes",
         summary: "List the scopes a personal access token may hold",
         description: "Lists every scope a personal access token may hold, each with what it \
-            lets a token call and whether your role holds it. api_token.create refuses a scope \
+            lets a token call, whether your role holds it, and whether it is elevated: one that \
+            changes what teams may do or where they run. api_token.create refuses a scope \
             your role does not hold, and every call a token makes is still checked against your \
             role at that time.",
         http: HttpBinding::get("/v1/api-tokens/scopes"),
@@ -346,6 +350,7 @@ impl Operation for ApiTokenScopesList {
                     name: scope.name,
                     description: scope.description,
                     allowed_by_role: scope.allowed_by_role(role),
+                    elevated: scope.elevated,
                 })
                 .collect(),
         })

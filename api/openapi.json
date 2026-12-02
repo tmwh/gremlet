@@ -751,6 +751,10 @@
             "description": "One line on what it lets a token call.",
             "type": "string"
           },
+          "elevated": {
+            "description": "Whether it changes what teams may do or where they run, so ticking it deserves a\nsecond look.",
+            "type": "boolean"
+          },
           "name": {
             "description": "The scope as `api_token.create` takes it, such as `read` or `teams.manage`.",
             "type": "string"
@@ -759,7 +763,8 @@
         "required": [
           "name",
           "description",
-          "allowed_by_role"
+          "allowed_by_role",
+          "elevated"
         ],
         "type": "object"
       },
@@ -19300,7 +19305,7 @@
     },
     "/v1/api-tokens/scopes": {
       "get": {
-        "description": "Lists every scope a personal access token may hold, each with what it lets a token call and whether your role holds it. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.",
+        "description": "Lists every scope a personal access token may hold, each with what it lets a token call, whether your role holds it, and whether it is elevated: one that changes what teams may do or where they run. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.",
         "operationId": "api_token_scopes",
         "parameters": [
           {
