@@ -29,7 +29,37 @@ pub struct ReceivedPush {
 pub struct FakePushService {
     addr: SocketAddr,
     received: Arc<Mutex<Vec<ReceivedPush>>>,
+    holding: Arc<Mutex<Held>>,
     task: tokio::task::JoinHandle<()>,
+}
+
+/// The pushes to a `hang` endpoint the fake still holds, and whether it answers any of them
+/// now. The fake's handler future is dropped when the client gives up, so a push leaves the
+/// count by itself when its sender stopped waiting.
+struct Held {
+    unanswered: usize,
+    released: tokio::sync::watch::Sender<bool>,
+}
+
+/// One push the fake holds: counted in while it is unanswered, and out when the handler
+/// finishes or the client gives up.
+struct HeldPush(Arc<Mutex<Held>>);
+
+impl Drop for HeldPush {
+    fn drop(&mut self) {
+        let mut held = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        held.unanswered = held.unanswered.saturating_sub(1);
+    }
+}
+
+/// What each request of the fake is served with.
+#[derive(Clone)]
+struct State_ {
+    received: Received,
+    holding: Arc<Mutex<Held>>,
 }
 
 impl Drop for FakePushService {
@@ -41,11 +71,12 @@ impl Drop for FakePushService {
 type Received = Arc<Mutex<Vec<ReceivedPush>>>;
 
 async fn push(
-    State(received): State<Received>,
+    State(state): State<State_>,
     Path(path): Path<String>,
     headers: HeaderMap,
     body: Bytes,
 ) -> StatusCode {
+    let State_ { received, holding } = state;
     received
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -55,7 +86,15 @@ async fn push(
             body: body.to_vec(),
         });
     if path.starts_with("hang") {
-        std::future::pending::<()>().await;
+        let mut released = {
+            let mut held = holding
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            held.unanswered += 1;
+            held.released.subscribe()
+        };
+        let _held = HeldPush(holding.clone());
+        let _ = released.wait_for(|open| *open).await;
     }
     if path.starts_with("fail") {
         StatusCode::INTERNAL_SERVER_ERROR
@@ -67,23 +106,31 @@ async fn push(
 }
 
 impl FakePushService {
-    /// Starts the fake on a loopback port. An endpoint whose path starts with `hang` never
-    /// answers, `fail` answers 500, `gone` answers 410, and any other answers 201.
+    /// Starts the fake on a loopback port. An endpoint whose path starts with `hang` holds its
+    /// push unanswered until the test releases it, `fail` answers 500, `gone` answers 410, and
+    /// any other answers 201.
     pub async fn start() -> Self {
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
             .await
             .expect("a port for the fake push service");
         let addr = listener.local_addr().expect("the fake's address");
         let received = Received::default();
-        let app = Router::new()
-            .route("/{path}", post(push))
-            .with_state(received.clone());
+        let holding = Arc::new(Mutex::new(Held {
+            unanswered: 0,
+            released: tokio::sync::watch::channel(false).0,
+        }));
+        let state = State_ {
+            received: received.clone(),
+            holding: holding.clone(),
+        };
+        let app = Router::new().route("/{path}", post(push)).with_state(state);
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
         });
         Self {
             addr,
             received,
+            holding,
             task,
         }
     }
@@ -91,6 +138,23 @@ impl FakePushService {
     /// The endpoint URL of a subscription at `path`.
     pub fn endpoint(&self, path: &str) -> String {
         format!("http://{}/{path}", self.addr)
+    }
+
+    /// How many pushes to a `hang` endpoint the fake holds unanswered now.
+    pub fn unanswered(&self) -> usize {
+        self.holding
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unanswered
+    }
+
+    /// Answers every push to a `hang` endpoint from now on, and those it still holds.
+    pub fn release(&self) {
+        let released = self
+            .holding
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _ = released.released.send(true);
     }
 
     /// Every push received so far, in order.

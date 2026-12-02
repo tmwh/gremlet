@@ -1097,12 +1097,13 @@ async fn us_21_2_an_ask_pushes_the_issue_to_the_subscribed_browser() {
 }
 
 /// A push service that fails or never answers cannot fail, slow, or roll back the operation
-/// whose notification it carries, nor hold up the orchestrator's pass.
+/// whose notification it carries, nor hold up the orchestrator's pass: the ask, the pass that
+/// pushes it, and the answer all finish while the fake still holds the hanging push unanswered,
+/// which the test releases only afterwards.
 #[tokio::test]
 async fn a_push_that_fails_or_hangs_never_blocks_what_raised_it() {
-    let timeout = Duration::from_secs(2);
     let Some(w) = world(PushSettings {
-        timeout,
+        timeout: Duration::from_secs(60),
         allow_private: true,
         ..PushSettings::default()
     })
@@ -1115,11 +1116,11 @@ async fn a_push_that_fails_or_hangs_never_blocks_what_raised_it() {
     let hanging = w
         .subscribe(&owner, &push.endpoint("hang"), &BrowserKeys::new())
         .await;
-    w.subscribe(&owner, &push.endpoint("fail"), &BrowserKeys::new())
+    let failing = w
+        .subscribe(&owner, &push.endpoint("fail"), &BrowserKeys::new())
         .await;
 
     let run = w.run("Set up the database").await;
-    let started = Instant::now();
     let ask = w
         .tool(
             &run,
@@ -1133,12 +1134,18 @@ async fn a_push_that_fails_or_hangs_never_blocks_what_raised_it() {
         (push.received().len() == 2).then_some(())
     })
     .await;
+    assert_eq!(
+        push.unanswered(),
+        1,
+        "the fake holds the push to the hanging subscription"
+    );
     w.ok("ask.answer", json!({ "id": ask["id"], "text": "Postgres" }))
         .await;
-    assert!(
-        started.elapsed() < timeout,
-        "the ask, the pass that pushed it, and the answer took {:?} while a push hangs",
-        started.elapsed()
+    assert_eq!(
+        push.unanswered(),
+        1,
+        "the ask, the pass that pushed it, and the answer finished while the fake still held \
+         the hanging push"
     );
     let open = w.ok("ask.list", json!({ "issue": run.issue })).await;
     assert_eq!(open["items"][0]["state"], "answered");
@@ -1146,19 +1153,59 @@ async fn a_push_that_fails_or_hangs_never_blocks_what_raised_it() {
     assert_eq!(kinds(&inbox), ["ask"]);
     assert!(inbox[0]["resolved_at"].is_string());
 
-    let subscriptions = eventually("the hanging push timed out", async || {
+    push.release();
+    let subscriptions = eventually("the pushes are recorded", async || {
         let subscriptions = w.subscriptions(&owner).await;
-        subscriptions
-            .iter()
-            .all(|subscription| subscription["failed_count"] == 1)
+        let count = |id: &serde_json::Value| {
+            subscriptions
+                .iter()
+                .find(|subscription| &subscription["id"] == id)
+                .map(|subscription| subscription["failed_count"].clone())
+        };
+        ((count(&json!(failing)) == Some(json!(1))) && (count(&json!(hanging)) == Some(json!(0))))
             .then_some(subscriptions)
     })
     .await;
-    assert!(
-        subscriptions
+    assert_eq!(subscriptions.len(), 2, "neither subscription was dropped");
+    w.test.drop().await;
+}
+
+/// A push service that never answers fails its send at the timeout, and the failure is
+/// recorded on the subscription.
+#[tokio::test]
+async fn a_push_that_never_answers_is_recorded_as_failed() {
+    let Some(w) = world(PushSettings {
+        timeout: Duration::from_secs(2),
+        allow_private: true,
+        ..PushSettings::default()
+    })
+    .await
+    else {
+        return;
+    };
+    let push = FakePushService::start().await;
+    let owner = w.org.principal.clone();
+    let hanging = w
+        .subscribe(&owner, &push.endpoint("hang"), &BrowserKeys::new())
+        .await;
+    let run = w.run("Set up the database").await;
+    w.tool(
+        &run,
+        "q-1",
+        "ask_question",
+        json!({ "prompt": "Which database?" }),
+    )
+    .await;
+    w.orchestrate().await;
+    eventually("the hanging push timed out", async || {
+        w.subscriptions(&owner)
+            .await
             .iter()
-            .any(|subscription| subscription["id"] == json!(hanging))
-    );
+            .find(|subscription| subscription["id"] == json!(hanging))
+            .is_some_and(|subscription| subscription["failed_count"] == 1)
+            .then_some(())
+    })
+    .await;
     w.test.drop().await;
 }
 

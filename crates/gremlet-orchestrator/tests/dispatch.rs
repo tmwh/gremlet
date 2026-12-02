@@ -213,8 +213,24 @@ async fn several_dispatchers_start_one_run_per_team_and_per_issue() {
             "a dispatcher process failed"
         );
     }
-    // Whatever arrived at the very end is finished by one more dispatcher.
-    dispatch_for(test.platform.clone(), org.id, Duration::from_millis(1500)).await;
+    // Dispatch until every team's queue is empty: whatever was queued is run, however long the
+    // machine takes. The deadline only reports a dispatcher that leaves work ready.
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let mut idle = true;
+        for team in &teams {
+            let queue = call("team.queue", json!({ "team_id": team })).await;
+            idle &= queue["state"] == "idle";
+        }
+        if idle {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "every queued issue was run: a dispatcher left its team's queue ready"
+        );
+        dispatch_for(test.platform.clone(), org.id, Duration::from_millis(250)).await;
+    }
 
     let mut by_team: BTreeMap<String, Vec<(OffsetDateTime, OffsetDateTime)>> = BTreeMap::new();
     let mut processes = BTreeSet::new();
