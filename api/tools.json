@@ -5378,6 +5378,202 @@
       "summary": "List your web push subscriptions"
     },
     {
+      "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a whole.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A move, by its identifier.",
+        "properties": {
+          "relocation_id": {
+            "description": "The move.",
+            "examples": [
+              "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rel_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relocation_id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "relocation.cancel",
+      "operationId": "relocation_cancel",
+      "path": "/v1/relocations/{relocation_id}/cancel",
+      "summary": "Cancel a move to another worker"
+    },
+    {
+      "description": "Returns a move: where it is (waiting for a credential, fetching on the target, cutting over, done, failed, or cancelled), what it waits for or why it failed, what the platform's copies lack when a worker was away, and each issue's checkpoint, its stopped run, when the target restored it, and whether its source still holds a copy. A source keeps its copy until the target has restored the issue, or for 7 days after the cut-over.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "A move, by its identifier.",
+        "properties": {
+          "relocation_id": {
+            "description": "The move.",
+            "examples": [
+              "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^rel_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relocation_id"
+        ],
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "relocation.get",
+      "operationId": "relocation_get",
+      "path": "/v1/relocations/{relocation_id}",
+      "summary": "Get a move to another worker"
+    },
+    {
+      "description": "Lists the moves of a team, or the moves that took an issue (its own and its team's), newest first.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Whose moves to list. Name a team or an issue.",
+        "properties": {
+          "issue": {
+            "description": "The moves that took this issue, an id or a key: its own, and its team's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "At most this many, newest first; 50 by default, at most 200.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "The team's moves, and its issues' moves.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "relocation.list",
+      "operationId": "relocation_list",
+      "path": "/v1/relocations",
+      "summary": "List the moves of a team or an issue"
+    },
+    {
+      "description": "Says what moving a team (every open issue of it) or one issue to a worker or a pool would do now, and every cause that keeps it from going ahead, each with the action that clears it: the target lacks a credential for the team's harness, does not offer the harness, is away, or is not a worker the placement rules let the team use; a checkout is in the middle of a merge or rebase; the checkout on the source is shared with work that does not move. Lists each issue's worker, run, session, and checkpoint, what the target holds of the repositories, and what travels and what stays behind. Changes nothing.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "What moves, and where to. Name a team or an issue, and a worker or a pool.",
+        "properties": {
+          "issue": {
+            "description": "Move one issue, an id or a key: its later runs go to the target, whatever its team's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "The pool to move to; the placement rules choose a worker of it for each run.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "description": "The worker to move to.",
+            "examples": [
+              "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wkr_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "Move the team: every open issue of it, and its later runs.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "relocation.preflight",
+      "operationId": "relocation_preflight",
+      "path": "/v1/relocations/preflight",
+      "summary": "Check a move of a team or an issue to another worker"
+    },
+    {
+      "description": "Moves a team (every open issue of it, and its later runs) or one issue to a worker or a pool. Refused with the cause, as relocation.preflight names it, unless the only cause is a missing credential on the target: then the move waits, with a manual-step ask to whoever can sign the target in or set the organization's key, and goes on by itself once a credential is there. The target then fetches the repositories while the issues keep running where they are. At the cut-over a hold stops the runs, each issue's workspace is checkpointed on its worker (or taken from its last checkpoint when its worker is away), and the target is set; the stopped runs resume on the target, restoring their sessions and workspaces. relocation.get follows it. One move at a time per team.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "What moves, and where to. Name a team or an issue, and a worker or a pool.",
+        "properties": {
+          "issue": {
+            "description": "Move one issue, an id or a key: its later runs go to the target, whatever its team's.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_pool": {
+            "description": "The pool to move to; the placement rules choose a worker of it for each run.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_worker_id": {
+            "description": "The worker to move to.",
+            "examples": [
+              "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wkr_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "Move the team: every open issue of it, and its later runs.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "relocation.start",
+      "operationId": "relocation_start",
+      "path": "/v1/relocations",
+      "summary": "Move a team or an issue to another worker"
+    },
+    {
       "description": "Archives a rule: it reaches no agent from the next compilation, and its versions stay. Writing its key again or rolling it back restores it. Archiving an archived rule changes nothing. Allowed to whoever may edit the rule; a team's call is a proposal that runs once the issue's responsible member approves it.",
       "inputSchema": {
         "additionalProperties": false,
@@ -41308,6 +41504,13 @@
                   ],
                   "pattern": "^iss_[0-9a-f]{32}$",
                   "type": "string"
+                },
+                "notice": {
+                  "description": "What the move cannot know about the issue's workspace and what it does about it, in\nplain words; null when nothing.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "run_id": {
                   "description": "Its run that the move would stop; null when none is under way.",

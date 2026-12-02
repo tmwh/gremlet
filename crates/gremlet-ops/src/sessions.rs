@@ -22,8 +22,9 @@ pub const MAX_CHUNKS: usize = 65_536;
 /// The largest encoded manifest the platform stores.
 pub const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 
-/// The git operation stored for a checkpoint from a worker that negotiated protocol 1.0, which
-/// does not report one: whether a checkout was in the middle of one is unknown (section 6.6).
+/// The git operation stored for a checkpoint from a worker whose current connection negotiated
+/// protocol 1.0, or recorded no minor, which counts as 1.0: such a worker does not report one,
+/// so whether a checkout was in the middle of one is unknown (section 6.6).
 pub const UNKNOWN_GIT_OPERATION: &str = "unknown";
 
 /// Why a worker's manifest or checkpoint was not stored, or a download was refused.
@@ -429,8 +430,11 @@ impl SessionService {
                     "the base checkpoint is not stored for this workspace",
                 ))?;
         }
+        // A checkpoint arrives over HTTP, on whichever gateway replica the request reaches, so the
+        // minor comes from the worker row, where the gateway records it with the connection id,
+        // and not from one replica's live connection; a missing minor counts as 1.0.
         let git_operation = match checkpoint.git_operation.as_deref() {
-            None if tenant.worker_protocol_minor(worker_id).await? == Some(0) => {
+            None if tenant.worker_protocol_minor(worker_id).await?.unwrap_or(0) < 1 => {
                 Some(UNKNOWN_GIT_OPERATION)
             }
             named => named,

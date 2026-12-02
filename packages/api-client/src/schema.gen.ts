@@ -6610,6 +6610,11 @@ export interface components {
             checkpoint?: components["schemas"]["PlannedCheckpoint"] | null;
             /** @description The issue. */
             issue_id: components["schemas"]["IssueId"];
+            /**
+             * @description What the move cannot know about the issue's workspace and what it does about it, in
+             *     plain words; null when nothing.
+             */
+            notice?: string | null;
             /** @description Its run that the move would stop; null when none is under way. */
             run_id?: components["schemas"]["RunId"] | null;
             /** @description Whether its session continues on the target. */

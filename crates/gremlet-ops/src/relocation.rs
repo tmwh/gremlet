@@ -183,6 +183,9 @@ pub struct PlannedIssue {
     /// The checkpoint it would move with if its worker were away now; null when its workspace
     /// was never checkpointed. A cut-over takes a fresh one from a connected source.
     pub checkpoint: Option<PlannedCheckpoint>,
+    /// What the move cannot know about the issue's workspace and what it does about it, in
+    /// plain words; null when nothing.
+    pub notice: Option<String>,
 }
 
 /// What a move would do, and what keeps it from going ahead.
@@ -496,12 +499,21 @@ pub(crate) async fn assess(
             }
             None => None,
         };
-        if let Some(operation) = checkpoint.as_ref().and_then(|c| c.git_operation.as_deref()) {
-            blocking.push(blocker(
+        let source_online = match source {
+            Some(id) => online(tenant, id).await?,
+            None => false,
+        };
+        let mut notice = None;
+        match checkpoint.as_ref().and_then(|c| c.git_operation.as_deref()) {
+            Some(UNKNOWN_GIT_OPERATION) if !source_online => {
+                notice = Some(GIT_STATE_UNKNOWN.to_owned());
+            }
+            Some(operation) => blocking.push(blocker(
                 RelocationCause::GitOperation,
                 Some(*issue),
                 git_operation_text(operation),
-            ));
+            )),
+            None => {}
         }
         if let (Some(source), Some(row)) = (source, source_row) {
             let shared = matches!(
@@ -525,13 +537,11 @@ pub(crate) async fn assess(
         planned.push(PlannedIssue {
             issue_id: IssueId::from_uuid(*issue),
             source_worker_id: source.map(WorkerId::from_uuid),
-            source_online: match source {
-                Some(id) => online(tenant, id).await?,
-                None => false,
-            },
+            source_online,
             run_id: run.map(|run| RunId::from_uuid(run.id)),
             session,
             checkpoint,
+            notice,
         });
     }
     if everything_there && moving.is_none() {
@@ -1010,8 +1020,16 @@ async fn advance(work: &mut Work, row: RelocationRow) -> Result<()> {
     }
 }
 
+/// What a move says of an issue whose last checkpoint came from a worker on protocol 1.0 while its
+/// source is away: it moves on that checkpoint, and the source keeps its copy the whole time.
+const GIT_STATE_UNKNOWN: &str = "Its last checkpoint came from a worker on protocol 1.0, which \
+    does not say whether a checkout was in the middle of a merge, rebase, cherry-pick or revert, \
+    and its source is away, so the state of git on the source is not known. It moves with that \
+    checkpoint, and the source keeps its copy for the full 7 days after the cut-over.";
+
 /// Why the git operation of an issue's last checkpoint keeps the issue from moving. A worker
-/// that speaks protocol 1.0 does not report one, and that is treated as one that blocks.
+/// that speaks protocol 1.0 does not report one; while the source is connected that is treated
+/// as one that blocks.
 fn git_operation_text(operation: &str) -> String {
     if operation == UNKNOWN_GIT_OPERATION {
         return "The worker that took the issue's last checkpoint speaks protocol 1.0, which does \
@@ -1286,7 +1304,22 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                 .and_then(|c| c.git_operation),
             None => None,
         };
-        match operation {
+        let unknown_and_away =
+            operation.as_deref() == Some(UNKNOWN_GIT_OPERATION) && !source_online;
+        if unknown_and_away {
+            tenant
+                .add_relocation_missing(
+                    row.id,
+                    &format!("{}: {GIT_STATE_UNKNOWN}", IssueId::from_uuid(ri.issue_id)),
+                )
+                .await
+                .map_err(internal)?;
+            tenant
+                .set_source_newer(row.id, ri.issue_id)
+                .await
+                .map_err(internal)?;
+        }
+        match operation.filter(|_| !unknown_and_away) {
             Some(operation) => {
                 tenant
                     .set_relocation_issue(

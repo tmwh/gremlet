@@ -1612,7 +1612,8 @@ async fn the_database_refuses_a_second_live_move_of_an_issue() {
 
 /// A worker that negotiated protocol 1.0 never reports whether a checkout is in the middle of a
 /// git operation, so its checkpoint's operation is unknown, not none, and keeps the issue from
-/// moving the way a named one does. The same checkpoint from a worker on 1.1 names nothing.
+/// moving off a connected source the way a named one does. A connection that recorded no minor
+/// counts as 1.0. The same checkpoint from a worker on 1.1 names nothing.
 #[tokio::test]
 async fn a_checkpoint_from_a_worker_on_protocol_1_0_keeps_its_issue_from_moving() {
     let Some(w) = world(None).await else {
@@ -1630,7 +1631,11 @@ async fn a_checkpoint_from_a_worker_on_protocol_1_0_keeps_its_issue_from_moving(
     let credential = db.credential(laptop.id).await.unwrap().unwrap();
     let sessions = w.test.platform.sessions().unwrap();
     let input = json!({ "issue": issue, "target_worker_id": server.id });
-    for (minor, operation) in [(0, Some("unknown")), (1, None)] {
+    for (minor, operation) in [
+        (Some(0), Some("unknown")),
+        (None, Some("unknown")),
+        (Some(1), None),
+    ] {
         db.connected(
             &credential,
             gremlet_core::worker::Connection {
@@ -1640,11 +1645,19 @@ async fn a_checkpoint_from_a_worker_on_protocol_1_0_keeps_its_issue_from_moving(
                 worker_version: "0.0.0".to_owned(),
                 availability: gremlet_core::model::WorkerAvailability::Accepting,
                 features: Vec::new(),
-                protocol_minor: minor,
+                protocol_minor: minor.unwrap_or(1),
             },
         )
         .await
         .unwrap();
+        if minor.is_none() {
+            w.sql(
+                "UPDATE worker SET protocol_minor = NULL WHERE id = $1",
+                laptop.id.uuid(),
+            )
+            .await;
+        }
+        let minor = minor.map_or_else(|| "none".to_owned(), |m| m.to_string());
         let stored = sessions
             .accept_checkpoint(
                 &credential,
@@ -1680,5 +1693,66 @@ async fn a_checkpoint_from_a_worker_on_protocol_1_0_keeps_its_issue_from_moving(
             assert!(causes(&plan).is_empty(), "{plan}");
         }
     }
+    w.test.drop().await;
+}
+
+/// A checkpoint from a worker on protocol 1.0 does not keep work from moving off a worker that is
+/// away, which is when moving matters most: the preflight says the state of git on the source is
+/// not known, the issue moves with that checkpoint, and the source keeps its copy the whole time.
+#[tokio::test]
+async fn work_whose_source_on_protocol_1_0_is_away_moves_on_its_last_checkpoint() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    w.test
+        .checkpoint_fixture(&w.org, issue.parse().unwrap(), laptop.id, Some("unknown"))
+        .await;
+    let server = w.worker("server", None).await;
+    let input = json!({ "team_id": team, "target_worker_id": server.id });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(
+        causes(&plan),
+        vec!["git_operation"],
+        "the source is connected: {plan}"
+    );
+
+    let credential = w
+        .test
+        .database()
+        .credential(laptop.id)
+        .await
+        .unwrap()
+        .unwrap();
+    w.test
+        .database()
+        .disconnected(&credential, laptop.connection, SystemTime::now())
+        .await
+        .unwrap();
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "{plan}");
+    assert!(
+        plan["issues"][0]["notice"]
+            .as_str()
+            .unwrap()
+            .contains("the state of git on the source is not known"),
+        "{plan}"
+    );
+    let id = w.ok("relocation.start", input).await["id"].clone();
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["issues"][0]["source_newer"], true, "{done}");
+    assert_eq!(done["issues"][0]["source_copy"], "kept", "{done}");
+    assert!(
+        done["missing"].as_str().unwrap().contains("not known"),
+        "{done}"
+    );
     w.test.drop().await;
 }

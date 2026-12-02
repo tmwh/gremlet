@@ -9629,6 +9629,13 @@
             "$ref": "#/components/schemas/IssueId",
             "description": "The issue."
           },
+          "notice": {
+            "description": "What the move cannot know about the issue's workspace and what it does about it, in\nplain words; null when nothing.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "run_id": {
             "anyOf": [
               {
