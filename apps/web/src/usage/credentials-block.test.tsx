@@ -45,7 +45,7 @@ const login = (id: string, worker: string, limits: unknown[] = []) => ({
   limits,
 });
 
-const worker = (id: string, name: string, owner: string) => ({
+const worker = (id: string, name: string, owner: string | null) => ({
   id,
   name,
   owner_member_id: owner,
@@ -60,13 +60,20 @@ function show(role: ApiSession["role"]) {
     if (url.pathname === "/v1/usage")
       return Response.json({
         group_by: "account",
-        items: [sum("acct_mine"), sum("acct_theirs"), sum("okey_1"), sum("acct_gone")],
+        items: [
+          sum("acct_mine"),
+          sum("acct_theirs"),
+          sum("okey_1"),
+          sum("acct_gone"),
+          sum("acct_shared"),
+        ],
       });
     if (url.pathname === "/v1/workers")
       return Response.json({
         items: [
           worker("wkr_mine", "my-mac", "mem_me"),
           worker("wkr_theirs", "their-box", "mem_you"),
+          worker("wkr_shared", "shared-box", null),
         ],
         next_cursor: null,
       });
@@ -90,6 +97,7 @@ function show(role: ApiSession["role"]) {
           },
         ]),
         login("acct_theirs", "wkr_theirs"),
+        login("acct_shared", "wkr_shared"),
       ];
       return Response.json({ items: only ? all.filter((entry) => entry.worker_id === only) : all });
     }
@@ -125,13 +133,17 @@ test("an owner sees every login and key that paid, a removed login, and each lim
   expect(screen.getAllByText("No limit reported").length).toBeGreaterThanOrEqual(2);
 });
 
-test("a member sees only the logins of workers they own, asks for no key, and never sees a removed login", async () => {
+test("a member sees the logins of their own and the shared workers, asks for no key, and the rest is one row", async () => {
   const reads = show("member");
   await screen.findByText(/Claude Code · Anthropic on my-mac/);
+  expect(screen.getByText(/Claude Code · Anthropic on shared-box/)).toBeTruthy();
   expect(screen.queryByText(/their-box/)).toBeNull();
   expect(screen.queryByText("OpenAI key for Codex CLI")).toBeNull();
   expect(screen.queryByText("A removed login")).toBeNull();
+  const other = screen.getByText("Other credentials").closest("[data-credential]") as HTMLElement;
+  expect(other.textContent).toContain("$4.50");
   expect(reads.some((read) => read.startsWith("/v1/organization/keys"))).toBe(false);
   expect(reads).toContain("/v1/workers/logins?worker_id=wkr_mine");
+  expect(reads).toContain("/v1/workers/logins?worker_id=wkr_shared");
   expect(reads).not.toContain("/v1/workers/logins");
 });

@@ -75,7 +75,7 @@ msgstr "{0, plural, one {responsible for # team} other {responsible for # teams}
 #. placeholder {0}: harnessNames[login.harness]
 #. placeholder {1}: providerNames[login.provider] ?? login.provider
 #. placeholder {2}: workerName(login.worker_id) ?? t`a worker`
-#: src/usage/credentials-block.tsx:150
+#: src/usage/credentials-block.tsx:168
 msgid "{0} · {1} on {2}"
 msgstr "{0} · {1} on {2}"
 
@@ -222,7 +222,7 @@ msgstr "{0} key · set on {on}."
 
 #. placeholder {0}: providerNames[key.provider] ?? key.provider
 #. placeholder {1}: harnessNames[key.harness]
-#: src/usage/credentials-block.tsx:152
+#: src/usage/credentials-block.tsx:170
 msgid "{0} key for {1}"
 msgstr "{0} key for {1}"
 
@@ -872,7 +872,7 @@ msgstr "A push shows the title and the issue. The text of a question, an error o
 msgid "A question, a secret or a step by hand"
 msgstr "A question, a secret or a step by hand"
 
-#: src/usage/credentials-block.tsx:165
+#: src/usage/credentials-block.tsx:185
 msgid "A removed login"
 msgstr "A removed login"
 
@@ -1005,7 +1005,7 @@ msgstr "A waiting team needs it"
 msgid "a week"
 msgstr "a week"
 
-#: src/usage/credentials-block.tsx:150
+#: src/usage/credentials-block.tsx:168
 msgid "a worker"
 msgstr "a worker"
 
@@ -2701,7 +2701,7 @@ msgstr "Could not load this worker."
 msgid "Could not load this worker's logins."
 msgstr "Could not load this worker's logins."
 
-#: src/usage/credentials-block.tsx:182
+#: src/usage/credentials-block.tsx:214
 #: src/usage/usage-page.tsx:52
 msgid "Could not load this."
 msgstr "Could not load this."
@@ -3001,8 +3001,8 @@ msgstr "Creating project…"
 msgid "Creating token…"
 msgstr "Creating token…"
 
-#: src/usage/credentials-block.tsx:169
-#: src/usage/credentials-block.tsx:171
+#: src/usage/credentials-block.tsx:198
+#: src/usage/credentials-block.tsx:200
 msgid "Credentials"
 msgstr "Credentials"
 
@@ -4578,7 +4578,7 @@ msgstr "Limit"
 msgid "Limited until {0}"
 msgstr "Limited until {0}"
 
-#: src/usage/credentials-block.tsx:196
+#: src/usage/credentials-block.tsx:228
 msgid "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
 msgstr "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
 
@@ -4755,7 +4755,7 @@ msgstr "Loading your push rules…"
 #: src/auth-page.tsx:62
 #: src/desktop/this-computer.tsx:172
 #: src/usage/budgets-block.tsx:270
-#: src/usage/credentials-block.tsx:186
+#: src/usage/credentials-block.tsx:218
 #: src/usage/prices-block.tsx:123
 #: src/usage/usage-page.tsx:56
 msgid "Loading…"
@@ -5166,7 +5166,7 @@ msgstr "No commit changes a file yet."
 msgid "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 msgstr "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 
-#: src/usage/credentials-block.tsx:190
+#: src/usage/credentials-block.tsx:222
 msgid "No credential paid for a run in this period."
 msgstr "No credential paid for a run in this period."
 
@@ -5225,8 +5225,8 @@ msgstr "No labels"
 msgid "No limit"
 msgstr "No limit"
 
-#: src/usage/credentials-block.tsx:93
-#: src/usage/credentials-block.tsx:97
+#: src/usage/credentials-block.tsx:111
+#: src/usage/credentials-block.tsx:115
 msgid "No limit reported"
 msgstr "No limit reported"
 
@@ -6041,6 +6041,10 @@ msgstr "Organization slug"
 #: src/surfaces.ts:51
 msgid "Organize the context and resources teams need to do their work."
 msgstr "Organize the context and resources teams need to do their work."
+
+#: src/usage/credentials-block.tsx:193
+msgid "Other credentials"
+msgstr "Other credentials"
 
 #: src/usage/prices-block.tsx:145
 msgid "Output"
@@ -8290,9 +8294,9 @@ msgstr "The login stays on this computer. New runs of {name} here use the organi
 msgid "The login stays on this computer. Nothing new can run {name} here until the organization has a key for it."
 msgstr "The login stays on this computer. Nothing new can run {name} here until the organization has a key for it."
 
-#: src/usage/credentials-block.tsx:177
-msgid "The logins of your own workers that paid for runs in this period."
-msgstr "The logins of your own workers that paid for runs in this period."
+#: src/usage/credentials-block.tsx:206
+msgid "The logins of your own workers and the organization’s shared workers that paid for runs in this period, and everything else together."
+msgstr "The logins of your own workers and the organization’s shared workers that paid for runs in this period, and everything else together."
 
 #: src/company/staffing/hire-card.tsx:196
 #: src/company/staffing/hire-card.tsx:295
@@ -8536,7 +8540,7 @@ msgstr "The worker has reached its workspace limit."
 msgid "The worker is short on disk space."
 msgstr "The worker is short on disk space."
 
-#: src/usage/credentials-block.tsx:175
+#: src/usage/credentials-block.tsx:204
 msgid "The worker logins and organization keys that paid for runs in this period."
 msgstr "The worker logins and organization keys that paid for runs in this period."
 

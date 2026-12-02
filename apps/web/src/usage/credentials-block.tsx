@@ -70,6 +70,24 @@ function LimitBar({ limit }: { limit: Window }) {
   );
 }
 
+const addSums = (a: UsageSum, b: UsageSum): UsageSum => ({
+  ...a,
+  records: a.records + b.records,
+  input_tokens: a.input_tokens + b.input_tokens,
+  output_tokens: a.output_tokens + b.output_tokens,
+  cached_input_tokens: a.cached_input_tokens + b.cached_input_tokens,
+  duration_ms: a.duration_ms + b.duration_ms,
+  unpriced_records: a.unpriced_records + b.unpriced_records,
+  cost_reported:
+    a.cost_reported === null && b.cost_reported === null
+      ? null
+      : (a.cost_reported ?? 0) + (b.cost_reported ?? 0),
+  cost_estimated:
+    a.cost_estimated === null && b.cost_estimated === null
+      ? null
+      : (a.cost_estimated ?? 0) + (b.cost_estimated ?? 0),
+});
+
 function CredentialRow({
   sum,
   name,
@@ -118,7 +136,7 @@ export function CredentialsBlock({ from }: { from: string }) {
   const keys = useOrganizationKeys(admin);
   const allLogins = useAllWorkerLogins(admin);
   const ownWorkerIds = (workers.data ?? [])
-    .filter((worker) => worker.owner_member_id === session?.memberId)
+    .filter((worker) => !worker.owner_member_id || worker.owner_member_id === session?.memberId)
     .map((worker) => worker.id);
   const ownLogins = useQuery({
     queryKey: company.key("worker-logins", "own", ownWorkerIds),
@@ -151,19 +169,30 @@ export function CredentialsBlock({ from }: { from: string }) {
   const keyName = (key: OrganizationKey) =>
     t`${providerNames[key.provider] ?? key.provider} key for ${harnessNames[key.harness]}`;
 
-  const rows = (usage.data ?? []).flatMap((sum) => {
+  const named: React.ReactNode[] = [];
+  let others: UsageSum | undefined;
+  for (const sum of usage.data ?? []) {
     const id = sum.key ?? "";
     const login = logins.data?.find((entry) => entry.id === id);
     const key = keys.data?.find((entry) => entry.id === id);
-    if (login) {
-      if (!admin && !ownWorkers.has(login.worker_id)) return [];
-      return [<CredentialRow key={id} sum={sum} name={loginName(login)} limits={login.limits} />];
+    if (login && (admin || ownWorkers.has(login.worker_id))) {
+      named.push(
+        <CredentialRow key={id} sum={sum} name={loginName(login)} limits={login.limits} />,
+      );
+    } else if (key && admin) {
+      named.push(<CredentialRow key={id} sum={sum} name={keyName(key)} limits={null} />);
+    } else if (admin && id) {
+      named.push(<CredentialRow key={id} sum={sum} name={t`A removed login`} limits={null} />);
+    } else {
+      others = others ? addSums(others, sum) : { ...sum, key: null };
     }
-    if (!admin) return [];
-    if (key) return [<CredentialRow key={id} sum={sum} name={keyName(key)} limits={null} />];
-    if (!id) return [];
-    return [<CredentialRow key={id} sum={sum} name={t`A removed login`} limits={null} />];
-  });
+  }
+  const rows = others
+    ? [
+        ...named,
+        <CredentialRow key="other" sum={others} name={t`Other credentials`} limits={null} />,
+      ]
+    : named;
 
   return (
     <section aria-label={t`Credentials`} className="space-y-2" data-usage-credentials>
@@ -174,7 +203,10 @@ export function CredentialsBlock({ from }: { from: string }) {
         {admin ? (
           <Trans>The worker logins and organization keys that paid for runs in this period.</Trans>
         ) : (
-          <Trans>The logins of your own workers that paid for runs in this period.</Trans>
+          <Trans>
+            The logins of your own workers and the organization’s shared workers that paid for runs
+            in this period, and everything else together.
+          </Trans>
         )}
       </p>
       {failed ? (
