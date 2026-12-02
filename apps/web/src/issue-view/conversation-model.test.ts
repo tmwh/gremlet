@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { buildConversation, type Comment, isUnread, stepTarget } from "./conversation-model";
+import {
+  buildConversation,
+  type Comment,
+  filterSession,
+  isUnread,
+  stepTarget,
+  wholeSession,
+} from "./conversation-model";
 import type { TranscriptEvent } from "./transcript-feed";
 
 let seq = 0;
@@ -312,4 +319,45 @@ test("US-20.4 each run counts the compactions that happened in it", () => {
     hasTeam: true,
   }).filter((entry) => entry.type === "run");
   expect(runs.map((run) => run.compactions)).toEqual([2, 1, 0]);
+});
+
+test("US-13.3 the full session of one agent keeps its runs, messages, steps and compactions across runs", () => {
+  seq = 0;
+  const entries = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: ["comment"] }),
+      event("message", 2, { text: "lead speaks", final: false }, "m1"),
+      {
+        ...event("tool.call", 3, { name: "shell", input: { command: "ls" } }, "t1"),
+        agent: "sga_scout",
+      },
+      { ...event("tool.result", 4, { output: "a.ts", status: "ok" }, "t1"), agent: "sga_scout" },
+      event("tool.call", 5, { name: "read", input: { path: "b.ts" } }, "t2"),
+      event("tool.result", 6, { output: "b", status: "ok" }, "t2"),
+      { ...event("message", 7, { text: "scout reports", final: true }, "m2"), agent: "sga_scout" },
+      event("notice", 8, { level: "info", code: "x", text: "a notice" }),
+      event("run.started", 9, { inputs: ["comment"] }, "", "run_2"),
+      { ...event("compaction", 10, { trigger: "auto" }, "", "run_2"), agent: "sga_scout" },
+    ],
+    comments: [comment("c1", 5, "steer", "delivered")],
+    live: [],
+    hasTeam: true,
+  });
+  const scout = (agent: string | null) => agent === "sga_scout";
+  const session = filterSession(entries, { ...wholeSession, agent: "sga_scout" }, scout);
+  expect(session.map((entry) => entry.type)).toEqual([
+    "run",
+    "work",
+    "message",
+    "run",
+    "compaction",
+  ]);
+  const work = session.find((entry) => entry.type === "work");
+  expect(work?.type === "work" && work.steps.map((step) => step.target)).toEqual(["ls"]);
+  expect(filterSession(entries, wholeSession, scout)).toEqual(entries);
+  expect(
+    filterSession(entries, { ...wholeSession, steps: false }, scout).some(
+      (entry) => entry.type === "work",
+    ),
+  ).toBe(false);
 });

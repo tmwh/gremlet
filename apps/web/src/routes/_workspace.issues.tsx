@@ -7,7 +7,7 @@ export const Route = createFileRoute("/_workspace/issues")({
     ...(typeof search.issue === "string" && search.issue.trim()
       ? { issue: search.issue.trim() }
       : {}),
-    ...(search.pane === "terminal" ? { pane: "terminal" as const } : {}),
+    ...(search.pane === "terminal" || search.pane === "session" ? { pane: search.pane } : {}),
   }),
   component: IssuesRoute,
 });

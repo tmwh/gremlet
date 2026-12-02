@@ -59,6 +59,7 @@ export type Entry =
   | {
       type: "compaction";
       id: string;
+      agent: string | null;
       trigger: "auto" | "manual" | null;
       tokensBefore: number | null;
       tokensAfter: number | null;
@@ -365,6 +366,7 @@ export function buildConversation({
         entries.push({
           type: "compaction",
           id: `event-${event.seq}`,
+          agent: event.agent ?? null,
           trigger:
             payload.trigger === "auto" || payload.trigger === "manual" ? payload.trigger : null,
           tokensBefore: count(payload.tokens_before),
@@ -414,4 +416,31 @@ export function buildConversation({
     }
   }
   return entries;
+}
+
+export type SessionFilter = {
+  agent?: string;
+  steps: boolean;
+  reasoning: boolean;
+  output: boolean;
+};
+
+export const wholeSession: SessionFilter = { steps: true, reasoning: false, output: false };
+
+export function filterSession(
+  entries: Entry[],
+  filter: SessionFilter,
+  isAgent: (agent: string | null) => boolean,
+): Entry[] {
+  return entries.flatMap((entry): Entry[] => {
+    if (entry.type === "work") {
+      if (!filter.steps) return [];
+      if (!filter.agent) return [entry];
+      const steps = entry.steps.filter((step) => isAgent(step.agent));
+      return steps.length ? [{ ...entry, steps }] : [];
+    }
+    if (!filter.agent || entry.type === "run") return [entry];
+    if (entry.type === "comment" || entry.type === "notice") return [];
+    return isAgent(entry.agent) ? [entry] : [];
+  });
 }

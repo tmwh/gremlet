@@ -2800,6 +2800,65 @@ acceptance(
 );
 
 acceptance(
+  "US-20.4",
+  "a compaction is recorded with the sizes the harness reported, raises the run's count, and shows in the lead's full session",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(120_000);
+    const api = await platform.setup();
+    const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Fill the context",
+        steps: [
+          { do: "say", text: "before-compaction-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 3" } },
+          { do: "compact" },
+          { do: "say", text: "after-compaction-mark" },
+        ],
+      },
+    ]);
+    const issue = await createIssue(api, { title: "Fill the context", assignee_team_id: team.id });
+    const session = () => api(`/v1/issues/${issue.id}/session`);
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+    const log = page.getByRole("log", { name: "Conversation" });
+    await expect(log.getByText("before-compaction-mark", { exact: true })).toBeVisible({
+      timeout: 60_000,
+    });
+    expect((await session()).runs[0].compactions).toBe(0);
+    await expect(log.locator("[data-run-compactions]")).toHaveCount(0);
+
+    await expect(log.getByText("after-compaction-mark", { exact: true })).toBeVisible({
+      timeout: 60_000,
+    });
+    const { items } = await api(`/v1/issues/${issue.id}/transcript?limit=200`);
+    const recorded = items.filter((event) => event.kind === "compaction");
+    expect(recorded).toHaveLength(1);
+    const { tokens_before: before, tokens_after: after } = recorded[0].payload;
+    expect(before).toBeGreaterThan(after);
+    expect(after).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => (await session()).runs[0].compactions).toBe(1);
+    await expect(log.locator("[data-run-compactions]")).toHaveText("1 compaction");
+
+    await page.getByRole("button", { name: "Session", exact: true }).click();
+    const pane = page.getByRole("complementary", { name: "Issue context" });
+    await pane.getByRole("button", { name: "1 compaction" }).click();
+    await expect(pane.getByRole("radio", { name: /Rivet/ })).toBeChecked();
+    const line = log.locator("[data-compaction]");
+    await expect(line).toHaveCount(1);
+    await expect(line).toContainText("The conversation was compacted");
+    const sizes = new Intl.NumberFormat("en");
+    await expect(line).toContainText(`${sizes.format(before)} → ${sizes.format(after)} tokens`);
+    const top = async (locator) => (await locator.boundingBox()).y;
+    expect(await top(log.getByText("before-compaction-mark", { exact: true }))).toBeLessThan(
+      await top(line),
+    );
+    expect(await top(line)).toBeLessThan(
+      await top(log.getByText("after-compaction-mark", { exact: true })),
+    );
+  },
+);
+
+acceptance(
   "US-20.6",
   "a team's compaction threshold is set on its page, refused below the minimum, and cleared back to the harness's own",
   async ({ page, platform }) => {

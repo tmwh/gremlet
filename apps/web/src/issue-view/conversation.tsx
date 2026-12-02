@@ -25,7 +25,14 @@ import { ApiSessionContext } from "../api-session";
 import { Gremlin } from "../company/teams/gremlin";
 import { isInlineImage } from "./attachment-type";
 import { CompactionLine } from "./compaction-line";
-import type { Comment, Entry, RunEntry, Step } from "./conversation-model";
+import {
+  type Comment,
+  type Entry,
+  type RunEntry,
+  type SessionFilter,
+  type Step,
+  wholeSession,
+} from "./conversation-model";
 import { ChangeCounts, FileDiff } from "./diff-view";
 import { type Attachment, useAttachmentContent } from "./queries";
 
@@ -78,12 +85,14 @@ export function Conversation({
   attachments,
   names,
   live,
+  filter = wholeSession,
 }: {
   entries: Entry[];
   opening: ReactNode;
   attachments: Map<string, Attachment[]>;
   names: Names;
   live: boolean;
+  filter?: SessionFilter;
 }) {
   const { t } = useLingui();
   const scroller = useRef<HTMLDivElement>(null);
@@ -126,7 +135,13 @@ export function Conversation({
           opening
         )}
         {entries.slice(hidden).map((entry) => (
-          <EntryView key={entry.id} entry={entry} names={names} attachments={attachments} />
+          <EntryView
+            key={entry.id}
+            entry={entry}
+            names={names}
+            attachments={attachments}
+            filter={filter}
+          />
         ))}
       </div>
       {!stick && (
@@ -152,10 +167,12 @@ function EntryView({
   entry,
   names,
   attachments,
+  filter,
 }: {
   entry: Entry;
   names: Names;
   attachments: Map<string, Attachment[]>;
+  filter: SessionFilter;
 }) {
   switch (entry.type) {
     case "run":
@@ -163,7 +180,7 @@ function EntryView({
     case "message":
       return <AgentMessage entry={entry} names={names} />;
     case "work":
-      return <Work entry={entry} names={names} />;
+      return <Work entry={entry} names={names} filter={filter} />;
     case "comment":
       return (
         <PersonMessage
@@ -306,9 +323,17 @@ function AgentMessage({
   );
 }
 
-function Work({ entry, names }: { entry: Extract<Entry, { type: "work" }>; names: Names }) {
+function Work({
+  entry,
+  names,
+  filter,
+}: {
+  entry: Extract<Entry, { type: "work" }>;
+  names: Names;
+  filter: SessionFilter;
+}) {
   const [open, setOpen] = useState<boolean>();
-  const expanded = open ?? entry.live;
+  const expanded = open ?? (entry.live || filter.reasoning || filter.output);
   const count = entry.steps.length;
   const took = duration(Date.parse(entry.endedAt) - Date.parse(entry.startedAt));
   return (
@@ -336,7 +361,7 @@ function Work({ entry, names }: { entry: Extract<Entry, { type: "work" }>; names
       {expanded && (
         <ol className="space-y-1 px-3 pb-3">
           {entry.steps.map((step) => (
-            <StepRow key={step.id} step={step} names={names} />
+            <StepRow key={step.id} step={step} names={names} filter={filter} />
           ))}
         </ol>
       )}
@@ -344,7 +369,7 @@ function Work({ entry, names }: { entry: Extract<Entry, { type: "work" }>; names
   );
 }
 
-function StepRow({ step, names }: { step: Step; names: Names }) {
+function StepRow({ step, names, filter }: { step: Step; names: Names; filter: SessionFilter }) {
   const { t } = useLingui();
   const agent = step.agent ? names.agent(step.agent) : null;
   const running = step.status === "running";
@@ -432,13 +457,16 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
         {body}
       </li>
     );
+  const full = step.kind === "reasoning" ? filter.reasoning : filter.output;
   return (
     <li className="text-sm" data-step-status={step.status}>
-      <details>
+      <details open={full}>
         <summary className="flex cursor-pointer list-none items-start gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring">
           {body}
         </summary>
-        <pre className="mt-1 ms-6 max-h-64 overflow-auto rounded-md bg-background p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+        <pre
+          className={`mt-1 ms-6 overflow-auto rounded-md bg-background p-2 font-mono text-xs whitespace-pre-wrap wrap-anywhere ${filter.output ? "" : "max-h-64"}`}
+        >
           {step.text}
         </pre>
       </details>

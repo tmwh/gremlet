@@ -4,7 +4,7 @@ import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Info, SquareTerminal, WifiOff, X } from "lucide-react";
+import { CircleAlert, Info, ListTree, SquareTerminal, WifiOff, X } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { useTeam } from "../company/queries";
@@ -16,7 +16,14 @@ import { changedFileCount } from "./changes-model";
 import { ChangesView } from "./changes-view";
 import { Composer, PendingStrip, StatusLine } from "./composer";
 import { Conversation, type Names, PersonMessage } from "./conversation";
-import { buildConversation, type Comment, isUnread } from "./conversation-model";
+import {
+  buildConversation,
+  type Comment,
+  filterSession,
+  isUnread,
+  type SessionFilter,
+  wholeSession,
+} from "./conversation-model";
 import { awaitingReview, DeliverablesView } from "./deliverables-view";
 import { DocumentView } from "./document-view";
 import { LeftoverOffer } from "./leftover-offer";
@@ -42,11 +49,12 @@ import {
 } from "./queries";
 import { Requests, requestElementId } from "./request-cards";
 import { requestId, requestNote, useOpenRequests } from "./requests";
+import { SessionPanel } from "./session-panel";
 import { runStatus } from "./status";
 import { sentence, terminalAccess } from "./terminal-access";
 import { TerminalPanel } from "./terminal-panel";
 
-export type IssuePane = "terminal";
+export type IssuePane = "terminal" | "session";
 
 export function IssueView({
   issue,
@@ -97,6 +105,7 @@ export function IssueView({
   const waitingForReview = awaitingReview(deliverables.data ?? []).length;
   const [changesRun, setChangesRun] = useState<string>();
   const changes = useIssueChanges(issue.id, changesRun);
+  const [filter, setFilter] = useState<SessionFilter>(wholeSession);
   const loadDiff = useChangeDiff(issue.id);
   const loadDocument = useChangeDocument(issue.id);
   const changeCount = changedFileCount(changes.data);
@@ -154,6 +163,13 @@ export function IssueView({
     },
   };
   const leadName = lead?.name ?? t`The team`;
+  const isAgent = (selected: string) => (agent: string | null) =>
+    agent === selected ||
+    (sessionAgents.get(selected)?.kind === "lead" && (!agent || agent === "lead"));
+  const shown = filterSession(entries, filter, isAgent(filter.agent ?? ""));
+  const leadAgent = (issueSession?.sessions ?? [])
+    .flatMap((entry) => entry.agents)
+    .findLast((agent) => agent.kind === "lead");
 
   const byComment = new Map<string, Attachment[]>();
   const onIssue: Attachment[] = [];
@@ -208,14 +224,23 @@ export function IssueView({
       : workspaceWorker && workspaceWorker.status !== "online"
         ? t`${workspaceWorker.name} is not connected. A terminal opens once it is back.`
         : undefined;
-  const paneOpen = Boolean(access) && pane === "terminal";
+  const hasPane = Boolean(onPane) && !embedded;
+  const paneTab = pane === "terminal" && access ? "terminal" : "session";
+  const paneOpen = hasPane && (pane === "session" || (pane === "terminal" && Boolean(access)));
   const [paneMounted, setPaneMounted] = useState(paneOpen);
   if (paneOpen && !paneMounted) setPaneMounted(true);
   const togglePane = useEffectEvent((event: KeyboardEvent) => {
     if (!access || !onPane || event.key !== "\\" || !(event.metaKey || event.ctrlKey)) return;
     event.preventDefault();
-    onPane(paneOpen ? undefined : "terminal");
+    onPane(paneOpen && paneTab === "terminal" ? undefined : "terminal");
   });
+  const showCompactions = () => {
+    setFilter({ ...filter, agent: leadAgent?.id });
+    if (!window.matchMedia("(min-width: 80rem)").matches) onPane?.(undefined);
+    requestAnimationFrame(() =>
+      document.querySelector("[data-compaction]")?.scrollIntoView({ block: "center" }),
+    );
+  };
   useEffect(() => {
     document.addEventListener("keydown", togglePane);
     return () => document.removeEventListener("keydown", togglePane);
@@ -318,14 +343,25 @@ export function IssueView({
               </Button>
             ))}
           </div>
+          {hasPane && onPane && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={paneOpen && paneTab === "session"}
+              onClick={() => onPane(paneOpen && paneTab === "session" ? undefined : "session")}
+            >
+              <ListTree aria-hidden />
+              <Trans>Session</Trans>
+            </Button>
+          )}
           {access && onPane && (
             <Button
               variant="ghost"
               size="sm"
-              aria-pressed={paneOpen}
+              aria-pressed={paneOpen && paneTab === "terminal"}
               aria-keyshortcuts="Meta+Backslash"
               title={t`Show or hide the terminal (⌘\\)`}
-              onClick={() => onPane(paneOpen ? undefined : "terminal")}
+              onClick={() => onPane(paneOpen && paneTab === "terminal" ? undefined : "terminal")}
             >
               <SquareTerminal aria-hidden />
               <Trans>Terminal</Trans>
@@ -453,11 +489,12 @@ export function IssueView({
         </p>
       ) : (
         <Conversation
-          entries={entries}
+          entries={shown}
           opening={opening}
           attachments={byComment}
           names={names}
           live={running}
+          filter={filter}
         />
       )}
       <Requests
@@ -522,7 +559,7 @@ export function IssueView({
       </div>
     </Card>
   );
-  if (!access || !onPane || !paneMounted) return view;
+  if (!hasPane || !onPane || !paneMounted) return view;
   return (
     <div
       className={
@@ -535,12 +572,17 @@ export function IssueView({
         hidden={!paneOpen}
         className="min-w-0 border bg-card p-4 max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-40 max-xl:w-full max-xl:max-w-md max-xl:overflow-y-auto max-xl:shadow-xl max-[760px]:pb-24 xl:sticky xl:top-4 xl:rounded-xl"
       >
-        <Tabs value="terminal">
+        <Tabs value={paneTab} onValueChange={(value) => onPane(value as IssuePane)}>
           <div className="flex items-center justify-between gap-2">
             <TabsList variant="line">
-              <TabsTrigger value="terminal">
-                <Trans>Terminal</Trans>
+              <TabsTrigger value="session">
+                <Trans>Session</Trans>
               </TabsTrigger>
+              {access && (
+                <TabsTrigger value="terminal">
+                  <Trans>Terminal</Trans>
+                </TabsTrigger>
+              )}
             </TabsList>
             <Button
               variant="ghost"
@@ -551,15 +593,37 @@ export function IssueView({
               <X aria-hidden />
             </Button>
           </div>
-          <TabsContent value="terminal" keepMounted className="pt-2">
-            <TerminalPanel
-              issueId={issue.id}
-              issueKey={issue.key}
-              workerName={workspaceWorker?.name ?? workerName}
-              access={access}
-              unavailable={unavailable}
+          <TabsContent value="session" className="pt-2">
+            <SessionPanel
+              agents={(issueSession?.sessions ?? [])
+                .flatMap((entry) => entry.agents)
+                .map((agent) => ({ id: agent.id, ...names.agent(agent.id) }))}
+              entries={entries}
+              isAgent={isAgent}
+              filter={filter}
+              onFilter={setFilter}
+              tokens={entries.reduce(
+                (sum, entry) => sum + (entry.type === "run" ? entry.tokens : 0),
+                0,
+              )}
+              compactions={(issueSession?.runs ?? []).reduce(
+                (sum, run) => sum + run.compactions,
+                0,
+              )}
+              onShowCompactions={showCompactions}
             />
           </TabsContent>
+          {access && (
+            <TabsContent value="terminal" keepMounted className="pt-2">
+              <TerminalPanel
+                issueId={issue.id}
+                issueKey={issue.key}
+                workerName={workspaceWorker?.name ?? workerName}
+                access={access}
+                unavailable={unavailable}
+              />
+            </TabsContent>
+          )}
         </Tabs>
       </aside>
     </div>
