@@ -853,6 +853,7 @@ a.drv-row:hover { background: var(--muted); }
 .mv-b { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .mv-b:last-child { border-bottom: 0; }
 .mv-b > .status { margin-top: 2px; }
+.mv-b > span { overflow-wrap: anywhere; }
 .mv-b .d { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted-foreground); }
 .mv-i { display: grid; gap: 2px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .mv-i:last-child { border-bottom: 0; }
@@ -860,6 +861,7 @@ a.drv-row:hover { background: var(--muted); }
 .mv-i .key, .mv-r .key { flex: none; white-space: nowrap; }
 .mv-sub { grid-column: 2 / -1; display: grid; gap: 4px; padding-top: 4px; }
 .mv-r { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12.5px; }
+.mv-r .d { grid-column: 3; color: var(--muted-foreground); }
 .mv-foot > .muted.grow { min-width: 0; }
 @media (max-width: 760px) {
   .mv-b { grid-template-columns: 16px minmax(0, 1fr); }

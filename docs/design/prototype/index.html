@@ -1410,6 +1410,7 @@ a.drv-row:hover { background: var(--muted); }
 .mv-b { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 10px; align-items: start; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .mv-b:last-child { border-bottom: 0; }
 .mv-b > .status { margin-top: 2px; }
+.mv-b > span { overflow-wrap: anywhere; }
 .mv-b .d { grid-column: 2 / -1; font-size: 12.5px; color: var(--muted-foreground); }
 .mv-i { display: grid; gap: 2px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .mv-i:last-child { border-bottom: 0; }
@@ -1417,6 +1418,7 @@ a.drv-row:hover { background: var(--muted); }
 .mv-i .key, .mv-r .key { flex: none; white-space: nowrap; }
 .mv-sub { grid-column: 2 / -1; display: grid; gap: 4px; padding-top: 4px; }
 .mv-r { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12.5px; }
+.mv-r .d { grid-column: 3; color: var(--muted-foreground); }
 .mv-foot > .muted.grow { min-width: 0; }
 @media (max-width: 760px) {
   .mv-b { grid-template-columns: 16px minmax(0, 1fr); }
@@ -3215,16 +3217,22 @@ var PROJECT_RULES = {
   GRM: [["AGENTS.md", "The repository\'s own instruction file, read as one rule.", "engineering", "always"], [".gremlet/rules/rust-style.md", "Error handling, naming, and what clippy must pass.", "paths crates/**", "trigger"], [".gremlet/rules/review.md", "What a reviewer checks before approving a pull request.", "roles qa, eng-manager", "always"], [".gremlet/rules/release-notes.md", "How to write a changelog entry.", "everyone", "index"]],
   LCH: [["voice", "How launch writing sounds: plain, specific, no hype.", "everyone", "always"], ["sources", "Every claim links to where it comes from.", "role editor", "always"]],
 };
+// What every team of the project reads before its own rules. A project can have none.
+var PROJECT_INSTRUCTIONS = { GRM: "Rust for the platform and the worker, TypeScript for the web client. Every change comes with its tests. Never push to master: open a pull request and wait for its checks." };
+// The tab is the project's instructions and its rules. Memory is a team's, and the tab says so above the teams it points to.
 function ProjectContext(k) {
-  var p = DATA.projects[k], rules = PROJECT_RULES[k] || [], ids = projectTeams(k);
+  var p = DATA.projects[k], rules = PROJECT_RULES[k] || [], ids = projectTeams(k), text = PROJECT_INSTRUCTIONS[k] || "", admin = person(viewer()).role !== "Member";
   return '<div class="page"><div class="page-in stack-v" style="max-width:720px">' +
-    '<div class="block"><div class="block-h"><h3 class="grow">Rules this project owns<span class="count" style="margin-left:8px">' + rules.length + "</span></h3>" + (p.repo ? '<button class="btn btn-outline btn-sm"' + act("toast", "A pull request against master opens with the new rule file") + ">Propose a rule</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "rule") + ">New rule</button>") + "</div>" + rules.map(function (r) {
+    '<div class="block"><div class="block-h"><h3 class="grow">Instructions</h3>' + (admin ? '<button class="btn btn-outline btn-sm"' + act("toast", "The instructions open as Markdown, with Save instructions and Cancel") + ">Edit instructions</button>" : "") + '</div><div class="setrow"><span class="d">Every team in the project reads these, before its own rules.</span></div>' +
+      (text ? '<div class="setrow one-col"><span class="wrap">' + esc(text) + "</span></div>" : '<div class="setrow one-col"><span class="muted">The project has no instructions yet.</span></div>') +
+      (admin ? "" : '<div class="setrow"><span class="d">Only owners and admins can change the project’s instructions.</span></div>') + "</div>" +
+    '<div class="block"><div class="block-h"><h3 class="grow">Project rules<span class="count" style="margin-left:8px">' + rules.length + "</span></h3>" + (p.repo ? '<button class="btn btn-outline btn-sm"' + act("toast", "A pull request against master opens with the new rule file") + ">Propose a rule</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "rule") + ">New rule</button>") + '</div><div class="setrow"><span class="d">Every team in the project inherits these. A team can replace one with a rule of the same key, or switch one off for itself.</span></div>' + rules.map(function (r) {
       return '<div class="setrow"><span class="col"><b class="mono" style="font-weight:500;font-size:12.5px">' + r[0] + '</b><span class="muted" style="font-size:12.5px">' + r[1] + '</span></span><span class="row" style="gap:6px"><span class="chip line">' + r[2] + '</span><span class="chip line">' + r[3] + "</span></span></div>";
     }).join("") + '<div class="setrow"><span class="d">' + (p.repo ? "These live in the repository and change by pull request. Gremlet reads them from master, never from the branch a team is working on." : "This project has no repository, so its rules are kept in Gremlet and edited here. Every change is a version you can roll back.") + "</span></div></div>" +
     '<div class="block"><div class="block-h"><h3>What each team is told</h3></div>' + ids.map(function (id) {
       var t = team(id), n = k === "GRM" ? (id === "mgmt" ? 1 : 3) : 2;
       return '<div class="setrow" style="grid-template-columns:28px minmax(0,1fr) auto">' + teamAv(id, 28) + '<span class="col"><b style="font-weight:600">' + esc(t.name) + '</b><span class="muted" style="font-size:12.5px">' + n + " of this project\'s rules reach it, after Gremlet HQ\'s and before its own</span></span>" + '<a class="btn btn-ghost btn-sm" href="' + href("team/" + id + "/context") + '">Effective context</a></div>';
-    }).join("") + '<div class="setrow"><span class="d">Rules apply from the broadest owner to the narrowest: Gremlet HQ, then ' + esc(p.name) + ", then the team, then the responsible member.</span></div></div></div></div>";
+    }).join("") + '<div class="setrow"><span class="d">Rules apply from the broadest owner to the narrowest: Gremlet HQ, then ' + esc(p.name) + ", then the team, then the responsible member.</span></div>" + '<div class="setrow"><span class="d">Memory belongs to a team: open a team to read what it remembers.</span></div></div></div></div>';
 }
 function ProjectSettings(k) {
   var p = DATA.projects[k], ids = projectTeams(k);
@@ -5851,8 +5859,8 @@ Screens.more = {
   },
 };
 
-// Moving an issue or a team to another worker (WRK-12, TEAM-10, US-22). The operations behind it are planned and not
-// built: relocation.preflight, relocation.start, relocation.get, relocation.list and relocation.cancel. One dialog
+// Moving an issue or a team to another worker (WRK-12, TEAM-10, US-22). It follows the platform's operations:
+// relocation.preflight, relocation.start, relocation.get, relocation.list and relocation.cancel. One dialog
 // serves a team and a single issue. Before the start it shows what the preflight answers; after it, the move's progress.
 
 function mvq(k) { return state.mvS && state.mvS[k] !== undefined ? state.mvS[k] : state.q[k] || ""; }
@@ -5896,24 +5904,25 @@ function mvTargets(sc) {
   return '<select id="mv-to" class="select"><option value="">Choose a worker or a pool</option><optgroup label="Workers">' + ws + '</optgroup><optgroup label="Pools">' + ps + "</optgroup></select>";
 }
 
-// The causes the preflight can name. The sentence is the platform's and is shown as it comes; the client adds the
+// The twelve causes the preflight can name. The sentence is the platform's and is shown as it comes; the client adds the
 // button for the one action a cause carries, or who can clear it. Only a missing credential lets the move start.
 function mvBlocking(sc, to) {
-  var T = mvName(to), H = esc(sc.harness), S = esc(sc.from), N = esc(sc.name), ks = sc.issues.map(function (x) { return x.key; });
+  var T = mvName(to), H = esc(sc.harness), ks = sc.issues.map(function (x) { return x.key; });
   var k = function (n) { return ks[Math.min(n, ks.length - 1)]; }, may = mvAdmin();
   var B = {
-    cred: { waits: true, may: may, actors: "Owners and admins", text: T + " has no login for " + H + ", and the organization has no key for it.", btn: '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="' + H + "|" + esc(to) + '">Sign in on ' + T + "</button>" },
-    key: { waits: true, may: may, actors: "Owners and admins", text: T + " runs teams in containers, where " + H + " cannot use the worker’s login, and the organization has no key for " + H + ".", btn: '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + H + '">Set the organization’s key</button>' },
-    harness: { text: T + " does not have " + H + ". Install it there, or choose another worker." },
-    old: { text: T + " has " + H + " 0.91.0, and Gremlet needs 0.95.0 or newer. Update it there, or choose another worker." },
-    noworker: { text: "No worker of " + T + " can take " + N + ": none of them has " + H + "." },
-    offline: { text: T + " is offline since 13:02. A move needs its target online." },
-    runtime: { text: T + " has no container runtime, and this project’s workspaces run in containers." },
-    merge: { issue: k(2), text: "A merge is in progress in the workspace of " + k(2) + " on " + S + ". Finish or abort it first." },
-    rebase: { issue: k(1), text: "A rebase is in progress in the workspace of " + k(1) + " on " + S + ". Finish or abort it first." },
-    shared: { issue: k(0), text: k(0) + " works in a checkout on " + S + " that GRM-144 of Core team 2 also uses. Work that shares a checkout cannot move alone." },
-    unlinked: { text: T + " has a folder for gremlet/gremlet that is not linked to this project. Link it on the worker’s page, or choose another worker.", btn: '<a class="btn btn-ghost btn-sm" href="' + href("worker/" + to) + '"' + act("mv-close") + ">Open " + T + "</a>" },
-    moving: { text: N + " is already moving to " + T + ". Tomás Herrera started it at 14:06.", btn: '<button class="btn btn-ghost btn-sm"' + act("mv", "mv=fetch") + ">Show the move</button>" },
+    cred: { waits: true, may: may, actors: "Owners and admins", text: "The target has no login for " + H + " that can serve the team, and the organization has no key for it. Sign the target in, or set the organization’s key; the move goes on by itself once one is there.",
+      btn: mvPool(to) ? '<button class="btn btn-outline btn-sm"' + act("dialog", "api-key") + ' data-arg2="' + H + '">Set the organization’s key</button>' : '<button class="btn btn-outline btn-sm"' + act("dialog", "signin") + ' data-arg2="' + H + "|" + esc(to) + '">Sign in on ' + T + "</button>" },
+    harness: { text: "The target does not offer " + H + " at a version the team accepts." },
+    noworker: { text: "The placement rules do not let the team’s runs go to the target." },
+    offline: { text: "The target worker is away." },
+    runtime: { text: "The target is shared and does not run attempts in containers; a shared worker never runs a team’s work on its host." },
+    unlinked: { text: "The workspace policy on the target works in a member’s own checkout, and the target has no linked folder for the project’s repositories." },
+    personal: { text: "The target is another member’s personal worker; only its owner, or an owner or admin, moves work there." },
+    removed: { text: "The target worker was removed." },
+    git: { issue: k(1), text: "A checkout of the issue’s workspace is in the middle of a rebase (as of its last checkpoint); finish or abort it on its worker, then move." },
+    shared: { issue: k(0), text: "The project’s checkout on the issue’s worker is in use by an issue that does not move; move when it is free, or move that issue too." },
+    moving: { text: "The team already has a move under way (rel_01a2344f0c7e7b1d9a3e5c6f8a9b0c1d); wait for it, or cancel it with relocation.cancel.", btn: '<button class="btn btn-ghost btn-sm"' + act("mv", "mv=fetch") + ">Show the move</button>" },
+    there: { text: "The work is on the target already." },
   };
   return mvq("pf").split(",").filter(function (x) { return B[x] && !(state.moveSigned && B[x].waits); }).map(function (x) {
     var b = B[x];
@@ -5922,11 +5931,12 @@ function mvBlocking(sc, to) {
   });
 }
 
-// One row per issue: whether a run is cut, what its session does on the target, and when it was last saved.
+// One row per issue: whether a run is cut, what its session does on the target, and when it was last saved. The plan
+// says that a session continues or that a new one starts, and gives no reason.
 function mvFresh(x) { return x.statusLabel === "Todo" || x.statusLabel === "Backlog"; }
 function mvIssueRows(sc, to) {
-  var sess = mvq("sess"), off = mvq("src") === "offline", times = ["14:02", "13:41", "11:20", "Yesterday 18:20", "Yesterday 16:05"], H = esc(sc.harness);
-  var tail = sess === "old" ? ", in a new session: " + mvName(to) + " has an older " + H + " than the one that wrote this session." : sess === "seeded" ? ", in a new session: " + H + " cannot continue a session on another worker." : ", in the same session.";
+  var sess = mvq("sess"), off = mvq("src") === "offline", times = ["14:02", "13:41", "11:20", "Yesterday 18:20", "Yesterday 16:05"];
+  var tail = sess ? ". Starts a new session." : ", in the same session.";
   return sc.issues.map(function (x, n) {
     var say = mvFresh(x) ? "Has not run yet. Its first run starts on " + mvOn(to) + "." :
       x.status === "working" && !off ? "Running. Its run stops at the end of its current step and continues on " + mvOn(to) + tail :
@@ -5951,8 +5961,7 @@ function mvBefore(sc) {
   }).join("") + "</div>" : '<p class="row" role="status" style="gap:8px">' + statusIcon("done") + "<span>Nothing stands in the way of this move.</span></p>";
   var offline = mvq("src") === "offline" ? '<div class="callout warn">' + icon("alert") + "<span><b>" + S + " is offline.</b> The move uses what the platform last saved, shown for each issue. Work on " + S + " after that is not moved.</span></div>" : "";
   var fetch = mvq("fetch") === "1" ? '<div class="callout">' + icon("clock") + "<span><b>" + T + " does not have gremlet/gremlet yet.</b> It fetches it first, and " + N + " keeps running on " + S + " until " + T + " is ready.</span></div>" : "";
-  var issues = n ? '<div class="sec-h">' + (sc.issue ? "What happens to it" : "What happens to each issue") + '</div><div class="block">' + mvIssueRows(sc, to) + "</div>" +
-    (mvq("sess") ? '<p class="muted">A new session starts from the issue, its comments, its deliverables and ' + esc(sc.lead) + "’s last messages, not from the whole earlier conversation. The issue says so.</p>" : "") :
+  var issues = n ? '<div class="sec-h">' + (sc.issue ? "What happens to it" : "What happens to each issue") + '</div><div class="block">' + mvIssueRows(sc, to) + "</div>" :
     '<p class="muted">' + N + " has no open issue. Only where it runs changes.</p>";
   var facts = '<dl class="facts"><dt>Travels</dt><dd>commits including unpushed ones, staged, unstaged and untracked files, the workspace’s other files</dd>' +
     "<dt>Stays behind</dt><dd>ignored files, files above 50 MiB (listed), files outside the workspace, running processes</dd>" +
@@ -5978,15 +5987,19 @@ function mvAfter(sc, st) {
     var fresh = mvFresh(x), bad = st === "part" && n === Math.min(2, sc.issues.length - 1);
     var say = st === "cut" ? (n < 2 ? "Saved 14:09" : "Waiting") : bad ? "Did not move: a merge is in progress in its workspace on " + S + "." :
       fresh ? "Runs on " + T + " from its first run" : x.status === "working" ? "Run 4 started on " + T + ", in the same session" : "Restores on " + T + " at its next run";
-    return '<div class="mv-r">' + statusIcon(bad ? "failed" : st === "cut" && n >= 2 ? "queued" : "done") + '<a class="key" href="' + href("issue/" + x.key) + '"' + act("mv-close") + ">" + x.key + '</a><span class="muted">' + say + "</span></div>";
+    // What the source does with its copy, from the copy's state: none, kept, released or handed over.
+    var copy = at < 3 || bad || fresh ? "" : st === "off" ? "Newer work may still be on " + S + ". It keeps its copy until 8 Dec." :
+      mvq("copy") === "back" && n === 0 ? "A run of it went back to " + S + ", so the copy there is its workspace again." :
+      x.status === "working" ? S + " was told to delete its copy." : S + " keeps its copy until this issue has run on " + T + ", 8 Dec at the latest.";
+    return '<div class="mv-r">' + statusIcon(bad ? "failed" : st === "cut" && n >= 2 ? "queued" : "done") + '<a class="key" href="' + href("issue/" + x.key) + '"' + act("mv-close") + ">" + x.key + '</a><span class="muted">' + say + "</span>" + (copy ? '<span class="d">' + copy + "</span>" : "") + "</div>";
   }).join("") + "</div>";
   var body = '<p class="muted">Started by you at 14:06.</p><div class="block">' +
     step(0, "A credential for " + H + " on " + T, ["Tomás Herrera was asked at 14:06. " + N + " keeps running on " + S + ". The move goes on by itself once " + T + " has a credential for " + H + ".", T + " has a credential for " + H]) +
-    step(1, "Repositories on " + T, [T + " is fetching gremlet/gremlet. " + N + " keeps running on " + S + " until " + T + " is ready.", T + " has gremlet/gremlet"]) +
+    step(1, "Repositories on " + T, [T + " is fetching the project’s repositories. " + N + " keeps running on " + S + " until " + T + " is ready.", T + " has the project’s repositories"]) +
     step(2, "Cut-over", [N + " is held while " + (sc.issues.length === 1 ? "its workspace is" : "each workspace is") + " saved on " + S + ".", "Saved and handed over at 14:09"], at === 2 ? rows : "") +
     step(3, N + " runs on " + T, ["", N + " runs on " + T + " since 14:09"], at === 3 ? rows : "") + "</div>" +
     (st === "off" ? '<div class="callout warn">' + icon("alert") + "<span><b>" + S + " was offline, so the move used what was last saved.</b> Not moved: work on " + S + " after 13:58.</span></div>" : "") +
-    (at === 3 ? '<p class="muted">' + S + " keeps its copy of " + (sc.issues.length === 1 ? "the workspace" : "each workspace") + " until the issue has been restored on " + T + ", at most 7 days.</p>" : '<p class="muted">You can close this. The move goes on, and ' + (sc.issue ? "the issue shows it." : "the team’s page shows it.") + "</p>");
+    (at === 3 ? "" : '<p class="muted">You can close this. The move goes on, and ' + (sc.issue ? "the issue shows it." : "the team’s page shows it.") + "</p>");
   var foot = at === 3 ? '<span class="grow"></span>' + close : at === 2 ? '<span class="muted grow" style="font-size:12.5px">It cannot be cancelled now: the cut-over has begun.</span>' + close :
     '<button class="btn btn-ghost"' + act("mv-cancel") + '>Cancel the move</button><span class="grow"></span>' + close;
   return { title: at === 3 ? N + " moved to " + T : "Moving " + N + " to " + T, body: body, foot: foot };
@@ -6007,7 +6020,7 @@ function MoveBanner(arg) {
   var to = state.q.to || "atlas", T = mvName(to), S = esc(sc.from), N = esc(sc.name), H = esc(sc.harness), n = sc.issues.length;
   var say = {
     wait: ["<b>" + N + " is waiting to move to " + T + ".</b> " + T + " needs a credential for " + H + ", and Tomás Herrera was asked at 14:06. Until then " + (sc.issue ? "it" : "the team") + " keeps running on " + S + ".", true],
-    fetch: ["<b>" + N + " is about to move to " + T + ".</b> " + T + " is fetching gremlet/gremlet. " + (sc.issue ? "The issue" : "The team") + " keeps running on " + S + " until " + T + " is ready.", true],
+    fetch: ["<b>" + N + " is about to move to " + T + ".</b> " + T + " is fetching the project’s repositories. " + (sc.issue ? "The issue" : "The team") + " keeps running on " + S + " until " + T + " is ready.", true],
     cut: ["<b>" + N + " is moving to " + T + ".</b> It is held for the cut-over" + (n > 1 ? ": 2 of " + n + " issues are saved." : "."), false],
     part: ["<b>" + N + " moved to " + T + " at 14:09, without " + sc.issues[Math.min(2, n - 1)].key + ".</b> A merge is in progress in its workspace on " + S + ".", false],
     off: ["<b>" + N + " moved to " + T + " at 14:09 from what was last saved.</b> " + S + " was offline, and work on it after 13:58 was not moved.", false],
@@ -6042,11 +6055,10 @@ function OwnTarget() {
 RUNSTATE.moving = { st: "waiting", label: "Moving to atlas", what: "Run 3 stopped at the end of its step and continues there.", btn: null,
   notice: "GRM-142 is moving from mira-mbp to atlas. Run 3 stopped at 14:09 at the end of its step, with the session and the workspace saved. It continues on atlas by itself, and nothing is needed from you.", hint: "Sent now. Rivet reads it when the run continues on atlas." };
 Object.defineProperty(RUNSTATE.reseeded, "notice", { get: function () {
-  var seed = state.q.seed || "old", head = "This issue moved from mira-mbp to atlas at 13:58. ";
-  var fresh = "so Rivet continues in a new session. It starts from the issue, its comments, its deliverables and Rivet’s last messages, not from the whole earlier conversation.";
+  var seed = state.q.seed || "new", head = "This issue moved from mira-mbp to atlas at 13:58. ";
   return seed === "same" ? head + "Rivet continues in the same session." :
     seed === "offline" ? "This issue moved to atlas at 13:58 from what was saved at 13:41, because mira-mbp was offline. Work on mira-mbp after 13:41 is not on atlas. Rivet continues in the same session." :
-    head + (seed === "refused" ? "The provider refused the moved session on atlas, " : seed === "harness" ? "oh-my-pi cannot continue a session on another worker, " : "atlas has an older oh-my-pi than the one that wrote the session, ") + fresh;
+    head + "Rivet starts a new session there. It starts from the issue, its comments, its deliverables and Rivet’s last messages, not from the whole earlier conversation.";
 } });
 
 // Personal access tokens, consent for a connected app and the device sign-in page (MCP-3, CMD-4, IAM-7).
