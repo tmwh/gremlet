@@ -32,12 +32,18 @@ use gremlet_worker::{
 /// How long any condition may take. Generous: CI runners are small and busy.
 const WAIT: Duration = Duration::from_secs(60);
 
-/// A binary of this workspace, built once. `env` names a prebuilt one.
+/// A binary of this workspace, built once. `env` names a prebuilt one. Parallel test processes share
+/// the target directory, and every cargo build writes the binary it reports again, even with
+/// nothing to rebuild, while another process may be starting it. So they build under one lock and
+/// start a copy that is replaced, by a rename, only when the binary changed.
 fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
     cell.get_or_init(|| {
         if let Some(path) = std::env::var_os(env) {
             return PathBuf::from(path);
         }
+        let shared = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let lock = std::fs::File::create(shared.join("test-binaries.lock")).expect("the lock file");
+        lock.lock().expect("the build lock");
         let output = std::process::Command::new(env!("CARGO"))
             .args([
                 "build",
@@ -53,12 +59,29 @@ fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>)
             .output()
             .expect("cargo build runs");
         assert!(output.status.success(), "cargo build -p {package} failed");
-        String::from_utf8_lossy(&output.stdout)
+        let built = String::from_utf8_lossy(&output.stdout)
             .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
             .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo reported the executable")
+            .expect("cargo reported the executable");
+        let copy = shared.join(bin);
+        let source = std::fs::metadata(&built).expect("the built binary");
+        let modified = source.modified().expect("its modification time");
+        let current = std::fs::metadata(&copy).is_ok_and(|meta| {
+            meta.len() == source.len() && meta.modified().is_ok_and(|time| time == modified)
+        });
+        if !current {
+            let next = shared.join(format!("{bin}.{}", std::process::id()));
+            std::fs::copy(&built, &next).expect("the copy of the binary");
+            std::fs::File::options()
+                .write(true)
+                .open(&next)
+                .and_then(|file| file.set_modified(modified))
+                .expect("the copy's modification time");
+            std::fs::rename(&next, &copy).expect("the copy in place");
+        }
+        copy
     })
 }
 
