@@ -389,8 +389,10 @@ async fn us_22_4_a_checkpoint_of_a_blobless_sparse_checkout_uploads_only_what_ch
 }
 
 /// The cost of a checkpoint on a small and on a large tree with the same changes, against what a
-/// scan of the whole sparse cone costs. Files are about 2 KiB, as source files are. The numbers
-/// are printed for the report.
+/// scan of the whole sparse cone costs. Files are about 2 KiB, as source files are. What a
+/// checkpoint uploads and fetches follows the changed files, which is asserted; its time is only
+/// printed for the report, since two timings from one loaded runner race each other. The time
+/// bounds are enforced on the large repository fixture (.github/workflows/large-repository.yml).
 #[tokio::test]
 async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree() {
     let dir = tempfile::tempdir().unwrap();
@@ -450,7 +452,6 @@ async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree
             .unwrap();
         assert!(scan.status.success());
         let scan_took = started.elapsed();
-        let fastest = runs.iter().map(|r| r.0).min().unwrap();
         let bytes = runs.iter().map(|r| r.1).max().unwrap();
         eprintln!(
             "{name}: {} files, {in_cone} in the sparse cone; checkpoints of 20 changed files: {} ms; at most {bytes} bytes uploaded; a scan of the whole cone: {:.0} ms",
@@ -461,20 +462,12 @@ async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree
                 .join(", "),
             scan_took.as_secs_f64() * 1000.0
         );
-        rows.push((fastest, bytes, scan_took));
+        rows.push(bytes);
     }
-    let (small, large) = (&rows[0], &rows[1]);
+    let (small, large) = (rows[0], rows[1]);
     assert!(
-        large.1 <= small.1 + small.1 / 2,
-        "the upload follows the changes: {} bytes on the large tree, {} on the small one",
-        large.1,
-        small.1
-    );
-    assert!(
-        large.0 < large.2,
-        "a checkpoint of the large tree ({:?}) costs less than a scan of it ({:?})",
-        large.0,
-        large.2
+        large <= small + small / 2,
+        "the upload follows the changes: {large} bytes on the large tree, {small} on the small one"
     );
 }
 
