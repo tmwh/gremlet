@@ -8,6 +8,7 @@ import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react"
 import { ApiSessionContext } from "../api-session";
 import { useTeam } from "../company/queries";
 import { statusColors, statusLabels } from "../issues/list-status";
+import { MoveBanner, MoveButton } from "../relocation/move-entry";
 import type { Issue } from "../use-issue-list";
 import { useAssignmentWords, useIssueAssignments, withAssignments } from "./assignment";
 import { changedFileCount } from "./changes-model";
@@ -310,7 +311,9 @@ export function IssueView({
             <Trans>Terminal</Trans>
           </Button>
         )}
+        {team.data && <MoveButton team={team.data} issue={issue} />}
       </header>
+      {team.data && <MoveBanner team={team.data} issue={issue} />}
       {issue.unrouted && (
         <p
           role="status"

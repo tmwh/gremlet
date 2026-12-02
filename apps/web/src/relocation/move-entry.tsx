@@ -1,0 +1,87 @@
+import { Button } from "@gremlet/ui/components/button";
+import { Trans } from "@lingui/react/macro";
+import { useState } from "react";
+import type { Team } from "../company/queries";
+import { useMembers } from "../issue-view/queries";
+import type { Issue } from "../use-issue-list";
+import { MoveDialog, useTargetName } from "./move-dialog";
+import { isLive, leftBehind, useRelocations } from "./relocation-api";
+
+/** The Move action. The platform decides who may use it and says so when it refuses. */
+export function MoveButton({ team, issue }: { team: Team; issue?: Issue }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="ghost" size="sm" data-move-open onClick={() => setOpen(true)}>
+        <Trans>Move</Trans>
+      </Button>
+      {open && <MoveDialog team={team} issue={issue} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** One line under a team's or an issue's header: a move that has not ended, or the one that just ended with something left. */
+export function MoveBanner({ team, issue }: { team: Team; issue?: Issue }) {
+  const moves = useRelocations(issue ? { issue: issue.id } : { teamId: team.id });
+  const targetName = useTargetName();
+  const [open, setOpen] = useState(false);
+  const newest = moves.data?.[0];
+  if (!newest || (!isLive(newest) && !leftBehind(newest))) return null;
+  const target = targetName({ worker: newest.target_worker_id, pool: newest.target_pool });
+  const subject = issue ? issue.key : team.name;
+  return (
+    <div
+      role="status"
+      data-move-banner={newest.state}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted/60 px-3 py-2 text-sm sm:px-5"
+    >
+      <span>
+        {isLive(newest) ? (
+          <Trans>
+            Moving {subject} to {target}.
+          </Trans>
+        ) : (
+          <Trans>
+            {subject} moved to {target}, and something was left behind.
+          </Trans>
+        )}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        className="max-[760px]:min-h-11"
+        onClick={() => setOpen(true)}
+      >
+        <Trans>Details</Trans>
+      </Button>
+      {open && (
+        <MoveDialog team={team} issue={issue} show={newest.id} onClose={() => setOpen(false)} />
+      )}
+    </div>
+  );
+}
+
+/** Who moved an issue and when, from the newest move already loaded for the page. */
+export function LastMove({ issueId, teamId }: { issueId?: string; teamId?: string }) {
+  const moves = useRelocations(issueId ? { issue: issueId } : { teamId });
+  const members = useMembers().data ?? [];
+  const targetName = useTargetName();
+  const done = moves.data?.find((move) => move.state === "done");
+  if (!done?.finished_at) return null;
+  const who = members.find((member) => member.id === done.requested_by_member_id)?.name;
+  const target = targetName({ worker: done.target_worker_id, pool: done.target_pool });
+  const when = new Date(done.finished_at).toLocaleString();
+  return (
+    <p className="text-sm text-muted-foreground" data-last-move>
+      {who ? (
+        <Trans>
+          Last move: to {target} by {who}, {when}.
+        </Trans>
+      ) : (
+        <Trans>
+          Last move: to {target}, {when}.
+        </Trans>
+      )}
+    </p>
+  );
+}

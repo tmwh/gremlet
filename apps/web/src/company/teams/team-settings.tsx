@@ -6,6 +6,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMembers } from "../../issue-view/queries";
+import { LastMove, MoveBanner, MoveButton } from "../../relocation/move-entry";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
 import { TeamStaffing } from "../staffing/team-staffing";
 import { SaveTeamAsTemplate } from "../templates/save-team";
@@ -57,6 +58,18 @@ export function TeamSettings(props: TeamSettingsProps) {
     <div className="grid gap-5">
       <TeamStaffing team={props.team} />
       <TeamPolicy key={props.team.id} team={props.team} />
+      <Card className="py-4">
+        <CardContent className="grid gap-3">
+          <h2 className="text-base font-semibold">
+            <Trans>Worker</Trans>
+          </h2>
+          <MoveBanner team={props.team} />
+          <div className="flex flex-wrap items-center gap-3">
+            <MoveButton team={props.team} />
+            <LastMove teamId={props.team.id} />
+          </div>
+        </CardContent>
+      </Card>
       <TeamSettingsForm {...props} />
       <CompactionBlock team={props.team} />
       <SaveBlock team={props.team} />
