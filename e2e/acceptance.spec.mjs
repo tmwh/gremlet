@@ -232,7 +232,7 @@ acceptance(
 
     await page.getByLabel("Setup code").fill(platform.setupCode);
     await page.getByRole("button", { name: "Create workspace" }).click();
-    await expect(page).toHaveURL(`${platform.origin}/issues`);
+    await expect(page).toHaveURL(`${platform.origin}/welcome`);
     expect(await platform.call("/v1/setup")).toEqual({ required: false });
     await platform.call("/v1/setup", {
       method: "POST",
@@ -4139,6 +4139,95 @@ acceptance(
     );
     assert.equal(read.version.version, 3, "a restore is a new version");
     assert.equal(read.version.restored_from_version, 1, "restored from the run's version");
+  },
+);
+
+acceptance(
+  "US-02.1",
+  "with the one-time code from the server log the setup page creates the administrator and the organization, then shows the empty-instance checklist",
+  async ({ page, platform }) => {
+    await page.goto(`${platform.origin}/setup`);
+    await fillSetup(page, platform.setupCode);
+    await page.getByRole("button", { name: "Create workspace" }).click();
+    await expect(page).toHaveURL(`${platform.origin}/welcome`);
+    await expect(page.getByRole("heading", { name: "Nobody home yet" })).toBeVisible();
+    await expect(page.locator("[data-setup-done]")).toHaveText("Acceptance is set up.");
+    const checklist = page.locator("[data-checklist]");
+    await expect(checklist.locator("[data-step]")).toHaveCount(5);
+    await expect(checklist.locator('[data-step="worker"]')).toHaveAttribute(
+      "data-step-state",
+      "current",
+    );
+    await expect(checklist).toContainText("Pair a worker");
+    await expect(checklist).not.toContainText("Organization");
+    await expect(checklist).not.toContainText("Set up");
+    const later = await checklist
+      .locator('[data-step-state="locked"]')
+      .evaluateAll((steps) => steps.map((step) => step.getAttribute("data-step")));
+    expect(later).toEqual(["harness", "repository", "team", "issue"]);
+    await expect(
+      checklist.locator('[data-step="worker"]').getByRole("link", { name: "Open Workers" }),
+    ).toHaveClass(/bg-primary/);
+  },
+);
+
+acceptance(
+  "US-02.3",
+  "the checklist shows the worker install command and the model-provider step, and ticks each step from its normal place",
+  async ({ page, platform }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/welcome`);
+    const checklist = page.locator("[data-checklist]");
+    const worker = checklist.locator('[data-step="worker"]');
+    await expect(worker).toHaveAttribute("data-step-state", "current");
+    const command = worker.locator("[data-install-command]");
+    await expect(command).toContainText("deploy/install.sh");
+    await expect(command).toContainText("gremlet worker pair --server");
+    await expect(command).toContainText(platform.origin);
+    await expect(command).toContainText("It prints a code. Confirm it in Workers.");
+    await expect(checklist.locator('[data-step="harness"]')).toContainText(
+      "Sign the worker in to a harness",
+    );
+
+    const pairing = platform.worker("checklist").pair();
+    await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
+    const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
+    await api("/v1/worker-pairings/confirm", { method: "POST", status: 201, data: { code } });
+    await expect.poll(() => pairing.status).toBe(0);
+    platform.worker("checklist").run();
+    await expect
+      .poll(async () => (await api("/v1/workers")).items[0]?.status, { timeout: 60_000 })
+      .toBe("online");
+    await page.reload();
+    await expect(checklist.locator('[data-step="worker"]')).toHaveAttribute(
+      "data-step-state",
+      "done",
+    );
+    await expect(checklist.locator('[data-step="harness"]')).toHaveAttribute(
+      "data-step-state",
+      "current",
+    );
+
+    await page.goto(`${platform.origin}/settings/api-keys`);
+    const row = page.getByRole("list", { name: "API keys by harness" }).getByRole("listitem", {
+      name: "Codex CLI",
+    });
+    await row.getByRole("button", { name: "Add key" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("API key").fill("e2e-not-a-real-key-0123456789");
+    await dialog.getByRole("button", { name: "Save key" }).click();
+    await expect(dialog).toBeHidden();
+    await page.goto(`${platform.origin}/welcome`);
+    await expect(checklist.locator('[data-step="harness"]')).toHaveAttribute(
+      "data-step-state",
+      "done",
+    );
+    await expect(checklist.locator('[data-step="repository"]')).toHaveAttribute(
+      "data-step-state",
+      "current",
+    );
   },
 );
 

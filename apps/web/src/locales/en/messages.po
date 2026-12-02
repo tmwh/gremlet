@@ -261,6 +261,11 @@ msgstr "{0} is offline. The move uses what the platform last saved, shown for ea
 msgid "{0} is offline. This is its report; later edits arrive when it reconnects."
 msgstr "{0} is offline. This is its report; later edits arrive when it reconnects."
 
+#. placeholder {0}: organization?.name ?? "This instance"
+#: src/welcome/welcome-page.tsx:80
+msgid "{0} is set up."
+msgstr "{0} is set up."
+
 #. placeholder {0}: free?.name ?? t`A team`
 #: src/company/staffing/hire-card.tsx:101
 msgid "{0} is this kind of team and is free. The work goes to it instead."
@@ -1272,7 +1277,7 @@ msgstr "a worker"
 msgid "A worker"
 msgstr "A worker"
 
-#: src/welcome/welcome-page.tsx:17
+#: src/welcome/welcome-page.tsx:36
 msgid "A worker is a machine that runs your agents. Pair this computer or another one with a code."
 msgstr "A worker is a machine that runs your agents. Pair this computer or another one with a code."
 
@@ -1384,7 +1389,7 @@ msgstr "Add a project"
 msgid "Add a project before creating an issue."
 msgstr "Add a project before creating an issue."
 
-#: src/welcome/welcome-page.tsx:28
+#: src/welcome/welcome-page.tsx:47
 msgid "Add a repository"
 msgstr "Add a repository"
 
@@ -1980,7 +1985,7 @@ msgstr "asks to spend"
 msgid "Asks you to act"
 msgstr "Asks you to act"
 
-#: src/welcome/welcome-page.tsx:40
+#: src/welcome/welcome-page.tsx:59
 msgid "Assign an issue"
 msgstr "Assign an issue"
 
@@ -2461,7 +2466,7 @@ msgstr "Checking the request…"
 msgid "Checking this browser…"
 msgstr "Checking this browser…"
 
-#: src/welcome/welcome-page.tsx:81
+#: src/welcome/welcome-page.tsx:103
 msgid "Checking what is set up…"
 msgstr "Checking what is set up…"
 
@@ -2831,6 +2836,7 @@ msgid "copied"
 msgstr "copied"
 
 #: src/tokens/tokens-settings.tsx:287
+#: src/welcome/welcome-page.tsx:137
 msgid "Copied."
 msgstr "Copied."
 
@@ -2840,6 +2846,7 @@ msgstr "Copies for teams that only read are unavailable."
 
 #: src/members/member-settings.tsx:217
 #: src/tokens/tokens-settings.tsx:298
+#: src/welcome/welcome-page.tsx:133
 msgid "Copy"
 msgstr "Copy"
 
@@ -2967,6 +2974,10 @@ msgstr "Could not clear the workspace policy. Try again."
 #: src/workers/add-worker-dialog.tsx:514
 msgid "Could not confirm the code. Check it and try again."
 msgstr "Could not confirm the code. Check it and try again."
+
+#: src/welcome/welcome-page.tsx:142
+msgid "Could not copy the command. Select it and copy it by hand."
+msgstr "Could not copy the command. Select it and copy it by hand."
 
 #: src/workers/add-worker-dialog.tsx:278
 msgid "Could not copy the token. Check clipboard permissions."
@@ -3463,11 +3474,11 @@ msgstr "Counts against"
 msgid "Counts the repository copy, workspaces and saved work. A run is held if more space is needed and nothing can safely be removed."
 msgstr "Counts the repository copy, workspaces and saved work. A run is held if more space is needed and nothing can safely be removed."
 
-#: src/welcome/welcome-page.tsx:29
+#: src/welcome/welcome-page.tsx:48
 msgid "Create a project and say where its work lives: a repository, or just a folder for documents."
 msgstr "Create a project and say where its work lives: a repository, or just a folder for documents."
 
-#: src/welcome/welcome-page.tsx:34
+#: src/welcome/welcome-page.tsx:53
 msgid "Create a team"
 msgstr "Create a team"
 
@@ -3822,7 +3833,7 @@ msgstr "does not hire"
 #: src/issue-view/request-cards.tsx:434
 #: src/issues/list-status.ts:24
 #: src/tokens/tokens-settings.tsx:301
-#: src/welcome/welcome-page.tsx:103
+#: src/welcome/welcome-page.tsx:158
 #: src/workers/add-worker-dialog.tsx:407
 #: src/workers/add-worker-dialog.tsx:539
 msgid "Done"
@@ -4231,7 +4242,7 @@ msgstr "First fetch duration"
 msgid "Five hours"
 msgstr "Five hours"
 
-#: src/welcome/welcome-page.tsx:72
+#: src/welcome/welcome-page.tsx:94
 msgid "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
 msgstr "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
 
@@ -4408,7 +4419,7 @@ msgstr "Go to"
 msgid "Go to inbox"
 msgstr "Go to inbox"
 
-#: src/welcome/welcome-page.tsx:129
+#: src/welcome/welcome-page.tsx:184
 msgid "Go to the inbox"
 msgstr "Go to the inbox"
 
@@ -5090,6 +5101,10 @@ msgstr "It opens in the workspace’s directory, in a container without the run�
 msgid "It prints a code and a link. Open the link, or enter the code here."
 msgstr "It prints a code and a link. Open the link, or enter the code here."
 
+#: src/welcome/welcome-page.tsx:147
+msgid "It prints a code. Confirm it in Workers."
+msgstr "It prints a code. Confirm it in Workers."
+
 #: src/consent/consent-page.tsx:376
 msgid "It sends you to another host than the one it is published at."
 msgstr "It sends you to another host than the one it is published at."
@@ -5329,7 +5344,7 @@ msgstr "last used {0}"
 msgid "Last used {0}"
 msgstr "Last used {0}"
 
-#: src/welcome/welcome-page.tsx:107
+#: src/welcome/welcome-page.tsx:162
 msgid "Later"
 msgstr "Later"
 
@@ -6009,7 +6024,7 @@ msgstr "New file"
 #: src/company/teams/team-chat.tsx:242
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:135
-#: src/welcome/welcome-page.tsx:42
+#: src/welcome/welcome-page.tsx:61
 #: src/workspace.tsx:387
 msgid "New issue"
 msgstr "New issue"
@@ -6074,7 +6089,7 @@ msgstr "Newer work may still be on {0}. It keeps its copy until {1}."
 msgid "Newest first, with how each run ended"
 msgstr "Newest first, with how each run ended"
 
-#: src/welcome/welcome-page.tsx:105
+#: src/welcome/welcome-page.tsx:160
 msgid "Next"
 msgstr "Next"
 
@@ -6425,7 +6440,7 @@ msgstr "Nobody above it: it reports to you"
 msgid "Nobody answered in time. The call never ran."
 msgstr "Nobody answered in time. The call never ran."
 
-#: src/welcome/welcome-page.tsx:65
+#: src/welcome/welcome-page.tsx:87
 msgid "Nobody home yet"
 msgstr "Nobody home yet"
 
@@ -6777,6 +6792,10 @@ msgstr "oh-my-pi needs an organization key in a container"
 msgid "Oldest trigger: {age}"
 msgstr "Oldest trigger: {age}"
 
+#: src/welcome/welcome-page.tsx:150
+msgid "On a Mac you can install the desktop app instead: it is a worker too."
+msgstr "On a Mac you can install the desktop app instead: it is a worker too."
+
 #: src/inbox/push-settings.tsx:66
 msgid "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
 msgstr "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
@@ -6811,6 +6830,10 @@ msgstr "On since {since}."
 msgid "On since {since}. This device is \"{0}\"."
 msgstr "On since {since}. This device is \"{0}\"."
 
+#: src/welcome/welcome-page.tsx:126
+msgid "On the machine that should run work:"
+msgstr "On the machine that should run work:"
+
 #: src/company/workspace/worker-repositories.tsx:32
 msgid "On the workers now"
 msgstr "On the workers now"
@@ -6835,7 +6858,7 @@ msgstr "One of them"
 msgid "One sentence is enough."
 msgstr "One sentence is enough."
 
-#: src/welcome/welcome-page.tsx:41
+#: src/welcome/welcome-page.tsx:60
 msgid "One sentence is enough. A team starts a run on it."
 msgstr "One sentence is enough. A team starts a run on it."
 
@@ -6962,11 +6985,11 @@ msgstr "Open on GitHub"
 msgid "Open or closed"
 msgstr "Open or closed"
 
-#: src/welcome/welcome-page.tsx:30
+#: src/welcome/welcome-page.tsx:49
 msgid "Open Projects"
 msgstr "Open Projects"
 
-#: src/welcome/welcome-page.tsx:36
+#: src/welcome/welcome-page.tsx:55
 msgid "Open Teams"
 msgstr "Open Teams"
 
@@ -7002,8 +7025,8 @@ msgstr "Open waits of the team’s issues, and holds on its {recentLimit} most r
 
 #: src/issue-view/composer.tsx:115
 #: src/issue-view/composer.tsx:116
-#: src/welcome/welcome-page.tsx:18
-#: src/welcome/welcome-page.tsx:24
+#: src/welcome/welcome-page.tsx:37
+#: src/welcome/welcome-page.tsx:43
 msgid "Open Workers"
 msgstr "Open Workers"
 
@@ -7166,7 +7189,7 @@ msgstr "Owners and admins manage this worker's logins."
 msgid "Owners and admins set the hiring policy."
 msgstr "Owners and admins set the hiring policy."
 
-#: src/welcome/welcome-page.tsx:51
+#: src/welcome/welcome-page.tsx:70
 msgid "Owners and admins set this instance up."
 msgstr "Owners and admins set this instance up."
 
@@ -7179,7 +7202,7 @@ msgid "Pair a computer"
 msgstr "Pair a computer"
 
 #: src/company/staffing/hire-card.tsx:81
-#: src/welcome/welcome-page.tsx:16
+#: src/welcome/welcome-page.tsx:35
 msgid "Pair a worker"
 msgstr "Pair a worker"
 
@@ -8826,11 +8849,11 @@ msgstr "Sign in to view issues for your organization."
 msgid "Sign out"
 msgstr "Sign out"
 
-#: src/welcome/welcome-page.tsx:22
+#: src/welcome/welcome-page.tsx:41
 msgid "Sign the worker in to a harness"
 msgstr "Sign the worker in to a harness"
 
-#: src/welcome/welcome-page.tsx:23
+#: src/welcome/welcome-page.tsx:42
 msgid "Sign the worker in to Claude Code, Codex CLI or oh-my-pi, or add an organization API key in Settings."
 msgstr "Sign the worker in to Claude Code, Codex CLI or oh-my-pi, or add an organization API key in Settings."
 
@@ -9251,7 +9274,7 @@ msgstr "Teams"
 msgid "Teams already hired keep the version they were hired from. Trees deeper than one level come from a template file for now."
 msgstr "Teams already hired keep the version they were hired from. Trees deeper than one level come from a template file for now."
 
-#: src/welcome/welcome-page.tsx:35
+#: src/welcome/welcome-page.tsx:54
 msgid "Teams are hired into a project: a lead and a roster that run on your worker."
 msgstr "Teams are hired into a project: a lead and a roster that run on your worker."
 
@@ -9318,7 +9341,7 @@ msgstr "That did not go through. Try again."
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
 
-#: src/welcome/welcome-page.tsx:63
+#: src/welcome/welcome-page.tsx:85
 msgid "That is everything"
 msgstr "That is everything"
 
@@ -11333,7 +11356,7 @@ msgstr "You are not a member of an organization here."
 msgid "You can already change your appearance from the theme menu in the header."
 msgstr "You can already change your appearance from the theme menu in the header."
 
-#: src/welcome/welcome-page.tsx:133
+#: src/welcome/welcome-page.tsx:188
 msgid "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
 msgstr "You can also set all of this up by asking: connect any MCP client to this instance and say what you want."
 
@@ -11428,7 +11451,7 @@ msgstr "Your role in {0} allows nothing of what the app asks for."
 msgid "Your session has ended. Sign in again to follow this issue live."
 msgstr "Your session has ended. Sign in again to follow this issue live."
 
-#: src/welcome/welcome-page.tsx:70
+#: src/welcome/welcome-page.tsx:92
 msgid "Your team is working. You will hear from it when it needs a decision."
 msgstr "Your team is working. You will hear from it when it needs a decision."
 

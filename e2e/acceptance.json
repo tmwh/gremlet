@@ -19,9 +19,9 @@
   },
   { "id": "US-01.4", "tag": "manual", "waitsFor": [] },
   { "id": "US-01.5", "tag": "stub", "waitsFor": [] },
-  { "id": "US-02.1", "tag": "stub", "waitsFor": ["WP-41"] },
+  { "id": "US-02.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-02.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-02.3", "tag": "stub", "waitsFor": ["WP-41"] },
+  { "id": "US-02.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-03.1", "tag": "stub", "waitsFor": ["WP-41"] },
   {
     "id": "US-03.2",

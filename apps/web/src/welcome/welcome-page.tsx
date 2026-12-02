@@ -1,13 +1,32 @@
-import { buttonVariants } from "@gremlet/ui/components/button";
+import { Button, buttonVariants } from "@gremlet/ui/components/button";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Check } from "lucide-react";
+import { useState } from "react";
+import { getInstanceUrl } from "../instance-config";
+import { useWebAuth } from "../web-auth";
 import type { StepId } from "./checklist-model";
 import { useChecklist } from "./checklist-queries";
+import { useInstanceVersion } from "./version";
 
 export function WelcomePage() {
   const { t } = useLingui();
   const checklist = useChecklist();
+  const [copied, setCopied] = useState<"yes" | "no">();
+  const auth = useWebAuth();
+  const organization =
+    auth?.state.kind === "signed-in" ? auth.state.info.organizations[0] : undefined;
+  const origin = getInstanceUrl()?.origin ?? "";
+  const version = useInstanceVersion();
+  const command = `curl -fsSL https://raw.githubusercontent.com/tmwh/gremlet/${version ?? "v0.0.1"}/deploy/install.sh | sh -s -- cli\ngremlet worker pair --server '${origin}'`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  };
   const texts: Record<
     StepId,
     { title: string; body: string; action: string; to: string; search?: object }
@@ -57,6 +76,9 @@ export function WelcomePage() {
       aria-labelledby="welcome-title"
       className="mx-auto w-full max-w-3xl space-y-6 px-3 py-6 sm:px-9 sm:py-12"
     >
+      <p className="text-sm text-muted-foreground" data-setup-done>
+        <Trans>{organization?.name ?? "This instance"} is set up.</Trans>
+      </p>
       <header className="space-y-2">
         <h1 id="welcome-title" className="font-display text-4xl tracking-tight sm:text-5xl">
           {checklist.loaded && checklist.complete ? (
@@ -98,6 +120,39 @@ export function WelcomePage() {
               <div className="min-w-0 flex-1 basis-60">
                 <h2 className="font-medium">{texts[id].title}</h2>
                 <p className="text-sm text-muted-foreground">{texts[id].body}</p>
+                {id === "worker" && state === "current" && (
+                  <div className="mt-3 space-y-2" data-install-command>
+                    <p className="text-sm">
+                      <Trans>On the machine that should run work:</Trans>
+                    </p>
+                    <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs">
+                      <code>{command}</code>
+                    </pre>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="outline" onClick={() => void copy()}>
+                        <Trans>Copy</Trans>
+                      </Button>
+                      {copied === "yes" && (
+                        <span role="status" className="text-sm text-muted-foreground">
+                          <Trans>Copied.</Trans>
+                        </span>
+                      )}
+                      {copied === "no" && (
+                        <span role="alert" className="text-sm text-destructive">
+                          <Trans>Could not copy the command. Select it and copy it by hand.</Trans>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      <Trans>It prints a code. Confirm it in Workers.</Trans>
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      <Trans>
+                        On a Mac you can install the desktop app instead: it is a worker too.
+                      </Trans>
+                    </p>
+                  </div>
+                )}
                 <p className="mt-1 text-xs font-medium" data-step-word>
                   {state === "done" ? (
                     <Trans>Done</Trans>

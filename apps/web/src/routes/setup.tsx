@@ -34,7 +34,7 @@ function Setup() {
   const [slug, setSlug] = useState<string>();
   const [prefix, setPrefix] = useState<string>();
   if (!auth) return <Navigate to="/sign-in" replace />;
-  if (auth.state.kind === "signed-in") return <Navigate to="/issues" replace />;
+  if (auth.state.kind === "signed-in") return <Navigate to="/welcome" replace />;
   if (auth.state.kind === "signed-out") return <Navigate to="/sign-in" replace />;
   if (auth.state.kind !== "setup") {
     return <AuthStatus offline={auth.state.kind === "error"} retry={auth.retry} />;
