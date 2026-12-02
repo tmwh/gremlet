@@ -1,15 +1,20 @@
-//! The OAuth endpoints for the CLI (architecture section 10.1): device authorization (RFC 8628),
-//! the token endpoint for the device and refresh grants (RFC 6749), and revocation (RFC 7009).
-//! They take form bodies and answer RFC 6749's error JSON, outside /v1.
+//! The OAuth endpoints (architecture sections 9.4 and 10.1): the authorization server's and the
+//! MCP server's metadata (RFC 8414, RFC 9728), authorization with PKCE for MCP clients, dynamic
+//! client registration (RFC 7591), device authorization for the CLI (RFC 8628), the token
+//! endpoint for the authorization code, device and refresh grants (RFC 6749), and revocation
+//! (RFC 7009). They answer RFC 6749's error JSON, outside /v1.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{RawQuery, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use gremlet_ops::Platform;
+use gremlet_ops::authorization::{
+    AuthorizeRequest, authorization_server_metadata, protected_resource_metadata,
+};
 use gremlet_ops::oauth::{OAuthError, TokenRequest};
 use serde::Serialize;
 use serde_json::json;
@@ -34,6 +39,73 @@ pub(crate) async fn device_authorization(
     answer(started)
 }
 
+/// The protected resource metadata of /mcp (RFC 9728), at the well-known address and at the
+/// one with /mcp after it.
+pub(crate) async fn protected_resource(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+) -> Response {
+    axum::Json(protected_resource_metadata(&base(&platform, &headers))).into_response()
+}
+
+/// The authorization server metadata (RFC 8414).
+pub(crate) async fn authorization_server(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+) -> Response {
+    axum::Json(authorization_server_metadata(&base(&platform, &headers))).into_response()
+}
+
+/// Starts an MCP client's authorization: sends the person to the consent page, to its error, or
+/// back to the client with an error.
+pub(crate) async fn authorize(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    RawQuery(query): RawQuery,
+) -> Response {
+    let request = authorize_request(query.as_deref().unwrap_or_default());
+    let location = platform
+        .authorize(
+            request,
+            &client_address(&headers, &extensions),
+            &base(&platform, &headers),
+        )
+        .await;
+    no_store(Redirect::to(&location).into_response())
+}
+
+/// Registers a public MCP client (RFC 7591): 201 with its registration.
+pub(crate) async fn register(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    body: Bytes,
+) -> Response {
+    match platform
+        .register_client(&body, &client_address(&headers, &extensions))
+        .await
+    {
+        Ok(client) => no_store((StatusCode::CREATED, axum::Json(client)).into_response()),
+        Err(failed) => error(&failed),
+    }
+}
+
+/// The query's fields as an authorization request; a field sent twice keeps its first value.
+fn authorize_request(query: &str) -> AuthorizeRequest {
+    let mut fields = form(query.as_bytes());
+    AuthorizeRequest {
+        response_type: fields.remove("response_type"),
+        client_id: fields.remove("client_id"),
+        redirect_uri: fields.remove("redirect_uri"),
+        code_challenge: fields.remove("code_challenge"),
+        code_challenge_method: fields.remove("code_challenge_method"),
+        scope: fields.remove("scope"),
+        state: fields.remove("state"),
+        resource: fields.remove("resource"),
+    }
+}
+
 pub(crate) async fn token(
     State(platform): State<Arc<Platform>>,
     headers: HeaderMap,
@@ -46,6 +118,10 @@ pub(crate) async fn token(
         client_id: form.remove("client_id"),
         device_code: form.remove("device_code"),
         refresh_token: form.remove("refresh_token"),
+        code: form.remove("code"),
+        code_verifier: form.remove("code_verifier"),
+        redirect_uri: form.remove("redirect_uri"),
+        resource: form.remove("resource"),
     };
     answer(
         platform
@@ -82,7 +158,7 @@ fn form(body: &[u8]) -> HashMap<String, String> {
 }
 
 /// The instance's address: the configured public address, or the one the request was sent to.
-fn base(platform: &Platform, headers: &HeaderMap) -> String {
+pub(crate) fn base(platform: &Platform, headers: &HeaderMap) -> String {
     if let Some(url) = platform.public_url() {
         return url.as_str().trim_end_matches('/').to_owned();
     }

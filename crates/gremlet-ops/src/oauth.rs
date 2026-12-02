@@ -35,7 +35,7 @@ const ACCESS_LIFETIME: Duration = Duration::hours(1);
 /// How long a refresh token is accepted after it was given.
 const REFRESH_LIFETIME: Duration = Duration::days(30);
 /// How long a sign-in lasts before the person signs in again.
-const FAMILY_LIFETIME: Duration = Duration::days(90);
+pub(crate) const FAMILY_LIFETIME: Duration = Duration::days(90);
 
 /// The characters of a user code: no look-alikes, as in pairing and setup codes.
 const USER_CODE_ALPHABET: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -57,7 +57,7 @@ pub struct OAuthError {
 }
 
 impl OAuthError {
-    fn new(error: &'static str, description: impl Into<String>) -> Self {
+    pub(crate) fn new(error: &'static str, description: impl Into<String>) -> Self {
         Self {
             error,
             description: description.into(),
@@ -110,14 +110,18 @@ pub struct DeviceAuthorization {
     pub interval: u64,
 }
 
-/// What the token endpoint is asked for, as its form fields (RFC 6749 sections 4 and 6, RFC
-/// 8628 section 3.4).
+/// What the token endpoint is asked for, as its form fields (RFC 6749 sections 4.1.3 and 6,
+/// RFC 7636 section 4.5, RFC 8707 section 2.2, RFC 8628 section 3.4).
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TokenRequest {
     pub grant_type: Option<String>,
     pub client_id: Option<String>,
     pub device_code: Option<String>,
     pub refresh_token: Option<String>,
+    pub code: Option<String>,
+    pub code_verifier: Option<String>,
+    pub redirect_uri: Option<String>,
+    pub resource: Option<String>,
 }
 
 /// The device grant's form value of grant_type.
@@ -260,11 +264,13 @@ impl Platform {
     ) -> Result<TokenGrant, OAuthError> {
         let granted = match request.grant_type.as_deref() {
             Some(DEVICE_GRANT) => self.device_grant(&request).await,
+            Some("authorization_code") => self.authorization_code_grant(&request).await,
             Some("refresh_token") => self.refresh_grant(&request).await,
             Some(other) => Err(OAuthError::new(
                 "unsupported_grant_type",
                 format!(
-                    "this server gives tokens for the device code and refresh token grants, not {other}"
+                    "this server gives tokens for the authorization code, device code and \
+                     refresh token grants, not {other}"
                 ),
             )),
             None => Err(OAuthError::new("invalid_request", "grant_type is missing")),
@@ -350,6 +356,7 @@ impl Platform {
                 approved.member_id,
                 &approved.client_id,
                 family.uuid(),
+                &[Audience::Api.as_str().to_owned()],
                 &approved.scopes,
                 now,
                 now + FAMILY_LIFETIME,
@@ -404,22 +411,30 @@ impl Platform {
                 refreshed.member_id,
                 &refreshed.client_id,
                 refreshed.family_id,
+                &refreshed.audiences,
                 &refreshed.scopes,
                 refreshed.signed_in_at,
                 refreshed.family_expires_at,
             )
             .await?;
         tenant.commit().await.map_err(internal)?;
+        if refreshed.client_id != CLI_CLIENT_ID {
+            self.db()
+                .oauth_client_used(&refreshed.client_id)
+                .await
+                .map_err(internal)?;
+        }
         Ok(grant)
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn give_tokens(
+    pub(crate) async fn give_tokens(
         &self,
         tenant: &mut gremlet_db::Tenant,
         member_id: Uuid,
         client_id: &str,
         family_id: Uuid,
+        audiences: &[String],
         scopes: &[String],
         signed_in_at: OffsetDateTime,
         family_expires_at: OffsetDateTime,
@@ -442,7 +457,7 @@ impl Platform {
                 family_id,
                 access_hash: &access.hash,
                 refresh_hash: &refresh.hash,
-                audiences: &[Audience::Api.as_str().to_owned()],
+                audiences,
                 scopes,
                 signed_in_at,
                 access_expires_at,

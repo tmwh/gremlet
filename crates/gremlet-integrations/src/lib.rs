@@ -1,5 +1,6 @@
-//! Integrations with outside services: GitHub and web push.
+//! Integrations with outside services: GitHub, web push, and OAuth clients' metadata documents.
 
+pub mod client_metadata;
 pub mod contents;
 #[cfg(feature = "testing")]
 pub mod fake_push;

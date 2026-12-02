@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                t.family_id, t.client_id, t.audiences, t.scopes, t.signed_in_at,\n                (SELECT max(u.last_used_at) FROM oauth_token u\n                 WHERE u.org_id = t.org_id AND u.family_id = t.family_id) AS last_used_at,\n                t.family_expires_at\n            FROM oauth_token t\n            WHERE t.org_id = $1 AND t.member_id = $2\n              AND t.rotated_at IS NULL AND t.revoked_at IS NULL\n              AND t.refresh_expires_at > now() AND t.family_expires_at > now()\n              AND ($3::uuid IS NULL OR t.family_id < $3)\n            ORDER BY t.family_id DESC\n            LIMIT $4\n            ",
+  "query": "\n            SELECT\n                t.family_id, t.client_id, t.audiences, t.scopes, t.signed_in_at,\n                (SELECT max(u.last_used_at) FROM oauth_token u\n                 WHERE u.org_id = t.org_id AND u.family_id = t.family_id) AS last_used_at,\n                t.family_expires_at, c.kind AS \"client_kind?\", c.name AS \"client_name?\",\n                c.redirect_uris[1] AS \"client_redirect_uri?\"\n            FROM oauth_token t\n            LEFT JOIN oauth_client c ON c.client_id = t.client_id\n            WHERE t.org_id = $1 AND t.member_id = $2\n              AND t.rotated_at IS NULL AND t.revoked_at IS NULL\n              AND t.refresh_expires_at > now() AND t.family_expires_at > now()\n              AND ($3::uuid IS NULL OR t.family_id < $3)\n            ORDER BY t.family_id DESC\n            LIMIT $4\n            ",
   "describe": {
     "columns": [
       {
@@ -74,6 +74,34 @@
             "name": "family_expires_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "client_kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_client",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "client_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_client",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "client_redirect_uri?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -91,8 +119,11 @@
       false,
       false,
       null,
-      false
+      false,
+      false,
+      false,
+      null
     ]
   },
-  "hash": "90ce4e6201a6fa3ec07c755e3bc2456423deaa01fec1f612a8033837b3e982ad"
+  "hash": "1857454f3f82c6f4a9ba5c486073d9bf6a7efb5d69754ac3e97468d747a91cbc"
 }

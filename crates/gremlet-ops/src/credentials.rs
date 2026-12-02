@@ -30,6 +30,10 @@ pub const ACCESS_TOKEN_PREFIX: &str = "gremlet_oat_";
 /// The prefix of an OAuth refresh token, shaped like a personal access token after it.
 pub const REFRESH_TOKEN_PREFIX: &str = "gremlet_ort_";
 
+/// The prefix of an authorization code, followed by 256 random bits in URL-safe base64: it is
+/// exchanged once, within a minute, for the tokens of the sign-in a person approved.
+pub const AUTHORIZATION_CODE_PREFIX: &str = "gremlet_oac_";
+
 /// The prefix of a device code, followed by 256 random bits in URL-safe base64: it is polled
 /// before any organization is chosen, so it names none.
 pub const DEVICE_CODE_PREFIX: &str = "gremlet_odc_";
@@ -41,7 +45,7 @@ pub const TOKEN_PREFIXES: [&str; 5] = [
     PERSONAL_TOKEN_PREFIX,
     ACCESS_TOKEN_PREFIX,
     REFRESH_TOKEN_PREFIX,
-    "gremlet_oac_",
+    AUTHORIZATION_CODE_PREFIX,
     DEVICE_CODE_PREFIX,
 ];
 
@@ -495,6 +499,9 @@ pub const TOKENS_NEVER_CALL: &[&str] = &[
     "device_request.approve",
     "device_request.deny",
     "device_request.lookup",
+    "oauth_request.approve",
+    "oauth_request.deny",
+    "oauth_request.get",
     "approval.decide",
     "ask.answer",
     "ask.approval",

@@ -1945,6 +1945,14 @@
         ],
         "type": "object"
       },
+      "AuthorizationRequestId": {
+        "description": "An authorization request's identifier. Not a code.",
+        "examples": [
+          "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^oar_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "Blocked": {
         "description": "Why a login cannot be used now, or None when it can (section 10.4).",
         "oneOf": [
@@ -3786,7 +3794,7 @@
             "description": "The organization device_request.lookup showed. It must be the one the call is made in,\nso a sign-in is never approved into an organization the page did not show."
           },
           "scopes": {
-            "description": "The scopes to grant, at least one, each one your role in this organization holds.\nOnly the scopes listed are granted, whatever the client asked for, so an elevated\nscope is granted only when it is listed here. They need not be the ones asked for.",
+            "description": "The scopes to grant, at least one, each one the client asked for and your role in this\norganization holds. Only the scopes listed are granted, so an elevated scope is granted\nonly when it is listed here.",
             "items": {
               "type": "string"
             },
@@ -9988,6 +9996,136 @@
             "type": "string"
           }
         ]
+      },
+      "OAuthRequest": {
+        "description": "An MCP client's request for access that waits for your consent.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/OAuthClient",
+            "description": "The client that asks. A registered one was not checked by anyone: show its return\naddress's host with it."
+          },
+          "expires_at": {
+            "description": "When the request stops waiting.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/AuthorizationRequestId",
+            "description": "The request's identifier, from the consent page's address."
+          },
+          "organization": {
+            "$ref": "#/components/schemas/SignInOrganization",
+            "description": "The organization approving it would act in: the one the call is made in. To approve in\nanother, call again with that organization; GET /v1/session lists yours."
+          },
+          "redirect_uri": {
+            "description": "Where you are sent back once you decide, in full; the code goes to this address.",
+            "type": "string"
+          },
+          "requested_at": {
+            "description": "When it asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_from": {
+            "description": "The address it asked from.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The server its tokens are for: this instance's MCP server.",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "Every scope, each marked whether the client asked for it and whether your role here\nholds it. Only a scope the client asked for can be granted.",
+            "items": {
+              "$ref": "#/components/schemas/SignInScope"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "redirect_uri",
+          "resource",
+          "requested_at",
+          "requested_from",
+          "expires_at",
+          "organization",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "OAuthRequestApproveInput": {
+        "additionalProperties": false,
+        "description": "The request to approve and what its tokens may do.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AuthorizationRequestId",
+            "description": "The request's identifier."
+          },
+          "organization_id": {
+            "$ref": "#/components/schemas/OrganizationId",
+            "description": "The organization oauth_request.get showed. It must be the one the call is made in, so\naccess is never given in an organization the page did not show."
+          },
+          "scopes": {
+            "description": "The scopes to grant, at least one, each one the client asked for and your role in this\norganization holds. Only the scopes listed are granted, so an elevated scope is granted\nonly when it is listed here.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "OAuthRequestDecided": {
+        "description": "A decided request, and where to send the person.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/OAuthClient",
+            "description": "The client."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DeviceDecision",
+            "description": "approved or denied."
+          },
+          "redirect_to": {
+            "description": "Where to send the person now: the client's return address with the one-minute code, or\nwith access_denied. Follow it at once and keep it nowhere.",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "The scopes granted; empty when denied.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "client",
+          "decision",
+          "scopes",
+          "redirect_to"
+        ],
+        "type": "object"
+      },
+      "OAuthRequestGetInput": {
+        "additionalProperties": false,
+        "description": "The request the consent page shows.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/AuthorizationRequestId",
+            "description": "The request's identifier."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
       },
       "OpenTerminal": {
         "description": "One of your workspace terminals that is open.",
@@ -26349,6 +26487,166 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/oauth-requests/approve": {
+      "post": {
+        "description": "Approves an MCP client's request: the client gets a one-minute code for a token that acts as you in the current organization on this instance's MCP server, within the scopes you grant and never beyond your role at the time of each call, until you revoke it with oauth_authorization.revoke or ninety days pass. Send the person to redirect_to at once. Only a signed-in session can call it.",
+        "operationId": "oauth_request_approve",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                "organization_id": "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                "scopes": [
+                  "read"
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/OAuthRequestApproveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRequestDecided"
+                }
+              }
+            },
+            "description": "Approve an MCP client's request for access"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Approve an MCP client's request for access",
+        "tags": [
+          "oauth_request"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/oauth-requests/deny": {
+      "post": {
+        "description": "Denies an MCP client's request: the client gets no code, and redirect_to sends the person back to it with access_denied. Only a signed-in session can call it.",
+        "operationId": "oauth_request_deny",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d33"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/OAuthRequestGetInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRequestDecided"
+                }
+              }
+            },
+            "description": "Deny an MCP client's request for access"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Deny an MCP client's request for access",
+        "tags": [
+          "oauth_request"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/oauth-requests/{id}": {
+      "get": {
+        "description": "Shows the request an MCP client made for access to this instance's MCP server, for the consent page: the client and how the platform knows it, where you are sent back, when and from which address it asked, the organization approving it would act in, and each scope with whether it was asked for and whether your role holds it. Only a signed-in session can call it.",
+        "operationId": "oauth_request_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The request's identifier.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AuthorizationRequestId",
+              "description": "The request's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRequest"
+                }
+              }
+            },
+            "description": "Show an MCP client's request for access"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Show an MCP client's request for access",
+        "tags": [
+          "oauth_request"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/organization": {

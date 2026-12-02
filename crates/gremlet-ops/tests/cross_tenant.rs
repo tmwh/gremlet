@@ -21,6 +21,7 @@ use uuid::Uuid;
 const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
+    "authorization_request",
     "client_session",
     "device_request",
     "github_app",
@@ -31,6 +32,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "instance_secret",
     "instance_setup",
     "master_key_check",
+    "oauth_client",
     "orchestration_due",
     "worker_challenge",
     "worker_key",
@@ -151,9 +153,11 @@ async fn no_operation_reads_or_changes_another_organization() {
     // The token whose id api_token.revoke's example revokes.
     test.api_token_fixture(&alpha, "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
-    // The CLI sign-ins waiting for the device request operations' examples, alpha's sign-in
-    // that oauth_authorization.revoke's example ends, and one of bravo's that alpha never sees.
+    // The CLI sign-ins waiting for the device request operations' examples, the MCP client's
+    // requests waiting for the oauth_request operations' examples, alpha's sign-in that
+    // oauth_authorization.revoke's example ends, and one of bravo's that alpha never sees.
     test.device_request_fixtures().await;
+    test.authorization_request_fixtures().await;
     test.oauth_authorization_fixture(&alpha, "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
     test.oauth_authorization_fixture(

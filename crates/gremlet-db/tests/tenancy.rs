@@ -28,6 +28,9 @@ use uuid::Uuid;
 const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
+    // An MCP client's request for access, made before any organization is chosen; approving it
+    // names the organization, and the tokens it gives are tenant data (section 9.4).
+    "authorization_request",
     "client_session",
     // A CLI sign-in, created and polled before any organization is chosen; approving it names
     // the organization, and the tokens it gives are tenant data (section 10.1).
@@ -45,6 +48,9 @@ const NOT_TENANT_DATA: &[&str] = &[
     "instance_setup",
     // Which master key the database was set up with, checked at start (section 10.5).
     "master_key_check",
+    // The MCP clients the instance knows: registered ones and metadata documents it read,
+    // shared by every organization (section 9.4).
+    "oauth_client",
     // When each organization next needs the orchestrator: a time per organization, written
     // only through orchestration_wake, which touches the caller's own row (section 5.3).
     "orchestration_due",
@@ -1256,6 +1262,81 @@ async fn an_approved_device_request_is_seen_only_in_its_organization() {
         0,
         "so it names no person either"
     );
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn an_approved_authorization_request_is_seen_only_in_its_organization() {
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let a = seed(db, "alpha", "ALP").await;
+    let b = seed(db, "bravo", "BRV").await;
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let id = Uuid::now_v7();
+        let created = db
+            .create_authorization_request(
+                &gremlet_db::NewAuthorizationRequest {
+                    id,
+                    client_id: "mcp_client",
+                    redirect_uri: "https://client.example/callback",
+                    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                    client_state: None,
+                    resource: "https://gremlet.example/mcp",
+                    scopes: &["read".to_owned()],
+                    requested_from: "198.51.100.1",
+                    expires_at: OffsetDateTime::now_utc() + Duration::minutes(10),
+                },
+                20,
+            )
+            .await
+            .expect("authorization request");
+        assert!(created);
+        ids.push(id);
+    }
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let approved = tenant
+        .approve_authorization_request(
+            ids[0],
+            a.member_id,
+            &["read".to_owned()],
+            &[7; 32],
+            OffsetDateTime::now_utc() + Duration::minutes(1),
+        )
+        .await
+        .expect("approve");
+    assert!(approved);
+    tenant.commit().await.expect("commit");
+
+    let all = "SELECT count(*) FROM authorization_request";
+    assert_eq!(
+        count(db, a.id, all).await,
+        2,
+        "alpha sees its approval and the pending one"
+    );
+    assert_eq!(
+        count(db, b.id, all).await,
+        1,
+        "bravo sees only the pending one"
+    );
+    let code = db
+        .authorization_code(&[7; 32])
+        .await
+        .expect("code")
+        .expect("the code is found outside any organization");
+    assert_eq!(code.org_id, Some(a.id));
+    let mut tenant = db.begin_tenant(b.id).await.expect("tenant");
+    assert_eq!(
+        tenant
+            .consume_authorization_code(ids[0], Uuid::now_v7())
+            .await
+            .expect("consume"),
+        None,
+        "another organization cannot exchange it"
+    );
+    tenant.commit().await.expect("commit");
     test.drop().await;
 }
 

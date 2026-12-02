@@ -568,6 +568,7 @@ fn every_operation_says_whether_a_token_may_call_it() {
             "enrollment_token.",
             "worker_pairing.",
             "device_request.",
+            "oauth_request.",
         ]
         .iter()
         .any(|prefix| def.name.starts_with(prefix))

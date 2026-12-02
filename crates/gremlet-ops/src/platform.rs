@@ -9,6 +9,7 @@ use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
 use gremlet_db::{Db, FirstAdministrator, MasterKeyCheck, SessionRow, SetupOutcome, UserRow};
+use gremlet_integrations::client_metadata::MetadataFetcher;
 use gremlet_store::BlobStore;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -120,6 +121,9 @@ pub struct Platform {
     pub(crate) token_failures: Throttle,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     device_lookups: std::sync::Arc<Throttle>,
+    /// Reads the metadata documents of MCP clients named by an address; None when no HTTP
+    /// client could be built, and then such clients are refused.
+    client_documents: Option<MetadataFetcher>,
     changes: watch::Sender<u64>,
     pub(crate) failing: crate::isolation::Failing,
 }
@@ -160,6 +164,8 @@ impl Platform {
             ),
             pairing_lookups: std::sync::Arc::default(),
             device_lookups: std::sync::Arc::new(crate::ops::device_lookups()),
+            client_documents: MetadataFetcher::new(crate::authorization::METADATA_TIMEOUT, false)
+                .ok(),
             changes,
             failing: crate::isolation::Failing::default(),
         }
@@ -188,6 +194,19 @@ impl Platform {
         self.runs.set_github(github.clone());
         self.github = Some(github);
         Ok(self)
+    }
+
+    /// Read MCP clients' metadata documents from loopback and private addresses and over plain
+    /// http. Tests only: a test serves its documents on its own machine.
+    #[cfg(feature = "testing")]
+    pub fn with_private_client_documents(mut self) -> Self {
+        self.client_documents =
+            MetadataFetcher::new(crate::authorization::METADATA_TIMEOUT, true).ok();
+        self
+    }
+
+    pub(crate) fn client_documents(&self) -> Option<&MetadataFetcher> {
+        self.client_documents.as_ref()
     }
 
     /// The address the instance is reached at, when it is configured.

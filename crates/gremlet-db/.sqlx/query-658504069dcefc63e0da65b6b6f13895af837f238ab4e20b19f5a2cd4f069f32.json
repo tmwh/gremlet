@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE authorization_request SET\n                state = 'approved', decided_at = now(), org_id = $2, member_id = $3,\n                granted_scopes = $4, code_hash = $5, expires_at = $6\n            WHERE id = $1 AND state = 'pending' AND expires_at > now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "658504069dcefc63e0da65b6b6f13895af837f238ab4e20b19f5a2cd4f069f32"
+}

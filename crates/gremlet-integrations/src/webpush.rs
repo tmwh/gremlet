@@ -295,6 +295,34 @@ pub struct WebPush {
 /// between registration and a push is refused at the push.
 struct CheckedResolver;
 
+/// An HTTP client for addresses someone outside the instance chose: it follows no redirect,
+/// uses no proxy, gives up after `timeout`, and reaches loopback, private, link-local, and
+/// reserved addresses only with `allow_private`, which only a test sets.
+pub(crate) fn checked_client(
+    timeout: Duration,
+    allow_private: bool,
+) -> Result<reqwest::Client, String> {
+    use rustls_platform_verifier::BuilderVerifierExt as _;
+    let failed = |error: rustls::Error| error.to_string();
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(failed)?
+        .with_platform_verifier()
+        .map_err(failed)?
+        .with_no_client_auth();
+    let mut http = reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .user_agent(concat!("gremlet/", env!("CARGO_PKG_VERSION")))
+        .timeout(timeout)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy();
+    if !allow_private {
+        http = http.dns_resolver(Arc::new(CheckedResolver));
+    }
+    http.build().map_err(|error| error.to_string())
+}
+
 impl reqwest::dns::Resolve for CheckedResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_owned();
@@ -325,27 +353,7 @@ impl WebPush {
         timeout: Duration,
         allow_private: bool,
     ) -> Result<Self, WebPushError> {
-        use rustls_platform_verifier::BuilderVerifierExt as _;
-        let failed = |error: rustls::Error| WebPushError::Client(error.to_string());
-        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
-        let tls = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .map_err(failed)?
-            .with_platform_verifier()
-            .map_err(failed)?
-            .with_no_client_auth();
-        let mut http = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls)
-            .user_agent(concat!("gremlet/", env!("CARGO_PKG_VERSION")))
-            .timeout(timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .no_proxy();
-        if !allow_private {
-            http = http.dns_resolver(Arc::new(CheckedResolver));
-        }
-        let http = http
-            .build()
-            .map_err(|error| WebPushError::Client(error.to_string()))?;
+        let http = checked_client(timeout, allow_private).map_err(WebPushError::Client)?;
         Ok(Self {
             http,
             vapid,

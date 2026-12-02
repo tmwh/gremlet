@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE device_request SET state = 'consumed'\n            WHERE device_code_hash = $1 AND org_id = $2 AND state = 'approved'\n            RETURNING member_id AS \"member_id!\", client_id, granted_scopes AS \"scopes!\"\n            ",
+  "query": "\n            UPDATE device_request SET state = 'consumed'\n            WHERE device_code_hash = $1 AND org_id = $2 AND state = 'approved'\n              AND expires_at > now()\n            RETURNING member_id AS \"member_id!\", client_id, granted_scopes AS \"scopes!\"\n            ",
   "describe": {
     "columns": [
       {
@@ -49,5 +49,5 @@
       true
     ]
   },
-  "hash": "109196289e043a6a6a9dbac41aa326c8e8ce23e2a1caaf3afdfd22eebfe63deb"
+  "hash": "2391c61c4dd65190abe1cd3e2693ac993698cee8510440b7ec0f0a116b7126fc"
 }

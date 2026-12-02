@@ -1,21 +1,24 @@
-//! Device sign-in and connected apps (architecture section 10.1, ADR-0041): the device page a
-//! person approves the CLI from, and the list of the member's CLI sign-ins and connected apps,
-//! each of which they can revoke.
+//! Device sign-in, consent, and connected apps (architecture sections 9.4 and 10.1, ADR-0041):
+//! the device page a person approves the CLI from, the consent page a person approves an MCP
+//! client from, and the list of the member's CLI sign-ins and connected apps, each of which they
+//! can revoke.
 
 use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use gremlet_core::id::{OAuthAuthorizationId, OrganizationId};
+use gremlet_core::id::{AuthorizationRequestId, OAuthAuthorizationId, OrganizationId};
 use gremlet_core::model::Role;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
-use gremlet_db::{DeviceRequestRow, OAuthAuthorizationRow};
+use gremlet_db::{AuthorizationRequestRow, DeviceRequestRow, OAuthAuthorizationRow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::worker::{MEMBERS_ONLY, limit};
-use crate::credentials::{self, Audience, SCOPES, Throttle};
+use crate::auth::token_hash;
+use crate::authorization::{CODE_LIFETIME, back_to_client, host_of, issuer_of};
+use crate::credentials::{self, AUTHORIZATION_CODE_PREFIX, Audience, SCOPES, Throttle};
 use crate::oauth::{CLI_CLIENT_ID, CLI_CLIENT_NAME, user_code_hash};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
@@ -61,6 +64,33 @@ pub struct OAuthClient {
 }
 
 impl OAuthClient {
+    /// A client as the instance keeps it: named by its metadata document, whose address's host
+    /// it shows, or registered, whose return address's host it shows. A client the instance
+    /// no longer keeps is shown as registered under its id.
+    fn known(
+        client_id: &str,
+        kind: Option<&str>,
+        name: Option<String>,
+        redirect_uri: Option<&str>,
+    ) -> Self {
+        if client_id == CLI_CLIENT_ID {
+            return Self::of(client_id);
+        }
+        let (kind, host) = match kind {
+            Some("metadata_document") => (OAuthClientKind::MetadataDocument, host_of(client_id)),
+            _ => (
+                OAuthClientKind::Registered,
+                redirect_uri.map_or_else(|| host_of(client_id), host_of),
+            ),
+        };
+        Self {
+            id: client_id.to_owned(),
+            name: name.unwrap_or_else(|| client_id.to_owned()),
+            kind,
+            host: Some(host),
+        }
+    }
+
     fn of(client_id: &str) -> Self {
         Self {
             id: client_id.to_owned(),
@@ -178,35 +208,45 @@ impl Operation for DeviceRequestLookup {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let row = pending(cx, &input.user_code).await?;
-        let role = cx.principal().role();
-        let organization = cx
-            .tenant()
-            .organization()
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| Error::internal("the organization is gone"))?;
+        let organization = signing_in_to(cx).await?;
         Ok(DeviceRequest {
             client: OAuthClient::of(&row.client_id),
             requested_at: row.created_at.into(),
             requested_from: row.requested_from,
             expires_at: row.expires_at.into(),
-            organization: SignInOrganization {
-                id: cx.principal().org_id(),
-                name: organization.name,
-                role,
-            },
-            scopes: SCOPES
-                .iter()
-                .map(|scope| SignInScope {
-                    name: scope.name,
-                    description: scope.description,
-                    requested: row.scopes.iter().any(|name| name == scope.name),
-                    allowed_by_role: scope.allowed_by_role(role),
-                    elevated: scope.elevated,
-                })
-                .collect(),
+            scopes: sign_in_scopes(&row.scopes, organization.role),
+            organization,
         })
     }
+}
+
+/// The organization the call is made in, which a sign-in approved by it acts in.
+async fn signing_in_to(cx: &mut Cx) -> Result<SignInOrganization> {
+    let organization = cx
+        .tenant()
+        .organization()
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::internal("the organization is gone"))?;
+    Ok(SignInOrganization {
+        id: cx.principal().org_id(),
+        name: organization.name,
+        role: cx.principal().role(),
+    })
+}
+
+/// Every scope, each marked whether the client asked for it and whether the role holds it.
+fn sign_in_scopes(requested: &[String], role: Role) -> Vec<SignInScope> {
+    SCOPES
+        .iter()
+        .map(|scope| SignInScope {
+            name: scope.name,
+            description: scope.description,
+            requested: requested.iter().any(|name| name == scope.name),
+            allowed_by_role: scope.allowed_by_role(role),
+            elevated: scope.elevated,
+        })
+        .collect()
 }
 
 /// The sign-in to approve and what it may do.
@@ -218,9 +258,9 @@ pub struct DeviceRequestApproveInput {
     /// The organization device_request.lookup showed. It must be the one the call is made in,
     /// so a sign-in is never approved into an organization the page did not show.
     pub organization_id: OrganizationId,
-    /// The scopes to grant, at least one, each one your role in this organization holds.
-    /// Only the scopes listed are granted, whatever the client asked for, so an elevated
-    /// scope is granted only when it is listed here. They need not be the ones asked for.
+    /// The scopes to grant, at least one, each one the client asked for and your role in this
+    /// organization holds. Only the scopes listed are granted, so an elevated scope is granted
+    /// only when it is listed here.
     pub scopes: Vec<String>,
 }
 
@@ -411,6 +451,312 @@ impl Operation for DeviceRequestDeny {
     }
 }
 
+/// An MCP client's request for access that waits for your consent.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct OAuthRequest {
+    /// The request's identifier, from the consent page's address.
+    pub id: AuthorizationRequestId,
+    /// The client that asks. A registered one was not checked by anyone: show its return
+    /// address's host with it.
+    pub client: OAuthClient,
+    /// Where you are sent back once you decide, in full; the code goes to this address.
+    pub redirect_uri: String,
+    /// The server its tokens are for: this instance's MCP server.
+    pub resource: String,
+    /// When it asked.
+    pub requested_at: Timestamp,
+    /// The address it asked from.
+    pub requested_from: String,
+    /// When the request stops waiting.
+    pub expires_at: Timestamp,
+    /// The organization approving it would act in: the one the call is made in. To approve in
+    /// another, call again with that organization; GET /v1/session lists yours.
+    pub organization: SignInOrganization,
+    /// Every scope, each marked whether the client asked for it and whether your role here
+    /// holds it. Only a scope the client asked for can be granted.
+    pub scopes: Vec<SignInScope>,
+}
+
+/// The request the consent page shows.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OAuthRequestGetInput {
+    /// The request's identifier.
+    pub id: AuthorizationRequestId,
+}
+
+/// The pending request with this id.
+async fn pending_request(
+    cx: &mut Cx,
+    id: AuthorizationRequestId,
+) -> Result<AuthorizationRequestRow> {
+    cx.tenant()
+        .pending_authorization_request(id.uuid())
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| {
+            Error::not_found(
+                "no authorization waits with this id: it was decided or it expired; start it \
+                 again from the client",
+            )
+        })
+}
+
+/// The client of a request as the instance keeps it.
+async fn requesting_client(cx: &mut Cx, row: &AuthorizationRequestRow) -> Result<OAuthClient> {
+    let client = cx
+        .tenant()
+        .oauth_client(&row.client_id)
+        .await
+        .map_err(internal)?;
+    Ok(OAuthClient::known(
+        &row.client_id,
+        client.as_ref().map(|client| client.kind.as_str()),
+        client.as_ref().map(|client| client.name.clone()),
+        Some(&row.redirect_uri),
+    ))
+}
+
+pub struct OAuthRequestGet;
+
+impl Operation for OAuthRequestGet {
+    type Input = OAuthRequestGetInput;
+    type Output = OAuthRequest;
+
+    const DEF: OperationDef = OperationDef {
+        name: "oauth_request.get",
+        summary: "Show an MCP client's request for access",
+        description: "Shows the request an MCP client made for access to this instance's MCP \
+            server, for the consent page: the client and how the platform knows it, where you \
+            are sent back, when and from which address it asked, the organization approving it \
+            would act in, and each scope with whether it was asked for and whether your role \
+            holds it. Only a signed-in session can call it.",
+        http: HttpBinding::get("/v1/oauth-requests/{id}"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = pending_request(cx, input.id).await?;
+        let client = requesting_client(cx, &row).await?;
+        let organization = signing_in_to(cx).await?;
+        Ok(OAuthRequest {
+            id: input.id,
+            client,
+            scopes: sign_in_scopes(&row.scopes, organization.role),
+            organization,
+            redirect_uri: row.redirect_uri,
+            resource: row.resource,
+            requested_at: row.created_at.into(),
+            requested_from: row.requested_from,
+            expires_at: row.expires_at.into(),
+        })
+    }
+}
+
+/// The request to approve and what its tokens may do.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OAuthRequestApproveInput {
+    /// The request's identifier.
+    pub id: AuthorizationRequestId,
+    /// The organization oauth_request.get showed. It must be the one the call is made in, so
+    /// access is never given in an organization the page did not show.
+    pub organization_id: OrganizationId,
+    /// The scopes to grant, at least one, each one the client asked for and your role in this
+    /// organization holds. Only the scopes listed are granted, so an elevated scope is granted
+    /// only when it is listed here.
+    pub scopes: Vec<String>,
+}
+
+/// A decided request, and where to send the person.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct OAuthRequestDecided {
+    /// The client.
+    pub client: OAuthClient,
+    /// approved or denied.
+    pub decision: DeviceDecision,
+    /// The scopes granted; empty when denied.
+    pub scopes: Vec<String>,
+    /// Where to send the person now: the client's return address with the one-minute code, or
+    /// with access_denied. Follow it at once and keep it nowhere.
+    pub redirect_to: String,
+}
+
+impl OAuthRequestDecided {
+    /// What the change feed and the audit log record: everything but the return address,
+    /// which holds the code.
+    fn recorded(&self) -> serde_json::Value {
+        serde_json::json!({
+            "client": self.client,
+            "decision": self.decision,
+            "scopes": self.scopes,
+        })
+    }
+}
+
+pub struct OAuthRequestApprove;
+
+impl Operation for OAuthRequestApprove {
+    type Input = OAuthRequestApproveInput;
+    type Output = OAuthRequestDecided;
+
+    const DEF: OperationDef = OperationDef {
+        name: "oauth_request.approve",
+        summary: "Approve an MCP client's request for access",
+        description: "Approves an MCP client's request: the client gets a one-minute code for a \
+            token that acts as you in the current organization on this instance's MCP server, \
+            within the scopes you grant and never beyond your role at the time of each call, \
+            until you revoke it with oauth_authorization.revoke or ninety days pass. Send the \
+            person to redirect_to at once. Only a signed-in session can call it.",
+        http: HttpBinding::post("/v1/oauth-requests/approve"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d32", "organization_id": "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "scopes": ["read"]}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if input.organization_id != cx.principal().org_id() {
+            return Err(Error::conflict(
+                "the request was shown for another organization: show it again in the \
+                 organization to approve it in",
+            ));
+        }
+        let row = pending_request(cx, input.id).await?;
+        let scopes = granted(cx.principal().role(), &row.scopes, input.scopes)?;
+        let principal = cx.principal().clone();
+        if user_of(&principal).is_none() {
+            return Err(Error::forbidden("only a person approves access"));
+        }
+        let code = format!(
+            "{AUTHORIZATION_CODE_PREFIX}{}",
+            credentials::random_secret()
+        );
+        if !cx
+            .tenant()
+            .approve_authorization_request(
+                row.id,
+                principal.member_id().uuid(),
+                &scopes,
+                &token_hash(&code),
+                time::OffsetDateTime::now_utc() + CODE_LIFETIME,
+            )
+            .await
+            .map_err(internal)?
+        {
+            return Err(Error::conflict(
+                "the request was decided or expired in the meantime; start it again from the \
+                 client",
+            ));
+        }
+        let client = requesting_client(cx, &row).await?;
+        let decided = OAuthRequestDecided {
+            redirect_to: back_to_client(
+                &row.redirect_uri,
+                &[
+                    ("code", Some(&code)),
+                    ("state", row.client_state.as_deref()),
+                    ("iss", Some(issuer_of(&row.resource))),
+                ],
+            ),
+            client,
+            decision: DeviceDecision::Approved,
+            scopes,
+        };
+        cx.changed(
+            Change::new(
+                "authorization_request",
+                row.id,
+                ChangeKind::Updated,
+                format!("{} given access", decided.client.name),
+                &decided.recorded(),
+            )?
+            .for_member(principal.member_id()),
+        );
+        Ok(decided)
+    }
+}
+
+pub struct OAuthRequestDeny;
+
+impl Operation for OAuthRequestDeny {
+    type Input = OAuthRequestGetInput;
+    type Output = OAuthRequestDecided;
+
+    const DEF: OperationDef = OperationDef {
+        name: "oauth_request.deny",
+        summary: "Deny an MCP client's request for access",
+        description: "Denies an MCP client's request: the client gets no code, and redirect_to \
+            sends the person back to it with access_denied. Only a signed-in session can call \
+            it.",
+        http: HttpBinding::post("/v1/oauth-requests/deny"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d33"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let row = pending_request(cx, input.id).await?;
+        let principal = cx.principal().clone();
+        if user_of(&principal).is_none() {
+            return Err(Error::forbidden("only a person denies access"));
+        }
+        if !cx
+            .tenant()
+            .deny_authorization_request(row.id)
+            .await
+            .map_err(internal)?
+        {
+            return Err(Error::conflict(
+                "the request was decided or expired in the meantime; start it again from the \
+                 client",
+            ));
+        }
+        let client = requesting_client(cx, &row).await?;
+        let decided = OAuthRequestDecided {
+            redirect_to: back_to_client(
+                &row.redirect_uri,
+                &[
+                    ("error", Some("access_denied")),
+                    ("error_description", Some("the person denied access")),
+                    ("state", row.client_state.as_deref()),
+                    ("iss", Some(issuer_of(&row.resource))),
+                ],
+            ),
+            client,
+            decision: DeviceDecision::Denied,
+            scopes: Vec::new(),
+        };
+        cx.changed(
+            Change::new(
+                "authorization_request",
+                row.id,
+                ChangeKind::Updated,
+                format!("{} denied access", decided.client.name),
+                &decided.recorded(),
+            )?
+            .for_member(principal.member_id()),
+        );
+        Ok(decided)
+    }
+}
+
 /// A connected app or CLI sign-in of yours.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct OAuthAuthorization {
@@ -434,7 +780,12 @@ impl OAuthAuthorization {
     fn from_row(row: OAuthAuthorizationRow) -> Result<Self> {
         Ok(Self {
             id: OAuthAuthorizationId::from_uuid(row.family_id),
-            client: OAuthClient::of(&row.client_id),
+            client: OAuthClient::known(
+                &row.client_id,
+                row.client_kind.as_deref(),
+                row.client_name,
+                row.client_redirect_uri.as_deref(),
+            ),
             audiences: credentials::audiences(&row.audiences)?,
             scopes: row.scopes,
             signed_in_at: row.signed_in_at.into(),

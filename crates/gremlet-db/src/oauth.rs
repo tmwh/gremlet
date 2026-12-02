@@ -128,6 +128,11 @@ pub struct OAuthAuthorizationRow {
     pub signed_in_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
     pub family_expires_at: OffsetDateTime,
+    /// How the instance knows its client, when it keeps a row for it: metadata_document or
+    /// registered. Null for the CLI, which is built in, and for a client dropped since.
+    pub client_kind: Option<String>,
+    pub client_name: Option<String>,
+    pub client_redirect_uri: Option<String>,
 }
 
 /// How many credentials a member holds that still work.
@@ -495,8 +500,10 @@ impl Tenant {
                 t.family_id, t.client_id, t.audiences, t.scopes, t.signed_in_at,
                 (SELECT max(u.last_used_at) FROM oauth_token u
                  WHERE u.org_id = t.org_id AND u.family_id = t.family_id) AS last_used_at,
-                t.family_expires_at
+                t.family_expires_at, c.kind AS "client_kind?", c.name AS "client_name?",
+                c.redirect_uris[1] AS "client_redirect_uri?"
             FROM oauth_token t
+            LEFT JOIN oauth_client c ON c.client_id = t.client_id
             WHERE t.org_id = $1 AND t.member_id = $2
               AND t.rotated_at IS NULL AND t.revoked_at IS NULL
               AND t.refresh_expires_at > now() AND t.family_expires_at > now()

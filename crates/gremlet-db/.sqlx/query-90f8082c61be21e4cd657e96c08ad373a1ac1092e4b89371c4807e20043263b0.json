@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE authorization_request SET state = 'consumed', family_id = $3\n            WHERE id = $1 AND org_id = $2 AND state = 'approved' AND expires_at > now()\n            RETURNING member_id AS \"member_id!\", granted_scopes AS \"scopes!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "authorization_request",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scopes!",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "authorization_request",
+            "name": "granted_scopes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "90f8082c61be21e4cd657e96c08ad373a1ac1092e4b89371c4807e20043263b0"
+}

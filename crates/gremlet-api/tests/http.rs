@@ -164,9 +164,11 @@ async fn the_generated_routes_serve_the_operations() {
     test.github_fixtures(&alpha, None).await;
     // The template and member the template operations' examples name.
     test.template_fixtures(&alpha).await;
-    // The CLI sign-ins the device request operations' examples name, and the sign-in
-    // oauth_authorization.revoke's example ends.
+    // The CLI sign-ins the device request operations' examples name, the MCP client's requests
+    // the oauth_request operations' examples name, and the sign-in oauth_authorization.revoke's
+    // example ends.
     test.device_request_fixtures().await;
+    test.authorization_request_fixtures().await;
     test.oauth_authorization_fixture(&alpha, "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
     let registry = gremlet_ops::Registry::standard();

@@ -1664,6 +1664,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/oauth-requests/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve an MCP client's request for access
+         * @description Approves an MCP client's request: the client gets a one-minute code for a token that acts as you in the current organization on this instance's MCP server, within the scopes you grant and never beyond your role at the time of each call, until you revoke it with oauth_authorization.revoke or ninety days pass. Send the person to redirect_to at once. Only a signed-in session can call it.
+         */
+        post: operations["oauth_request_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oauth-requests/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deny an MCP client's request for access
+         * @description Denies an MCP client's request: the client gets no code, and redirect_to sends the person back to it with access_denied. Only a signed-in session can call it.
+         */
+        post: operations["oauth_request_deny"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oauth-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show an MCP client's request for access
+         * @description Shows the request an MCP client made for access to this instance's MCP server, for the consent page: the client and how the platform knows it, where you are sent back, when and from which address it asked, the organization approving it would act in, and each scope with whether it was asked for and whether your role holds it. Only a signed-in session can call it.
+         */
+        get: operations["oauth_request_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organization": {
         parameters: {
             query?: never;
@@ -3928,6 +3988,11 @@ export interface components {
             /** @description The team whose agent wrote it. Null for a person's write. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
+        /**
+         * @description An authorization request's identifier. Not a code.
+         * @example oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        AuthorizationRequestId: string;
         /** @description Why a login cannot be used now, or None when it can (section 10.4). */
         Blocked: "needs_acknowledgement" | "unofficial_client_forbidden";
         /** @description A limit on what a scope may use in a period, with what it used in the current one. */
@@ -4590,9 +4655,9 @@ export interface components {
              */
             organization_id: components["schemas"]["OrganizationId"];
             /**
-             * @description The scopes to grant, at least one, each one your role in this organization holds.
-             *     Only the scopes listed are granted, whatever the client asked for, so an elevated
-             *     scope is granted only when it is listed here. They need not be the ones asked for.
+             * @description The scopes to grant, at least one, each one the client asked for and your role in this
+             *     organization holds. Only the scopes listed are granted, so an elevated scope is granted
+             *     only when it is listed here.
              */
             scopes: string[];
             /** @description The code the CLI printed. */
@@ -6941,6 +7006,77 @@ export interface components {
         };
         /** @description How a client is known to the platform. */
         OAuthClientKind: "builtin" | "metadata_document" | "registered";
+        /** @description An MCP client's request for access that waits for your consent. */
+        OAuthRequest: {
+            /**
+             * @description The client that asks. A registered one was not checked by anyone: show its return
+             *     address's host with it.
+             */
+            client: components["schemas"]["OAuthClient"];
+            /**
+             * Format: date-time
+             * @description When the request stops waiting.
+             */
+            expires_at: string;
+            /** @description The request's identifier, from the consent page's address. */
+            id: components["schemas"]["AuthorizationRequestId"];
+            /**
+             * @description The organization approving it would act in: the one the call is made in. To approve in
+             *     another, call again with that organization; GET /v1/session lists yours.
+             */
+            organization: components["schemas"]["SignInOrganization"];
+            /** @description Where you are sent back once you decide, in full; the code goes to this address. */
+            redirect_uri: string;
+            /**
+             * Format: date-time
+             * @description When it asked.
+             */
+            requested_at: string;
+            /** @description The address it asked from. */
+            requested_from: string;
+            /** @description The server its tokens are for: this instance's MCP server. */
+            resource: string;
+            /**
+             * @description Every scope, each marked whether the client asked for it and whether your role here
+             *     holds it. Only a scope the client asked for can be granted.
+             */
+            scopes: components["schemas"]["SignInScope"][];
+        };
+        /** @description The request to approve and what its tokens may do. */
+        OAuthRequestApproveInput: {
+            /** @description The request's identifier. */
+            id: components["schemas"]["AuthorizationRequestId"];
+            /**
+             * @description The organization oauth_request.get showed. It must be the one the call is made in, so
+             *     access is never given in an organization the page did not show.
+             */
+            organization_id: components["schemas"]["OrganizationId"];
+            /**
+             * @description The scopes to grant, at least one, each one the client asked for and your role in this
+             *     organization holds. Only the scopes listed are granted, so an elevated scope is granted
+             *     only when it is listed here.
+             */
+            scopes: string[];
+        };
+        /** @description A decided request, and where to send the person. */
+        OAuthRequestDecided: {
+            /** @description The client. */
+            client: components["schemas"]["OAuthClient"];
+            /** @description approved or denied. */
+            decision: components["schemas"]["DeviceDecision"];
+            /**
+             * @description Where to send the person now: the client's return address with the one-minute code, or
+             *     with access_denied. Follow it at once and keep it nowhere.
+             */
+            redirect_to: string;
+            /** @description The scopes granted; empty when denied. */
+            scopes: string[];
+        };
+        /** @description The request the consent page shows. */
+        OAuthRequestGetInput: {
+            /** @description The request's identifier. */
+            id: components["schemas"]["AuthorizationRequestId"];
+        };
         /** @description One of your workspace terminals that is open. */
         OpenTerminal: {
             /**
@@ -13918,6 +14054,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OAuthAuthorizationRevoked"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    oauth_request_approve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "organization_id": "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+                 *       "scopes": [
+                 *         "read"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["OAuthRequestApproveInput"];
+            };
+        };
+        responses: {
+            /** @description Approve an MCP client's request for access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRequestDecided"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    oauth_request_deny: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d33"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OAuthRequestGetInput"];
+            };
+        };
+        responses: {
+            /** @description Deny an MCP client's request for access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRequestDecided"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    oauth_request_get: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The request's identifier. */
+                id: components["schemas"]["AuthorizationRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Show an MCP client's request for access */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRequest"];
                 };
             };
             default: components["responses"]["Problem"];

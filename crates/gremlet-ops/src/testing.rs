@@ -78,7 +78,8 @@ impl TestPlatform {
             Keyring::new(master_key()),
         )
         .with_blob_store(objects)
-        .with_push(settings);
+        .with_push(settings)
+        .with_private_client_documents();
         let platform = Arc::new(platform);
         platform.serve_toolset();
         Some(Self {
@@ -190,7 +191,8 @@ impl TestPlatform {
         let blobs = tempfile::tempdir().expect("a scratch directory for content");
         let objects = BlobStore::local(blobs.path()).expect("a local content store");
         let mut platform = Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
-            .with_blob_store(objects);
+            .with_blob_store(objects)
+            .with_private_client_documents();
         if let Some(settings) = github {
             platform = platform
                 .with_github(settings)
@@ -353,6 +355,56 @@ impl TestPlatform {
                 )
                 .await
                 .expect("a device request is stored");
+            assert!(created);
+        }
+    }
+
+    /// The MCP client's requests for access that the oauth_request operations' examples name,
+    /// from a registered client.
+    pub async fn authorization_request_fixtures(&self) {
+        let redirect_uris = ["https://client.example/callback".to_owned()];
+        let registered = self
+            .platform
+            .db()
+            .register_client(
+                &gremlet_db::NewRegisteredClient {
+                    id: uuid::Uuid::now_v7(),
+                    client_id: "mcp_fixture",
+                    name: "Fixture client",
+                    redirect_uris: &redirect_uris,
+                    registered_from: "198.51.100.201",
+                },
+                10,
+            )
+            .await
+            .expect("a client is registered");
+        assert!(registered);
+        for id in [
+            "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d31",
+            "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+            "oar_019ad6a0c3e47b2a9f1d5e8c4b7a6d33",
+        ] {
+            let id: gremlet_core::id::AuthorizationRequestId =
+                id.parse().expect("an authorization request id");
+            let created = self
+                .platform
+                .db()
+                .create_authorization_request(
+                    &gremlet_db::NewAuthorizationRequest {
+                        id: id.uuid(),
+                        client_id: "mcp_fixture",
+                        redirect_uri: &redirect_uris[0],
+                        code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                        client_state: Some("fixture-state"),
+                        resource: "http://localhost/mcp",
+                        scopes: &["read".to_owned(), "issues".to_owned()],
+                        requested_from: "198.51.100.201",
+                        expires_at: OffsetDateTime::now_utc() + Duration::minutes(10),
+                    },
+                    10,
+                )
+                .await
+                .expect("an authorization request is stored");
             assert!(created);
         }
     }

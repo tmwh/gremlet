@@ -149,6 +149,12 @@ id_type!(
     "A connected app's or CLI sign-in's identifier. Not a token."
 );
 id_type!(
+    /// An MCP client's request for access, waiting for a person's consent (section 9.4).
+    AuthorizationRequestId,
+    "oar",
+    "An authorization request's identifier. Not a code."
+);
+id_type!(
     /// A named value given to runs as an environment variable (section 10.5).
     SecretId,
     "sec",

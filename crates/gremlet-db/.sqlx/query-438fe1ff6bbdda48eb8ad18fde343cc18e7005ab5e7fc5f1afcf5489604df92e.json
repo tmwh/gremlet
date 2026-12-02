@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO oauth_client (id, client_id, kind, name, redirect_uris, fetched_at)\n            VALUES ($1, $2, 'metadata_document', $3, $4, now())\n            ON CONFLICT (client_id) DO UPDATE SET\n                name = EXCLUDED.name, redirect_uris = EXCLUDED.redirect_uris,\n                fetched_at = EXCLUDED.fetched_at\n            WHERE oauth_client.kind = 'metadata_document'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "438fe1ff6bbdda48eb8ad18fde343cc18e7005ab5e7fc5f1afcf5489604df92e"
+}

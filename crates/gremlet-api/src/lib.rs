@@ -6,6 +6,7 @@
 
 mod cors;
 mod github;
+mod mcp;
 mod oauth;
 mod problem;
 mod session;
@@ -100,6 +101,26 @@ pub fn router(platform: Arc<Platform>) -> Router {
         )
         .route("/oauth/token", post(oauth::token))
         .route("/oauth/revoke", post(oauth::revoke))
+        .route("/oauth/authorize", get(oauth::authorize))
+        .route("/oauth/register", post(oauth::register))
+        .route(
+            "/.well-known/oauth-protected-resource",
+            get(oauth::protected_resource),
+        )
+        .route(
+            "/.well-known/oauth-protected-resource/mcp",
+            get(oauth::protected_resource),
+        )
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(oauth::authorization_server),
+        )
+        .route(
+            gremlet_ops::authorization::MCP_PATH,
+            axum::routing::any_service(mcp::service(platform.clone())).layer(
+                axum::middleware::from_fn_with_state(platform.clone(), mcp::authenticated),
+            ),
+        )
         .route("/v1/github/app/created", get(github::created))
         .route("/v1/github/app/installed", get(github::installed))
         .route("/v1/github/webhook", post(github::webhook))

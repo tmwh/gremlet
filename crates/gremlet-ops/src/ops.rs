@@ -82,7 +82,7 @@ pub use notification::{
 pub(crate) use oauth::device_lookups;
 pub use oauth::{
     DeviceRequestApprove, DeviceRequestDeny, DeviceRequestLookup, OAuthAuthorizationList,
-    OAuthAuthorizationRevoke,
+    OAuthAuthorizationRevoke, OAuthRequestApprove, OAuthRequestDeny, OAuthRequestGet,
 };
 pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,

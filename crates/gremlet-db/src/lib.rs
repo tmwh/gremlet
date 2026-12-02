@@ -9,6 +9,7 @@
 mod account;
 mod api_token;
 mod attachment;
+mod authorization;
 mod blob;
 mod change;
 mod context;
@@ -58,6 +59,10 @@ pub use account::{
 };
 pub use api_token::{ApiTokenRow, LiveApiTokenRow, NewApiToken};
 pub use attachment::{AttachmentRow, NewAttachment};
+pub use authorization::{
+    ApprovedAuthorizationRow, AuthorizationCodeRow, AuthorizationRequestRow,
+    NewAuthorizationRequest, NewRegisteredClient, OAuthClientRow,
+};
 pub use blob::BlobRow;
 pub use change::{CHANGE_REPORTS_KEPT, NewChangeDiff, NewWorkspaceChange, WorkspaceChangeRow};
 pub use context::{
