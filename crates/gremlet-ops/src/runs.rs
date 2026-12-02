@@ -1270,6 +1270,9 @@ impl RunService {
         )
         .await?;
         let brokered = read(&self.inner.github).is_some();
+        // A team with no repository access gets no checkout and no copy to read, whatever the
+        // project's instruction addressee says.
+        let without_repository = compiled.without_checkout.is_some() || team.repo_access == "none";
         let workspace = WorkspaceSpec {
             checkpoint_id: checkpoint
                 .map(|id| CheckpointId::from_uuid(id).to_string())
@@ -1289,18 +1292,17 @@ impl RunService {
             after_issue: policy.after_issue.value,
             keep_warm: policy.keep_warm.value,
             ignored_files: policy.ignored_files.value,
-            repositories: if compiled.without_checkout.is_none() {
-                repository_specs(&project, &policy, brokered)
-            } else {
+            repositories: if without_repository {
                 Vec::new()
+            } else {
+                repository_specs(&project, &policy, brokered)
             },
         };
-        let readable_repositories =
-            if compiled.without_checkout.is_some() && team.repo_access != "none" {
-                repository_specs(&project, &policy, brokered)
-            } else {
-                Vec::new()
-            };
+        let readable_repositories = if without_repository && team.repo_access != "none" {
+            repository_specs(&project, &policy, brokered)
+        } else {
+            Vec::new()
+        };
         let input = input_items(&mut tenant, &run, &assignment.triggers).await?;
         let lead_agent = tenant
             .session_agent(session.id, "lead", Some(lead.id), run.id)

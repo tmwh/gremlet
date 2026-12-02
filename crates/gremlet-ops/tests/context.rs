@@ -884,6 +884,58 @@ async fn a_rule_that_could_not_be_compiled_is_refused_when_written() {
     test.drop().await;
 }
 
+/// US-09.2: a team with no repository access gets no checkout and reads none of the project's
+/// repository on its own, whatever the instruction addressee says; a team with write access is
+/// given the checkout and the repository's own instruction files.
+#[tokio::test]
+async fn us_09_2_a_team_with_no_repository_access_gets_no_checkout() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test).await;
+    let owner = &company.org.principal;
+    let effective = |team: &Value| json!({ "team_id": team["id"] });
+    ok(
+        &test,
+        owner,
+        "project_repository.add",
+        json!({ "project_id": company.project["id"], "provider": "git",
+            "remote_url": "https://git.example.com/gremlet.git" }),
+    )
+    .await;
+    ok(
+        &test,
+        owner,
+        "team.update",
+        json!({ "team_id": company.dev["id"], "repo_access": "none" }),
+    )
+    .await;
+    let dev = ok(&test, owner, "context.effective", effective(&company.dev)).await;
+    let notice = dev["without_checkout"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a team with no access works without a checkout: {dev}"));
+    assert!(notice.contains("no repository access"), "{notice}");
+    assert!(
+        applied(agent(&dev, "lead"), "native-instructions").is_none(),
+        "a team that reads none of the repository is given none of its files: {dev}"
+    );
+
+    ok(
+        &test,
+        owner,
+        "team.update",
+        json!({ "team_id": company.dev["id"], "repo_access": "write" }),
+    )
+    .await;
+    let dev = ok(&test, owner, "context.effective", effective(&company.dev)).await;
+    assert!(dev["without_checkout"].is_null(), "{dev}");
+    assert!(
+        applied(agent(&dev, "lead"), "native-instructions").is_some(),
+        "a team with write access is given the checkout and its files: {dev}"
+    );
+    test.drop().await;
+}
+
 /// US-11.3, platform side: the repository's own instruction files are one project rule addressed
 /// to engineering by default. The development team gets them and a checkout; the management
 /// team, outside the addressee, works without a checkout, and the view says so. A team without
@@ -910,6 +962,15 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
             "remote_url": "https://git.example.com/gremlet.git" }),
     )
     .await;
+    for team in [&company.dev, &company.management] {
+        ok(
+            &test,
+            owner,
+            "team.update",
+            json!({ "team_id": team["id"], "repo_access": "read" }),
+        )
+        .await;
+    }
 
     let dev = ok(&test, owner, "context.effective", effective(&company.dev)).await;
     let native = applied(agent(&dev, "lead"), "native-instructions").expect("admitted to the lead");
@@ -935,7 +996,7 @@ async fn us_11_3_native_instruction_files_reach_only_their_addressee() {
         owner,
         "team.create",
         json!({ "project_id": company.project["id"], "name": "Untagged", "harness": "codex",
-            "lead": lead("Plain") }),
+            "repo_access": "read", "lead": lead("Plain") }),
     )
     .await;
     let view = ok(&test, owner, "context.effective", effective(&untagged)).await;

@@ -178,7 +178,7 @@ pub(crate) async fn compile_team(
             candidates.push(candidate(row, &repositories)?);
         }
     }
-    let has_repository = !repositories.is_empty();
+    let has_repository = !repositories.is_empty() && team.repo_access != "none";
     let native = has_repository
         .then(|| native_candidate(&project.settings, team))
         .flatten();
@@ -193,14 +193,24 @@ pub(crate) async fn compile_team(
         .bundle
         .agent(LEAD)
         .is_some_and(|lead| lead.native_files);
-    let without_checkout = native.filter(|_| !lead_admitted).map(|native| {
-        format!(
-            "This team is outside the addressee of the repository's own instruction files ({}), \
-             so its runs work in a plain directory without a checkout of the project's repository. \
-             The project's setting for native instruction files decides this.",
-            native.selector
+    let without_checkout = if repositories.is_empty() {
+        None
+    } else if team.repo_access == "none" {
+        Some(
+            "This team has no repository access, so its runs work in a plain directory without a \
+             checkout of the project's repository and read none of it."
+                .to_owned(),
         )
-    });
+    } else {
+        native.filter(|_| !lead_admitted).map(|native| {
+            format!(
+                "This team is outside the addressee of the repository's own instruction files \
+                 ({}), so its runs work in a plain directory without a checkout of the project's \
+                 repository. The project's setting for native instruction files decides this.",
+                native.selector
+            )
+        })
+    };
     Ok(TeamContext {
         compilation,
         without_checkout,

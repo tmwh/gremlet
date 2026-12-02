@@ -2502,6 +2502,70 @@ async fn us_11_3_a_team_outside_the_native_files_addressee_runs_without_a_checko
     test.drop().await;
 }
 
+/// US-09.2: a team with no repository access gets no checkout and reads none of the project's
+/// repository, whatever the project's instruction addressee says, while a team with write
+/// access is given the checkout.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_09_2_a_team_with_no_repository_access_gets_no_checkout_and_no_repository_read() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "hotel", "HTL", "look around").await;
+    let platform = test.platform.clone();
+    let team = call(
+        &platform,
+        &company.org,
+        "team.get",
+        json!({ "team_id": company.team }),
+    )
+    .await;
+    let project_id = team["project_id"].clone();
+    call(
+        &platform,
+        &company.org,
+        "project_repository.add",
+        json!({ "project_id": project_id, "provider": "git",
+            "remote_url": "https://git.invalid/never-cloned.git" }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "team.update",
+        json!({ "team_id": company.team, "repo_access": "none" }),
+    )
+    .await;
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    ended(&platform, &company).await;
+    let events = transcript(&platform, &company).await;
+    let started = events
+        .iter()
+        .find(|e| e["kind"] == "run.started")
+        .expect("the run started");
+    let notice = started["payload"]["without_checkout"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(notice.contains("no repository access"), "{started}");
+    assert_eq!(
+        said(&events),
+        ["looked"],
+        "the run worked in a plain directory"
+    );
+
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
 /// Architecture section 7.7 (W6) through the gateway: before a move, the target worker is asked
 /// to fetch the project's repository. The real worker fetches it into its mirror in the shape the
 /// policy names, without making a workspace, and acknowledges the command; its heartbeat reports
