@@ -2,10 +2,13 @@ use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use tokio::time::{Instant, sleep, sleep_until};
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
-use super::{Context, SignIn, unavailable};
+use super::{Context, SignIn, interrupted, unavailable};
 use crate::client::ClientError;
 
 pub(super) const MAX_SECRET_BYTES: u64 = 16 * 1024;
@@ -188,7 +191,7 @@ pub(super) fn clear_context(dir: &Path) -> Result<(), ClientError> {
     }
 }
 
-pub(super) fn lock(dir: &Path) -> Result<File, ClientError> {
+pub(super) async fn lock(dir: &Path, stop: &CancellationToken) -> Result<File, ClientError> {
     let error = |_| unavailable("cannot lock the CLI credential store");
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
@@ -201,9 +204,24 @@ pub(super) fn lock(dir: &Path) -> Result<File, ClientError> {
         .write(true)
         .open(dir.join("context.lock"))
         .map_err(error)?;
-    file.try_lock()
-        .map_err(|_| unavailable("another CLI command is updating the sign-in; retry shortly"))?;
-    Ok(file)
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(fs::TryLockError::Error(_)) => {
+                return Err(unavailable("cannot lock the CLI credential store"));
+            }
+            Err(fs::TryLockError::WouldBlock) => {}
+        }
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => return Err(interrupted()),
+            () = sleep_until(deadline) => {
+                return Err(unavailable("another CLI command is updating the sign-in; retry shortly"));
+            }
+            () = sleep(Duration::from_millis(25)) => {}
+        }
+    }
 }
 
 #[cfg(unix)]

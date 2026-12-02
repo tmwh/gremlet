@@ -85,6 +85,7 @@ struct OAuth {
 
 enum TokenReply {
     Grant(Grant),
+    Dead,
     Pending,
     SlowDown,
     Limited(Duration),
@@ -139,15 +140,7 @@ pub(super) async fn account_command(
 ) -> Result<(), ClientError> {
     let dir = store::directory()?;
     if command == "logout" {
-        let _lock = store::lock(&dir)?;
-        let active = store::context(&dir)?;
-        if let Some(context) = selected(args, active.as_ref())? {
-            Keychain.remove(&context)?;
-            if active.as_ref() == Some(&context) {
-                store::clear_context(&dir)?;
-            }
-        }
-        return progress(stderr, "Local sign-in removed.");
+        return progress(stderr, logout(&Keychain, &dir, args, stop).await?);
     }
     let origin = instance_origin(args.get_one::<String>("origin").expect("required origin"))?;
     let expected = organization(args)?;
@@ -187,13 +180,14 @@ pub(super) async fn account_command(
         let sign_in = grant.sign_in()?;
         (context, sign_in)
     };
-    let saved = (|| {
-        let _lock = store::lock(&dir)?;
+    let saved = async {
+        let _lock = store::lock(&dir, stop).await?;
         Keychain.set(&context, &sign_in)?;
         store::set_context(&dir, &context).inspect_err(|_| {
             let _ = Keychain.remove(&context);
         })
-    })();
+    }
+    .await;
     if let Err(error) = saved {
         if let SignIn::OAuth { refresh, .. } = &sign_in {
             oauth.revoke(refresh).await;
@@ -201,6 +195,41 @@ pub(super) async fn account_command(
         return Err(error);
     }
     progress(stderr, &format!("Signed in to {}.", context.organization))
+}
+
+async fn logout(
+    keys: &dyn SecretStore,
+    dir: &Path,
+    args: &ArgMatches,
+    stop: &CancellationToken,
+) -> Result<&'static str, ClientError> {
+    let _lock = store::lock(dir, stop).await?;
+    let active = store::context(dir)?;
+    let Some(context) = selected(args, active.as_ref())? else {
+        return Ok("Local sign-in removed.");
+    };
+    let confirmed = match keys.get(&context) {
+        Ok(Some(SignIn::OAuth { refresh, .. })) => {
+            if let Ok(oauth) = instance_origin(&context.instance).and_then(OAuth::new)
+                && validate_token(&refresh, REFRESH_PREFIX, context.organization).is_ok()
+            {
+                oauth.revoke(&refresh).await
+            } else {
+                false
+            }
+        }
+        Ok(_) => true,
+        Err(_) => false,
+    };
+    keys.remove(&context)?;
+    if active.as_ref() == Some(&context) {
+        store::clear_context(dir)?;
+    }
+    Ok(if confirmed {
+        "Local sign-in removed."
+    } else {
+        "Local sign-in removed. Could not confirm revocation; end the sign-in in Settings."
+    })
 }
 
 pub(super) async fn credential(
@@ -224,7 +253,9 @@ pub(super) async fn credential(
     let Some(context) = selected(args, active.as_ref())? else {
         return Ok(None);
     };
-    stored_credential(&Keychain, &dir, &context, stop).await
+    stored_credential(&Keychain, &dir, &context, stop)
+        .await
+        .map(Some)
 }
 
 async fn stored_credential(
@@ -232,15 +263,15 @@ async fn stored_credential(
     dir: &Path,
     context: &Context,
     stop: &CancellationToken,
-) -> Result<Option<Credential>, ClientError> {
-    let _lock = store::lock(dir)?;
+) -> Result<Credential, ClientError> {
+    let _lock = store::lock(dir, stop).await?;
     let Some(sign_in) = keys.get(context)? else {
-        return Ok(None);
+        return Err(unavailable(format!("there is no saved sign-in; {RELOGIN}")));
     };
     match sign_in {
         SignIn::Pat { token } => {
             validate_token(&token, PAT_PREFIX, context.organization)?;
-            Ok(Some(context.credential(&token)))
+            Ok(context.credential(&token))
         }
         SignIn::OAuth {
             access,
@@ -250,11 +281,16 @@ async fn stored_credential(
         } => {
             validate_token(&access, ACCESS_PREFIX, context.organization)?;
             if expires_at > epoch()?.saturating_add(30) {
-                return Ok(Some(context.credential(&access)));
+                return Ok(context.credential(&access));
             }
             validate_token(&refresh, REFRESH_PREFIX, context.organization)?;
             let oauth = OAuth::new(instance_origin(&context.instance)?)?;
-            let new = oauth.refresh(&refresh, stop).await?;
+            let Some(new) = oauth.refresh(&refresh, stop).await? else {
+                keys.remove(context)?;
+                return Err(unavailable(format!(
+                    "the saved sign-in has ended; {RELOGIN}"
+                )));
+            };
             if new.organization.id != context.organization
                 || new.authorization_id != authorization_id
             {
@@ -267,7 +303,7 @@ async fn stored_credential(
             let SignIn::OAuth { access, .. } = new else {
                 unreachable!()
             };
-            Ok(Some(context.credential(&access)))
+            Ok(context.credential(&access))
         }
     }
 }
@@ -483,10 +519,15 @@ impl OAuth {
             started + Duration::from_secs(code.expires_in.min(600)),
             stop,
         )
-        .await
+        .await?
+        .ok_or_else(|| unavailable(format!("the code is no longer usable; {RELOGIN}")))
     }
 
-    async fn refresh(&self, refresh: &str, stop: &CancellationToken) -> Result<Grant, ClientError> {
+    async fn refresh(
+        &self,
+        refresh: &str,
+        stop: &CancellationToken,
+    ) -> Result<Option<Grant>, ClientError> {
         self.exchange(
             &[
                 ("grant_type", "refresh_token"),
@@ -506,7 +547,7 @@ impl OAuth {
         mut interval: Duration,
         deadline: Instant,
         stop: &CancellationToken,
-    ) -> Result<Grant, ClientError> {
+    ) -> Result<Option<Grant>, ClientError> {
         let device = !interval.is_zero();
         let expired = || {
             unavailable(format!(
@@ -534,7 +575,8 @@ impl OAuth {
                 reply = self.token(fields) => reply?,
             };
             delay = match reply {
-                TokenReply::Grant(grant) => return Ok(grant),
+                TokenReply::Grant(grant) => return Ok(Some(grant)),
+                TokenReply::Dead => return Ok(None),
                 TokenReply::Pending if device => {
                     limited = 0;
                     interval
@@ -577,6 +619,7 @@ impl OAuth {
                 .max(1);
             return Ok(TokenReply::Limited(Duration::from_secs(retry_after)));
         }
+        let status = response.status();
         let kind = response
             .json::<OAuthProblem>()
             .await
@@ -588,17 +631,22 @@ impl OAuth {
             Some("access_denied") => Err(unavailable(format!(
                 "the device sign-in was denied; {RELOGIN}"
             ))),
-            Some("expired_token" | "invalid_grant") => Err(unavailable(format!(
-                "the code or saved sign-in is no longer usable; {RELOGIN}"
-            ))),
+            Some("expired_token" | "invalid_grant") if status == StatusCode::BAD_REQUEST => {
+                Ok(TokenReply::Dead)
+            }
             _ => Err(ClientError::protocol(
                 "the instance refused the sign-in request",
             )),
         }
     }
 
-    async fn revoke(&self, refresh: &str) {
-        let _ = self.post("/oauth/revoke", &[("token", refresh)]).await;
+    async fn revoke(&self, refresh: &str) -> bool {
+        tokio::time::timeout(
+            Duration::from_secs(3),
+            self.post("/oauth/revoke", &[("token", refresh)]),
+        )
+        .await
+        .is_ok_and(|reply| reply.is_ok_and(|response| response.status().is_success()))
     }
 }
 

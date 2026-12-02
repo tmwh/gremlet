@@ -59,6 +59,7 @@ async fn server(
     let app = Router::new()
         .route("/oauth/device_authorization", post(record))
         .route("/oauth/token", post(respond))
+        .route("/oauth/revoke", post(respond))
         .with_state(replies.clone());
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (OAuth::new(url).unwrap(), replies, task)
@@ -225,9 +226,18 @@ async fn repeated_rate_limits_and_expired_codes_end_with_one_fresh_sign_in_instr
 
 struct TestKeychain(std::cell::RefCell<Zeroizing<Vec<u8>>>);
 
+impl TestKeychain {
+    fn from(sign_in: SignIn) -> Self {
+        Self(std::cell::RefCell::new(Zeroizing::new(
+            serde_json::to_vec(&sign_in).unwrap(),
+        )))
+    }
+}
+
 impl SecretStore for TestKeychain {
     fn get(&self, _: &Context) -> Result<Option<SignIn>, ClientError> {
-        Ok(Some(serde_json::from_slice(&self.0.borrow()).unwrap()))
+        let bytes = self.0.borrow();
+        Ok((!bytes.is_empty()).then(|| serde_json::from_slice(&bytes).unwrap()))
     }
 
     fn set(&self, _: &Context, value: &SignIn) -> Result<(), ClientError> {
@@ -237,23 +247,25 @@ impl SecretStore for TestKeychain {
     }
 
     fn remove(&self, _: &Context) -> Result<(), ClientError> {
+        self.0.replace(Zeroizing::new(Vec::new()));
         Ok(())
     }
+}
+
+fn saved_oauth(org: OrganizationId) -> TestKeychain {
+    TestKeychain::from(SignIn::OAuth {
+        access: Zeroizing::new(token(ACCESS_PREFIX, org, "fake-old-access")),
+        refresh: Zeroizing::new(token(REFRESH_PREFIX, org, "fake-old-refresh")),
+        expires_at: 0,
+        authorization_id: "test-authorization".to_owned(),
+    })
 }
 
 #[tokio::test]
 async fn a_refresh_rotates_both_credentials_before_the_next_command_can_use_them() {
     let org = OrganizationId::new();
     let (oauth, replies, task) = server(None, vec![(StatusCode::OK, grant(org))]).await;
-    let old = SignIn::OAuth {
-        access: Zeroizing::new(token(ACCESS_PREFIX, org, "fake-old-access")),
-        refresh: Zeroizing::new(token(REFRESH_PREFIX, org, "fake-old-refresh")),
-        expires_at: 0,
-        authorization_id: "test-authorization".to_owned(),
-    };
-    let keys = TestKeychain(std::cell::RefCell::new(Zeroizing::new(
-        serde_json::to_vec(&old).unwrap(),
-    )));
+    let keys = saved_oauth(org);
     let context = oauth.context(org);
     let dir = TempDir::new().unwrap();
     store::set_context(dir.path(), &context).unwrap();
@@ -261,7 +273,6 @@ async fn a_refresh_rotates_both_credentials_before_the_next_command_can_use_them
     for _ in 0..2 {
         let credential = stored_credential(&keys, dir.path(), &context, &stop)
             .await
-            .unwrap()
             .unwrap();
         assert!(credential.token.ends_with("fake-new-access"));
     }
@@ -272,6 +283,98 @@ async fn a_refresh_rotates_both_credentials_before_the_next_command_can_use_them
     assert_eq!(replies.posted.lock().unwrap().len(), 1);
     let metadata = std::fs::read_to_string(dir.path().join("context.json")).unwrap();
     assert!(!metadata.contains("fake-"));
+    task.abort();
+}
+
+#[tokio::test]
+async fn logout_tries_to_revoke_oauth_before_removing_local_state_even_on_server_failure() {
+    let stop = CancellationToken::new();
+    let args = commands(Command::new("gremlet"))
+        .try_get_matches_from(["gremlet", "logout"])
+        .unwrap();
+    let args = args.subcommand_matches("logout").unwrap();
+    for status in [StatusCode::OK, StatusCode::SERVICE_UNAVAILABLE] {
+        let org = OrganizationId::new();
+        let (oauth, replies, task) = server(None, vec![(status, json!({}))]).await;
+        let context = oauth.context(org);
+        let dir = TempDir::new().unwrap();
+        store::set_context(dir.path(), &context).unwrap();
+        let keys = saved_oauth(org);
+        let result = logout(&keys, dir.path(), args, &stop).await.unwrap();
+        assert_eq!(result.contains("Could not confirm"), !status.is_success());
+        assert!(keys.get(&context).unwrap().is_none());
+        assert!(store::context(dir.path()).unwrap().is_none());
+        assert_eq!(
+            *replies.posted.lock().unwrap(),
+            [HashMap::from([(
+                "token".to_owned(),
+                token(REFRESH_PREFIX, org, "fake-old-refresh")
+            )])]
+        );
+        task.abort();
+    }
+}
+
+#[tokio::test]
+async fn concurrent_commands_wait_for_the_lock_and_can_both_use_an_existing_credential() {
+    let org = OrganizationId::new();
+    let context = Context {
+        instance: "https://example.test/".to_owned(),
+        organization: org,
+    };
+    let keys = TestKeychain::from(SignIn::Pat {
+        token: Zeroizing::new(token(PAT_PREFIX, org, "fake-existing")),
+    });
+    let dir = TempDir::new().unwrap();
+    let stop = CancellationToken::new();
+    let held = store::lock(dir.path(), &stop).await.unwrap();
+    let release = async {
+        sleep(Duration::from_millis(75)).await;
+        drop(held);
+    };
+    let (first, second, ()) = tokio::join!(
+        stored_credential(&keys, dir.path(), &context, &stop),
+        stored_credential(&keys, dir.path(), &context, &stop),
+        release,
+    );
+    for credential in [first.unwrap(), second.unwrap()] {
+        assert!(credential.token.ends_with("fake-existing"));
+    }
+}
+
+#[tokio::test]
+async fn a_definitively_refused_refresh_clears_the_key_without_retrying_it_on_later_commands() {
+    let org = OrganizationId::new();
+    let (oauth, replies, task) = server(
+        None,
+        vec![
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                json!({"error": "invalid_grant"}),
+            ),
+            (StatusCode::BAD_REQUEST, json!({"error": "invalid_grant"})),
+        ],
+    )
+    .await;
+    let context = oauth.context(org);
+    let keys = saved_oauth(org);
+    let dir = TempDir::new().unwrap();
+    let stop = CancellationToken::new();
+    let Err(error) = stored_credential(&keys, dir.path(), &context, &stop).await else {
+        panic!("a transient failure was accepted as a grant")
+    };
+    assert_eq!(error.exit, 1);
+    assert!(keys.get(&context).unwrap().is_some());
+
+    for _ in 0..2 {
+        let Err(error) = stored_credential(&keys, dir.path(), &context, &stop).await else {
+            panic!("a refused credential was accepted")
+        };
+        assert_eq!(error.exit, 3);
+        assert!(error.detail.ends_with(RELOGIN));
+        assert!(keys.get(&context).unwrap().is_none());
+    }
+    assert_eq!(replies.posted.lock().unwrap().len(), 2);
     task.abort();
 }
 

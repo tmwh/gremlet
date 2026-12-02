@@ -13,7 +13,9 @@ Sign-in prints the instance's verification address and a short code. The CLI ope
 
 `login` asks for `read` and `issues` by default. To request a different set, pass each scope explicitly, for example `--scope read --scope issues --scope workers`. The web approval decides which scopes are actually granted. An optional `--org org_…` makes login refuse a grant approved into a different organization. Run commands with the saved context, or select a saved context explicitly with `--instance` and `--org`.
 
-The CLI keeps tokens in macOS Keychain or, on Linux, the unlocked Secret Service via `secret-tool` (usually the `libsecret-tools` package). Only the active instance and organization are stored in the CLI config directory. When necessary the CLI refreshes OAuth tokens and saves the rotated pair together. It does not save a token in a plaintext fallback. `gremlet logout` removes the local credential and clears the active context if it matches. To end an OAuth sign-in everywhere or revoke a personal access token, use the instance's credential settings.
+The CLI keeps tokens in macOS Keychain or, on Linux, the unlocked Secret Service via `secret-tool` (usually the `libsecret-tools` package). Only the active instance and organization are stored in the CLI config directory. When necessary the CLI refreshes OAuth tokens and saves the rotated pair together. If the instance confirms the refresh token is no longer usable, the CLI drops the saved credential and asks you to sign in again. It does not save a token in a plaintext fallback.
+
+`gremlet logout` asks the instance to revoke the OAuth sign-in, then removes the local credential and clears the active context if it matches, even if the instance does not respond. If the CLI cannot confirm revocation, end that sign-in in the instance's credential settings. Logout does not revoke a personal access token; use the instance's credential settings to revoke it.
 
 ## Headless use
 
