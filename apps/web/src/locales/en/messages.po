@@ -7,6 +7,11 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#. placeholder {0}: i18n.date(new Date(login.limited_until), { timeStyle: "short" })
+#: src/company/teams/team-status.tsx:92
+msgid " · limited until {0}"
+msgstr " · limited until {0}"
+
 #. placeholder {0}: when(limit.resets_at)
 #: src/usage/credentials-block.tsx:46
 msgid " · resets {0}"
@@ -80,6 +85,12 @@ msgstr "{0, plural, one {Not applied · # rule} other {Not applied · # rules}}"
 #: src/company/projects/team-tree.tsx:172
 msgid "{0, plural, one {responsible for # team} other {responsible for # teams}}"
 msgstr "{0, plural, one {responsible for # team} other {responsible for # teams}}"
+
+#. placeholder {0}: harnessNames[login.harness]
+#. placeholder {1}: providerNames[login.provider] ?? login.provider
+#: src/company/teams/team-status.tsx:89
+msgid "{0} · {1}"
+msgstr "{0} · {1}"
 
 #. placeholder {0}: harnessNames[login.harness]
 #. placeholder {1}: providerNames[login.provider] ?? login.provider
@@ -161,6 +172,11 @@ msgstr "{0} cannot start with more teams than it may have."
 #: src/issue-view/document-view.tsx:143
 msgid "{0} changed, {1} added, {2} removed since the text it replaces."
 msgstr "{0} changed, {1} added, {2} removed since the text it replaces."
+
+#. placeholder {0}: i18n.number(run.compactions)
+#: src/company/teams/team-queue.tsx:427
+msgid "{0} compaction"
+msgstr "{0} compaction"
 
 #. placeholder {0}: worker.name
 #: src/workers/worker-logins.tsx:187
@@ -298,6 +314,13 @@ msgstr "{0} now"
 msgid "{0} of {1}"
 msgstr "{0} of {1}"
 
+#. placeholder {0}: formatMetric("run_seconds", budget.used)
+#. placeholder {1}: formatMetric("run_seconds", budget.limit)
+#. placeholder {2}: periodWords[budget.period]
+#: src/company/teams/team-status.tsx:75
+msgid "{0} of {1} {2}"
+msgstr "{0} of {1} {2}"
+
 #. placeholder {0}: size(agent.always_bytes)
 #. placeholder {1}: size(agent.always_limit_bytes)
 #: src/company/teams/team-context.tsx:218
@@ -370,6 +393,11 @@ msgstr "{0} still keeps its copy."
 #: src/issue-view/document-view.tsx:216
 msgid "{0} submitted it · <0/>"
 msgstr "{0} submitted it · <0/>"
+
+#. placeholder {0}: used < 60_000 ? t`<1 min` : formatRunTime(used)
+#: src/company/teams/team-status.tsx:77
+msgid "{0} this week"
+msgstr "{0} this week"
 
 #. placeholder {0}: i18n.number(cap.tokens)
 #. placeholder {0}: i18n.number(run.tokens)
@@ -654,7 +682,7 @@ msgstr "{reachedNames} · {0} of {1} agents in {2}."
 msgid "{scope}: {0} of {1} {2}"
 msgstr "{scope}: {0} of {1} {2}"
 
-#: src/company/teams/team-queue.tsx:309
+#: src/company/teams/team-queue.tsx:470
 msgid "{scope}: {reason}"
 msgstr "{scope}: {reason}"
 
@@ -813,6 +841,10 @@ msgstr "<0>{0}</0> from <1>{1}</1>"
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
+#: src/company/teams/team-status.tsx:77
+msgid "<1 min"
+msgstr "<1 min"
+
 #: src/company/templates/child-entries.tsx:211
 msgid "1 change not published"
 msgstr "1 change not published"
@@ -961,7 +993,7 @@ msgid "A model of this team is of another provider than the worker’s oh-my-pi 
 msgstr "A model of this team is of another provider than the worker’s oh-my-pi login. Choose that provider’s login on the worker, or change the team’s models."
 
 #: src/company/orchestration/controls.tsx:82
-#: src/company/teams/team-queue.tsx:49
+#: src/company/teams/team-queue.tsx:73
 msgid "A model’s provider is not the worker’s oh-my-pi login"
 msgstr "A model’s provider is not the worker’s oh-my-pi login"
 
@@ -1174,6 +1206,7 @@ msgstr "a week"
 msgid "a worker"
 msgstr "a worker"
 
+#: src/company/teams/team-status.tsx:64
 #: src/issue-view/leftover-offer.tsx:38
 msgid "A worker"
 msgstr "A worker"
@@ -1220,7 +1253,7 @@ msgid "Account"
 msgstr "Account"
 
 #: src/company/orchestration/controls.tsx:69
-#: src/company/teams/team-queue.tsx:36
+#: src/company/teams/team-queue.tsx:60
 msgid "Account limit reached"
 msgstr "Account limit reached"
 
@@ -1575,7 +1608,7 @@ msgstr "and every template it refers to: {0}"
 msgid "another issue"
 msgstr "another issue"
 
-#: src/company/teams/team-queue.tsx:84
+#: src/company/teams/team-queue.tsx:108
 msgid "Another issue"
 msgstr "Another issue"
 
@@ -1587,7 +1620,7 @@ msgstr "Another organization of this instance already connected this installatio
 msgid "another worker"
 msgstr "another worker"
 
-#: src/company/teams/team-queue.tsx:85
+#: src/company/teams/team-queue.tsx:109
 msgid "Answer"
 msgstr "Answer"
 
@@ -1685,12 +1718,12 @@ msgstr "Applies to workspaces made from now on. Existing ones stay as they are u
 msgid "Apply filters"
 msgstr "Apply filters"
 
-#: src/company/teams/team-queue.tsx:86
+#: src/company/teams/team-queue.tsx:110
 #: src/inbox/notifications-api.ts:19
 msgid "Approval"
 msgstr "Approval"
 
-#: src/company/teams/team-queue.tsx:57
+#: src/company/teams/team-queue.tsx:81
 msgid "Approval decided"
 msgstr "Approval decided"
 
@@ -1780,7 +1813,7 @@ msgstr "Archive team"
 
 #: src/company/rules/organization-rules.tsx:127
 #: src/company/teams/team-context.tsx:529
-#: src/company/teams/teams-page.tsx:164
+#: src/company/teams/teams-page.tsx:156
 #: src/company/templates/template-parts.tsx:12
 #: src/company/templates/templates-page.tsx:114
 #: src/issues/list-rows.tsx:210
@@ -1908,7 +1941,7 @@ msgstr "Assigned to Operations."
 msgid "assignment"
 msgstr "assignment"
 
-#: src/company/teams/team-queue.tsx:54
+#: src/company/teams/team-queue.tsx:78
 msgid "Assignment"
 msgstr "Assignment"
 
@@ -1996,7 +2029,7 @@ msgstr "Back to the issue"
 msgid "Back to workers"
 msgstr "Back to workers"
 
-#: src/company/teams/team-queue.tsx:88
+#: src/company/teams/team-queue.tsx:112
 msgid "Background command"
 msgstr "Background command"
 
@@ -2047,7 +2080,7 @@ msgstr "Brings back"
 msgid "Brings one back"
 msgstr "Brings one back"
 
-#: src/company/teams/teams-page.tsx:57
+#: src/company/teams/teams-page.tsx:58
 msgid "Browse projects"
 msgstr "Browse projects"
 
@@ -2056,12 +2089,12 @@ msgid "Browser sign-in is not available inside the desktop app."
 msgstr "Browser sign-in is not available inside the desktop app."
 
 #: src/company/staffing/hire-card.tsx:225
-#: src/company/teams/team-queue.tsx:71
+#: src/company/teams/team-queue.tsx:95
 #: src/inbox/notifications-api.ts:29
 msgid "Budget"
 msgstr "Budget"
 
-#: src/company/teams/team-queue.tsx:77
+#: src/company/teams/team-queue.tsx:101
 msgid "Budget limit reached"
 msgstr "Budget limit reached"
 
@@ -2077,6 +2110,7 @@ msgstr "Budget of {0}"
 msgid "Budget of {0} at {1}% of {2}"
 msgstr "Budget of {0} at {1}% of {2}"
 
+#: src/company/teams/team-status.tsx:74
 #: src/inbox/notifications-api.ts:24
 msgid "Budget used up"
 msgstr "Budget used up"
@@ -2115,7 +2149,7 @@ msgstr "By {0}"
 msgid "By model"
 msgstr "By model"
 
-#: src/company/teams/team-queue.tsx:183
+#: src/company/teams/team-queue.tsx:208
 msgid "By priority, then by how long the oldest trigger has waited"
 msgstr "By priority, then by how long the oldest trigger has waited"
 
@@ -2282,7 +2316,7 @@ msgstr "Changes requested: {0}"
 msgid "Changing…"
 msgstr "Changing…"
 
-#: src/company/teams/teams-page.tsx:204
+#: src/company/teams/teams-page.tsx:200
 msgid "Chat"
 msgstr "Chat"
 
@@ -2346,12 +2380,12 @@ msgid "Checking your session"
 msgstr "Checking your session"
 
 #: src/company/orchestration/controls.tsx:75
-#: src/company/teams/team-queue.tsx:42
+#: src/company/teams/team-queue.tsx:66
 msgid "Checkout has an unfinished git operation"
 msgstr "Checkout has an unfinished git operation"
 
 #: src/company/orchestration/controls.tsx:74
-#: src/company/teams/team-queue.tsx:41
+#: src/company/teams/team-queue.tsx:65
 msgid "Checkout has uncommitted changes"
 msgstr "Checkout has uncommitted changes"
 
@@ -2423,7 +2457,7 @@ msgstr "Choose…"
 msgid "chosen teams"
 msgstr "chosen teams"
 
-#: src/company/teams/team-queue.tsx:62
+#: src/company/teams/team-queue.tsx:86
 msgid "CI result"
 msgstr "CI result"
 
@@ -2519,7 +2553,7 @@ msgstr "Collapse teams in {name}"
 msgid "Comes with Gremlet"
 msgstr "Comes with Gremlet"
 
-#: src/company/teams/team-queue.tsx:61
+#: src/company/teams/team-queue.tsx:85
 msgid "Command finished"
 msgstr "Command finished"
 
@@ -2529,7 +2563,7 @@ msgstr "Command finished"
 msgid "Command palette"
 msgstr "Command palette"
 
-#: src/company/teams/team-queue.tsx:55
+#: src/company/teams/team-queue.tsx:79
 msgid "Comment"
 msgstr "Comment"
 
@@ -2666,7 +2700,7 @@ msgid "containers"
 msgstr "containers"
 
 #: src/company/projects/project-page.tsx:99
-#: src/company/teams/teams-page.tsx:222
+#: src/company/teams/teams-page.tsx:218
 msgid "Context"
 msgstr "Context"
 
@@ -3246,7 +3280,7 @@ msgstr "Couldn’t archive this subagent. Try again."
 msgid "Couldn’t compile this team’s context."
 msgstr "Couldn’t compile this team’s context."
 
-#: src/company/teams/teams-page.tsx:39
+#: src/company/teams/teams-page.tsx:40
 msgid "Couldn’t load teams."
 msgstr "Couldn’t load teams."
 
@@ -3254,7 +3288,7 @@ msgstr "Couldn’t load teams."
 msgid "Couldn’t load the organization’s rules."
 msgstr "Couldn’t load the organization’s rules."
 
-#: src/company/teams/team-queue.tsx:102
+#: src/company/teams/team-queue.tsx:127
 msgid "Couldn’t load the team queue."
 msgstr "Couldn’t load the team queue."
 
@@ -3278,9 +3312,13 @@ msgstr "Couldn’t load this entry."
 msgid "Couldn’t load this issue."
 msgstr "Couldn’t load this issue."
 
-#: src/company/teams/teams-page.tsx:111
+#: src/company/teams/teams-page.tsx:112
 msgid "Couldn’t load this team."
 msgstr "Couldn’t load this team."
+
+#: src/company/teams/team-status.tsx:33
+msgid "Couldn’t load where the team runs and what it used."
+msgstr "Couldn’t load where the team runs and what it used."
 
 #: src/company/teams/team-roster.tsx:60
 msgid "Couldn’t refresh the roster."
@@ -3494,7 +3532,7 @@ msgstr "Deleted by <0/>"
 msgid "Deleted entries"
 msgstr "Deleted entries"
 
-#: src/company/teams/team-queue.tsx:87
+#: src/company/teams/team-queue.tsx:111
 msgid "Deliverable review"
 msgstr "Deliverable review"
 
@@ -3627,7 +3665,7 @@ msgid "Dismiss team"
 msgstr "Dismiss team"
 
 #: src/company/projects/team-tree.tsx:205
-#: src/company/teams/teams-page.tsx:168
+#: src/company/teams/teams-page.tsx:160
 msgid "Dismissed"
 msgstr "Dismissed"
 
@@ -3813,6 +3851,10 @@ msgstr "Elevated: only for an app you would trust with this."
 #: src/sign-in-form.tsx:24
 msgid "Email"
 msgstr "Email"
+
+#: src/company/teams/team-queue.tsx:415
+msgid "ended"
+msgstr "ended"
 
 #: src/issue-view/conversation.tsx:212
 msgid "Ended"
@@ -4002,6 +4044,7 @@ msgid "failed"
 msgstr "failed"
 
 #: src/company/staffing/hire-card.tsx:269
+#: src/company/teams/team-queue.tsx:44
 #: src/issue-view/composer.tsx:232
 #: src/issue-view/conversation.tsx:56
 msgid "Failed"
@@ -4028,7 +4071,7 @@ msgstr "Files to attach"
 msgid "Files written to a Drive appear here, with every earlier version kept."
 msgstr "Files written to a Drive appear here, with every earlier version kept."
 
-#: src/company/teams/teams-page.tsx:33
+#: src/company/teams/teams-page.tsx:34
 msgid "Find your teams and manage their rosters and settings."
 msgstr "Find your teams and manage their rosters and settings."
 
@@ -4036,9 +4079,14 @@ msgstr "Find your teams and manage their rosters and settings."
 msgid "Finding the team’s project…"
 msgstr "Finding the team’s project…"
 
+#: src/company/teams/team-queue.tsx:41
 #: src/issue-view/conversation.tsx:53
 msgid "Finished"
 msgstr "Finished"
+
+#: src/company/teams/team-queue.tsx:305
+msgid "Finished runs"
+msgstr "Finished runs"
 
 #: src/company/workspace/worker-repositories.tsx:106
 #: src/workers/worker-repositories.tsx:140
@@ -4052,6 +4100,11 @@ msgstr "Five hours"
 #: src/welcome/welcome-page.tsx:72
 msgid "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
 msgstr "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
+
+#. placeholder {0}: i18n._(waitLabels[waiting.kind])
+#: src/company/teams/team-queue.tsx:410
+msgid "for {0}"
+msgstr "for {0}"
 
 #: src/tokens/client-access.tsx:13
 msgid "For a client that cannot sign in through a browser, such as a script, the command line on a server or an MCP client, make a personal access token. It acts as you and can do no more than you."
@@ -4320,7 +4373,7 @@ msgid "Hide history"
 msgstr "Hide history"
 
 #: src/company/teams/hire-dialog.tsx:362
-#: src/company/teams/team-queue.tsx:18
+#: src/company/teams/team-queue.tsx:26
 #: src/issues/list-filters.tsx:16
 #: src/issues/new-issue-dialog.tsx:24
 msgid "High"
@@ -4730,7 +4783,7 @@ msgstr "interrupted"
 msgid "Is this your computer?"
 msgstr "Is this your computer?"
 
-#: src/company/teams/team-queue.tsx:70
+#: src/company/teams/team-queue.tsx:94
 #: src/design-reference.tsx:458
 msgid "Issue"
 msgstr "Issue"
@@ -4775,6 +4828,10 @@ msgstr "Issue views"
 #: src/surfaces.ts:25
 msgid "Issues"
 msgstr "Issues"
+
+#: src/company/teams/team-queue.tsx:344
+msgid "Issues by status"
+msgstr "Issues by status"
 
 #: src/company/projects/project-setup-step.tsx:74
 msgid "Issues nobody assigns"
@@ -4915,6 +4972,10 @@ msgstr "Its key or title"
 #: src/company/templates/child-entries.tsx:138
 msgid "Its own"
 msgstr "Its own"
+
+#: src/company/teams/team-status.tsx:61
+msgid "Its pinned worker. No run has reached it yet."
+msgstr "Its pinned worker. No run has reached it yet."
 
 #. placeholder {0}: key.provider
 #: src/workers/worker-logins.tsx:163
@@ -5289,7 +5350,7 @@ msgstr "Loading the inbox"
 msgid "Loading the run guards…"
 msgstr "Loading the run guards…"
 
-#: src/company/teams/team-queue.tsx:110
+#: src/company/teams/team-queue.tsx:135
 msgid "Loading the team queue…"
 msgstr "Loading the team queue…"
 
@@ -5374,7 +5435,7 @@ msgid "Looking up…"
 msgstr "Looking up…"
 
 #: src/company/teams/hire-dialog.tsx:360
-#: src/company/teams/team-queue.tsx:20
+#: src/company/teams/team-queue.tsx:28
 #: src/issues/list-filters.tsx:14
 #: src/issues/new-issue-dialog.tsx:22
 msgid "Low"
@@ -5460,7 +5521,7 @@ msgid "Measure"
 msgstr "Measure"
 
 #: src/company/teams/hire-dialog.tsx:361
-#: src/company/teams/team-queue.tsx:19
+#: src/company/teams/team-queue.tsx:27
 #: src/issues/list-filters.tsx:15
 #: src/issues/new-issue-dialog.tsx:23
 msgid "Medium"
@@ -5655,7 +5716,7 @@ msgid "Moving to {target}. The run stops at the end of its step and continues th
 msgstr "Moving to {target}. The run stops at the end of its step and continues there."
 
 #: src/company/orchestration/controls.tsx:54
-#: src/company/teams/team-queue.tsx:79
+#: src/company/teams/team-queue.tsx:103
 msgid "Moving to another worker"
 msgstr "Moving to another worker"
 
@@ -5699,6 +5760,7 @@ msgid "Navigation"
 msgstr "Navigation"
 
 #: src/company/projects/team-tree.tsx:369
+#: src/company/teams/team-queue.tsx:43
 #: src/inbox/inbox-page.tsx:60
 #: src/inbox/inbox-page.tsx:110
 #: src/inbox/inbox-page.tsx:131
@@ -5771,7 +5833,7 @@ msgstr "New rule"
 msgid "New rule <0>{key}</0>."
 msgstr "New rule <0>{key}</0>."
 
-#: src/company/teams/team-queue.tsx:164
+#: src/company/teams/team-queue.tsx:189
 msgid "New runs are on hold."
 msgstr "New runs are on hold."
 
@@ -5800,11 +5862,15 @@ msgstr "new, not tracked"
 msgid "Newer work may still be on {0}. It keeps its copy until {1}."
 msgstr "Newer work may still be on {0}. It keeps its copy until {1}."
 
+#: src/company/teams/team-queue.tsx:308
+msgid "Newest first, with how each run ended"
+msgstr "Newest first, with how each run ended"
+
 #: src/welcome/welcome-page.tsx:105
 msgid "Next"
 msgstr "Next"
 
-#: src/company/teams/team-queue.tsx:158
+#: src/company/teams/team-queue.tsx:183
 msgid "No active issue to show."
 msgstr "No active issue to show."
 
@@ -5834,6 +5900,10 @@ msgstr "No commit changes a file yet."
 msgid "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 msgstr "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 
+#: src/company/teams/team-status.tsx:113
+msgid "No credential"
+msgstr "No credential"
+
 #: src/usage/credentials-block.tsx:222
 msgid "No credential paid for a run in this period."
 msgstr "No credential paid for a run in this period."
@@ -5842,12 +5912,12 @@ msgstr "No credential paid for a run in this period."
 msgid "No device gets pushes yet."
 msgstr "No device gets pushes yet."
 
-#: src/company/teams/team-queue.tsx:35
+#: src/company/teams/team-queue.tsx:59
 msgid "No eligible account"
 msgstr "No eligible account"
 
 #: src/company/orchestration/controls.tsx:66
-#: src/company/teams/team-queue.tsx:33
+#: src/company/teams/team-queue.tsx:57
 msgid "No eligible worker"
 msgstr "No eligible worker"
 
@@ -5914,7 +5984,7 @@ msgstr "No open issue"
 msgid "No open issues for this team."
 msgstr "No open issues for this team."
 
-#: src/company/teams/team-queue.tsx:272
+#: src/company/teams/team-queue.tsx:297
 msgid "No open waits or issue holds found in this view."
 msgstr "No open waits or issue holds found in this view."
 
@@ -5928,13 +5998,13 @@ msgstr "No pool"
 msgid "No prices are set. Money budgets work only after prices are set: usage with no price counts nothing toward them, and no default prices ship with Gremlet."
 msgstr "No prices are set. Money budgets work only after prices are set: usage with no price counts nothing toward them, and no default prices ship with Gremlet."
 
-#: src/company/teams/team-queue.tsx:21
+#: src/company/teams/team-queue.tsx:29
 #: src/issues/list-filters.tsx:13
 #: src/issues/new-issue-dialog.tsx:21
 msgid "No priority"
 msgstr "No priority"
 
-#: src/company/teams/team-queue.tsx:78
+#: src/company/teams/team-queue.tsx:102
 msgid "No progress"
 msgstr "No progress"
 
@@ -5950,7 +6020,7 @@ msgstr "No projects yet"
 msgid "No push has reached it yet"
 msgstr "No push has reached it yet"
 
-#: src/company/teams/team-queue.tsx:215
+#: src/company/teams/team-queue.tsx:240
 msgid "No queued issues to show."
 msgstr "No queued issues to show."
 
@@ -5972,9 +6042,17 @@ msgstr "No rules: everything nobody assigns goes to {intakeName}."
 msgid "No run has finished yet, so there is nothing to show. Changes appear after a run ends."
 msgstr "No run has finished yet, so there is nothing to show. Changes appear after a run ends."
 
+#: src/company/teams/team-status.tsx:67
+msgid "No run has reached a worker yet."
+msgstr "No run has reached a worker yet."
+
 #: src/company/orchestration/controls.tsx:131
 msgid "No run has started."
 msgstr "No run has started."
+
+#: src/company/teams/team-queue.tsx:336
+msgid "No run of this team has ended yet."
+msgstr "No run of this team has ended yet."
 
 #: src/secrets/secret-settings.tsx:221
 msgid "No secrets in this scope."
@@ -5989,7 +6067,7 @@ msgid "No shared worker runs attempts in containers. Pair your own computer as a
 msgstr "No shared worker runs attempts in containers. Pair your own computer as a personal worker in Workers → Add worker → This computer, or add a Linux worker with Docker."
 
 #: src/company/orchestration/controls.tsx:78
-#: src/company/teams/team-queue.tsx:45
+#: src/company/teams/team-queue.tsx:69
 msgid "No shared worker runs containers · pair a personal worker"
 msgstr "No shared worker runs containers · pair a personal worker"
 
@@ -6026,7 +6104,7 @@ msgstr "No team works on {0} yet, so issues nobody assigns wait unassigned. Choo
 msgid "No teams are available to add."
 msgstr "No teams are available to add."
 
-#: src/company/teams/teams-page.tsx:49
+#: src/company/teams/teams-page.tsx:50
 #: src/surfaces.ts:36
 msgid "No teams yet"
 msgstr "No teams yet"
@@ -6065,7 +6143,7 @@ msgstr "No worker can run a {0} team"
 msgid "No worker can take this team’s runs right now."
 msgstr "No worker can take this team’s runs right now."
 
-#: src/company/teams/team-queue.tsx:37
+#: src/company/teams/team-queue.tsx:61
 msgid "No worker capacity"
 msgstr "No worker capacity"
 
@@ -6082,7 +6160,7 @@ msgid "No worker is in a pool yet"
 msgstr "No worker is in a pool yet"
 
 #: src/company/orchestration/controls.tsx:76
-#: src/company/teams/team-queue.tsx:43
+#: src/company/teams/team-queue.tsx:67
 msgid "No worker offers the team's harness"
 msgstr "No worker offers the team's harness"
 
@@ -6210,7 +6288,7 @@ msgstr "Not committed"
 msgid "Not hired"
 msgstr "Not hired"
 
-#: src/company/teams/team-queue.tsx:225
+#: src/company/teams/team-queue.tsx:250
 msgid "Not holding the team"
 msgstr "Not holding the team"
 
@@ -6252,6 +6330,10 @@ msgstr "Not running. Its workspace is restored on {targetName} at its next run."
 #: src/issue-view/composer.tsx:587
 msgid "Not sent. Nothing was lost: your message is still here."
 msgstr "Not sent. Nothing was lost: your message is still here."
+
+#: src/company/teams/team-status.tsx:111
+msgid "Not shown to you"
+msgstr "Not shown to you"
 
 #: src/issue-view/changes-view.tsx:125
 msgid "Not shown: the platform holds no diff for this file."
@@ -6376,6 +6458,10 @@ msgstr "Nothing runs until someone resumes it."
 msgid "Nothing unread."
 msgstr "Nothing unread."
 
+#: src/company/teams/team-status.tsx:78
+msgid "Nothing used this week"
+msgstr "Nothing used this week"
+
 #: src/company/approvals/approvals-page.tsx:180
 msgid "Nothing waits for a decision."
 msgstr "Nothing waits for a decision."
@@ -6419,7 +6505,7 @@ msgid "Notifications"
 msgstr "Notifications"
 
 #: src/company/teams/team-chat.tsx:27
-#: src/company/teams/team-queue.tsx:125
+#: src/company/teams/team-queue.tsx:150
 msgid "Now"
 msgstr "Now"
 
@@ -6463,11 +6549,11 @@ msgid "oh-my-pi cannot use the worker’s login in a container. Add an organizat
 msgstr "oh-my-pi cannot use the worker’s login in a container. Add an organization key for oh-my-pi, or run the team on a personal worker without a container."
 
 #: src/company/orchestration/controls.tsx:79
-#: src/company/teams/team-queue.tsx:46
+#: src/company/teams/team-queue.tsx:70
 msgid "oh-my-pi needs an organization key in a container"
 msgstr "oh-my-pi needs an organization key in a container"
 
-#: src/company/teams/team-queue.tsx:341
+#: src/company/teams/team-queue.tsx:502
 msgid "Oldest trigger: {age}"
 msgstr "Oldest trigger: {age}"
 
@@ -6481,7 +6567,7 @@ msgstr "On an issue labelled"
 
 #: src/company/projects/project-team-tree.tsx:83
 #: src/company/projects/team-tree.tsx:471
-#: src/company/teams/teams-page.tsx:173
+#: src/company/teams/teams-page.tsx:165
 msgid "On demand"
 msgstr "On demand"
 
@@ -6502,7 +6588,7 @@ msgstr "On the workers now"
 msgid "One GitHub App serves the whole instance. Teams clone and push through short-lived tokens the platform mints for each run; no token is stored."
 msgstr "One GitHub App serves the whole instance. Teams clone and push through short-lived tokens the platform mints for each run; no token is stored."
 
-#: src/company/teams/team-queue.tsx:128
+#: src/company/teams/team-queue.tsx:153
 msgid "One issue at a time"
 msgstr "One issue at a time"
 
@@ -6671,7 +6757,7 @@ msgstr "Open the template"
 msgid "Open this page in a browser, where you are signed in."
 msgstr "Open this page in a browser, where you are signed in."
 
-#: src/company/teams/team-queue.tsx:228
+#: src/company/teams/team-queue.tsx:253
 msgid "Open waits of the team’s issues, and holds on its {recentLimit} most recent visible issues, outside Now and Up next."
 msgstr "Open waits of the team’s issues, and holds on its {recentLimit} most recent visible issues, outside Now and Up next."
 
@@ -6734,7 +6820,7 @@ msgstr "Or upload a file"
 #: src/company/staffing/hiring-policy.tsx:720
 #: src/company/staffing/hiring-policy.tsx:801
 #: src/company/teams/team-context.tsx:103
-#: src/company/teams/team-queue.tsx:67
+#: src/company/teams/team-queue.tsx:91
 #: src/company/teams/team-settings.tsx:286
 #: src/device/grant-parts.tsx:49
 #: src/drive/drive-page.tsx:22
@@ -6750,6 +6836,10 @@ msgstr "Organization · By project"
 #: src/issues/list-rows.tsx:42
 msgid "Organization issues"
 msgstr "Organization issues"
+
+#: src/company/teams/team-status.tsx:109
+msgid "Organization key"
+msgstr "Organization key"
 
 #: src/routes/setup.tsx:116
 msgid "Organization name"
@@ -6942,7 +7032,7 @@ msgid "Pause team"
 msgstr "Pause team"
 
 #: src/company/orchestration/controls.tsx:50
-#: src/company/teams/team-queue.tsx:76
+#: src/company/teams/team-queue.tsx:100
 #: src/issue-view/composer.tsx:69
 #: src/usage/budgets-block.tsx:26
 #: src/workers/worker-presentation.tsx:30
@@ -6957,7 +7047,7 @@ msgstr "Pays"
 msgid "Pending"
 msgstr "Pending"
 
-#: src/company/teams/team-queue.tsx:200
+#: src/company/teams/team-queue.tsx:225
 msgid "Pending triggers:"
 msgstr "Pending triggers:"
 
@@ -6983,10 +7073,6 @@ msgstr "Personal worker"
 #: src/design-reference.tsx:344
 msgid "Pick an area of the sample workspace."
 msgstr "Pick an area of the sample workspace."
-
-#: src/company/teams/teams-page.tsx:155
-msgid "Pinned worker"
-msgstr "Pinned worker"
 
 #. placeholder {0}: rule.version
 #: src/company/teams/team-context.tsx:272
@@ -7050,8 +7136,8 @@ msgstr "Private"
 #: src/company/staffing/hiring-policy.tsx:806
 #: src/company/teams/hire-dialog.tsx:196
 #: src/company/teams/team-context.tsx:105
-#: src/company/teams/team-queue.tsx:68
-#: src/company/teams/teams-page.tsx:136
+#: src/company/teams/team-queue.tsx:92
+#: src/company/teams/teams-page.tsx:137
 #: src/company/templates/child-entries.tsx:129
 #: src/company/templates/templates-page.tsx:339
 #: src/company/workspace/policy-values.tsx:29
@@ -7063,7 +7149,7 @@ msgid "Project"
 msgstr "Project"
 
 #: src/company/teams/team-settings.tsx:297
-#: src/company/teams/teams-page.tsx:159
+#: src/company/teams/teams-page.tsx:172
 msgid "Project default pool"
 msgstr "Project default pool"
 
@@ -7198,11 +7284,11 @@ msgstr "Pushed"
 msgid "Question"
 msgstr "Question"
 
-#: src/company/teams/team-queue.tsx:56
+#: src/company/teams/team-queue.tsx:80
 msgid "Question answered"
 msgstr "Question answered"
 
-#: src/company/teams/teams-page.tsx:210
+#: src/company/teams/teams-page.tsx:206
 #: src/issue-view/composer.tsx:489
 #: src/issue-view/composer.tsx:825
 msgid "Queue"
@@ -7612,7 +7698,7 @@ msgstr "Restored from version {0}"
 msgid "Restored on {target} at {0}"
 msgstr "Restored on {target} at {0}"
 
-#: src/company/teams/team-queue.tsx:63
+#: src/company/teams/team-queue.tsx:87
 msgid "Resume"
 msgstr "Resume"
 
@@ -7652,7 +7738,7 @@ msgstr "Review"
 msgid "Review activity and spending across your teams."
 msgstr "Review activity and spending across your teams."
 
-#: src/company/teams/team-queue.tsx:58
+#: src/company/teams/team-queue.tsx:82
 msgid "Review decided"
 msgstr "Review decided"
 
@@ -7727,7 +7813,7 @@ msgid "Roll back to v{number}"
 msgstr "Roll back to v{number}"
 
 #: src/company/teams/team-context.tsx:267
-#: src/company/teams/teams-page.tsx:216
+#: src/company/teams/teams-page.tsx:212
 msgid "Roster"
 msgstr "Roster"
 
@@ -7790,12 +7876,12 @@ msgid "Run controls"
 msgstr "Run controls"
 
 #: src/company/orchestration/controls.tsx:62
-#: src/company/teams/team-queue.tsx:29
+#: src/company/teams/team-queue.tsx:37
 msgid "Run ended"
 msgstr "Run ended"
 
 #: src/company/orchestration/controls.tsx:61
-#: src/company/teams/team-queue.tsx:28
+#: src/company/teams/team-queue.tsx:36
 msgid "Run ending"
 msgstr "Run ending"
 
@@ -7807,12 +7893,12 @@ msgstr "Run failed"
 msgid "Run guards"
 msgstr "Run guards"
 
-#: src/company/teams/team-queue.tsx:27
+#: src/company/teams/team-queue.tsx:35
 msgid "Run in progress"
 msgstr "Run in progress"
 
 #: src/company/orchestration/controls.tsx:58
-#: src/company/teams/team-queue.tsx:25
+#: src/company/teams/team-queue.tsx:33
 msgid "Run queued"
 msgstr "Run queued"
 
@@ -7821,7 +7907,7 @@ msgid "Run running"
 msgstr "Run running"
 
 #: src/company/orchestration/controls.tsx:59
-#: src/company/teams/team-queue.tsx:26
+#: src/company/teams/team-queue.tsx:34
 msgid "Run starting"
 msgstr "Run starting"
 
@@ -8257,7 +8343,7 @@ msgid "Set values"
 msgstr "Set values"
 
 #: src/company/projects/project-page.tsx:105
-#: src/company/teams/teams-page.tsx:228
+#: src/company/teams/teams-page.tsx:224
 #: src/phone/more-page.tsx:71
 #: src/surfaces.ts:81
 msgid "Settings"
@@ -8299,7 +8385,7 @@ msgid "Shared worker · runs nothing without containers"
 msgstr "Shared worker · runs nothing without containers"
 
 #: src/company/orchestration/controls.tsx:77
-#: src/company/teams/team-queue.tsx:44
+#: src/company/teams/team-queue.tsx:68
 msgid "Shared worker without containers · pair a personal worker"
 msgstr "Shared worker without containers · pair a personal worker"
 
@@ -8338,6 +8424,7 @@ msgstr "Show all {total} lines"
 msgid "Show deleted files"
 msgstr "Show deleted files"
 
+#: src/company/teams/team-queue.tsx:330
 #: src/inbox/inbox-page.tsx:282
 msgid "Show earlier"
 msgstr "Show earlier"
@@ -8380,7 +8467,7 @@ msgstr "Show toast"
 msgid "Show version {0}"
 msgstr "Show version {0}"
 
-#: src/company/teams/team-queue.tsx:219
+#: src/company/teams/team-queue.tsx:244
 msgid "Shows visible issues from up to the first {queueLimit} queue entries."
 msgstr "Shows visible issues from up to the first {queueLimit} queue entries."
 
@@ -8700,7 +8787,8 @@ msgid "Stop using this login"
 msgstr "Stop using this login"
 
 #: src/company/orchestration/controls.tsx:51
-#: src/company/teams/team-queue.tsx:75
+#: src/company/teams/team-queue.tsx:45
+#: src/company/teams/team-queue.tsx:99
 #: src/issue-view/composer.tsx:70
 #: src/issue-view/conversation.tsx:57
 msgid "Stopped"
@@ -8723,7 +8811,7 @@ msgstr "Stored encrypted. Gremlet never shows it again."
 msgid "Stuck"
 msgstr "Stuck"
 
-#: src/company/teams/team-queue.tsx:59
+#: src/company/teams/team-queue.tsx:83
 msgid "Sub-issue update"
 msgstr "Sub-issue update"
 
@@ -8809,7 +8897,7 @@ msgid "Target"
 msgstr "Target"
 
 #: src/company/staffing/hiring-policy.tsx:92
-#: src/company/teams/team-queue.tsx:69
+#: src/company/teams/team-queue.tsx:93
 #: src/company/workspace/policy-values.tsx:30
 #: src/company/workspace/project-workspace.tsx:151
 #: src/company/workspace/project-workspace.tsx:411
@@ -8844,7 +8932,7 @@ msgstr "Team memory"
 msgid "Team name"
 msgstr "Team name"
 
-#: src/company/teams/teams-page.tsx:197
+#: src/company/teams/teams-page.tsx:193
 msgid "Team sections"
 msgstr "Team sections"
 
@@ -8863,7 +8951,7 @@ msgstr "Team:"
 
 #: src/company/projects/project-page.tsx:93
 #: src/company/projects/project-page.tsx:113
-#: src/company/teams/teams-page.tsx:30
+#: src/company/teams/teams-page.tsx:31
 #: src/design-reference.tsx:375
 #: src/issues/command-palette.tsx:187
 #: src/surfaces.ts:33
@@ -9254,12 +9342,12 @@ msgid "The lead"
 msgstr "The lead"
 
 #: src/company/orchestration/controls.tsx:80
-#: src/company/teams/team-queue.tsx:47
+#: src/company/teams/team-queue.tsx:71
 msgid "The lead model’s provider needs an organization key"
 msgstr "The lead model’s provider needs an organization key"
 
 #: src/company/orchestration/controls.tsx:81
-#: src/company/teams/team-queue.tsx:48
+#: src/company/teams/team-queue.tsx:72
 msgid "The lead model’s provider works only with a worker’s login"
 msgstr "The lead model’s provider works only with a worker’s login"
 
@@ -9515,6 +9603,10 @@ msgstr "The team"
 msgid "The team gives work to the teams it has. It cannot hire."
 msgstr "The team gives work to the teams it has. It cannot hire."
 
+#: src/company/teams/team-queue.tsx:371
+msgid "The team has no issues yet."
+msgstr "The team has no issues yet."
+
 #: src/issue-view/composer.tsx:79
 msgid "The team is held."
 msgstr "The team is held."
@@ -9526,6 +9618,10 @@ msgstr "The team owns no rules yet. Its roster’s instructions are its own rule
 #: src/issue-view/composer.tsx:185
 msgid "The team starts on it shortly."
 msgstr "The team starts on it shortly."
+
+#: src/company/teams/team-queue.tsx:347
+msgid "The team’s {recentLimit} most recent visible issues"
+msgstr "The team’s {recentLimit} most recent visible issues"
 
 #: src/issue-view/composer.tsx:49
 msgid "The team’s worker is offline. The run starts when it comes back."
@@ -9615,9 +9711,17 @@ msgstr "The worker is short on disk space."
 msgid "The worker logins and organization keys that paid for runs in this period."
 msgstr "The worker logins and organization keys that paid for runs in this period."
 
+#: src/company/teams/team-status.tsx:60
+msgid "The worker of its latest run"
+msgstr "The worker of its latest run"
+
 #: src/desktop/this-computer.tsx:142
 msgid "The worker on this computer keeps running in the menu bar when you close the window."
 msgstr "The worker on this computer keeps running in the menu bar when you close the window."
+
+#: src/company/teams/team-status.tsx:99
+msgid "The worker's logins"
+msgstr "The worker's logins"
 
 #: src/issue-view/changes-view.tsx:519
 msgid "The workspace is released. This is the report stored when it ended."
@@ -9906,8 +10010,8 @@ msgstr "Tick at least one thing it may do."
 msgid "Tick at least one."
 msgstr "Tick at least one."
 
-#: src/company/teams/team-queue.tsx:60
-#: src/company/teams/team-queue.tsx:83
+#: src/company/teams/team-queue.tsx:84
+#: src/company/teams/team-queue.tsx:107
 msgid "Timer"
 msgstr "Timer"
 
@@ -10041,9 +10145,9 @@ msgstr "Trigger"
 #: src/company/staffing/hiring-policy.tsx:573
 #: src/company/teams/team-chat.tsx:54
 #: src/company/teams/team-context.tsx:145
-#: src/company/teams/team-queue.tsx:322
+#: src/company/teams/team-queue.tsx:483
 #: src/company/teams/team-roster.tsx:62
-#: src/company/teams/teams-page.tsx:257
+#: src/company/teams/teams-page.tsx:253
 #: src/company/templates/templates-page.tsx:57
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
@@ -10076,7 +10180,7 @@ msgid "Try the building blocks of the Gremlet workspace. Changes affect only thi
 msgstr "Try the building blocks of the Gremlet workspace. Changes affect only this preview."
 
 #: src/company/orchestration/controls.tsx:83
-#: src/company/teams/team-queue.tsx:50
+#: src/company/teams/team-queue.tsx:74
 msgid "Trying again after a failed start"
 msgstr "Trying again after a failed start"
 
@@ -10161,7 +10265,7 @@ msgid "Until then runs use the organization's API key."
 msgstr "Until then runs use the organization's API key."
 
 #: src/company/teams/team-chat.tsx:28
-#: src/company/teams/team-queue.tsx:180
+#: src/company/teams/team-queue.tsx:205
 msgid "Up next"
 msgstr "Up next"
 
@@ -10184,7 +10288,7 @@ msgstr "Updated:"
 msgid "Updates"
 msgstr "Updates"
 
-#: src/company/teams/team-queue.tsx:17
+#: src/company/teams/team-queue.tsx:25
 #: src/issues/list-filters.tsx:17
 #: src/issues/new-issue-dialog.tsx:25
 msgid "Urgent"
@@ -10374,6 +10478,7 @@ msgid "Wait for a worker with the repository: {wait}"
 msgstr "Wait for a worker with the repository: {wait}"
 
 #: src/company/teams/team-chat.tsx:29
+#: src/company/teams/team-queue.tsx:42
 #: src/issue-view/composer.tsx:212
 #: src/issue-view/conversation.tsx:54
 #: src/relocation/move-dialog.tsx:662
@@ -10414,7 +10519,7 @@ msgid "Waiting for the checkout: another issue’s run holds it."
 msgstr "Waiting for the checkout: another issue’s run holds it."
 
 #: src/company/orchestration/controls.tsx:73
-#: src/company/teams/team-queue.tsx:40
+#: src/company/teams/team-queue.tsx:64
 msgid "Waiting for the shared checkout"
 msgstr "Waiting for the shared checkout"
 
@@ -10426,7 +10531,7 @@ msgstr "Waiting for the worker…"
 msgid "Waiting for worker capacity"
 msgstr "Waiting for worker capacity"
 
-#: src/company/teams/team-queue.tsx:245
+#: src/company/teams/team-queue.tsx:270
 msgid "Waiting for: {what}"
 msgstr "Waiting for: {what}"
 
@@ -10613,6 +10718,10 @@ msgstr "Where it runs"
 msgid "Where it runs and who pays"
 msgstr "Where it runs and who pays"
 
+#: src/company/teams/team-status.tsx:47
+msgid "Where the team runs"
+msgstr "Where the team runs"
+
 #: src/relocation/move-dialog.tsx:451
 msgid "While it moves"
 msgstr "While it moves"
@@ -10703,6 +10812,7 @@ msgstr "Work comes down to a team from the one it reports to, and what blocks it
 
 #: src/company/teams/team-settings.tsx:62
 #: src/company/teams/team-settings.tsx:303
+#: src/company/teams/team-status.tsx:51
 #: src/company/workspace/policy-values.tsx:31
 #: src/company/workspace/project-workspace.tsx:151
 #: src/company/workspace/project-workspace.tsx:411
@@ -10730,7 +10840,7 @@ msgstr "Worker disk pressure"
 msgid "Worker id"
 msgstr "Worker id"
 
-#: src/company/teams/team-queue.tsx:38
+#: src/company/teams/team-queue.tsx:62
 msgid "Worker is short on disk space"
 msgstr "Worker is short on disk space"
 
@@ -10739,7 +10849,7 @@ msgid "Worker name"
 msgstr "Worker name"
 
 #: src/company/orchestration/controls.tsx:67
-#: src/company/teams/team-queue.tsx:34
+#: src/company/teams/team-queue.tsx:58
 #: src/issue-view/composer.tsx:163
 msgid "Worker offline"
 msgstr "Worker offline"
@@ -10788,7 +10898,7 @@ msgid "Workspace"
 msgstr "Workspace"
 
 #: src/company/orchestration/controls.tsx:72
-#: src/company/teams/team-queue.tsx:39
+#: src/company/teams/team-queue.tsx:63
 msgid "Workspace limit reached"
 msgstr "Workspace limit reached"
 

@@ -1,13 +1,16 @@
 import type { components } from "@gremlet/api-client";
 import { useQuery } from "@tanstack/react-query";
+import { statuses } from "../../issues/list-status";
 import type { Issue } from "../../use-issue-list";
 import { result, useCompany } from "../queries";
 
 type Schemas = components["schemas"];
 type CompanyRequest = ReturnType<ReturnType<typeof useCompany>["request"]>;
-export type QueueIssue = Pick<Issue, "id" | "key" | "title">;
+export type QueueIssue = Pick<Issue, "id" | "key" | "title" | "status">;
+export type EndedRun = Schemas["Run"] & { issue: QueueIssue };
 export const queueLimit = 50;
 export const recentLimit = 200;
+export const runLimit = 100;
 
 const unavailable = (response: Response) => response.status === 403 || response.status === 404;
 
@@ -16,7 +19,7 @@ async function readTeamQueue(
   teamId: string,
   signal: AbortSignal,
 ) {
-  const [queue, recent, waits, holds] = await Promise.all([
+  const [queue, recent, waits, holds, runs] = await Promise.all([
     client
       .GET("/v1/teams/{team_id}/queue", {
         params: { header, path: { team_id: teamId }, query: { limit: queueLimit } },
@@ -36,14 +39,25 @@ async function readTeamQueue(
       })
       .then(result),
     client.GET("/v1/holds", { params: { header, query: { limit: 100 } }, signal }).then(result),
+    client
+      .GET("/v1/runs", {
+        params: { header, query: { team_id: teamId, limit: runLimit } },
+        signal,
+      })
+      .then(result),
   ]);
+  const ended = runs.items.filter((run) => run.state === "ended");
   const visible = new Map(recent.items.map((issue) => [issue.id, issue]));
   const queueIds = new Set(queue.entries.map((entry) => entry.issue_id));
   if (queue.active_run) queueIds.add(queue.active_run.issue_id);
   const openWaits = waits.items.filter((wait) => !wait.resolved_at && !queueIds.has(wait.issue_id));
-  const missing = [...new Set([...queueIds, ...openWaits.map((wait) => wait.issue_id)])].filter(
-    (id) => !visible.has(id),
-  );
+  const missing = [
+    ...new Set([
+      ...queueIds,
+      ...openWaits.map((wait) => wait.issue_id),
+      ...ended.map((run) => run.issue_id),
+    ]),
+  ].filter((id) => !visible.has(id));
   for (let offset = 0; offset < missing.length; offset += 8) {
     await Promise.all(
       missing.slice(offset, offset + 8).map(async (id) => {
@@ -93,6 +107,14 @@ async function readTeamQueue(
       return issue ? [{ issue, priority, triggers, waitingSince: waiting_since }] : [];
     }),
     waiting: [...waiting.values()],
+    byStatus: statuses.flatMap((status) => {
+      const issues = recent.items.filter((issue) => issue.status === status);
+      return issues.length ? [{ status, issues }] : [];
+    }),
+    ended: ended.flatMap((run): EndedRun[] => {
+      const issue = visible.get(run.issue_id);
+      return issue ? [{ ...run, issue }] : [];
+    }),
   };
 }
 

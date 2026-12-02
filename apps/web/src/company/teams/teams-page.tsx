@@ -17,6 +17,7 @@ import { TeamContext } from "./team-context";
 import { TeamQueue } from "./team-queue";
 import { TeamRoster } from "./team-roster";
 import { TeamSettings } from "./team-settings";
+import { TeamStatus } from "./team-status";
 
 export function TeamsPage() {
   const teams = useTeams();
@@ -150,15 +151,6 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
         <div className="mt-4 flex flex-wrap gap-2">
           <Badge variant="secondary">{i18n._(harnessLabels[team.harness])}</Badge>
           <Badge variant="outline">{i18n._(accessLabels[team.repo_access])}</Badge>
-          {team.target_worker_id ? (
-            <Badge variant="outline">
-              <Trans>Pinned worker</Trans>
-            </Badge>
-          ) : (
-            <Badge variant="outline">
-              {team.target_pool || project.data?.default_pool || t`Project default pool`}
-            </Badge>
-          )}
           {team.archived_at ? (
             <Badge variant="outline">
               <Trans>Archived</Trans>
@@ -175,6 +167,10 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
             )
           )}
         </div>
+        <TeamStatus
+          team={team}
+          pool={team.target_pool || project.data?.default_pool || t`Project default pool`}
+        />
       </header>
       <OnDemandBanner team={team} />
       <Tabs

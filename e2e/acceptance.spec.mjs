@@ -1666,28 +1666,232 @@ async function stubTeam(platform, scratch, stub, harness, lead) {
   return { api, project, team, issue, runs, comments };
 }
 
-test("smoke/US-12 a claude_code team's run on the CLI stub worker calls the toolset and ends as finished", async ({
-  platform,
-  scratch,
-  stub,
-}) => {
-  const { issue, runs, comments } = await stubTeam(platform, scratch, stub, "claude_code", [
-    {
-      when: "Tidy the backlog",
-      steps: [
-        gremlet("issue_list", {}),
-        gremlet("comment_add", { issue: "CORE-1", body: "Backlog tidied." }),
-        { do: "say", text: "done" },
+// The words a status is shown with, as the web client writes them.
+const issueStatusWords = {
+  backlog: "Backlog",
+  todo: "To do",
+  in_progress: "In progress",
+  in_review: "In review",
+  needs_you: "Needs you",
+  blocked: "Blocked",
+  done: "Done",
+  canceled: "Canceled",
+};
+
+acceptance(
+  "US-12.5",
+  "a run ends with its outcome and note, and both show on the issue and on the team",
+  async ({ page, platform, scratch, stub }) => {
+    test.setTimeout(180_000);
+    const { api, team, issue, runs, comments } = await stubTeam(
+      platform,
+      scratch,
+      stub,
+      "claude_code",
+      [
+        {
+          when: "Tidy the backlog",
+          steps: [
+            gremlet("issue_list", {}),
+            gremlet("comment_add", { issue: "CORE-1", body: "Backlog tidied." }),
+            gremlet("run_report", {
+              outcome: "finished",
+              note: "Backlog tidied; three issues left",
+            }),
+            { do: "say", text: "done" },
+          ],
+        },
+        {
+          when: "Wait for the review",
+          steps: [
+            gremlet("wait_timer", { after_seconds: 3600, note: "Read the review" }),
+            gremlet("run_report", { outcome: "waiting", note: "Waiting for the review" }),
+            { do: "say", text: "waiting" },
+          ],
+        },
+        {
+          when: "Ask about the copy",
+          steps: [
+            gremlet("ask_question", {
+              prompt: "Which headline?",
+              options: [
+                { label: "The plain one", effect: "Ships as it is" },
+                { label: "The bold one", effect: "Rewrites the opener" },
+              ],
+            }),
+            gremlet("run_report", { outcome: "needs_you", note: "One question before the copy" }),
+            { do: "say", text: "asked" },
+          ],
+        },
+        {
+          when: "Ship the parser",
+          steps: [
+            gremlet("run_report", { outcome: "failed", note: "The grammar is ambiguous" }),
+            { do: "say", text: "cannot" },
+          ],
+        },
+        {
+          when: "Audit the logs",
+          steps: [
+            { do: "tool", name: "shell", input: { command: "sleep 120" } },
+            { do: "say", text: "audited" },
+          ],
+        },
       ],
-    },
-  ]);
-  const tidy = await issue("Tidy the backlog");
-  expect(tidy.key).toBe("CORE-1");
-  await expect.poll(async () => (await runs(tidy))[0]?.state, { timeout: 30_000 }).toBe("ended");
-  const [run] = await runs(tidy);
-  expect(run, JSON.stringify(run)).toMatchObject({ outcome: "finished" });
-  expect(await comments(tidy)).toContain("Backlog tidied.");
-});
+    );
+
+    const rows = [
+      ["Tidy the backlog", "finished", "Backlog tidied; three issues left"],
+      ["Wait for the review", "waiting", "Waiting for the review"],
+      ["Ask about the copy", "needs_you", "One question before the copy"],
+      ["Ship the parser", "failed", "The grammar is ambiguous"],
+    ];
+    const filed = [];
+    for (const [title, outcome, note] of rows) {
+      const created = await issue(title);
+      await expect
+        .poll(async () => (await runs(created))[0]?.outcome ?? null, { timeout: 45_000 })
+        .toBe(outcome);
+      expect((await runs(created))[0].note).toBe(note);
+      filed.push({ issue: created, outcome, note });
+    }
+    expect(await comments(filed[0].issue)).toContain("Backlog tidied.");
+
+    const audited = await issue("Audit the logs");
+    const running = async () => (await runs(audited))[0];
+    await expect.poll(async () => (await running())?.state, { timeout: 45_000 }).toBe("running");
+    await api(`/v1/runs/${(await running()).id}/stop`, {
+      method: "POST",
+      data: { note: "Not needed today" },
+    });
+    await expect.poll(async () => (await running())?.state, { timeout: 45_000 }).toBe("ended");
+    const stopped = await running();
+    expect(stopped.outcome).toBe("stopped");
+    filed.push({ issue: audited, outcome: "stopped", note: null });
+
+    await signIn(page, platform);
+    const outcomeWords = {
+      finished: "Finished",
+      waiting: "Waiting",
+      needs_you: "Needs you",
+      failed: "Failed",
+      stopped: "Stopped",
+    };
+    const statusWord = async (filedIssue) => {
+      const { status } = await api(`/v1/issues/${filedIssue.id}`);
+      return issueStatusWords[status];
+    };
+    for (const { issue: filedIssue, outcome, note } of filed) {
+      await page.goto(`${platform.origin}/issues?issue=${filedIssue.key}`);
+      const log = page.getByRole("log", { name: "Conversation" });
+      await expect(log.getByText(outcomeWords[outcome], { exact: true }).first()).toBeVisible({
+        timeout: 30_000,
+      });
+      if (note) await expect(log.getByText(note, { exact: true }).first()).toBeVisible();
+      await expect(
+        page
+          .getByRole("main")
+          .getByText(await statusWord(filedIssue), { exact: true })
+          .first(),
+      ).toBeVisible();
+    }
+
+    await page.goto(`${platform.origin}/teams/${team.id}?tab=queue`);
+    const finished = page.getByRole("region", { name: "Finished runs" });
+    for (const { issue: filedIssue, outcome, note } of filed) {
+      const row = finished.getByRole("link").filter({ hasText: filedIssue.title });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      await expect(row).toContainText(outcomeWords[outcome]);
+      await expect(row).toContainText(await statusWord(filedIssue));
+      if (note) await expect(row).toContainText(note);
+    }
+    await expect(finished.getByRole("link")).toHaveCount(filed.length);
+  },
+);
+
+acceptance(
+  "US-13.5",
+  "shows the team's issues by status, the worker it runs on, its usage and its credential's limit against live data",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    const resetsAt = new Date(Date.now() + 60 * 60_000);
+    const script = resolve(scratch, "atlas-script.json");
+    await writeFile(
+      script,
+      JSON.stringify({
+        lead: [
+          { when: "Pay the bill", steps: [{ do: "say", text: "paid" }] },
+          {
+            when: "hit the limit",
+            steps: [
+              { do: "limit", resets_at: resetsAt.toISOString() },
+              { do: "say", text: "back after the reset" },
+            ],
+          },
+        ],
+        subagents: [],
+      }),
+    );
+    const workerId = await stubWorker(platform, api, "atlas", "linux", stub, { script });
+    await codexLogin(platform, api, workerId);
+    const issue = await codexTeam(api);
+    const paid = await issue("Pay the bill");
+    await expect
+      .poll(
+        async () => (await runs(api, paid)).map((run) => [run.state, run.blocked_reason ?? null]),
+        { timeout: 30_000 },
+      )
+      .toEqual([["ended", null]]);
+    expect((await login(api, workerId, "codex"))?.state).toBe("signed_in");
+
+    const limited = await issue("hit the limit");
+    await expect
+      .poll(async () => (await login(api, workerId, "codex"))?.limited_until ?? null, {
+        timeout: 45_000,
+      })
+      .not.toBeNull();
+    const limitedLogin = await login(api, workerId, "codex");
+    expect(Math.abs(Date.parse(limitedLogin.limited_until) - resetsAt.getTime())).toBeLessThan(
+      1000,
+    );
+    const queued = await issue("Queue the next one");
+    expect((await api(`/v1/issues/${queued.id}`)).status).toBe("todo");
+    const team = (await api("/v1/teams")).items.find((entry) => entry.name === "Builders");
+    const usage = (await api(`/v1/usage?group_by=team&team_id=${team.id}`)).items[0];
+    const tokens = usage.input_tokens + usage.output_tokens;
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/teams/${team.id}?tab=queue`);
+    const worker = (await api("/v1/workers")).items.find((entry) => entry.id === workerId);
+    const where = page.getByRole("region", { name: "Where the team runs" });
+    await expect(where).toBeVisible({ timeout: 30_000 });
+    await expect(where.getByRole("link", { name: worker.name })).toHaveAttribute(
+      "href",
+      `/workers/${workerId}`,
+    );
+    const credential = where.getByRole("link", { name: /Codex CLI · OpenAI/ });
+    await expect(credential).toHaveAttribute("href", `/workers/${workerId}`);
+    const until = new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(
+      new Date(limitedLogin.limited_until),
+    );
+    await expect(credential).toContainText(`limited until ${until}`);
+    expect(tokens).toBeGreaterThan(0);
+    const usageChip = where.getByRole("link", { name: /this week$/ });
+    await expect(usageChip).toHaveAttribute("href", "/usage");
+    await expect(usageChip).toContainText(
+      usage.duration_ms < 60_000 ? "<1 min this week" : "this week",
+    );
+
+    const grouping = page.getByRole("region", { name: "Issues by status" });
+    await expect(grouping).toBeVisible({ timeout: 30_000 });
+    for (const entry of [paid, limited, queued]) {
+      const live = await api(`/v1/issues/${entry.id}`);
+      const section = grouping.getByRole("region", { name: issueStatusWords[live.status] });
+      await expect(section.getByRole("link").filter({ hasText: entry.title })).toBeVisible();
+    }
+  },
+);
 
 acceptance(
   "US-15.5",

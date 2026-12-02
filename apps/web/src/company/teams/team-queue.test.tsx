@@ -17,11 +17,21 @@ import { TeamQueue } from "./team-queue";
 
 const team = { id: "tem_delivery" } as Team;
 const timestamp = "2026-12-01T05:00:00Z";
-const active = { id: "iss_active", key: "OPS-4", title: "Revise procurement plan" };
-const newer = { id: "iss_newer", key: "OPS-3", title: "Send new briefing" };
-const older = { id: "iss_older", key: "OPS-2", title: "Send older briefing" };
-const waiting = { id: "iss_waiting", key: "OPS-1", title: "Get supplier quote" };
-const hidden = { id: "iss_hidden", key: "PRIVATE-27", title: "Private fixture title" };
+const active = {
+  id: "iss_active",
+  key: "OPS-4",
+  title: "Revise procurement plan",
+  status: "in_progress",
+};
+const newer = { id: "iss_newer", key: "OPS-3", title: "Send new briefing", status: "todo" };
+const older = { id: "iss_older", key: "OPS-2", title: "Send older briefing", status: "todo" };
+const waiting = { id: "iss_waiting", key: "OPS-1", title: "Get supplier quote", status: "blocked" };
+const hidden = {
+  id: "iss_hidden",
+  key: "PRIVATE-27",
+  title: "Private fixture title",
+  status: "todo",
+};
 const hold = (scope_type: string, scope_id: string, reason: string, note?: string) => ({
   id: `hold_${scope_type}`,
   scope_type,
@@ -119,6 +129,35 @@ test("US-25.5 keeps authoritative order, omits inaccessible rows and shows real 
         return Response.json({
           items: [hold("issue", waiting.id, "no_progress"), hold("issue", hidden.id, "paused")],
         });
+      case "/v1/runs":
+        expect(searchParams.get("team_id")).toBe(team.id);
+        return Response.json({
+          items: [
+            {
+              id: "run_2",
+              issue_id: waiting.id,
+              state: "ended",
+              outcome: "needs_you",
+              note: "Approve the supplier quote",
+              outcome_detail: null,
+              started_at: "2026-12-01T04:57:50Z",
+              ended_at: timestamp,
+              compactions: 0,
+            },
+            {
+              id: "run_1",
+              issue_id: older.id,
+              state: "ended",
+              outcome: "failed",
+              note: null,
+              outcome_detail: "The harness exited with status 1",
+              started_at: "2026-12-01T04:55:00Z",
+              ended_at: timestamp,
+              compactions: 1,
+            },
+            { id: "run_3", issue_id: newer.id, state: "running", outcome: null },
+          ],
+        });
       default:
         throw new Error(`Unexpected API path ${pathname}`);
     }
@@ -149,7 +188,28 @@ test("US-25.5 keeps authoritative order, omits inaccessible rows and shows real 
   expect(others.getByText("Issue: No progress")).toBeTruthy();
   expect(others.queryByText("Issue: Paused")).toBeNull();
   expect(others.queryByText(/background command/i)).toBeNull();
-  expect(fetch).toHaveBeenCalledTimes(6);
+
+  const runs = within(screen.getByRole("region", { name: "Finished runs" }));
+  const runRows = runs.getAllByRole("link");
+  expect(runRows.map((link) => link.getAttribute("href"))).toEqual([
+    "/issues?issue=OPS-1",
+    "/issues?issue=OPS-2",
+  ]);
+  expect(runs.getByText("Blocked")).toBeTruthy();
+  expect(runs.getByText("Needs you")).toBeTruthy();
+  expect(runs.getByText("Approve the supplier quote")).toBeTruthy();
+  expect(runs.getByText("Failed")).toBeTruthy();
+  expect(runs.getByText("The harness exited with status 1")).toBeTruthy();
+  expect(runs.getAllByText(/compaction/)).toHaveLength(1);
+  expect(runRows[0]?.textContent).toContain("ended");
+  expect(runs.getAllByText("2m 10s")).toHaveLength(1);
+  expect(runs.getAllByText("5m 0s")).toHaveLength(1);
+
+  const status = within(screen.getByRole("region", { name: "Issues by status" }));
+  expect(
+    status.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+  ).toEqual(["To do 1", "In progress 1", "Blocked 1"]);
+  expect(fetch).toHaveBeenCalledTimes(7);
 });
 
 test("a hidden active run exposes no details and one team.waits call replaces the per-issue scan", async () => {
@@ -173,6 +233,7 @@ test("a hidden active run exposes no details and one team.waits call replaces th
       });
     }
     if (pathname === "/v1/holds") return Response.json({ items: [] });
+    if (pathname === "/v1/runs") return Response.json({ items: [] });
     throw new Error(`Unexpected API path ${pathname}`);
   });
   expect(await screen.findByText("No active issue to show.")).toBeTruthy();
@@ -181,7 +242,8 @@ test("a hidden active run exposes no details and one team.waits call replaces th
   expect(others.getByText("Waiting for: Answer")).toBeTruthy();
   expect(screen.queryByText("Worker offline")).toBeNull();
   expect(screen.queryByText(hidden.key)).toBeNull();
-  expect(fetch).toHaveBeenCalledTimes(5);
+  expect(await screen.findByText("No run of this team has ended yet.")).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(6);
   expect(
     fetch.mock.calls.some(
       ([request]) =>

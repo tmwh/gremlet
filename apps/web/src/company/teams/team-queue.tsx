@@ -6,10 +6,18 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { Circle } from "lucide-react";
-import { type ReactNode, useId } from "react";
+import { type ReactNode, useId, useState } from "react";
+import { statusColors, statusLabels } from "../../issues/list-status";
 import { ChangeProviderLink } from "../../workers/change-provider-link";
 import type { Team } from "../queries";
-import { type QueueIssue, queueLimit, recentLimit, useTeamQueue } from "./team-queue-queries";
+import {
+  type EndedRun,
+  type QueueIssue,
+  queueLimit,
+  recentLimit,
+  runLimit,
+  useTeamQueue,
+} from "./team-queue-queries";
 
 type Schemas = components["schemas"];
 
@@ -28,6 +36,22 @@ const runLabels = {
   ending: msg`Run ending`,
   ended: msg`Run ended`,
 } satisfies Record<Schemas["RunState"], ReturnType<typeof msg>>;
+
+const outcomeLabels = {
+  finished: msg`Finished`,
+  waiting: msg`Waiting`,
+  needs_you: msg`Needs you`,
+  failed: msg`Failed`,
+  stopped: msg`Stopped`,
+} satisfies Record<Schemas["RunOutcome"], ReturnType<typeof msg>>;
+
+const outcomeColors = {
+  finished: "text-status-done",
+  waiting: "text-status-waiting",
+  needs_you: "text-status-needs-you",
+  failed: "text-status-failed",
+  stopped: "text-status-idle",
+} satisfies Record<Schemas["RunOutcome"], string>;
 
 const blockedLabels = {
   no_worker: msg`No eligible worker`,
@@ -96,6 +120,7 @@ export function TeamQueue({ team }: { team: Team }) {
   const id = useId();
   const queue = useTeamQueue(team.id);
   const data = queue.isError ? undefined : queue.data;
+  const [shown, setShown] = useState(runLimit);
 
   if (queue.isError) {
     return (
@@ -115,7 +140,7 @@ export function TeamQueue({ team }: { team: Team }) {
     );
   }
 
-  const { now, entries, holds, waiting } = data;
+  const { now, entries, holds, waiting, byStatus, ended } = data;
 
   return (
     <div className="grid gap-6">
@@ -273,7 +298,143 @@ export function TeamQueue({ team }: { team: Team }) {
           </p>
         )}
       </section>
+
+      <section aria-labelledby={`${id}-runs`} className="grid gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id={`${id}-runs`} className="font-semibold">
+            <Trans>Finished runs</Trans>
+          </h2>
+          <span className="text-sm text-muted-foreground">
+            <Trans>Newest first, with how each run ended</Trans>
+          </span>
+        </div>
+        {ended.length ? (
+          <>
+            <ul className="divide-y overflow-hidden rounded-lg border border-border">
+              {ended.slice(0, shown).map((run) => (
+                <li key={run.id}>
+                  <FinishedRunRow
+                    run={run}
+                    waits={waiting.find((row) => row.issue.id === run.issue.id)?.waits ?? []}
+                  />
+                </li>
+              ))}
+            </ul>
+            {ended.length > shown && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                onClick={() => setShown((count) => count + runLimit)}
+              >
+                <Trans>Show earlier</Trans>
+              </Button>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            <Trans>No run of this team has ended yet.</Trans>
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby={`${id}-status`} className="grid gap-2">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id={`${id}-status`} className="font-semibold">
+            <Trans>Issues by status</Trans>
+          </h2>
+          <span className="text-sm text-muted-foreground">
+            <Trans>The team’s {recentLimit} most recent visible issues</Trans>
+          </span>
+        </div>
+        {byStatus.length ? (
+          byStatus.map(({ status, issues }) => {
+            const label = i18n._(statusLabels[status]);
+            return (
+              <section key={status} aria-label={label} className="grid gap-1">
+                <h3 className={`text-sm font-medium ${statusColors[status]}`}>
+                  {label}{" "}
+                  <span className="text-muted-foreground tabular-nums">{issues.length}</span>
+                </h3>
+                <ul className="divide-y overflow-hidden rounded-lg border border-border">
+                  {issues.map((issue) => (
+                    <li key={issue.id}>
+                      <IssueLink issue={issue} detail={null} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            <Trans>The team has no issues yet.</Trans>
+          </p>
+        )}
+      </section>
     </div>
+  );
+}
+
+function duration(from: string, to: string) {
+  const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
+  return seconds >= 3600
+    ? `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
+    : seconds >= 60
+      ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+      : `${seconds}s`;
+}
+
+// One ended run of the team: its outcome, its issue, the note the lead left on its own line, and
+// how long it ran. Where the platform gives no note, its own detail stands there instead; with
+// neither there is no second line, because nothing is invented.
+function FinishedRunRow({ run, waits }: { run: EndedRun; waits: Schemas["Wait"][] }) {
+  const { i18n, t } = useLingui();
+  const waiting = run.outcome === "waiting" && waits[0];
+  const line = run.note ?? run.outcome_detail;
+  return (
+    <IssueLink
+      issue={run.issue}
+      detail={
+        <>
+          <span className={statusColors[run.issue.status]}>
+            {i18n._(statusLabels[run.issue.status])}
+          </span>
+          {run.outcome && (
+            <span className={`font-medium ${outcomeColors[run.outcome]}`}>
+              {i18n._(outcomeLabels[run.outcome])}
+            </span>
+          )}
+          {waiting && (
+            <span className="text-muted-foreground">
+              <Trans>for {i18n._(waitLabels[waiting.kind])}</Trans>
+            </span>
+          )}
+          {run.ended_at && (
+            <span>
+              <Trans>ended</Trans>{" "}
+              <time dateTime={run.ended_at}>
+                {i18n.date(new Date(run.ended_at), {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </time>
+              {" · "}
+              <span className="tabular-nums">{duration(run.started_at, run.ended_at)}</span>
+              {run.compactions > 0 && (
+                <>
+                  {" · "}
+                  {t`${i18n.number(run.compactions)} compaction`}
+                </>
+              )}
+            </span>
+          )}
+          {line && (
+            <span className="basis-full text-sm text-muted-foreground wrap-anywhere">{line}</span>
+          )}
+        </>
+      }
+    />
   );
 }
 
