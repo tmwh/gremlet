@@ -22,6 +22,10 @@ pub const MAX_CHUNKS: usize = 65_536;
 /// The largest encoded manifest the platform stores.
 pub const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
 
+/// The git operation stored for a checkpoint from a worker that negotiated protocol 1.0, which
+/// does not report one: whether a checkout was in the middle of one is unknown (section 6.6).
+pub const UNKNOWN_GIT_OPERATION: &str = "unknown";
+
 /// Why a worker's manifest or checkpoint was not stored, or a download was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
@@ -425,6 +429,12 @@ impl SessionService {
                     "the base checkpoint is not stored for this workspace",
                 ))?;
         }
+        let git_operation = match checkpoint.git_operation.as_deref() {
+            None if tenant.worker_protocol_minor(worker_id).await? == Some(0) => {
+                Some(UNKNOWN_GIT_OPERATION)
+            }
+            named => named,
+        };
         let id = CheckpointId::new();
         let seq = tenant
             .insert_checkpoint(&NewCheckpoint {
@@ -441,7 +451,7 @@ impl SessionService {
                 size,
                 skipped: &checkpoint.skipped,
                 base_id: checkpoint.base.map(CheckpointId::uuid),
-                git_operation: checkpoint.git_operation.as_deref(),
+                git_operation,
             })
             .await?;
         tenant.commit().await?;
@@ -450,6 +460,7 @@ impl SessionService {
             seq: u64::try_from(seq).map_err(internal)?,
             checkpoint: Checkpoint {
                 kind,
+                git_operation: git_operation.map(str::to_owned),
                 ..checkpoint.clone()
             },
         })

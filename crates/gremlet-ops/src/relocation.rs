@@ -41,6 +41,7 @@ use crate::runs::{
     CancelCommand, CancelReason, CheckpointWorkspaceCommand, Command, DestroyWorkspaceCommand,
     notice, queue, wire_attempt,
 };
+use crate::sessions::UNKNOWN_GIT_OPERATION;
 
 /// How long a source keeps its copy of an issue that moved and has not run on the target since
 /// (section 6.6). The copy is a safety net only: nothing reads it after the cut-over.
@@ -495,15 +496,11 @@ pub(crate) async fn assess(
             }
             None => None,
         };
-        if let Some(operation) = checkpoint.as_ref().and_then(|c| c.git_operation.clone()) {
+        if let Some(operation) = checkpoint.as_ref().and_then(|c| c.git_operation.as_deref()) {
             blocking.push(blocker(
                 RelocationCause::GitOperation,
                 Some(*issue),
-                format!(
-                    "A checkout of the issue's workspace is in the middle of a {} (as of its \
-                     last checkpoint); finish or abort it on its worker, then move.",
-                    operation.replace('_', "-")
-                ),
+                git_operation_text(operation),
             ));
         }
         if let (Some(source), Some(row)) = (source, source_row) {
@@ -1013,6 +1010,23 @@ async fn advance(work: &mut Work, row: RelocationRow) -> Result<()> {
     }
 }
 
+/// Why the git operation of an issue's last checkpoint keeps the issue from moving. A worker
+/// that speaks protocol 1.0 does not report one, and that is treated as one that blocks.
+fn git_operation_text(operation: &str) -> String {
+    if operation == UNKNOWN_GIT_OPERATION {
+        return "The worker that took the issue's last checkpoint speaks protocol 1.0, which does \
+                not say whether a checkout of its workspace is in the middle of a merge, rebase, \
+                cherry-pick or revert; update that worker and let it checkpoint the workspace \
+                again, then move."
+            .to_owned();
+    }
+    format!(
+        "A checkout of the issue's workspace is in the middle of a {} (as of its last \
+         checkpoint); finish or abort it on its worker, then move.",
+        operation.replace('_', "-")
+    )
+}
+
 /// Whether the target holds every repository the team needs there, asking it to fetch them
 /// when it does not. A target that cannot prefetch, or a project with no repositories, needs
 /// nothing; a pool needs it of every connected worker that can.
@@ -1280,11 +1294,7 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                         ri.issue_id,
                         RelocationIssueState::Failed.as_str(),
                         checkpoint,
-                        Some(&format!(
-                            "A checkout of its workspace is in the middle of a {}; finish or \
-                             abort it on its worker, then move again.",
-                            operation.replace('_', "-")
-                        )),
+                        Some(&git_operation_text(&operation)),
                     )
                     .await
                     .map_err(internal)?;

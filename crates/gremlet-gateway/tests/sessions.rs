@@ -406,6 +406,7 @@ impl World {
                     worker_version: "0.0.0".into(),
                     availability: WorkerAvailability::Accepting,
                     features: Vec::new(),
+                    protocol_minor: 1,
                 },
             )
             .await

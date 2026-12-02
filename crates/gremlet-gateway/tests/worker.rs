@@ -27,8 +27,8 @@ use gremlet_gateway::{
     ConfirmError, Gateway, GatewayConfig, Liveness, MemoryStore, normalize_code,
 };
 use gremlet_proto::v1::{
-    ChallengeResponse, CloseCode, Hello, Limits, PlatformFrame, TokenRequest, TokenResponse,
-    Welcome, WorkerFrame, platform_frame, worker_frame,
+    ChallengeResponse, CloseCode, Hello, Limits, PlatformFrame, ProtocolVersion, TokenRequest,
+    TokenResponse, Welcome, WorkerFrame, platform_frame, worker_frame,
 };
 use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
 use gremlet_worker::{
@@ -917,6 +917,47 @@ async fn hello(socket: &mut Raw, state: &WorkerState) -> Welcome {
         Some(platform_frame::Frame::Welcome(welcome)) => welcome,
         other => panic!("expected Welcome, got {other:?}"),
     }
+}
+
+/// A worker one minor behind, such as one that speaks 1.0 and never sends
+/// `CheckpointReady.git_operation`, is answered in its own minor, and the connection
+/// records that minor, so the platform knows what that worker's frames cannot carry.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worker_one_minor_behind_is_answered_in_its_minor_and_recorded_as_such() {
+    let store = Arc::new(MemoryStore::new());
+    let platform = Platform::start(store.clone(), any_port(), |_| {}).await;
+    let home = tempfile::tempdir().expect("tempdir");
+    let dir = StateDir::new(home.path().join("worker"));
+    let (state, registered) = pair_in_process(&platform, &dir).await;
+    let token = access_token(&platform, &dir, &state).await;
+    let mut socket = upgrade(&platform, Some(&token.access_token))
+        .await
+        .expect("a live token upgrades");
+    let older = ProtocolVersion { major: 1, minor: 0 };
+    assert_eq!(PROTOCOL_VERSION.minor, 1, "this build speaks 1.1");
+    send_frame(
+        &mut socket,
+        worker_frame::Frame::Hello(Hello {
+            worker_id: state.worker_id.clone(),
+            protocol: Some(older),
+            worker_version: gremlet_worker::VERSION.to_owned(),
+            ..Hello::default()
+        }),
+    )
+    .await;
+    let welcome = match next_frame(&mut socket).await {
+        Some(platform_frame::Frame::Welcome(welcome)) => welcome,
+        other => panic!("expected Welcome, got {other:?}"),
+    };
+    assert_eq!(welcome.protocol, Some(older));
+    let recorded = eventually("the connection to be recorded", || async {
+        store
+            .liveness(registered.worker_id)
+            .and_then(|live| live.protocol_minor)
+    })
+    .await;
+    assert_eq!(recorded, 0);
+    platform.kill();
 }
 
 #[tokio::test(flavor = "multi_thread")]

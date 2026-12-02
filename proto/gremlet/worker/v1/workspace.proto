@@ -276,6 +276,8 @@ message CheckpointReady {
   // The git operation a checkout of the workspace was in the middle of when
   // the checkpoint was taken: "merge", "rebase", "cherry_pick", or "revert";
   // empty when none. A move refuses to take such a workspace (section 6.6).
+  // Added in protocol 1.1: from a worker on 1.0 the platform reads it as
+  // unknown, not as none.
   string git_operation = 13;
 }
 

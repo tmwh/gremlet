@@ -997,6 +997,7 @@ impl TestPlatform {
                 worker_version: "0.0.0".to_owned(),
                 availability: WorkerAvailability::Accepting,
                 features: Vec::new(),
+                protocol_minor: 1,
             },
         )
         .await
@@ -1173,6 +1174,7 @@ impl TestPlatform {
                     crate::ops::TERMINAL_FEATURE.to_owned(),
                     crate::ops::PREFETCH_FEATURE.to_owned(),
                 ],
+                protocol_minor: 1,
             },
         )
         .await
@@ -1221,6 +1223,7 @@ impl TestPlatform {
                 worker_version: "0.0.0".to_owned(),
                 availability: WorkerAvailability::Accepting,
                 features: vec![crate::ops::PREFETCH_FEATURE.to_owned()],
+                protocol_minor: 1,
             },
         )
         .await
@@ -1652,6 +1655,7 @@ impl TestPlatform {
                 worker_version: "0.0.0".to_owned(),
                 availability: gremlet_core::model::WorkerAvailability::Accepting,
                 features: vec![crate::scheduler::RUNTIME_CONTAINER.to_owned()],
+                protocol_minor: 1,
             },
         )
         .await

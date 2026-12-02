@@ -12,7 +12,8 @@
 -- issue.target_worker_id and issue.target_pool: an issue's own target, set by an issue move,
 -- which placement prefers to its team's. A later move or a reassignment to another team clears
 -- it. workspace_checkpoint.git_operation: a merge, rebase, cherry-pick, or revert a checkout of
--- the workspace was in the middle of when the checkpoint was taken.
+-- the workspace was in the middle of when the checkpoint was taken, or unknown when its worker
+-- speaks protocol 1.0, which does not report it.
 CREATE TABLE relocation (
     id uuid PRIMARY KEY,
     org_id uuid NOT NULL REFERENCES organization (id),
@@ -105,7 +106,11 @@ ALTER TABLE issue
     ADD FOREIGN KEY (org_id, target_worker_id) REFERENCES worker (org_id, id);
 
 ALTER TABLE workspace_checkpoint
-    ADD COLUMN git_operation text CHECK (git_operation IN ('merge', 'rebase', 'cherry_pick', 'revert'));
+    ADD COLUMN git_operation text
+        CHECK (git_operation IN ('merge', 'rebase', 'cherry_pick', 'revert', 'unknown'));
+
+-- worker.protocol_minor: the minor of the protocol version its connection negotiated.
+ALTER TABLE worker ADD COLUMN protocol_minor integer CHECK (protocol_minor >= 0);
 
 ALTER TABLE hold DROP CONSTRAINT hold_reason_check;
 ALTER TABLE hold ADD CONSTRAINT hold_reason_check

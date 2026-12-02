@@ -221,6 +221,15 @@ impl Tenant {
         Ok(revoked.rows_affected() == 1)
     }
 
+    /// The minor of the protocol version the worker's connection negotiated; None before it
+    /// first connected.
+    pub async fn worker_protocol_minor(&mut self, id: Uuid) -> Result<Option<i32>, Error> {
+        sqlx::query_scalar!("SELECT protocol_minor FROM worker WHERE id = $1", id)
+            .fetch_optional(self.conn())
+            .await
+            .map(Option::flatten)
+    }
+
     /// Whether a worker's key is revoked. A worker this organization does not have counts as
     /// revoked.
     pub async fn worker_revoked(&mut self, id: Uuid) -> Result<bool, Error> {
@@ -619,7 +628,7 @@ impl WorkerStore for Db {
             UPDATE worker
             SET status = 'online', connection_id = $2, gateway_replica = $3, worker_version = $4,
                 connected_at = $5, last_seen_at = $5, disconnected_at = NULL, availability = $6,
-                features = $7
+                features = $7, protocol_minor = $8
             WHERE id = $1
             "#,
             worker.worker_id.uuid(),
@@ -629,6 +638,7 @@ impl WorkerStore for Db {
             at(connection.at),
             connection.availability.as_str(),
             &connection.features,
+            i32::try_from(connection.protocol_minor).unwrap_or(i32::MAX),
         )
         .execute(tenant.conn())
         .await

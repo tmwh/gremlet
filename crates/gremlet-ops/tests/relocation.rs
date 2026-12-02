@@ -1609,3 +1609,76 @@ async fn the_database_refuses_a_second_live_move_of_an_issue() {
     .unwrap();
     w.test.drop().await;
 }
+
+/// A worker that negotiated protocol 1.0 never reports whether a checkout is in the middle of a
+/// git operation, so its checkpoint's operation is unknown, not none, and keeps the issue from
+/// moving the way a named one does. The same checkpoint from a worker on 1.1 names nothing.
+#[tokio::test]
+async fn a_checkpoint_from_a_worker_on_protocol_1_0_keeps_its_issue_from_moving() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let server = w.worker("server", None).await;
+    let db = w.test.database();
+    let credential = db.credential(laptop.id).await.unwrap().unwrap();
+    let sessions = w.test.platform.sessions().unwrap();
+    let input = json!({ "issue": issue, "target_worker_id": server.id });
+    for (minor, operation) in [(0, Some("unknown")), (1, None)] {
+        db.connected(
+            &credential,
+            gremlet_core::worker::Connection {
+                connection_id: Uuid::now_v7(),
+                gateway_replica: "test".to_owned(),
+                at: SystemTime::now(),
+                worker_version: "0.0.0".to_owned(),
+                availability: gremlet_core::model::WorkerAvailability::Accepting,
+                features: Vec::new(),
+                protocol_minor: minor,
+            },
+        )
+        .await
+        .unwrap();
+        let stored = sessions
+            .accept_checkpoint(
+                &credential,
+                &Checkpoint {
+                    workspace_id: issue.parse().unwrap(),
+                    run_id: None,
+                    attempt: 0,
+                    kind: CheckpointKind::Manual,
+                    base_ref: String::new(),
+                    tree_id: format!("tree-{minor}"),
+                    bundle_hash: BlobHash::digest(format!("tree-{minor}").as_bytes()),
+                    chunks: Vec::new(),
+                    size: 0,
+                    skipped: Vec::new(),
+                    base: None,
+                    git_operation: None,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(stored.checkpoint.git_operation.as_deref(), operation);
+        let plan = w.ok("relocation.preflight", input.clone()).await;
+        if operation.is_some() {
+            assert_eq!(causes(&plan), vec!["git_operation"], "{plan}");
+            assert!(
+                plan["blocking"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("protocol 1.0"),
+                "{plan}"
+            );
+        } else {
+            assert!(causes(&plan).is_empty(), "{plan}");
+        }
+    }
+    w.test.drop().await;
+}

@@ -8,6 +8,8 @@ ALTER TABLE hold DROP CONSTRAINT hold_reason_check;
 ALTER TABLE hold ADD CONSTRAINT hold_reason_check
     CHECK (reason IN ('stopped', 'paused', 'budget', 'no_progress'));
 
+ALTER TABLE worker DROP COLUMN protocol_minor;
+
 ALTER TABLE workspace_checkpoint DROP COLUMN git_operation;
 
 ALTER TABLE issue

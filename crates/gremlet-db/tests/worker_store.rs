@@ -214,6 +214,7 @@ async fn availability_is_recorded_for_the_current_connection_only() {
             worker_version: "0.0.0".to_owned(),
             availability: WorkerAvailability::Paused,
             features: vec!["workspace.shared.v1".to_owned()],
+            protocol_minor: 1,
         },
     )
     .await

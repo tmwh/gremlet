@@ -15,8 +15,8 @@ pub mod v1 {
 
 use v1::ProtocolVersion;
 
-/// The protocol version this build speaks.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
+/// The protocol version this build speaks. 1.1 adds `CheckpointReady.git_operation` (field 13).
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 1 };
 
 /// The content type of the worker protocol's protobuf bodies (bulk blobs are raw bytes).
 pub const CONTENT_TYPE: &str = "application/x-protobuf";

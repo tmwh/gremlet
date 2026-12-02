@@ -105,6 +105,8 @@ pub struct Connection {
     pub availability: WorkerAvailability,
     /// The features of Hello that the platform accepted.
     pub features: Vec<String>,
+    /// The minor of the protocol version negotiated with Hello.
+    pub protocol_minor: u32,
 }
 
 /// What a heartbeat learns about the connection it arrived on.

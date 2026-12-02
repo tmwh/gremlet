@@ -43,6 +43,8 @@ pub struct Liveness {
     pub worker_version: Option<String>,
     /// Whether the worker takes new runs, as it last said.
     pub availability: Option<WorkerAvailability>,
+    /// The minor of the protocol version the last connection negotiated.
+    pub protocol_minor: Option<u32>,
 }
 
 /// An enrollment token in a [`MemoryStore`].
@@ -354,6 +356,7 @@ impl WorkerStore for MemoryStore {
                 last_seen_at: Some(connection.at),
                 worker_version: Some(connection.worker_version),
                 availability: Some(connection.availability),
+                protocol_minor: Some(connection.protocol_minor),
             },
         );
         Ok(())
