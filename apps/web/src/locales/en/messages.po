@@ -743,7 +743,7 @@ msgstr "{who} of {0} hired this team {when} for {issueLink}."
 msgid "{who} of {0} hired this team {when}."
 msgstr "{who} of {0} hired this team {when}."
 
-#: src/issue-view/leftover-offer.tsx:55
+#: src/issue-view/leftover-offer.tsx:72
 msgid "{worker} came back after its run was ended and kept its work ({size}, {when})."
 msgstr "{worker} came back after its run was ended and kept its work ({size}, {when})."
 
@@ -1124,7 +1124,7 @@ msgstr "a week"
 msgid "a worker"
 msgstr "a worker"
 
-#: src/issue-view/leftover-offer.tsx:41
+#: src/issue-view/leftover-offer.tsx:38
 msgid "A worker"
 msgstr "A worker"
 
@@ -3455,9 +3455,17 @@ msgstr "Did not move: {0}"
 #: src/company/teams/team-roster.tsx:452
 #: src/company/teams/team-settings.tsx:451
 #: src/company/templates/child-entries.tsx:217
-#: src/issue-view/leftover-offer.tsx:80
+#: src/issue-view/leftover-offer.tsx:97
 msgid "Discard"
 msgstr "Discard"
+
+#: src/issue-view/leftover-offer.tsx:147
+msgid "Discard it"
+msgstr "Discard it"
+
+#: src/issue-view/leftover-offer.tsx:115
+msgid "Discard this work?"
+msgstr "Discard this work?"
 
 #: src/company/teams/context-editors.tsx:198
 #: src/company/teams/team-settings.tsx:208
@@ -4779,6 +4787,10 @@ msgstr "Keep {0}"
 #: src/company/staffing/staffing-dialogs.tsx:269
 msgid "Keep {0}?"
 msgstr "Keep {0}?"
+
+#: src/issue-view/leftover-offer.tsx:139
+msgid "Keep it offered"
+msgstr "Keep it offered"
 
 #: src/issues/new-issue-dialog.tsx:276
 msgid "Keep the description to 100,000 characters or fewer."
@@ -8279,9 +8291,14 @@ msgstr "Specific worker"
 msgid "Staffing"
 msgstr "Staffing"
 
-#: src/issue-view/leftover-offer.tsx:71
+#: src/issue-view/leftover-offer.tsx:88
+#: src/issue-view/leftover-offer.tsx:147
 msgid "Start from it"
 msgstr "Start from it"
+
+#: src/issue-view/leftover-offer.tsx:113
+msgid "Start from the older work?"
+msgstr "Start from the older work?"
 
 #: src/workers/add-worker-dialog.tsx:571
 msgid "Start it on that computer with <0>gremlet worker run</0>."
@@ -8629,7 +8646,7 @@ msgstr "Text"
 msgid "That did not go through. Try again."
 msgstr "That did not go through. Try again."
 
-#: src/issue-view/leftover-offer.tsx:32
+#: src/issue-view/leftover-offer.tsx:45
 msgid "That did not work. Try again."
 msgstr "That did not work. Try again."
 
@@ -8877,7 +8894,7 @@ msgstr "The intake team: no rule matched"
 msgid "The issue closed, and its terminal with it."
 msgstr "The issue closed, and its terminal with it."
 
-#: src/issue-view/leftover-offer.tsx:59
+#: src/issue-view/leftover-offer.tsx:76
 msgid "The issue has newer work since, which starting from this sets aside."
 msgstr "The issue has newer work since, which starting from this sets aside."
 
@@ -9028,9 +9045,14 @@ msgstr "The new team reports to {0}."
 msgid "The new team reports to you."
 msgstr "The new team reports to you."
 
-#: src/issue-view/leftover-offer.tsx:61
+#: src/issue-view/leftover-offer.tsx:78
 msgid "The next run can start from it."
 msgstr "The next run can start from it."
+
+#. placeholder {0}: nameOf(asking.leftover)
+#: src/issue-view/leftover-offer.tsx:120
+msgid "The next run starts from what {0} kept. The newer work the issue has since is set aside and does not come back into the workspace."
+msgstr "The next run starts from what {0} kept. The newer work the issue has since is set aside and does not come back into the workspace."
 
 #. placeholder {0}: entry.name
 #: src/company/templates/save-team.tsx:95
@@ -10100,6 +10122,11 @@ msgstr "Weekly"
 #: src/company/teams/team-context.tsx:723
 msgid "What {0} has learned."
 msgstr "What {0} has learned."
+
+#. placeholder {0}: nameOf(asking.leftover)
+#: src/issue-view/leftover-offer.tsx:125
+msgid "What {0} kept after its run was ended is lost: the next run starts from the issue's latest work, and this cannot be taken back."
+msgstr "What {0} kept after its run was ended is lost: the next run starts from the issue's latest work, and this cannot be taken back."
 
 #: src/company/teams/team-context.tsx:315
 msgid "What {name} is told"

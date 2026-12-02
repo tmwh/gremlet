@@ -384,7 +384,8 @@ export const test = base.extend({
                            WHERE issue_id = '${issueId.slice(4)}'),
                 'items', coalesce(json_agg(json_build_object(
                   'id', ${id("c.id")}, 'kind', c.kind, 'run_id', ${run("c.run_id")},
-                  'base_id', ${id("c.base_id")}) ORDER BY c.seq), '[]'))
+                  'base_id', ${id("c.base_id")}, 'decided', c.decided_at IS NOT NULL)
+                  ORDER BY c.seq), '[]'))
               FROM workspace AS w JOIN workspace_checkpoint AS c ON c.workspace_id = w.id
               WHERE w.issue_id = '${issueId.slice(4)}'
             `),

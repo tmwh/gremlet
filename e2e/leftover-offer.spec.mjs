@@ -50,7 +50,10 @@ test("smoke/leftover offer: a person starts the next run from a returning worker
   await first.getByRole("button", { name: "Start from it" }).click();
   await expect(offer).toHaveCount(0);
   const taken = await platform.checkpoints(issue.id);
-  expect(taken.items.map(({ id }) => id)).not.toContain(kept);
+  expect(taken.items.find(({ id }) => id === kept)).toMatchObject({
+    kind: "leftover",
+    decided: true,
+  });
   expect(taken.items.at(-1)).toMatchObject({ id: taken.latest, kind: "manual" });
   expect((await api(`/v1/issues/${issue.id}/session`)).leftovers).toEqual([]);
 
@@ -69,6 +72,8 @@ test("smoke/leftover offer: a person starts the next run from a returning worker
   await page.reload();
   const pending = offer.locator(`[data-leftover="${discarded}"]`);
   await pending.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("dialog")).toContainText("this cannot be taken back");
+  await page.getByRole("dialog").getByRole("button", { name: "Discard it" }).click();
   await expect(offer.getByRole("alert")).toContainText("the issue has a run under way");
   await expect(pending).toBeVisible();
 
@@ -84,6 +89,11 @@ test("smoke/leftover offer: a person starts the next run from a returning worker
   ).toMatchObject({ base_id: taken.latest });
 
   await pending.getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByRole("dialog")).toContainText("this cannot be taken back");
+  await page.getByRole("dialog").getByRole("button", { name: "Discard it" }).click();
   await expect(offer).toHaveCount(0);
-  expect((await platform.checkpoints(issue.id)).items.map(({ id }) => id)).not.toContain(discarded);
+  expect(
+    (await platform.checkpoints(issue.id)).items.find(({ id }) => id === discarded),
+  ).toMatchObject({ kind: "leftover", decided: true });
+  expect((await api(`/v1/issues/${issue.id}/session`)).leftovers).toEqual([]);
 });
