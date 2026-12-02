@@ -157,6 +157,9 @@ pub struct Retention {
     pub run_end_checkpoints: Duration,
     /// How long an unreferenced chunk stays, so that an upload in flight is never collected.
     pub grace: Duration,
+    /// How many of an organization's objects one pass lists while looking for the ones no index
+    /// row names; the next pass goes on from where it stopped.
+    pub sweep_listed: usize,
 }
 
 impl Default for Retention {
@@ -166,6 +169,7 @@ impl Default for Retention {
             after_close: Duration::days(30),
             run_end_checkpoints: Duration::days(14),
             grace: Duration::days(1),
+            sweep_listed: 10_000,
         }
     }
 }
@@ -600,7 +604,7 @@ impl SessionService {
         }
         let orphans_deleted = self
             .blobs
-            .sweep_unindexed_objects(org, now - policy.grace)
+            .sweep_unindexed_objects(org, now - policy.grace, policy.sweep_listed)
             .await
             .unwrap_or_else(|error| {
                 tracing::warn!(%error, %org, "could not sweep the objects no index row names");

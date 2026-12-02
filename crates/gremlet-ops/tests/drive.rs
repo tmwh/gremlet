@@ -2402,6 +2402,57 @@ async fn retention_sweeps_an_object_no_index_row_names_once_past_the_grace() {
     w.test.drop().await;
 }
 
+/// 284-L1: a pass lists only the share of an organization's objects the policy allows, and the
+/// next pass goes on from where it stopped instead of listing everything again.
+#[tokio::test]
+async fn a_pass_sweeps_its_share_of_the_objects_and_the_next_goes_on_from_there() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let blobs = platform.blobs().unwrap().clone();
+    let sessions = platform.sessions().unwrap();
+    let org = w.org.id;
+    let db = w.test.database();
+    let mut orphans = Vec::new();
+    for n in 0..3 {
+        let bytes = format!("no index row names this one {n}").into_bytes();
+        let hash = BlobHash::digest(&bytes);
+        blobs.put(org, hash, bytes.into()).await.unwrap();
+        sqlx::query("DELETE FROM blob WHERE hash = $1")
+            .bind(hash.as_bytes().to_vec())
+            .execute(db.pool())
+            .await
+            .unwrap();
+        orphans.push(hash);
+    }
+    let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
+    let share = Retention {
+        sweep_listed: 1,
+        ..Retention::default()
+    };
+    let mut deleted = 0;
+    for pass in 0..6 {
+        let report = sessions.apply_retention(org, later, &share).await.unwrap();
+        assert!(
+            report.orphans_deleted <= 1,
+            "pass {pass} examines its window and no more: {report:?}"
+        );
+        deleted += report.orphans_deleted;
+    }
+    assert_eq!(
+        deleted,
+        orphans.len(),
+        "the passes together look at every object"
+    );
+    let report = sessions.apply_retention(org, later, &share).await.unwrap();
+    assert_eq!(report.orphans_deleted, 0, "{report:?}");
+    for hash in &orphans {
+        assert!(blobs.get(org, *hash).await.unwrap().is_none(), "{hash}");
+    }
+    w.test.drop().await;
+}
+
 /// Released content that a Drive version or a pending upload holds survives the pass, and the
 /// pass forgets the release a version holds; an upload of an attempt that ended without the
 /// trigger seeing it, as before the migration, is released and collected by the pass.

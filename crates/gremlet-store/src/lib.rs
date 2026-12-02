@@ -217,8 +217,9 @@ impl BlobStore {
         }
     }
 
-    /// The hashes of `org`'s objects last written before `before`, in no particular order, listed
-    /// page by page as the stream is read. A name that is not a hash is skipped.
+    /// The hashes of `org`'s objects last written before `before`, page by page as the stream is
+    /// read, in whatever order the store lists them, which it does not guarantee. A name that is
+    /// not a hash is skipped.
     pub fn stored_before(
         &self,
         org: OrganizationId,

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -71,6 +72,9 @@ pub struct BlobService {
     objects: BlobStore,
     keys: Keyring,
     read_authorization: Option<Arc<dyn BlobReadAuthorization>>,
+    /// How many objects each organization's sweep skipped at the start of its last pass, so the
+    /// next one goes on from there instead of examining the same objects again.
+    sweep_skips: Arc<std::sync::Mutex<HashMap<OrganizationId, usize>>>,
 }
 
 impl BlobService {
@@ -80,6 +84,7 @@ impl BlobService {
             objects,
             keys,
             read_authorization: None,
+            sweep_skips: Arc::default(),
         }
     }
 
@@ -191,29 +196,82 @@ impl BlobService {
     /// Deletes `org`'s objects written before `before` that no index row names: what an upload
     /// left when it stored its object and then failed to index it, and what a retention pass
     /// unindexed and then could not delete. Each goes through [`Self::delete_unindexed_object`],
-    /// so an upload that indexes the same bytes meanwhile keeps its object. Returns how many
-    /// were deleted; one that cannot be is logged and left for the next sweep.
+    /// so an upload that indexes the same bytes meanwhile keeps its object.
+    ///
+    /// A sweep examines at most `listed` objects of the organization and then leaves the rest to
+    /// the next pass, which goes on from where this one stopped and starts over once it reaches
+    /// the end of the listing. A store guarantees no order in a listing, so the sweep remembers
+    /// how many objects it skipped rather than the last name it saw: an organization's objects
+    /// are looked at a rolling window at a time instead of all in one pass or the same few
+    /// every time. Returns how many objects it deleted; one that cannot be is logged and left
+    /// for the next sweep.
     pub async fn sweep_unindexed_objects(
         &self,
         org: OrganizationId,
         before: OffsetDateTime,
+        listed: usize,
     ) -> Result<usize, BlobServiceError> {
-        let mut stored = self
-            .objects
-            .stored_before(org, before.into())
-            .chunks(SWEEP_BATCH);
+        let skip = self.position(org);
+        let mut stored = self.objects.stored_before(org, before.into());
+        let mut batch = Vec::with_capacity(SWEEP_BATCH);
+        let (mut skipped, mut seen, mut deleted) = (0, 0, 0);
+        while seen < listed {
+            let Some(next) = stored.next().await else {
+                break;
+            };
+            let hash = next?;
+            if skipped < skip {
+                skipped += 1;
+                continue;
+            }
+            seen += 1;
+            batch.push(hash);
+            if batch.len() == SWEEP_BATCH {
+                deleted += self.delete_unindexed(org, &mut batch).await?;
+            }
+        }
+        deleted += self.delete_unindexed(org, &mut batch).await?;
+        let reached_the_end = seen < listed;
+        let position = if reached_the_end { 0 } else { skip + seen };
+        if position > 0 {
+            tracing::info!(%org, seen, deleted, position, "swept a window of an organization's objects; the next pass goes on from here");
+        }
+        self.sweep_skips
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(org, position);
+        Ok(deleted)
+    }
+
+    /// How many of an organization's objects its next sweep skips.
+    fn position(&self, org: OrganizationId) -> usize {
+        self.sweep_skips
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&org)
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Deletes those of `batch` that no index row names, and empties it.
+    async fn delete_unindexed(
+        &self,
+        org: OrganizationId,
+        batch: &mut Vec<BlobHash>,
+    ) -> Result<usize, BlobServiceError> {
+        let hashes = std::mem::take(batch);
+        let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+        let unindexed = tenant.unindexed_blobs(&hashes).await.map_err(Into::into);
         let mut deleted = 0;
-        while let Some(batch) = stored.next().await {
-            let batch = batch.into_iter().collect::<Result<Vec<_>, _>>()?;
-            let mut tenant = self.db.begin_tenant(org.uuid()).await?;
-            let unindexed = tenant.unindexed_blobs(&batch).await.map_err(Into::into);
-            for hash in ended(tenant, unindexed, BlobServiceError::Index).await? {
-                match self.delete_unindexed_object(org, hash).await {
-                    Ok(true) => deleted += 1,
-                    Ok(false) => {}
-                    Err(error) => {
-                        tracing::warn!(%error, %hash, "could not delete an object no index row names");
-                    }
+        for hash in ended(tenant, unindexed, BlobServiceError::Index).await? {
+            match self.delete_unindexed_object(org, hash).await {
+                Ok(true) => {
+                    deleted += 1;
+                    tracing::info!(%org, %hash, "deleted an object no index row names");
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(%error, %org, %hash, "could not delete an object no index row names");
                 }
             }
         }

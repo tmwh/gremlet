@@ -303,6 +303,44 @@ async fn rotation_keeps_older_versions_readable(store: &BlobStore) {
 }
 
 #[tokio::test]
+async fn listing_an_organizations_objects_leaves_out_other_ones() {
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let store = BlobStore::local(dir.path()).expect("open objects");
+    let org = OrganizationId::new();
+    let org_keys = keys(org, &[1]);
+    let mut hashes = Vec::new();
+    for n in 0..5 {
+        let bytes = Bytes::from(format!("object {n}"));
+        let hash = BlobHash::digest(&bytes);
+        store.put(org, hash, bytes, &org_keys).await.expect("put");
+        hashes.push(hash);
+    }
+    let after = SystemTime::now() + std::time::Duration::from_secs(60);
+    let someone_else = OrganizationId::new();
+    let mut listed: Vec<_> = store
+        .stored_before(org, after)
+        .try_collect()
+        .await
+        .expect("list");
+    let mut expected = hashes.clone();
+    listed.sort();
+    expected.sort();
+    assert_eq!(
+        listed, expected,
+        "every object of the organization, and none of another's"
+    );
+    listed.clear();
+    listed.extend(
+        store
+            .stored_before(someone_else, after)
+            .try_collect::<Vec<_>>()
+            .await
+            .expect("list another organization"),
+    );
+    assert!(listed.is_empty(), "another organization has no objects");
+}
+
+#[tokio::test]
 async fn local_backend_contract() {
     let temp = tempfile::tempdir().expect("temp directory");
     let root = temp.path().join("objects");

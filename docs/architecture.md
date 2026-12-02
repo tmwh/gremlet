@@ -2244,7 +2244,7 @@ When an issue was worked by more than one team in its life (reassignment), each 
 | Change feed | 7 days | No |
 | Audit events | Never deleted automatically | Export, then delete by an owner |
 
-A daily job applies retention. Objects are deleted when no row references their hash any more (`blob.last_referenced_at` and a grace period guard against races with in-flight uploads).
+A daily job applies retention. Objects are deleted when no row references their hash any more (`blob.last_referenced_at` and a grace period guard against races with in-flight uploads). Objects that no row names at all are deleted too, once they are older than the grace: an upload that stored its content and then failed to index it leaves one, and so does a row a pass unindexed but could not delete. Because that sweep deletes objects the database does not know, a restore brings the database back before the objects, or stops the server while it runs: a database restored behind its objects makes everything uploaded since the backup look unreferenced.
 
 ## 12. Clients
 
