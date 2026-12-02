@@ -232,7 +232,7 @@ fn worker_label(worker: &WorkerRow) -> String {
 }
 
 /// How a worker is named to people, by its id; "its worker" when it is gone.
-async fn worker_name(tenant: &mut Tenant, id: Uuid) -> Result<String> {
+pub(crate) async fn worker_name(tenant: &mut Tenant, id: Uuid) -> Result<String> {
     Ok(tenant
         .worker(id)
         .await
@@ -249,10 +249,11 @@ async fn place_of(tenant: &mut Tenant, target: &Target) -> Result<String> {
     }
 }
 
-/// Issue keys by id, as people know the issues; an issue whose key cannot be read keeps its id.
+/// Issue keys by id, as people know the issues, for a reader who may see a private project's;
+/// otherwise the id. The texts go to the whole organization in the move's change.
 async fn keys_of(tenant: &mut Tenant, ids: &[Uuid]) -> Result<HashMap<Uuid, String>> {
     let mut keys: HashMap<Uuid, String> = tenant
-        .issue_keys(ids, true)
+        .issue_keys(ids, false)
         .await
         .map_err(internal)?
         .into_iter()

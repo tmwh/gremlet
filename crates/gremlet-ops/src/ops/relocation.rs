@@ -60,6 +60,8 @@ struct Subject {
     issue: Option<Uuid>,
     /// The member responsible for the issue, when one issue moves.
     responsible: Option<Uuid>,
+    /// The project's default pool, where the team names none.
+    project_pool: Option<String>,
     target: Target,
 }
 
@@ -106,10 +108,17 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
     if team.archived_at.is_some() {
         return Err(Error::conflict("the team is archived"));
     }
+    let project_pool = cx
+        .tenant()
+        .get_project(team.project_id, true)
+        .await
+        .map_err(internal)?
+        .and_then(|project| project.default_pool);
     Ok(Subject {
         team,
         issue,
         responsible,
+        project_pool,
         target: Target {
             worker_id: input.target_worker_id.map(WorkerId::uuid),
             pool,
@@ -118,7 +127,10 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
 }
 
 /// Owners and admins move any team's work; a member moves the work of a team they are
-/// responsible for, and one issue they are responsible for, never its whole team.
+/// responsible for, and one issue they are responsible for, never its whole team. A member who
+/// may move an issue only as its responsible member chooses only where its team's runs already
+/// go: the team's worker or pool, or the project's default pool. Any other target would take the
+/// run's secrets to a machine whoever created the issue may choose.
 async fn may_move(cx: &mut Cx, input: &RelocationInput) -> Result<Decision> {
     if matches!(cx.principal().role(), Role::Owner | Role::Admin) {
         return Ok(Decision::Allow);
@@ -127,17 +139,66 @@ async fn may_move(cx: &mut Cx, input: &RelocationInput) -> Result<Decision> {
         return Ok(Decision::Allow);
     };
     let member = cx.principal().member_id().uuid();
-    Ok(
-        if subject.team.responsible_member_id == member || subject.responsible == Some(member) {
-            Decision::Allow
-        } else {
-            Decision::Deny(
-                "only owners and admins, the member responsible for the team, and for one issue \
-                 the member responsible for it, move work"
-                    .to_owned(),
-            )
+    if subject.team.responsible_member_id == member {
+        return Ok(Decision::Allow);
+    }
+    if subject.responsible != Some(member) {
+        return Ok(Decision::Deny(
+            "only owners and admins, the member responsible for the team, and for one issue the \
+             member responsible for it, move work"
+                .to_owned(),
+        ));
+    }
+    let home = home_of(&subject);
+    let tenant = cx.tenant();
+    let within = match &home {
+        Place::Any => true,
+        Place::Worker(worker) => subject.target.worker_id == Some(*worker),
+        Place::Pool(pool) => match subject.target.worker_id {
+            Some(worker) => tenant
+                .worker(worker)
+                .await
+                .map_err(internal)?
+                .is_some_and(|row| row.pool.as_deref() == Some(pool.as_str())),
+            None => subject.target.pool.as_deref() == Some(pool.as_str()),
         },
-    )
+    };
+    if within {
+        return Ok(Decision::Allow);
+    }
+    let place = match &home {
+        Place::Worker(worker) => crate::relocation::worker_name(tenant, *worker).await?,
+        Place::Pool(pool) => format!("the pool {pool}"),
+        Place::Any => "anywhere".to_owned(),
+    };
+    Ok(Decision::Deny(format!(
+        "you move this issue only as the member responsible for it, so it may go only where its \
+         team's runs go, {place}; owners, admins and the member responsible for the team choose \
+         any other target"
+    )))
+}
+
+/// Where the team's runs go: its own worker or pool, else its project's default pool, else
+/// anywhere placement allows.
+enum Place {
+    Worker(Uuid),
+    Pool(String),
+    Any,
+}
+
+fn home_of(subject: &Subject) -> Place {
+    match subject.team.target_worker_id {
+        Some(worker) => Place::Worker(worker),
+        None => match subject
+            .team
+            .target_pool
+            .clone()
+            .or_else(|| subject.project_pool.clone())
+        {
+            Some(pool) => Place::Pool(pool),
+            None => Place::Any,
+        },
+    }
 }
 
 /// What a move would do now, and what keeps it from going ahead.

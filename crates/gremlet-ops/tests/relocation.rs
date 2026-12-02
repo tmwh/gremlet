@@ -2143,10 +2143,10 @@ async fn an_issue_moved_back_to_its_teams_worker_follows_its_team_again() {
     w.test.drop().await;
 }
 
-/// An issue's responsible member moves that one issue, never its whole team, and only to a
-/// worker the target rules allow; whoever asked for a move may cancel it.
+/// An issue's responsible member moves that one issue only where its team runs, never its whole
+/// team and never onto a machine they chose; whoever asked for a move may cancel it.
 #[tokio::test]
-async fn an_issues_responsible_member_moves_that_issue_and_not_its_team() {
+async fn an_issues_responsible_member_moves_that_issue_only_where_its_team_runs() {
     let Some(w) = world(None).await else {
         return;
     };
@@ -2167,6 +2167,15 @@ async fn an_issues_responsible_member_moves_that_issue_and_not_its_team() {
     )
     .await;
     let server = w.worker("server", None).await;
+    let theirs = w.worker("my-laptop", None).await;
+    w.sql(
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            mine.member_id().uuid()
+        ),
+        theirs.id.uuid(),
+    )
+    .await;
 
     let denied = w
         .try_call(
@@ -2177,47 +2186,87 @@ async fn an_issues_responsible_member_moves_that_issue_and_not_its_team() {
         .await
         .unwrap_err();
     assert_eq!(denied.code, ErrorCode::Forbidden, "{denied}");
-    let personal = w.worker("admin-laptop", None).await;
+    assert_eq!(
+        denied.to_string(),
+        "forbidden: only owners and admins, the member responsible for the team, and for one issue \
+         the member responsible for it, move work",
+        "never its whole team: {denied}"
+    );
+    for worker in [server.id, theirs.id] {
+        let refused = w
+            .try_call(
+                &mine,
+                "relocation.preflight",
+                json!({ "issue": issue, "target_worker_id": worker }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refused.code,
+            ErrorCode::Forbidden,
+            "off the team's worker: {refused}"
+        );
+        assert!(
+            refused
+                .to_string()
+                .contains("where its team's runs go, laptop"),
+            "{refused}"
+        );
+    }
+
+    let lead = w.member("lead@example.test").await;
     w.sql(
         &format!(
-            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
-            w.admin().member_id().uuid()
+            "UPDATE team SET responsible_member_id = '{}' WHERE id = $1",
+            lead.member_id().uuid()
         ),
-        personal.id.uuid(),
+        uuid_of(&json!(team)),
     )
     .await;
-    let plan = w
-        .call(
-            &mine,
-            "relocation.preflight",
-            json!({ "issue": issue, "target_worker_id": personal.id }),
-        )
-        .await;
-    assert!(
-        causes(&plan).contains(&"personal_worker".to_owned()),
-        "{plan}"
-    );
-
     let moving = w
         .call(
-            &mine,
+            &lead,
             "relocation.start",
             json!({ "issue": issue, "target_worker_id": server.id }),
         )
         .await;
-    assert_eq!(moving["state"], "waiting_credential", "{moving}");
     assert_eq!(
-        moving["requested_by_member_id"],
-        mine.member_id().to_string().as_str()
+        moving["state"], "waiting_credential",
+        "the team's responsible member chooses any target: {moving}"
     );
     let cancelled = w
         .call(
-            &mine,
+            &lead,
             "relocation.cancel",
             json!({ "relocation_id": moving["id"] }),
         )
         .await;
-    assert_eq!(cancelled["state"], "cancelled");
+    assert_eq!(
+        cancelled["state"], "cancelled",
+        "whoever asked for it cancels it: {cancelled}"
+    );
+
+    let free = w.team("Drifters", json!({})).await;
+    let loose = w.issue(&free).await;
+    w.sql(
+        &format!(
+            "UPDATE issue SET responsible_member_id = '{}' WHERE id = $1",
+            mine.member_id().uuid()
+        ),
+        uuid_of(&json!(loose)),
+    )
+    .await;
+    let moving = w
+        .call(
+            &mine,
+            "relocation.start",
+            json!({ "issue": loose, "target_worker_id": server.id }),
+        )
+        .await;
+    assert_eq!(
+        moving["state"], "waiting_credential",
+        "a team that names no worker leaves the choice open: {moving}"
+    );
     w.test.drop().await;
 }
 
