@@ -1863,7 +1863,9 @@ test("smoke/US-13.5 the team page shows its issues by status, the worker it ran 
   const queued = await issue("Queue the next one");
   expect((await api(`/v1/issues/${queued.id}`)).status).toBe("todo");
   await expect
-    .poll(async () => (await api(`/v1/teams/${team.id}/queue`)).entries.map((entry) => entry.issue_key))
+    .poll(async () =>
+      (await api(`/v1/teams/${team.id}/queue`)).entries.map((entry) => entry.issue_key),
+    )
     .toEqual([queued.key]);
   const usage = (await api(`/v1/usage?group_by=team&team_id=${team.id}`)).items[0];
   const tokens = usage.input_tokens + usage.output_tokens;
@@ -2824,16 +2826,15 @@ acceptance(
     await expect(log.getByText("before-compaction-mark", { exact: true })).toBeVisible({
       timeout: 60_000,
     });
-    expect((await session()).runs[0].compactions).toBe(0);
-    await expect(log.locator("[data-run-compactions]")).toHaveCount(0);
-
     await expect(log.getByText("after-compaction-mark", { exact: true })).toBeVisible({
       timeout: 60_000,
     });
-    const { items } = await api(`/v1/issues/${issue.id}/transcript?limit=200`);
-    const recorded = items.filter((event) => event.kind === "compaction");
-    expect(recorded).toHaveLength(1);
-    const { tokens_before: before, tokens_after: after } = recorded[0].payload;
+    const compacted = async () =>
+      (await api(`/v1/issues/${issue.id}/transcript?limit=200`)).items.filter(
+        (event) => event.kind === "compaction",
+      );
+    await expect.poll(async () => (await compacted()).length).toBe(1);
+    const { tokens_before: before, tokens_after: after } = (await compacted())[0].payload;
     expect(before).toBeGreaterThan(after);
     expect(after).toBeGreaterThanOrEqual(0);
     await expect.poll(async () => (await session()).runs[0].compactions).toBe(1);

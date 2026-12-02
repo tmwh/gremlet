@@ -97,7 +97,7 @@ const panel = (filter: SessionFilter, onFilter = vi.fn(), onShowCompactions = vi
     </I18nProvider>,
   );
 
-test("US-13.3 the session pane lists each agent with its runs and steps, and choosing one filters to its session", () => {
+test("the session pane lists each agent with its runs and steps, and choosing one filters to its session", () => {
   const onFilter = vi.fn();
   panel(wholeSession, onFilter);
   expect(screen.getByLabelText("Everyone on this issue")).toHaveProperty("checked", true);
@@ -135,7 +135,7 @@ const conversation = (filter: SessionFilter) =>
   );
 const opened = (text: string) => screen.getByText(text).closest("details")?.open;
 
-test("US-13.3 reasoning text and full tool output stay closed until the session filter shows them", () => {
+test("reasoning text and full tool output stay closed until the session filter shows them", () => {
   conversation(wholeSession);
   expect(screen.queryByText("Weighing the plan")).toBeNull();
   cleanup();
