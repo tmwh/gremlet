@@ -24,6 +24,18 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
+// A write that would take the organization past its Drive quota is refused with `drive_full` and
+// the numbers behind it. It shares the 409 status with a version conflict, so the message decides:
+// reading it as a conflict would send a person to open a file that is not there.
+const fullProblem = (error: unknown) => {
+  const { code, message } = error as { code?: string; message?: string };
+  const detail = message ?? "";
+  const at = detail.indexOf("drive_full:");
+  if (code !== "drive_full" && at < 0) return null;
+  const rest = (at < 0 ? detail : detail.slice(at + "drive_full:".length)).trim();
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : null;
+};
+
 const field =
   "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base max-[760px]:min-h-11 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
 
@@ -51,13 +63,13 @@ export function WriteDialog({
   const [path, setPath] = useState(edit?.path ?? folder);
   const [text, setText] = useState(edit?.text ?? "");
   const [upload, setUpload] = useState<File | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ text: string; full?: string } | null>(null);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setProblem(null);
     if (upload && upload.size > uploadLimitBytes) {
-      setProblem(t`A file can be at most 10 MB.`);
+      setProblem({ text: t`A file can be at most 10 MB.` });
       return;
     }
     try {
@@ -77,16 +89,21 @@ export function WriteDialog({
       onWritten(saved.path);
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
-      const known = pathProblem(detail);
+      const full = fullProblem(error);
+      const known = full ? null : pathProblem(detail);
       const status = (error as { status?: number }).status;
       setProblem(
-        known
-          ? i18n._(known)
-          : status === 409
-            ? edit
-              ? t`Someone saved a newer version while you were editing. Close this, read it, and make your change again.`
-              : t`A file is already at that path. Open it and edit it instead.`
-            : detail || t`The file could not be saved.`,
+        full
+          ? { text: t`The organization’s Drives are full.`, full }
+          : {
+              text: known
+                ? i18n._(known)
+                : status === 409
+                  ? edit
+                    ? t`Someone saved a newer version while you were editing. Close this, read it, and make your change again.`
+                    : t`A file is already at that path. Open it and edit it instead.`
+                  : detail || t`The file could not be saved.`,
+            },
       );
     }
   };
@@ -141,9 +158,18 @@ export function WriteDialog({
             </>
           )}
           {problem && (
-            <p role="alert" className="text-sm text-destructive" data-drive-problem>
-              {problem}
-            </p>
+            <div
+              role="alert"
+              data-drive-problem={problem.full ? "full" : "refused"}
+              className={
+                problem.full
+                  ? "grid gap-1 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm"
+                  : "text-sm text-destructive"
+              }
+            >
+              <span className={problem.full ? "font-medium" : undefined}>{problem.text}</span>
+              {problem.full && <span className="text-muted-foreground">{problem.full}</span>}
+            </div>
           )}
           <DialogFooter className="mx-0 mb-0 rounded-none border-0 bg-transparent p-0">
             <DialogClose
