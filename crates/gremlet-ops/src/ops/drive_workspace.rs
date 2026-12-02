@@ -220,7 +220,10 @@ type Applied = (DriveOutcome, Option<Change>);
 impl Platform {
     /// Takes content a run's write-back uses, from the worker that holds the run's current
     /// attempt, and records that this attempt uploaded it: the write-back takes content only by
-    /// that record, so it never depends on what the content store held before.
+    /// that record, so it never depends on what the content store held before. An attempt
+    /// uploads no more than the write-back carries, [`DRIVE_SYNC_MAX_BYTES`] in
+    /// [`DRIVE_SYNC_MAX_FILES`] different contents, and nothing once its write-back is recorded;
+    /// when the attempt ends, the records no version uses are deleted.
     pub async fn accept_drive_content(
         &self,
         worker: &WorkerCredential,
@@ -238,6 +241,35 @@ impl Platform {
             .ok_or_else(|| Error::internal("no content store is configured"))?;
         let mut tenant = self.tenant(worker.organization_id.uuid()).await?;
         let writer = writer(&mut tenant, worker, run_id, attempt).await?;
+        if tenant
+            .drive_synced(writer.issue_id, writer.run_id, attempt)
+            .await
+            .map_err(internal)?
+        {
+            return Err(Error::conflict(
+                "drive_synced: the attempt's write-back is recorded, so it takes no more uploads",
+            ));
+        }
+        let again = tenant
+            .drive_uploaded(writer.run_id, attempt, hash)
+            .await
+            .map_err(internal)?;
+        let (files, stored) = tenant
+            .drive_uploads(writer.run_id, attempt)
+            .await
+            .map_err(internal)?;
+        let size = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
+        if !again
+            && (files >= DRIVE_SYNC_MAX_FILES as i64
+                || stored.saturating_add(size) > DRIVE_SYNC_MAX_BYTES as i64)
+        {
+            return Err(Error::conflict(format!(
+                "over_limit: one attempt uploads at most {} MiB in {} files for its write-back, \
+                 as the write-back carries",
+                DRIVE_SYNC_MAX_BYTES / 1024 / 1024,
+                DRIVE_SYNC_MAX_FILES
+            )));
+        }
         blobs
             .upload(worker, hash, bytes)
             .await

@@ -1327,7 +1327,8 @@ async fn us_22_2_a_workspace_checkpoint_comes_back_on_the_same_worker() {
 
 /// Retention (architecture section 11.7): five manifest versions are kept per session; a
 /// session's bundle goes 30 days after its issue closed, and the chunks nothing references any
-/// more leave the backend; the other organization's copies are untouched.
+/// more leave the backend, while a freed chunk whose content a Drive file holds stays; the other
+/// organization's copies are untouched.
 #[tokio::test]
 async fn stored_sessions_follow_the_retention_rules() {
     let Some(w) = world().await else {
@@ -1389,20 +1390,45 @@ async fn stored_sessions_follow_the_retention_rules() {
             .unwrap(),
     );
 
+    let first_text = "{\"version\":1}\n";
+    let in_drive = BlobHash::digest(first_text.as_bytes());
+    assert!(
+        first_chunks.contains(&in_drive),
+        "the first version is one chunk"
+    );
+    let (team, _) = w.scopes_of(&w.alpha, issue).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "version.json", "text": first_text }),
+    )
+    .await;
+
     let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
     let policy = Retention::default();
     let report = w
         .sessions()
         .apply_retention(w.alpha.id, later, &policy)
         .await
-        .unwrap();
+        .expect("a chunk a Drive version holds does not stop the pass");
     assert!(
         report.objects_deleted >= 1,
         "the oldest version's chunks left the backend: {report:?}"
     );
     for hash in &first_chunks {
-        assert!(!w.stored_object(&w.alpha, *hash).exists());
+        assert_eq!(
+            w.stored_object(&w.alpha, *hash).exists(),
+            *hash == in_drive,
+            "only the chunk a Drive file holds stays"
+        );
     }
+    let read = w
+        .ok(
+            &w.alpha,
+            "drive.read",
+            json!({ "scope": "team", "scope_id": team, "path": "version.json" }),
+        )
+        .await;
+    assert_eq!(read["text"], first_text);
     let current = a
         .remote(&w.origin)
         .get_manifest(&target.session_id, &target.run_id, target.attempt)

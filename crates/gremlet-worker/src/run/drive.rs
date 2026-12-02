@@ -462,7 +462,7 @@ type Abandoned = String;
 /// blob limit, a folder deeper than a Drive path goes, and a name that is not UTF-8 are skipped
 /// with a log line.
 pub(crate) fn scan(root: &Path, prepared: &Prepared) -> Result<Vec<Found>, Abandoned> {
-    let walk = walk(root, prepared)?;
+    let walk = walk(root, prepared, std::time::Instant::now() + SCAN_MAX_TIME)?;
     tracing::info!(
         entries = walk.visited,
         bytes = walk.read,
@@ -514,8 +514,13 @@ pub(crate) fn scan(root: &Path, prepared: &Prepared) -> Result<Vec<Found>, Aband
     Ok(found)
 }
 
-/// Walks the prepared scope directories under `<root>/drive/`, as [`scan`] describes.
-fn walk<'a>(root: &Path, prepared: &'a Prepared) -> Result<Walk<'a>, Abandoned> {
+/// Walks the prepared scope directories under `<root>/drive/`, as [`scan`] describes,
+/// abandoning the walk once an entry is met after `deadline`.
+fn walk<'a>(
+    root: &Path,
+    prepared: &'a Prepared,
+    deadline: std::time::Instant,
+) -> Result<Walk<'a>, Abandoned> {
     let same = |fd: &OwnedFd, key: &str| {
         prepared
             .dirs
@@ -536,7 +541,7 @@ fn walk<'a>(root: &Path, prepared: &'a Prepared) -> Result<Walk<'a>, Abandoned> 
         full: false,
         visited: 0,
         read: 0,
-        started: std::time::Instant::now(),
+        deadline,
         abandoned: None,
     };
     for scope in SCOPES {
@@ -572,7 +577,8 @@ struct Walk<'a> {
     /// The entries met and the bytes read so far.
     visited: usize,
     read: u64,
-    started: std::time::Instant,
+    /// When the walk passes [`SCAN_MAX_TIME`].
+    deadline: std::time::Instant,
     abandoned: Option<Abandoned>,
 }
 
@@ -651,7 +657,7 @@ impl Walk<'_> {
             self.abandoned = Some(format!(
                 "the run left more than {SCAN_MAX_ENTRIES} entries under drive/"
             ));
-        } else if self.started.elapsed() > SCAN_MAX_TIME {
+        } else if std::time::Instant::now() > self.deadline {
             self.abandoned = Some(format!(
                 "reading drive/ took longer than {} seconds",
                 SCAN_MAX_TIME.as_secs()
@@ -1326,7 +1332,7 @@ mod tests {
             std::fs::hard_link(&first, root.join(format!("drive/team/links/{n:03}.bin"))).unwrap();
         }
 
-        let walk = walk(root, &prepared).unwrap();
+        let walk = walk(root, &prepared, std::time::Instant::now() + SCAN_MAX_TIME).unwrap();
         let kept = DRIVE_SYNC_MAX_BYTES / SIZE;
         assert_eq!(
             walk.read,
@@ -1363,6 +1369,26 @@ mod tests {
             scan(root, &prepared),
             Err(format!(
                 "the run left more than {SCAN_MAX_ENTRIES} entries under drive/"
+            )),
+        );
+    }
+
+    #[test]
+    fn a_walk_past_its_deadline_is_abandoned() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let prepared = claimed(root, Prepared::default());
+        put(root, "team/notes.md", b"notes");
+        let now = std::time::Instant::now();
+        assert!(walk(root, &prepared, now + SCAN_MAX_TIME).is_ok());
+        let passed = now
+            .checked_sub(std::time::Duration::from_secs(1))
+            .unwrap_or(now);
+        assert_eq!(
+            walk(root, &prepared, passed).err(),
+            Some(format!(
+                "reading drive/ took longer than {} seconds",
+                SCAN_MAX_TIME.as_secs()
             )),
         );
     }

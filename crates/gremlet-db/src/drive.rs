@@ -484,6 +484,22 @@ impl Tenant {
         .await
     }
 
+    /// The number of contents a run's attempt uploaded for its write-back, and their bytes.
+    pub async fn drive_uploads(&mut self, run_id: Uuid, attempt: i32) -> Result<(i64, i64), Error> {
+        let row = sqlx::query!(
+            r#"
+            SELECT count(*) AS "files!", coalesce(sum(b.size), 0)::bigint AS "bytes!"
+            FROM drive_upload u JOIN blob b ON b.org_id = u.org_id AND b.hash = u.hash
+            WHERE u.run_id = $1 AND u.attempt = $2
+            "#,
+            run_id,
+            attempt,
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok((row.files, row.bytes))
+    }
+
     /// Records that a run's attempt uploaded this content for its write-back.
     pub async fn record_drive_upload(
         &mut self,

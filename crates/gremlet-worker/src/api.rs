@@ -412,10 +412,18 @@ impl Api {
             .send()
             .await
             .map_err(blob_transport)?;
-        match response.status() {
-            StatusCode::NO_CONTENT => Ok(()),
-            status => Err(blob_status(status)),
+        let status = response.status();
+        if status == StatusCode::NO_CONTENT {
+            return Ok(());
         }
+        let message = response.text().await.unwrap_or_default();
+        if message.is_empty() {
+            return Err(blob_status(status));
+        }
+        Err(ApiError::Status {
+            status: status.as_u16(),
+            message: message.chars().take(500).collect(),
+        })
     }
 
     pub async fn put_drive_changes(

@@ -6,12 +6,12 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use gremlet_core::ErrorCode;
-use gremlet_core::blob::BlobHash;
+use gremlet_core::blob::{BlobHash, DRIVE_SYNC_MAX_BYTES, DRIVE_SYNC_MAX_FILES};
 use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
 use gremlet_core::model::{Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
-use gremlet_ops::runs::{Command, ToolCallRequest};
+use gremlet_ops::runs::{Command, EndReport, ReportedPhase, StatusReport, ToolCallRequest};
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform, master_key};
 use gremlet_ops::toolset::WriteLimits;
 use gremlet_ops::{
@@ -1852,6 +1852,158 @@ async fn only_the_worker_holding_the_current_attempt_writes_back() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, ErrorCode::Conflict, "an ended run: {refused}");
+    w.test.drop().await;
+}
+
+/// An attempt uploads no more than its write-back carries: past `DRIVE_SYNC_MAX_FILES`
+/// different contents or `DRIVE_SYNC_MAX_BYTES`, an upload is refused, and the same content
+/// again is still taken.
+#[tokio::test]
+async fn an_attempt_s_uploads_stop_at_the_write_back_s_limits() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let kept = w.upload(platform, b"kept").await;
+    let pool = w.test.database().pool();
+    let org = w.org.id.uuid();
+    let fill = |files: i64, size: i64| {
+        sqlx::query(
+            "WITH filler AS ( \
+                 INSERT INTO blob (org_id, hash, size, key_version) \
+                 SELECT $1, sha256(convert_to('filler ' || n || ' ' || $3, 'UTF8')), $4, 0 \
+                 FROM generate_series(1, $3) n RETURNING hash) \
+             INSERT INTO drive_upload (org_id, run_id, attempt, hash) \
+             SELECT $1, $2, 1, hash FROM filler",
+        )
+        .bind(org)
+        .bind(w.run.uuid())
+        .bind(files)
+        .bind(size)
+        .execute(pool)
+    };
+    fill(1, DRIVE_SYNC_MAX_BYTES as i64 - 4 - 3).await.unwrap();
+    let refused = platform
+        .accept_drive_content(
+            &w.worker,
+            w.run,
+            1,
+            BlobHash::digest(b"four"),
+            b"four".to_vec().into(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+    assert!(refused.message.starts_with("over_limit"), "{refused}");
+    w.upload(platform, b"kept").await;
+    w.upload(platform, b"one").await;
+
+    sqlx::query("DELETE FROM drive_upload WHERE hash <> $1")
+        .bind(kept.as_bytes().as_slice())
+        .execute(pool)
+        .await
+        .unwrap();
+    fill(DRIVE_SYNC_MAX_FILES as i64 - 1, 1).await.unwrap();
+    let refused = platform
+        .accept_drive_content(
+            &w.worker,
+            w.run,
+            1,
+            BlobHash::digest(b"x"),
+            b"x".to_vec().into(),
+        )
+        .await
+        .unwrap_err();
+    assert!(refused.message.starts_with("over_limit"), "{refused}");
+    w.upload(platform, b"kept").await;
+    w.test.drop().await;
+}
+
+/// Once the attempt's write-back is recorded, the attempt uploads nothing more.
+#[tokio::test]
+async fn an_upload_after_the_write_back_is_refused() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let hash = w.upload(platform, b"notes").await;
+    platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![written("team", "notes.md", 0, hash, 5)]),
+        )
+        .await
+        .unwrap();
+    for bytes in [&b"notes"[..], b"more notes"] {
+        let refused = platform
+            .accept_drive_content(
+                &w.worker,
+                w.run,
+                1,
+                BlobHash::digest(bytes),
+                bytes.to_vec().into(),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+        assert!(refused.message.starts_with("drive_synced"), "{refused}");
+    }
+    w.test.drop().await;
+}
+
+/// When the attempt ends, the records of what it uploaded and no version uses are deleted; the
+/// one a version uses stays.
+#[tokio::test]
+async fn an_attempt_s_unused_uploads_are_gone_when_it_ends() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let used = w.upload(platform, b"used").await;
+    w.upload(platform, b"never used").await;
+    w.upload(platform, b"refused").await;
+    let outcomes = platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![
+                written("team", "used.md", 0, used, 4),
+                written(
+                    "organization",
+                    "refused.md",
+                    0,
+                    BlobHash::digest(b"refused"),
+                    7,
+                ),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert!(outcome(&outcomes, "refused.md").refused.is_some());
+    let uploads = || {
+        sqlx::query_scalar::<_, Vec<u8>>("SELECT hash FROM drive_upload WHERE run_id = $1")
+            .bind(w.run.uuid())
+            .fetch_all(w.test.database().pool())
+    };
+    assert_eq!(uploads().await.unwrap().len(), 3);
+    platform
+        .worker_status(
+            &w.worker,
+            &StatusReport {
+                run_id: w.run.to_string(),
+                attempt: 1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: "completed".to_owned(),
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(uploads().await.unwrap(), [used.as_bytes().to_vec()]);
     w.test.drop().await;
 }
 

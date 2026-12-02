@@ -565,6 +565,10 @@ impl Tenant {
               AND NOT EXISTS (
                   SELECT 1 FROM attachment a WHERE a.org_id = b.org_id AND a.blob_hash = b.hash
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM drive_file_version v
+                  WHERE v.org_id = b.org_id AND v.blob_hash = b.hash
+              )
             RETURNING b.hash
             "#,
             org,
