@@ -604,7 +604,7 @@ async fn only_an_owner_of_the_account_in_the_browser_that_started_it_connects_an
     let github = w.test.platform.github().unwrap();
     for (id, account, account_type, users) in [
         (70, "charlie-gh", "Organization", vec!["octo", "carol"]),
-        (71, "dana", "User", vec!["octo", "dana"]),
+        (71, "Dana", "User", vec!["octo", "dana"]),
     ] {
         fake.add_installation(FakeInstallation {
             id,
@@ -661,12 +661,75 @@ async fn only_an_owner_of_the_account_in_the_browser_that_started_it_connects_an
     github
         .installed(&state, 71, "dana", theirs)
         .await
-        .expect("a person's own account is theirs to connect");
+        .expect("a person's own account is theirs to connect, whatever the case of its login");
     let mut acme = accounts(&w.test, &w.org).await;
     acme.sort();
     assert_eq!(acme, ["acme", "charlie-gh"]);
     let mut bravo = accounts(&w.test, &w.other).await;
     bravo.sort();
-    assert_eq!(bravo, ["bravo-gh", "dana"]);
+    assert_eq!(bravo, ["Dana", "bravo-gh"]);
+    w.test.drop().await;
+}
+
+/// When GitHub refuses to say who owns an organization, the installation is not connected.
+/// Only a refusal for the App's missing members permission names that permission; a rate limit
+/// does not. An installation on an account that is neither a person nor an organization, such as
+/// an enterprise, is refused even to an account of the same name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_membership_check_names_the_permission_only_when_it_is_missing() {
+    use gremlet_core::ErrorCode;
+
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    let github = w.test.platform.github().unwrap();
+    w.test
+        .unclaimed_installation(72, "golf-gh", "Organization", &["carol"], "carol");
+    w.test
+        .unclaimed_installation(73, "hotel-ent", "Enterprise", &["hotel-ent"], "hotel-ent");
+    let ours = Some(user_of(&w.org));
+
+    fake.refuse_memberships(Some("Resource not accessible by integration"));
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("missing", "carol");
+    let missing = github
+        .installed(&state, 72, "missing", ours)
+        .await
+        .unwrap_err();
+    assert_eq!(missing.code, ErrorCode::Forbidden, "{missing}");
+    assert!(
+        missing
+            .message
+            .contains("Organization permissions → Members to Read-only"),
+        "{missing}"
+    );
+
+    fake.refuse_memberships(Some("API rate limit exceeded for user ID 1."));
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("limited", "carol");
+    let limited = github
+        .installed(&state, 72, "limited", ours)
+        .await
+        .unwrap_err();
+    assert!(limited.message.contains("rate limit"), "{limited}");
+    assert!(!limited.message.contains("Members"), "{limited}");
+
+    fake.refuse_memberships(None);
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("enterprise", "hotel-ent");
+    let enterprise = github
+        .installed(&state, 73, "enterprise", ours)
+        .await
+        .unwrap_err();
+    assert_eq!(enterprise.code, ErrorCode::Forbidden, "{enterprise}");
+    assert_eq!(accounts(&w.test, &w.org).await, ["acme"]);
+
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("answered", "carol");
+    github
+        .installed(&state, 72, "answered", ours)
+        .await
+        .expect("once GitHub answers, the owner connects it");
     w.test.drop().await;
 }

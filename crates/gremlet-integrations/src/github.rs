@@ -375,8 +375,9 @@ impl GitHub {
     }
 
     /// Whether the person behind `user` administers the account `installation` is on: is that
-    /// account, for a User, or one of its owners, for an Organization. Reading a person's role in
-    /// an organization needs the App's `members: read` permission; without it GitHub answers 403.
+    /// account, for a User, or one of its owners, for an Organization. No other kind of account,
+    /// such as an enterprise, is administered this way. Reading a person's role in an
+    /// organization needs the App's `members: read` permission; without it GitHub answers 403.
     pub async fn administers(
         &self,
         user: &Secret,
@@ -390,13 +391,17 @@ impl GitHub {
         {
             return Err(GitHubError::Malformed("the installation's account"));
         }
-        if installation.account_type != "Organization" {
-            let request = self.api(Method::GET, "user")?.bearer_auth(user.expose());
-            let body: Value = self.send(request).await?;
-            let login = body["login"]
-                .as_str()
-                .ok_or(GitHubError::Malformed("the person's login"))?;
-            return Ok(login.eq_ignore_ascii_case(account));
+        match installation.account_type.as_str() {
+            "Organization" => {}
+            "User" => {
+                let request = self.api(Method::GET, "user")?.bearer_auth(user.expose());
+                let body: Value = self.send(request).await?;
+                let login = body["login"]
+                    .as_str()
+                    .ok_or(GitHubError::Malformed("the person's login"))?;
+                return Ok(login.eq_ignore_ascii_case(account));
+            }
+            _ => return Ok(false),
         }
         let request = self
             .api(Method::GET, &format!("user/memberships/orgs/{account}"))?

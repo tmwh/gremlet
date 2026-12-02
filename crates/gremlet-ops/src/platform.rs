@@ -766,7 +766,6 @@ impl Platform {
         self.call(caller.principal.clone(), via, name, input).await
     }
 
-    /// The member behind a session token, in the organization the request names.
     /// The person a live session signs in, or None for anything else: a browser coming back
     /// from GitHub is matched to the person who started the flow by its session cookie.
     pub async fn session_user(&self, token: &str) -> Option<UserId> {
@@ -777,6 +776,7 @@ impl Platform {
         Some(UserId::from_uuid(user.id))
     }
 
+    /// The member behind a session token, in the organization the request names.
     async fn session_member(&self, token: &str, org_id: OrganizationId) -> Result<Principal> {
         let (_, user) = self.live_session(token).await?;
         let user_id = user.id;

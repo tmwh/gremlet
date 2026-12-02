@@ -336,12 +336,17 @@ impl GitHubService {
             .administers(&user, &installation)
             .await
             .map_err(|error| match error {
-                GitHubError::Status { status: 403, .. } => Error::forbidden(format!(
-                    "the GitHub App cannot read who owns {account}. In the App's settings on \
+                GitHubError::Status {
+                    status: 403,
+                    message,
+                } if message.contains("not accessible by integration") => {
+                    Error::forbidden(format!(
+                        "the GitHub App cannot read who owns {account}. In the App's settings on \
                      GitHub, open Permissions & events, set Organization permissions → Members \
                      to Read-only and save; then accept the new permission on {account}'s \
                      installation (the organization's Settings → GitHub Apps) and connect again"
-                )),
+                    ))
+                }
                 other => github_error(other),
             })?;
         if !administers {

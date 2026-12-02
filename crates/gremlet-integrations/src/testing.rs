@@ -180,6 +180,8 @@ struct Fake {
     user_tokens: HashMap<String, String>,
     /// By organization account: the people who own it.
     org_admins: HashMap<String, Vec<String>>,
+    /// When set, every membership request is answered 403 with this message.
+    membership_refusal: Option<String>,
     installations: Vec<FakeInstallation>,
     minted: Vec<Minted>,
     requests: Vec<String>,
@@ -384,6 +386,11 @@ impl FakeGitHub {
 
     pub fn add_installation(&self, installation: FakeInstallation) {
         lock(&self.fake).installations.push(installation);
+    }
+
+    /// Answers every membership request 403 with `message` from now on, or normally again.
+    pub fn refuse_memberships(&self, message: Option<&str>) {
+        lock(&self.fake).membership_refusal = message.map(str::to_owned);
     }
 
     /// Makes `login` an owner of the organization account `org`.
@@ -990,6 +997,9 @@ async fn user_membership(
     let Some(login) = bearer(&headers).and_then(|t| fake.user_tokens.get(&t).cloned()) else {
         return status(StatusCode::UNAUTHORIZED, "Bad credentials");
     };
+    if let Some(message) = &fake.membership_refusal {
+        return status(StatusCode::FORBIDDEN, message);
+    }
     let role = if fake
         .org_admins
         .get(&org)

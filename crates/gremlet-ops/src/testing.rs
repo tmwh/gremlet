@@ -117,6 +117,31 @@ impl TestPlatform {
             .expect("a platform made with with_fake_github")
     }
 
+    /// On a platform made with [`TestPlatform::with_fake_github`]: an installation no
+    /// organization connected yet, on `account` (an `Organization` or a `User`), that `users`
+    /// can see; for an organization, `owner` owns it.
+    pub fn unclaimed_installation(
+        &self,
+        id: i64,
+        account: &str,
+        account_type: &str,
+        users: &[&str],
+        owner: &str,
+    ) {
+        let fake = self.fake_github();
+        fake.add_installation(gremlet_integrations::testing::FakeInstallation {
+            id,
+            account: account.to_owned(),
+            account_type: account_type.to_owned(),
+            repositories: vec!["app".to_owned()],
+            users: users.iter().map(|user| (*user).to_owned()).collect(),
+            suspended: false,
+        });
+        if account_type == "Organization" {
+            fake.add_org_admin(account, owner);
+        }
+    }
+
     /// On a platform made with [`TestPlatform::with_fake_github`]: the instance's App, created
     /// through the manifest flow by `org`'s owner, who becomes an administrator of the instance,
     /// and an installation connected to `org` on the account `acme` with the id
