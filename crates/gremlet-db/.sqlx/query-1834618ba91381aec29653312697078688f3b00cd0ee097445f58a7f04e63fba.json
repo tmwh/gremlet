@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT h.hash AS \"hash!\"\n            FROM unnest($2::bytea[]) AS h(hash)\n            WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.org_id = $1 AND b.hash = h.hash)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hash!",
+        "type_info": "Bytea",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "ByteaArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1834618ba91381aec29653312697078688f3b00cd0ee097445f58a7f04e63fba"
+}

@@ -93,6 +93,27 @@ impl Tenant {
         .await
     }
 
+    /// Those of `hashes` that no index row of the organization names.
+    pub async fn unindexed_blobs(&mut self, hashes: &[BlobHash]) -> Result<Vec<BlobHash>, Error> {
+        let org = self.org_id;
+        let hashes: Vec<Vec<u8>> = hashes.iter().map(|hash| hash.as_bytes().to_vec()).collect();
+        let rows = sqlx::query_scalar!(
+            r#"
+            SELECT h.hash AS "hash!"
+            FROM unnest($2::bytea[]) AS h(hash)
+            WHERE NOT EXISTS (SELECT 1 FROM blob b WHERE b.org_id = $1 AND b.hash = h.hash)
+            "#,
+            org,
+            &hashes,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok(rows
+            .iter()
+            .filter_map(|row| BlobHash::from_bytes(row))
+            .collect())
+    }
+
     /// Record that a worker supplied these bytes, without granting download rights.
     pub async fn record_blob_upload(
         &mut self,

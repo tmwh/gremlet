@@ -175,6 +175,8 @@ impl Default for Retention {
 pub struct RetentionReport {
     pub chunks_freed: usize,
     pub objects_deleted: usize,
+    /// Objects older than the grace that no index row named, deleted by the sweep.
+    pub orphans_deleted: usize,
 }
 
 /// Session manifests, workspace checkpoints, and who may read their chunks.
@@ -538,7 +540,8 @@ impl SessionService {
     /// versions, the bundles of sessions whose issue closed long enough ago, checkpoints other
     /// than each workspace's latest and recent run-end ones, and then the chunks none of the
     /// remaining copies, nor an attachment, references, with the content ended attempts
-    /// uploaded for their Drive write-backs and no version used.
+    /// uploaded for their Drive write-backs and no version used; then it sweeps the objects
+    /// older than the grace that no index row names.
     pub async fn apply_retention(
         &self,
         org: OrganizationId,
@@ -595,9 +598,18 @@ impl SessionService {
                 }
             }
         }
+        let orphans_deleted = self
+            .blobs
+            .sweep_unindexed_objects(org, now - policy.grace)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, %org, "could not sweep the objects no index row names");
+                0
+            });
         Ok(RetentionReport {
             chunks_freed: freed.len(),
             objects_deleted: deleted,
+            orphans_deleted,
         })
     }
 

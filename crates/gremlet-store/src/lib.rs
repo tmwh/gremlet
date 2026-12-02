@@ -9,8 +9,10 @@ use std::fs::DirBuilder;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use bytes::Bytes;
+use futures_util::stream::{BoxStream, StreamExt};
 use gremlet_core::blob::BlobHash;
 use gremlet_core::id::OrganizationId;
 use object_store::local::LocalFileSystem;
@@ -213,6 +215,27 @@ impl BlobStore {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
             Err(error) => Err(BlobError::backend("delete object", error)),
         }
+    }
+
+    /// The hashes of `org`'s objects last written before `before`, in no particular order, listed
+    /// page by page as the stream is read. A name that is not a hash is skipped.
+    pub fn stored_before(
+        &self,
+        org: OrganizationId,
+        before: SystemTime,
+    ) -> BoxStream<'static, Result<BlobHash, BlobError>> {
+        self.objects
+            .list(Some(&ObjectPath::from(org.to_string())))
+            .filter_map(move |meta| {
+                std::future::ready(match meta {
+                    Ok(meta) => (SystemTime::from(meta.last_modified) < before)
+                        .then(|| meta.location.filename()?.parse().ok())
+                        .flatten()
+                        .map(Ok),
+                    Err(error) => Some(Err(BlobError::backend("list objects", error))),
+                })
+            })
+            .boxed()
     }
 
     async fn read_object(&self, path: &ObjectPath) -> Result<Option<Bytes>, BlobError> {

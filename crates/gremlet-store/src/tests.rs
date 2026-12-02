@@ -1,3 +1,5 @@
+use futures_util::TryStreamExt;
+
 use super::*;
 
 const TEST_BYTES: Bytes = Bytes::from_static(b"document bytes");
@@ -165,6 +167,24 @@ async fn backend_contract(store: &BlobStore) {
             .await
             .expect("other tenant's stored blob"),
         Some(TEST_BYTES),
+    );
+
+    let listed = |before| async move {
+        store
+            .stored_before(org, before)
+            .try_collect::<Vec<_>>()
+            .await
+            .expect("list objects")
+    };
+    let hour = std::time::Duration::from_secs(60 * 60);
+    assert_eq!(
+        listed(SystemTime::now() + hour).await,
+        vec![hash],
+        "only this tenant's object is listed"
+    );
+    assert!(
+        listed(SystemTime::now() - hour).await.is_empty(),
+        "an object written since is not listed"
     );
 
     store.delete(org, hash).await.expect("delete an object");

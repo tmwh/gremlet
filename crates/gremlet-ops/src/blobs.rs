@@ -2,11 +2,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use futures_util::StreamExt as _;
 use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_core::id::OrganizationId;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_db::{BlobRow, Db};
 use gremlet_store::{BlobError, BlobStore, PLAINTEXT_KEY_VERSION};
+use time::OffsetDateTime;
 
 use crate::keys::{Keyring, KeyringError};
 use crate::platform::ended;
@@ -27,6 +29,9 @@ pub enum BlobServiceError {
     #[error("busy: another upload of the same content is in progress; try again")]
     Busy,
 }
+
+/// How many listed objects a sweep looks up in the index at once.
+const SWEEP_BATCH: usize = 1000;
 
 /// The longest an upload waits for another upload or deletion of the same content.
 pub const UPLOAD_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -181,6 +186,38 @@ impl BlobService {
         }
         .await;
         ended(tenant, deleted, BlobServiceError::Index).await
+    }
+
+    /// Deletes `org`'s objects written before `before` that no index row names: what an upload
+    /// left when it stored its object and then failed to index it, and what a retention pass
+    /// unindexed and then could not delete. Each goes through [`Self::delete_unindexed_object`],
+    /// so an upload that indexes the same bytes meanwhile keeps its object. Returns how many
+    /// were deleted; one that cannot be is logged and left for the next sweep.
+    pub async fn sweep_unindexed_objects(
+        &self,
+        org: OrganizationId,
+        before: OffsetDateTime,
+    ) -> Result<usize, BlobServiceError> {
+        let mut stored = self
+            .objects
+            .stored_before(org, before.into())
+            .chunks(SWEEP_BATCH);
+        let mut deleted = 0;
+        while let Some(batch) = stored.next().await {
+            let batch = batch.into_iter().collect::<Result<Vec<_>, _>>()?;
+            let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+            let unindexed = tenant.unindexed_blobs(&batch).await.map_err(Into::into);
+            for hash in ended(tenant, unindexed, BlobServiceError::Index).await? {
+                match self.delete_unindexed_object(org, hash).await {
+                    Ok(true) => deleted += 1,
+                    Ok(false) => {}
+                    Err(error) => {
+                        tracing::warn!(%error, %hash, "could not delete an object no index row names");
+                    }
+                }
+            }
+        }
+        Ok(deleted)
     }
 
     /// Opens an object under the key version its index row records. Plaintext objects

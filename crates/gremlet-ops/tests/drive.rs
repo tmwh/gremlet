@@ -2339,6 +2339,69 @@ async fn a_re_upload_and_retention_s_deletion_of_its_object_exclude_each_other()
     w.test.drop().await;
 }
 
+/// 252-I4: retention sweeps an object that no index row names once it is older than the grace,
+/// as an upload leaves one when its index write fails after the object is stored; a recent one
+/// and an indexed one stay.
+#[tokio::test]
+async fn retention_sweeps_an_object_no_index_row_names_once_past_the_grace() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let blobs = platform.blobs().unwrap().clone();
+    let sessions = platform.sessions().unwrap();
+    let org = w.org.id;
+    let db = w.test.database();
+    let orphan = b"stored and never indexed".to_vec();
+    let hash = BlobHash::digest(&orphan);
+    blobs.put(org, hash, orphan.clone().into()).await.unwrap();
+    let mut tenant = db.begin_tenant(org.uuid()).await.unwrap();
+    let row = tenant.blob(hash).await.unwrap().unwrap();
+    tenant.commit().await.unwrap();
+    sqlx::query("DELETE FROM blob WHERE hash = $1")
+        .bind(hash.as_bytes().to_vec())
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let indexed = b"stored and indexed".to_vec();
+    let indexed_hash = BlobHash::digest(&indexed);
+    blobs
+        .put(org, indexed_hash, indexed.clone().into())
+        .await
+        .unwrap();
+    let now = time::OffsetDateTime::now_utc();
+    let report = sessions
+        .apply_retention(org, now, &Retention::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        report.orphans_deleted, 0,
+        "a recent orphan stays: {report:?}"
+    );
+
+    let later = now + time::Duration::days(2);
+    let report = sessions
+        .apply_retention(org, later, &Retention::default())
+        .await
+        .unwrap();
+    assert_eq!(report.orphans_deleted, 1, "{report:?}");
+    assert_eq!(
+        blobs.get(org, indexed_hash).await.unwrap().unwrap(),
+        indexed
+    );
+    let mut tenant = db.begin_tenant(org.uuid()).await.unwrap();
+    tenant
+        .index_blob(hash, row.size, row.key_version)
+        .await
+        .unwrap();
+    tenant.commit().await.unwrap();
+    assert!(
+        blobs.get(org, hash).await.unwrap().is_none(),
+        "the orphan's object is gone"
+    );
+    w.test.drop().await;
+}
+
 /// Released content that a Drive version or a pending upload holds survives the pass, and the
 /// pass forgets the release a version holds; an upload of an attempt that ended without the
 /// trigger seeing it, as before the migration, is released and collected by the pass.
