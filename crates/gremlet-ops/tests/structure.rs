@@ -909,18 +909,23 @@ async fn a_grant_takes_no_scope_and_a_stored_one_is_shown_back_so_it_can_be_clea
     .await;
     let team_id = team["id"].clone();
 
-    let message = refused(
-        &test,
-        &org,
-        "team.update",
-        json!({ "team_id": team_id, "grants": [{ "capability": "pull_requests", "scope": "work" }] }),
-        ErrorCode::InvalidInput,
-    )
-    .await;
-    assert!(
-        message.contains("limited by its capability group alone"),
-        "{message}"
-    );
+    for (operation, input) in [
+        (
+            "team.create",
+            json!({ "project_id": project["id"], "name": "Scoped", "harness": "oh_my_pi",
+                "grants": [{ "capability": "pull_requests", "scope": "work" }], "lead": lead("Pip") }),
+        ),
+        (
+            "team.update",
+            json!({ "team_id": team_id, "grants": [{ "capability": "pull_requests", "scope": "work" }] }),
+        ),
+    ] {
+        let message = refused(&test, &org, operation, input, ErrorCode::InvalidInput).await;
+        assert!(
+            message.contains("limited by its capability group alone"),
+            "{operation}: {message}"
+        );
+    }
     assert_eq!(
         ok(&test, &org, "team.get", json!({ "team_id": team_id })).await["grants"],
         json!([{ "capability": "pull_requests", "scope": "" }]),

@@ -776,3 +776,70 @@ async fn templates_are_authored_versioned_saved_from_teams_archived_and_exported
     assert_eq!(product["source"], "imported");
     assert_eq!(product["current_version"], 3);
 }
+
+/// A grant is limited by its capability group alone, so a template cannot carry a scope either,
+/// and a scope an earlier version stored in one is dropped when a team is hired from it.
+#[tokio::test]
+async fn a_template_carries_no_grant_scope_and_a_stored_one_is_dropped_when_a_team_is_hired() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM" }),
+    )
+    .await;
+    let scoped = json!({ "name": "Scoped", "harness": "claude_code",
+        "grants": [{ "capability": "projects.manage", "scope": "work" }],
+        "lead": { "name": "Wren" } });
+    let message = refused(
+        &test,
+        &org,
+        "template.create",
+        json!({ "slug": "scoped", "name": "Scoped", "version": { "node": scoped } }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(message.contains("capability group alone"), "{message}");
+
+    let clean = json!({ "name": "Scoped", "harness": "claude_code",
+        "grants": [{ "capability": "projects.manage" }],
+        "lead": { "name": "Wren" } });
+    ok(
+        &test,
+        &org,
+        "template.create",
+        json!({ "slug": "scoped", "name": "Scoped", "version": { "node": clean } }),
+    )
+    .await;
+    sqlx::query(
+        "UPDATE team_template_version SET node = jsonb_set(node, '{grants,0,scope}', '\"work\"') \
+         WHERE org_id = $1 AND template_id IN (SELECT id FROM team_template WHERE org_id = $1 AND slug = 'scoped')",
+    )
+    .bind(org.id.uuid())
+    .execute(test.database().pool())
+    .await
+    .unwrap();
+    let preview = ok(
+        &test,
+        &org,
+        "template.instantiate_preview",
+        json!({ "template": "scoped", "project_id": project["id"] }),
+    )
+    .await;
+    let made = ok(
+        &test,
+        &org,
+        "template.instantiate",
+        json!({ "template": "scoped", "project_id": project["id"], "preview_hash": preview["hash"] }),
+    )
+    .await;
+    assert_eq!(
+        made["teams"][0]["grants"],
+        json!([{ "capability": "projects.manage", "scope": "" }]),
+        "{made}"
+    );
+}
