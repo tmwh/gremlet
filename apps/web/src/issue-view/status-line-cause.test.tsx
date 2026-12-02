@@ -28,7 +28,7 @@ const issue = {
   status: "in_progress",
 } as never;
 
-async function show(cause: Record<string, unknown>) {
+async function show(cause: Record<string, unknown>, onTakeOver?: () => void) {
   const rootRoute = createRootRoute();
   const route = createRoute({
     getParentRoute: () => rootRoute,
@@ -39,6 +39,7 @@ async function show(cause: Record<string, unknown>) {
         issue={issue}
         agentName={() => "Rivet"}
         cause={cause as never}
+        onTakeOver={onTakeOver}
       />
     ),
   });
@@ -80,5 +81,37 @@ test("an offline worker's cause is shown with the place that brings it back", as
     may_act: false,
   });
   expect(text).toContain("The worker the team is pinned to is away");
+  expect(document.querySelector("[data-cause-action]")).toBeNull();
+});
+
+test("an issue held by a deactivated responsible member says so and offers the take-over", async () => {
+  let taken = 0;
+  const text = await show(
+    {
+      cause: "responsible_deactivated",
+      text: "The issue is held: its responsible member is deactivated.",
+      action: "issue.update with responsible_member_id",
+      actors: "owners and admins",
+      may_act: true,
+    },
+    () => {
+      taken += 1;
+    },
+  );
+  expect(text).toContain("Held: no responsible member");
+  expect(text).toContain("its responsible member is deactivated");
+  const button = document.querySelector('[data-cause-action="take-over"]');
+  expect(button?.textContent).toBe("Take over this issue");
+  (button as HTMLElement).click();
+  expect(taken).toBe(1);
+});
+
+test("a held issue offers no take-over to someone who may not take it", async () => {
+  await show({
+    cause: "responsible_deactivated",
+    text: "The issue is held: its responsible member is deactivated.",
+    action: "issue.update with responsible_member_id",
+    may_act: false,
+  });
   expect(document.querySelector("[data-cause-action]")).toBeNull();
 });

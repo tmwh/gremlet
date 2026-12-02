@@ -127,6 +127,7 @@ export function StatusLine({
   agentName,
   cause,
   onShow,
+  onTakeOver,
 }: {
   status: RunStatus;
   issue: Issue;
@@ -135,6 +136,8 @@ export function StatusLine({
   /** Why the team cannot start this issue now, and what clears it, as the platform says. */
   cause?: Schemas["CannotRun"] | null;
   onShow?: () => void;
+  /** Becomes responsible, which frees a held issue: the one action the platform names. */
+  onTakeOver?: () => void;
 }) {
   const { i18n, t } = useLingui();
   const tone = toneOf(status);
@@ -252,9 +255,10 @@ export function StatusLine({
   }
   const shown = cause && cause.cause !== "busy" ? cause : null;
   if (shown && (status.kind === "none" || status.kind === "queued")) {
-    word = t`Waiting`;
+    word = shown.cause === "responsible_deactivated" ? t`Held: no responsible member` : t`Waiting`;
     sentence = shown.text;
   }
+  const held = shown?.cause === "responsible_deactivated";
   const action = shown?.may_act ? causeActions[shown.action ?? ""] : undefined;
   const active = run && run.state !== "ended" && run.state !== "ending" && !run.stop_reason;
   return (
@@ -287,6 +291,20 @@ export function StatusLine({
                 <>
                   {" "}
                   <ChangeProviderLink teamId={issue.assignee_team_id} />
+                </>
+              )}
+              {held && shown?.may_act && onTakeOver && (
+                <>
+                  {" "}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="max-sm:min-h-11"
+                    data-cause-action="take-over"
+                    onClick={onTakeOver}
+                  >
+                    <Trans>Take over this issue</Trans>
+                  </Button>
                 </>
               )}
               {action && (

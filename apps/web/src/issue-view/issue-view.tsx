@@ -3,11 +3,12 @@ import { Card } from "@gremlet/ui/components/card";
 import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleAlert, Info, ListTree, SquareTerminal, WifiOff, X } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ApiSessionContext } from "../api-session";
-import { useTeam } from "../company/queries";
+import { useCompany, useTeam } from "../company/queries";
 import { statusColors, statusLabels } from "../issues/list-status";
 import { LastMove, MoveBanner, MoveButton } from "../relocation/move-entry";
 import type { Issue } from "../use-issue-list";
@@ -47,6 +48,7 @@ import {
   useTranscript,
   useWithdrawDeliverable,
   useWorkers,
+  viewKey,
 } from "./queries";
 import { Requests, requestElementId } from "./request-cards";
 import { requestId, requestNote, useOpenRequests } from "./requests";
@@ -72,6 +74,8 @@ export function IssueView({
 }) {
   const { i18n, t } = useLingui();
   const session = useContext(ApiSessionContext);
+  const company = useCompany();
+  const cache = useQueryClient();
   const memberId = session?.memberId ?? "";
   const hasTeam = Boolean(issue.assignee_team_id);
   const team = useTeam(issue.assignee_team_id ?? "");
@@ -259,6 +263,16 @@ export function IssueView({
     document.addEventListener("keydown", togglePane);
     return () => document.removeEventListener("keydown", togglePane);
   }, []);
+
+  const takeOver = async () => {
+    if (!session) return;
+    const { client, header } = company.request();
+    await client.POST("/v1/issues/{issue}/update", {
+      params: { header, path: { issue: issue.id } },
+      body: { responsible_member_id: session.memberId },
+    });
+    void cache.invalidateQueries({ queryKey: viewKey(company, issue.id) });
+  };
 
   const opening =
     issue.description || onIssue.length ? (
@@ -540,6 +554,11 @@ export function IssueView({
           cause={cause}
           run={run}
           agentName={(id) => names.agent(id).name}
+          onTakeOver={
+            session && cause?.cause === "responsible_deactivated" && cause.may_act
+              ? () => void takeOver()
+              : undefined
+          }
           onShow={
             firstRequest
               ? () => {

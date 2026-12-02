@@ -14,6 +14,7 @@ import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as WorkspaceRouteImport } from "./routes/_workspace";
 import { Route as DeviceRouteImport } from "./routes/device";
+import { Route as PasswordResetRouteImport } from "./routes/password-reset";
 import { Route as SetupRouteImport } from "./routes/setup";
 import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as WorkspaceDesignRouteImport } from "./routes/_workspace.design";
@@ -65,6 +66,11 @@ const WorkspaceRoute = WorkspaceRouteImport.update({
 const DeviceRoute = DeviceRouteImport.update({
   id: "/device",
   path: "/device",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const PasswordResetRoute = PasswordResetRouteImport.update({
+  id: "/password-reset",
+  path: "/password-reset",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SetupRoute = SetupRouteImport.update({
@@ -269,6 +275,7 @@ const WorkspaceWorkersPairRoute = WorkspaceWorkersPairRouteImport.update({
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
+  "/password-reset": typeof PasswordResetRoute;
   "/setup": typeof SetupRoute;
   "/sign-in": typeof SignInRoute;
   "/design": typeof WorkspaceDesignRoute;
@@ -311,6 +318,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
   "/device": typeof DeviceRoute;
+  "/password-reset": typeof PasswordResetRoute;
   "/setup": typeof SetupRoute;
   "/sign-in": typeof SignInRoute;
   "/design": typeof WorkspaceDesignRoute;
@@ -351,6 +359,7 @@ export interface FileRoutesById {
   "/": typeof IndexRoute;
   "/_workspace": typeof WorkspaceRouteWithChildren;
   "/device": typeof DeviceRoute;
+  "/password-reset": typeof PasswordResetRoute;
   "/setup": typeof SetupRoute;
   "/sign-in": typeof SignInRoute;
   "/_workspace/design": typeof WorkspaceDesignRoute;
@@ -395,6 +404,7 @@ export interface FileRouteTypes {
   fullPaths:
     | "/"
     | "/device"
+    | "/password-reset"
     | "/setup"
     | "/sign-in"
     | "/design"
@@ -437,6 +447,7 @@ export interface FileRouteTypes {
   to:
     | "/"
     | "/device"
+    | "/password-reset"
     | "/setup"
     | "/sign-in"
     | "/design"
@@ -476,6 +487,7 @@ export interface FileRouteTypes {
     | "/"
     | "/_workspace"
     | "/device"
+    | "/password-reset"
     | "/setup"
     | "/sign-in"
     | "/_workspace/design"
@@ -520,6 +532,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   WorkspaceRoute: typeof WorkspaceRouteWithChildren;
   DeviceRoute: typeof DeviceRoute;
+  PasswordResetRoute: typeof PasswordResetRoute;
   SetupRoute: typeof SetupRoute;
   SignInRoute: typeof SignInRoute;
   DesktopInstanceRoute: typeof DesktopInstanceRoute;
@@ -549,6 +562,13 @@ declare module "@tanstack/react-router" {
       path: "/device";
       fullPath: "/device";
       preLoaderRoute: typeof DeviceRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/password-reset": {
+      id: "/password-reset";
+      path: "/password-reset";
+      fullPath: "/password-reset";
+      preLoaderRoute: typeof PasswordResetRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/setup": {
@@ -935,6 +955,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WorkspaceRoute: WorkspaceRouteWithChildren,
   DeviceRoute: DeviceRoute,
+  PasswordResetRoute: PasswordResetRoute,
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,
   DesktopInstanceRoute: DesktopInstanceRoute,
