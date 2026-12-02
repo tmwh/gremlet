@@ -589,6 +589,58 @@ async fn a_new_period_releases_a_budget_hold() {
     assert_eq!(w.runs_of(&issue).await.len(), 2);
 }
 
+/// US-24.2: one hold can stop several issues, and raising the limit resumes every one of them:
+/// a project's budget stops a running issue on each of its two teams, and the raise gives each
+/// stopped issue a new run.
+#[tokio::test]
+async fn us_24_2_raising_the_limit_resumes_every_issue_the_hold_stopped() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let managers = w.team("Managers").await;
+    let builders = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(
+        json!({ "project_id": w.project, "metric": "tokens", "period": "month", "limit": 100 }),
+    )
+    .await;
+    let first = w.issue(&builders).await;
+    let second = w.issue(&managers).await;
+    w.pass().await;
+    let (a, b) = (w.run_id(&first).await, w.run_id(&second).await);
+    w.running(&worker, a).await;
+    w.running(&worker, b).await;
+    w.usage(&worker, a, 1, 1, tokens(100, 50)).await;
+    let (stopped_a, stopped_b) = (w.stopped(a).await, w.stopped(b).await);
+    assert_eq!(stopped_a.0.as_deref(), Some("held"));
+    assert_eq!(stopped_b.0.as_deref(), Some("held"));
+    assert!(stopped_a.1.is_some());
+    assert_eq!(stopped_a.1, stopped_b.1, "one hold stopped both issues");
+    w.end(&worker, a, 1, "interrupted", tokens(100, 50)).await;
+    w.end(&worker, b, 1, "interrupted", tokens(0, 0)).await;
+    for issue in [&first, &second] {
+        assert_eq!(
+            w.runs_of(issue).await.len(),
+            1,
+            "nothing restarts while held"
+        );
+    }
+
+    let raised = w
+        .budget(
+            json!({ "project_id": w.project, "metric": "tokens", "period": "month",
+            "limit": 10000 }),
+        )
+        .await;
+    assert_eq!(raised["held"], false);
+    assert_eq!(w.active_budget_holds().await, 0);
+    w.pass().await;
+    for issue in [&first, &second] {
+        let runs = w.runs_of(issue).await;
+        assert_eq!(runs.len(), 2, "{issue} resumed with a new run: {runs:?}");
+    }
+}
+
 /// US-24.3, the part a budget owns: no hold, dispatch, or resume waits for a usage report, and a
 /// report that arrives after its attempt ended is counted then.
 #[tokio::test]
