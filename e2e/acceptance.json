@@ -484,7 +484,7 @@
   },
   { "id": "US-26.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-27.1", "tag": "stub", "waitsFor": ["WP-25", "WP-31"] },
-  { "id": "US-27.2", "tag": "stub", "waitsFor": ["WP-32"] },
+  { "id": "US-27.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-27.3", "tag": "stub", "waitsFor": ["WP-31"] },
   {
     "id": "US-28.1",

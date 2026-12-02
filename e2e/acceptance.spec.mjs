@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
 import { freePort, host, release } from "./install.mjs";
+import { checkMemberCli } from "./member-cli.mjs";
 import { registry } from "./registry.mjs";
 import { createIssue, pairWorker, runs, signIn, startRunWorker } from "./runs.mjs";
 import { checkPreviousWorker } from "./worker-compatibility.mjs";
@@ -2379,6 +2380,12 @@ acceptance(
     await other.close();
     await theirs.close();
   },
+);
+
+acceptance(
+  "US-27.2",
+  "signs in from the browser and follows and steers a live run from the CLI",
+  checkMemberCli,
 );
 
 acceptance(

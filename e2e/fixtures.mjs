@@ -37,10 +37,11 @@ async function command(program, args, options) {
   }
 }
 
-function processHandle(program, args, env, cwd) {
+function processHandle(program, args, env, cwd, captureStderr = false) {
   const child = spawn(program, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
   let status;
   let stdout = "";
+  let stderr = "";
   const exited = new Promise((done) => {
     child.once("error", (error) => {
       status = error.code ?? "spawn error";
@@ -54,13 +55,22 @@ function processHandle(program, args, env, cwd) {
   child.stdout.setEncoding("utf8").on("data", (text) => {
     stdout = (stdout + text).slice(-64 * 1024);
   });
-  child.stderr.resume();
+  if (captureStderr) {
+    child.stderr.setEncoding("utf8").on("data", (text) => {
+      stderr = (stderr + text).slice(-64 * 1024);
+    });
+  } else {
+    child.stderr.resume();
+  }
   return {
     get stdout() {
       return stdout;
     },
     get status() {
       return status;
+    },
+    get stderr() {
+      return stderr;
     },
     async stop() {
       if (status === undefined) child.kill("SIGTERM");
@@ -245,6 +255,11 @@ export const test = base.extend({
           return setupCode;
         },
         call,
+        memberCli(args, vars) {
+          const child = processHandle(bin("gremlet"), args, { ...env, ...vars }, scratch, true);
+          children.push(child);
+          return child;
+        },
         async addMember(organizationId) {
           assert.match(organizationId, /^org_[0-9a-f]{32}$/);
           const orgUuid = organizationId.slice(4);
