@@ -931,7 +931,7 @@ async fn a_token_adds_a_project_and_hires_a_team_into_it() {
         "harness": "oh_my_pi",
         "disciplines": ["engineering"],
         "repo_access": "write",
-        "lead": { "name": "Pip", "role_description": "Leads the development team.", "model": "claude-sonnet-5-5" }
+        "lead": { "name": "Pip", "role_description": "Leads the development team.", "model": "anthropic/claude-sonnet-5-5" }
     });
     let without = client
         .token(&alpha, &["api"], &["read", "issues", "projects.manage"])
