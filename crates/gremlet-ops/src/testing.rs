@@ -505,6 +505,29 @@ impl TestPlatform {
             .expect("a member is added");
     }
 
+    /// The member member.password_reset's example names. Its own, because that example runs
+    /// after member.deactivate's, which deactivates the templates fixture member.
+    pub async fn people_fixtures(&self, org: &TestOrganization) {
+        let member: MemberId = "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+            .parse()
+            .expect("a member id");
+        let user_id = UserId::new();
+        let system = self.platform.db().system();
+        system
+            .create_user(user_id.uuid(), "people@fixture.example", "people", None)
+            .await
+            .expect("a user is created");
+        system
+            .add_member(
+                member.uuid(),
+                org.id.uuid(),
+                user_id.uuid(),
+                Role::Member.as_str(),
+            )
+            .await
+            .expect("a member is added");
+    }
+
     /// The projects, teams, and agents named in the examples of the structure operations,
     /// in the organization: projects prj_..6d30 (with the repository rep_..6d30) and
     /// prj_..6d31, teams team_..6d30 to team_..6d32 (all in the first project, reporting to the

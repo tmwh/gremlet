@@ -98,16 +98,20 @@ async fn changed(cx: &mut Cx, member_id: MemberId, label: String) -> Result<Memb
 /// A team, by id and name.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct TeamRef {
+    /// The team.
     pub id: TeamId,
+    /// The team's name.
     pub name: String,
 }
 
 /// An open issue, by id, number, and title.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct IssueRef {
+    /// The issue.
     pub id: IssueId,
     /// The issue's number in the organization.
     pub number: i64,
+    /// The issue's title.
     pub title: String,
     /// Whether the member is responsible for it.
     pub responsible: bool,
@@ -118,13 +122,16 @@ pub struct IssueRef {
 /// A worker, by id and name.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct WorkerRef {
+    /// The worker.
     pub id: WorkerId,
+    /// The worker's name.
     pub name: String,
 }
 
 /// A hiring policy, by id and the scope it is set on.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct HiringPolicyRef {
+    /// The hiring policy.
     pub id: HiringPolicyId,
     /// organization, project, or team.
     pub scope_type: String,
@@ -135,8 +142,11 @@ pub struct HiringPolicyRef {
 /// A pending approval, by id, issue, and summary.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ApprovalRef {
+    /// The approval.
     pub id: ApprovalId,
+    /// The issue it waits on.
     pub issue_id: IssueId,
+    /// What the approval asks for.
     pub summary: String,
 }
 
@@ -457,7 +467,7 @@ impl Operation for MemberPasswordReset {
         capability: Capability::Issues,
         effect: Effect::Write,
         exposure: MEMBERS_ONLY,
-        example: r#"{"member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
+        example: r#"{"member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {

@@ -1135,12 +1135,15 @@
         "description": "A pending approval, by id, issue, and summary.",
         "properties": {
           "id": {
-            "$ref": "#/components/schemas/ApprovalId"
+            "$ref": "#/components/schemas/ApprovalId",
+            "description": "The approval."
           },
           "issue_id": {
-            "$ref": "#/components/schemas/IssueId"
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it waits on."
           },
           "summary": {
+            "description": "What the approval asks for.",
             "type": "string"
           }
         },
@@ -6738,7 +6741,8 @@
         "description": "A hiring policy, by id and the scope it is set on.",
         "properties": {
           "id": {
-            "$ref": "#/components/schemas/HiringPolicyId"
+            "$ref": "#/components/schemas/HiringPolicyId",
+            "description": "The hiring policy."
           },
           "scope_id": {
             "description": "The organization, project, or team.",
@@ -8198,7 +8202,8 @@
             "type": "boolean"
           },
           "id": {
-            "$ref": "#/components/schemas/IssueId"
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
           },
           "number": {
             "description": "The issue's number in the organization.",
@@ -8210,6 +8215,7 @@
             "type": "boolean"
           },
           "title": {
+            "description": "The issue's title.",
             "type": "string"
           }
         },
@@ -16478,9 +16484,11 @@
         "description": "A team, by id and name.",
         "properties": {
           "id": {
-            "$ref": "#/components/schemas/TeamId"
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team."
           },
           "name": {
+            "description": "The team's name.",
             "type": "string"
           }
         },
@@ -19318,9 +19326,11 @@
         "description": "A worker, by id and name.",
         "properties": {
           "id": {
-            "$ref": "#/components/schemas/WorkerId"
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker."
           },
           "name": {
+            "description": "The worker's name.",
             "type": "string"
           }
         },
@@ -26070,7 +26080,7 @@
           "content": {
             "application/json": {
               "example": {
-                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
               },
               "schema": {
                 "$ref": "#/components/schemas/MemberInput"

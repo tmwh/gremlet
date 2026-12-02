@@ -3850,8 +3850,11 @@ export interface components {
         };
         /** @description A pending approval, by id, issue, and summary. */
         ApprovalRef: {
+            /** @description The approval. */
             id: components["schemas"]["ApprovalId"];
+            /** @description The issue it waits on. */
             issue_id: components["schemas"]["IssueId"];
+            /** @description What the approval asks for. */
             summary: string;
         };
         /** @description Where an approval is. */
@@ -5938,6 +5941,7 @@ export interface components {
         };
         /** @description A hiring policy, by id and the scope it is set on. */
         HiringPolicyRef: {
+            /** @description The hiring policy. */
             id: components["schemas"]["HiringPolicyId"];
             /**
              * Format: uuid
@@ -6426,6 +6430,7 @@ export interface components {
         IssueRef: {
             /** @description Whether it is assigned to the member. */
             assigned: boolean;
+            /** @description The issue. */
             id: components["schemas"]["IssueId"];
             /**
              * Format: int64
@@ -6434,6 +6439,7 @@ export interface components {
             number: number;
             /** @description Whether the member is responsible for it. */
             responsible: boolean;
+            /** @description The issue's title. */
             title: string;
         };
         /** @description A relation between this issue and another. */
@@ -9518,7 +9524,9 @@ export interface components {
         };
         /** @description A team, by id and name. */
         TeamRef: {
+            /** @description The team. */
             id: components["schemas"]["TeamId"];
+            /** @description The team's name. */
             name: string;
         };
         /** @description One team's session on the issue. An issue worked by several teams has one each. */
@@ -10643,7 +10651,9 @@ export interface components {
         };
         /** @description A worker, by id and name. */
         WorkerRef: {
+            /** @description The worker. */
             id: components["schemas"]["WorkerId"];
+            /** @description The worker's name. */
             name: string;
         };
         /** @description The worker to remove. */
@@ -13924,7 +13934,7 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
                  *     }
                  */
                 "application/json": components["schemas"]["MemberInput"];

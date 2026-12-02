@@ -166,6 +166,8 @@ async fn the_generated_routes_serve_the_operations() {
     test.github_fixtures(&alpha, None).await;
     // The template and member the template operations' examples name.
     test.template_fixtures(&alpha).await;
+    // The member member.password_reset's example names.
+    test.people_fixtures(&alpha).await;
     // The CLI sign-ins the device request operations' examples name, the MCP client's requests
     // the oauth_request operations' examples name, and the sign-in oauth_authorization.revoke's
     // example ends.
