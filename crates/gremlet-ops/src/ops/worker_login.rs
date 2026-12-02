@@ -5,9 +5,10 @@
 //! to one provider each, and one per provider for oh-my-pi, of which Gremlet uses the chosen
 //! one at a time (D28 with D67); nothing changes the choice but a person. A personal
 //! worker's logins are managed by its owner, a shared worker's by an owner or admin of the
-//! organization; every member may list them. Nothing here reads, returns, or logs a
-//! credential: a login stays where the harness keeps it for the worker's operating-system user
-//! (D70).
+//! organization. Owners and admins list every login; any other member lists the logins of
+//! their own workers and, without the notice, those of the shared workers. Nothing here reads,
+//! returns, or logs a credential: a login stays where the harness keeps it for the worker's
+//! operating-system user (D70).
 
 use std::collections::BTreeMap;
 
@@ -95,8 +96,9 @@ pub struct WorkerLogin {
     pub official_client: bool,
     /// Why the login cannot be used now; null when it can.
     pub blocked: Option<Blocked>,
-    /// The current provider notice for this login on this worker.
-    pub notice: Notice,
+    /// The current provider notice for this login on this worker. Null on a shared worker for
+    /// a member who is not an owner or admin, who manages none of its logins.
+    pub notice: Option<Notice>,
     /// The notice version last acknowledged for this login; null until someone does.
     pub acknowledged_version: Option<i32>,
     /// Who acknowledged it.
@@ -221,11 +223,11 @@ async fn views(tenant: &mut Tenant, rows: Vec<LoginRow>) -> Result<Vec<WorkerLog
                 verified_at: timestamp(row.verified_at),
                 official_client: accounts::official(harness, &row.provider),
                 blocked: accounts::blocked(&row, ack.map(|(version, _)| version), setting)?,
-                notice: accounts::notice(
+                notice: Some(accounts::notice(
                     harness,
                     &row.provider,
                     shared.get(&row.worker_id).copied().unwrap_or(false),
-                ),
+                )),
                 acknowledged_version: ack.map(|(version, _)| version),
                 acknowledged_by_member_id: ack.map(|(_, member)| MemberId::from_uuid(member)),
                 limited_until: timestamp(
@@ -279,11 +281,11 @@ async fn unused_views(tenant: &mut Tenant, rows: Vec<LoginStateRow>) -> Result<V
                 } else {
                     Blocked::NeedsAcknowledgement
                 }),
-                notice: accounts::notice(
+                notice: Some(accounts::notice(
                     harness,
                     &row.provider,
                     shared.get(&row.worker_id).copied().unwrap_or(false),
-                ),
+                )),
                 provider: row.provider,
                 acknowledged_version: None,
                 acknowledged_by_member_id: None,
@@ -314,6 +316,55 @@ async fn listing(tenant: &mut Tenant, worker_id: Option<Uuid>) -> Result<Vec<Wor
         ))
     });
     Ok(items)
+}
+
+/// Whether the caller reads every credential of the organization: owners and admins do, and a
+/// team as far as the member it acts for does.
+pub(crate) fn sees_credentials(cx: &Cx) -> bool {
+    matches!(cx.principal().role(), Role::Owner | Role::Admin)
+}
+
+/// The logins of one worker, or of every worker, that the caller may read: every login for an
+/// owner or admin; for any other member, the logins of the workers they own, and those of the
+/// organization's shared workers without the notice. Another member's personal worker lists
+/// nothing.
+pub(crate) async fn readable_logins(
+    cx: &mut Cx,
+    worker_id: Option<Uuid>,
+) -> Result<Vec<WorkerLogin>> {
+    let every = sees_credentials(cx);
+    let me = cx.principal().member_id().uuid();
+    let tenant = cx.tenant();
+    let items = listing(tenant, worker_id).await?;
+    if every {
+        return Ok(items);
+    }
+    let mut owners: BTreeMap<Uuid, Option<Option<Uuid>>> = BTreeMap::new();
+    let mut readable = Vec::with_capacity(items.len());
+    for mut login in items {
+        let worker = login.worker_id.uuid();
+        let owner = match owners.get(&worker) {
+            Some(owner) => *owner,
+            None => {
+                let owner = tenant
+                    .sign_in_worker(worker)
+                    .await
+                    .map_err(internal)?
+                    .map(|row| row.owner_member_id);
+                owners.insert(worker, owner);
+                owner
+            }
+        };
+        match owner {
+            Some(Some(owner)) if owner == me => readable.push(login),
+            Some(None) => {
+                login.notice = None;
+                readable.push(login);
+            }
+            _ => {}
+        }
+    }
+    Ok(readable)
 }
 
 /// A worker's logins as changes every member's feed shows: published when the worker reports
@@ -392,7 +443,10 @@ impl Operation for WorkerLoginList {
             notice and who acknowledged it, and until when it is at its limit. A worker has one \
             login per harness and provider; oh-my-pi lists one per provider it is signed in to, \
             of which Gremlet uses the chosen one. A run on a worker without a usable login uses \
-            the organization's key for the harness. Never returns a credential.",
+            the organization's key for the harness. Owners and admins see every login; any \
+            other member sees the logins of the workers they own and those of the \
+            organization's shared workers, the latter without the notice, and nothing of \
+            another member's personal worker. Never returns a credential.",
         http: HttpBinding::get("/v1/workers/logins"),
         capability: Capability::Accounts,
         effect: Effect::Read,
@@ -406,7 +460,7 @@ impl Operation for WorkerLoginList {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         Ok(WorkerLoginListing {
-            items: listing(cx.tenant(), input.worker_id.map(|id| id.uuid())).await?,
+            items: readable_logins(cx, input.worker_id.map(|id| id.uuid())).await?,
         })
     }
 }
@@ -671,7 +725,8 @@ impl Operation for WorkerLoginSignIn {
         if login.blocked == Some(Blocked::UnofficialClientForbidden) {
             return Ok(Decision::Deny(forbidden_reason(login.harness, &provider)));
         }
-        let version = login.notice.version;
+        let version =
+            accounts::notice(login.harness, &provider, worker.owner_member_id.is_none()).version;
         let member = cx.principal().member_id().uuid();
         let acknowledged = cx
             .tenant()

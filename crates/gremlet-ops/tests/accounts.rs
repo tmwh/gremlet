@@ -803,7 +803,15 @@ async fn owners_and_admins_set_the_organizations_key_per_harness_and_nobody_read
     assert_eq!(first["created_by_member_id"], json!(member_of(&admin)));
     let second = ok(&test, owner, "organization_key.set", set("sk-test-second")).await;
     assert_ne!(second["id"], first["id"]);
-    let listed = ok(&test, &plain, "organization_key.list", json!({})).await;
+    refused(
+        &test,
+        &plain,
+        "organization_key.list",
+        json!({}),
+        ErrorCode::Forbidden,
+    )
+    .await;
+    let listed = ok(&test, &admin, "organization_key.list", json!({})).await;
     assert_eq!(
         listed["items"].as_array().expect("items").len(),
         1,
@@ -1491,5 +1499,149 @@ async fn us_07_choosing_a_login_never_fails_on_the_server() {
             >= 2,
         "a choice of the chosen login is audited as such"
     );
+    test.drop().await;
+}
+
+/// The credentials rule for reads: owners and admins list every worker's logins and the
+/// organization's keys; any other member lists the logins of the workers they own and, without
+/// the notice, those of the shared workers, nothing of another member's personal worker, and no
+/// key. The same holds through a bearer token and for a team acting for that member.
+#[tokio::test]
+async fn a_plain_member_reads_only_their_own_and_the_shared_workers_logins_and_no_key() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = &org.principal;
+    let admin = member(&test, &org, "ada", Role::Admin).await;
+    let mia = member(&test, &org, "mia", Role::Member).await;
+    let bo = member(&test, &org, "bo", Role::Member).await;
+    let shared = shared_worker(&test, &org, "office-box").await;
+    let mias = personal_worker(&test, &mia, "MXAW2345").await;
+    let bos = personal_worker(&test, &bo, "BXWK2345").await;
+    acknowledged(&test, owner, shared, "codex", None).await;
+    acknowledged(&test, &mia, mias, "codex", None).await;
+    acknowledged(&test, &bo, bos, "codex", None).await;
+    report(
+        &test,
+        bos,
+        vec![state(Harness::ClaudeCode, PresenceState::SignedIn)],
+    )
+    .await;
+    ok(
+        &test,
+        owner,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+
+    let every = |principal: &Principal| {
+        let (test, principal) = (&test, principal.clone());
+        async move {
+            ok(test, &principal, "worker_login.list", json!({})).await["items"]
+                .as_array()
+                .expect("items")
+                .clone()
+        }
+    };
+    let on = |logins: &[Value], worker: WorkerId| -> Vec<Value> {
+        logins
+            .iter()
+            .filter(|login| login["worker_id"] == json!(worker))
+            .cloned()
+            .collect()
+    };
+    for manager in [owner, &admin] {
+        let logins = every(manager).await;
+        for worker in [shared, mias, bos] {
+            assert!(!on(&logins, worker).is_empty(), "{worker}: {logins:?}");
+        }
+        assert_eq!(on(&logins, bos).len(), 2, "the reported login too");
+        assert!(logins.iter().all(|login| login["notice"].is_object()));
+        let keys = ok(&test, manager, "organization_key.list", json!({})).await;
+        assert_eq!(keys["items"].as_array().expect("items").len(), 1);
+    }
+
+    let logins = every(&mia).await;
+    assert!(
+        on(&logins, bos).is_empty(),
+        "another member's personal worker: {logins:?}"
+    );
+    assert_eq!(on(&logins, mias).len(), 1);
+    assert!(on(&logins, mias)[0]["notice"].is_object());
+    assert_eq!(on(&logins, shared).len(), 1);
+    let login = &on(&logins, shared)[0];
+    assert!(
+        login["notice"].is_null(),
+        "no notice on a shared worker: {login}"
+    );
+    assert_eq!(login["harness"], "codex");
+    assert_eq!(login["state"], "signed_out");
+    assert!(login["limits"].is_array());
+    assert_eq!(logins.len(), 2);
+    assert!(self::logins(&test, &mia, bos).await.is_empty());
+    refused(
+        &test,
+        &mia,
+        "organization_key.list",
+        json!({}),
+        ErrorCode::Forbidden,
+    )
+    .await;
+
+    let Principal::Member { user_id, .. } = mia else {
+        unreachable!("mia is a member");
+    };
+    let session = gremlet_ops::new_session_token();
+    test.database()
+        .system()
+        .create_session(
+            Uuid::now_v7(),
+            user_id.uuid(),
+            &session.hash,
+            "cli",
+            time::OffsetDateTime::now_utc() + time::Duration::days(1),
+        )
+        .await
+        .expect("a session");
+    let bearer = test
+        .platform
+        .authenticate(&session.token, org.id)
+        .await
+        .expect("mia's token");
+    assert_eq!(every(&bearer).await, logins);
+    refused(
+        &test,
+        &bearer,
+        "organization_key.list",
+        json!({}),
+        ErrorCode::Forbidden,
+    )
+    .await;
+
+    let team = Principal::Team(Box::new(TeamCaller {
+        org_id: org.id,
+        team_id: TeamId::new(),
+        agent_id: AgentId::new(),
+        agent: "lead".to_owned(),
+        lead: true,
+        extra_tools: Vec::new(),
+        run_id: RunId::new(),
+        attempt: 1,
+        issue_id: IssueId::new(),
+        member_id: member_of(&mia),
+        role: Role::Member,
+    }));
+    for name in [
+        "worker_login.list",
+        "organization_key.list",
+        "usage.summary",
+    ] {
+        let error = call(&test, &team, name, json!({}))
+            .await
+            .expect_err("no team tool reads credentials");
+        assert_eq!(error.code, ErrorCode::Forbidden, "{name}: {error}");
+    }
     test.drop().await;
 }

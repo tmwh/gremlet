@@ -254,43 +254,47 @@ test("US-07 shows each harness's login on a personal worker and lets its owner s
     created_at: timestamp,
   };
   let signedOut: unknown;
-  await openPage(`/workers/${worker.id}`, async ({ pathname }, request) => {
-    switch (pathname) {
-      case "/v1/workers":
-        return Response.json({
-          items: [
-            {
-              ...worker,
-              harnesses: [
-                { harness: "claude_code", versions: ["2.1.0"] },
-                { harness: "codex", versions: ["0.9.0"] },
-                { harness: "oh_my_pi", versions: [] },
-              ],
-            },
-          ],
-        });
-      case "/v1/projects":
-        return Response.json({ items: [] });
-      case "/v1/workers/logins":
-        expect(new URL(request.url).searchParams.get("worker_id")).toBe(worker.id);
-        return Response.json({ items: signedOut ? [] : [login] });
-      case "/v1/organization/keys":
-        return Response.json({
-          items: [
-            { id: "okey_codex", harness: "codex", provider: "openai", created_at: timestamp },
-          ],
-        });
-      case "/v1/workers/logins/sign-out":
-        signedOut = await request.json();
-        return Response.json({
-          login,
-          left_on_worker:
-            "Gremlet stops using this login; it stays on the machine and usable outside Gremlet.",
-        });
-      default:
-        throw new Error(`Unexpected request: ${pathname}`);
-    }
-  });
+  await openPage(
+    `/workers/${worker.id}`,
+    async ({ pathname }, request) => {
+      switch (pathname) {
+        case "/v1/workers":
+          return Response.json({
+            items: [
+              {
+                ...worker,
+                harnesses: [
+                  { harness: "claude_code", versions: ["2.1.0"] },
+                  { harness: "codex", versions: ["0.9.0"] },
+                  { harness: "oh_my_pi", versions: [] },
+                ],
+              },
+            ],
+          });
+        case "/v1/projects":
+          return Response.json({ items: [] });
+        case "/v1/workers/logins":
+          expect(new URL(request.url).searchParams.get("worker_id")).toBe(worker.id);
+          return Response.json({ items: signedOut ? [] : [login] });
+        case "/v1/organization/keys":
+          return Response.json({
+            items: [
+              { id: "okey_codex", harness: "codex", provider: "openai", created_at: timestamp },
+            ],
+          });
+        case "/v1/workers/logins/sign-out":
+          signedOut = await request.json();
+          return Response.json({
+            login,
+            left_on_worker:
+              "Gremlet stops using this login; it stays on the machine and usable outside Gremlet.",
+          });
+        default:
+          throw new Error(`Unexpected request: ${pathname}`);
+      }
+    },
+    "owner",
+  );
 
   const harnesses = await screen.findByRole("list", { name: "Harnesses" });
   const claude = within(harnesses).getByRole("listitem", { name: "Claude Code" });

@@ -113,3 +113,26 @@ test("oh-my-pi has a key row per provider, and adding or removing one names its 
     }),
   );
 });
+
+test("a member who is not an owner or admin is told the keys are theirs to see and never asks for them", async () => {
+  const paths: string[] = [];
+  vi.stubGlobal("fetch", async (input: Request) => {
+    paths.push(new URL(input.url).pathname);
+    return Response.json({ items: [] });
+  });
+  render(
+    <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: {} } })}>
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiSessionContext.Provider value={{ ...session, role: "member" }}>
+          <OrganizationKeys />
+        </ApiSessionContext.Provider>
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+  expect(
+    await screen.findByText("Only owners and admins see the organization's keys."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "API keys by harness" })).toBeNull();
+  await waitFor(() => expect(paths).toContain("/v1/workers"));
+  expect(paths).not.toContain("/v1/organization/keys");
+});

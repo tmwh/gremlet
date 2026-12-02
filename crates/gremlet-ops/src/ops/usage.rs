@@ -1,8 +1,10 @@
 //! Usage and budget operations (GOV-1, GOV-2, AGT-9; architecture section 13): usage summed
 //! by any dimension the ledger records, the budgets that stop a scope when it runs out, and the
 //! organization's price table for the estimated cost. Every member may read usage, budgets,
-//! and prices; owners and admins set them. No team tool sets a budget, so a team never raises
+//! and prices, usage by account only for the logins they may list; owners and admins set them. No team tool sets a budget, so a team never raises
 //! one that applies to itself (section 9.5).
+
+use std::collections::BTreeSet;
 
 use gremlet_core::id::{
     AccountId, AgentId, BudgetId, IssueId, MemberId, ModelPriceId, OrganizationId,
@@ -21,6 +23,7 @@ use super::issue::find_row;
 use super::orchestration::visible_team;
 use super::structure::{managers_only, sees_private};
 use super::worker::MEMBERS_ONLY;
+use super::worker_login::{readable_logins, sees_credentials};
 use crate::budgets::{self, DEFAULT_THRESHOLDS};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
@@ -763,6 +766,13 @@ fn usage_key(dimension: UsageDimension, key: Option<String>) -> Option<String> {
     Some(typed.unwrap_or(key))
 }
 
+fn add(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a + b),
+        (a, b) => a.or(b),
+    }
+}
+
 pub struct UsageSummaryGet;
 
 impl Operation for UsageSummaryGet {
@@ -777,7 +787,8 @@ impl Operation for UsageSummaryGet {
             project, team, issue, member's issues, or run: tokens, run time, the reported cost, \
             and the estimate from the price table. A run that has sent no usage report has no \
             group, so its usage is unknown rather than zero; a late report is counted when it \
-            arrives.",
+            arrives. By account, a member who is not an owner or admin sees a row only for each \
+            login worker_login.list shows them, and the rest summed in one row without a key.",
         http: HttpBinding::get("/v1/usage"),
         capability: Capability::Usage,
         effect: Effect::Read,
@@ -810,22 +821,49 @@ impl Operation for UsageSummaryGet {
             .usage_sums(group_by.as_str(), &filter, limit)
             .await
             .map_err(internal)?;
-        Ok(UsageSummary {
-            group_by,
-            items: rows
+        let mut items: Vec<UsageSum> = rows
+            .into_iter()
+            .map(|row: UsageSumRow| UsageSum {
+                key: usage_key(group_by, row.key),
+                records: row.records,
+                input_tokens: row.input_tokens,
+                cached_input_tokens: row.cached_input_tokens,
+                output_tokens: row.output_tokens,
+                duration_ms: row.duration_ms,
+                cost_reported: row.cost_reported,
+                cost_estimated: row.cost_estimated,
+                unpriced_records: row.unpriced_records,
+            })
+            .collect();
+        if group_by == UsageDimension::Account && !sees_credentials(cx) {
+            let readable: BTreeSet<String> = readable_logins(cx, None)
+                .await?
                 .into_iter()
-                .map(|row: UsageSumRow| UsageSum {
-                    key: usage_key(group_by, row.key),
-                    records: row.records,
-                    input_tokens: row.input_tokens,
-                    cached_input_tokens: row.cached_input_tokens,
-                    output_tokens: row.output_tokens,
-                    duration_ms: row.duration_ms,
-                    cost_reported: row.cost_reported,
-                    cost_estimated: row.cost_estimated,
-                    unpriced_records: row.unpriced_records,
-                })
-                .collect(),
-        })
+                .map(|login| login.id.to_string())
+                .collect();
+            let (mut named, rest): (Vec<UsageSum>, Vec<UsageSum>) = items
+                .into_iter()
+                .partition(|sum| sum.key.as_ref().is_some_and(|key| readable.contains(key)));
+            if let Some(rest) = rest.into_iter().reduce(|total, sum| UsageSum {
+                key: None,
+                records: total.records + sum.records,
+                input_tokens: total.input_tokens + sum.input_tokens,
+                cached_input_tokens: total.cached_input_tokens + sum.cached_input_tokens,
+                output_tokens: total.output_tokens + sum.output_tokens,
+                duration_ms: total.duration_ms + sum.duration_ms,
+                cost_reported: add(total.cost_reported, sum.cost_reported),
+                cost_estimated: add(total.cost_estimated, sum.cost_estimated),
+                unpriced_records: total.unpriced_records + sum.unpriced_records,
+            }) {
+                named.push(UsageSum { key: None, ..rest });
+                named.sort_by_key(|sum| {
+                    std::cmp::Reverse(
+                        sum.input_tokens + sum.cached_input_tokens + sum.output_tokens,
+                    )
+                });
+            }
+            items = named;
+        }
+        Ok(UsageSummary { group_by, items })
     }
 }

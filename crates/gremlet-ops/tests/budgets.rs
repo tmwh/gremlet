@@ -8,7 +8,7 @@
 
 use std::time::SystemTime;
 
-use gremlet_core::id::{BudgetId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::id::{AccountId, BudgetId, MemberId, RunId, UserId, WorkerId};
 use gremlet_core::model::{Harness, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
@@ -961,4 +961,160 @@ async fn us_24_3_unknown_usage_holds_nothing_and_a_late_report_is_counted_once()
         1,
         "work resumes at once, whatever any report's state"
     );
+}
+
+/// The codex login of `worker`, its notice acknowledged by `who`.
+async fn codex_login(w: &World, who: &Principal, worker: WorkerId) -> AccountId {
+    let login = json!({ "worker_id": worker, "harness": "codex" });
+    let notice = w
+        .platform()
+        .call(who.clone(), Via::Api, "worker_login.notice", login.clone())
+        .await
+        .unwrap();
+    let mut acknowledge = login;
+    acknowledge["notice_version"] = notice["version"].clone();
+    let login = w
+        .platform()
+        .call(
+            who.clone(),
+            Via::Api,
+            "worker_login.acknowledge",
+            acknowledge,
+        )
+        .await
+        .unwrap();
+    login["id"].as_str().unwrap().parse().unwrap()
+}
+
+/// A personal worker of `who`, paired with `code` (eight letters and digits).
+async fn personal_worker(w: &World, who: &Principal, code: &str) -> WorkerId {
+    w.test
+        .open_worker_pairing(code, &format!("{code}-laptop"))
+        .await;
+    let worker = w
+        .platform()
+        .call(
+            who.clone(),
+            Via::Api,
+            "worker_pairing.confirm",
+            json!({ "code": format!("{}-{}", &code[..4], &code[4..]), "owner": "me" }),
+        )
+        .await
+        .unwrap();
+    worker["id"].as_str().unwrap().parse().unwrap()
+}
+
+/// By account, a member who is not an owner or admin sees a row for each login they may list,
+/// their own workers' and the shared workers', and everything else summed in one row without a
+/// key, so the totals still add up; owners and admins see every login and the organization's
+/// key.
+#[tokio::test]
+async fn usage_by_account_names_only_the_logins_a_member_may_list() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+    w.usage(
+        &worker,
+        run,
+        1,
+        1,
+        json!({ "model": "gpt-test", "input_tokens": 1000, "output_tokens": 10 }),
+    )
+    .await;
+    let admin = w.member("ada", Role::Admin).await;
+    let mia = w.member("mia", Role::Member).await;
+    let bo = w.member("bo", Role::Member).await;
+    let shared = codex_login(&w, &w.org.principal, worker.id).await;
+    let mias_worker = personal_worker(&w, &mia, "MXAW2345").await;
+    let mias = codex_login(&w, &mia, mias_worker).await;
+    let bos_worker = personal_worker(&w, &bo, "BXWK2345").await;
+    let bos = codex_login(&w, &bo, bos_worker).await;
+    for (seq, account, tokens) in [(2_i64, shared, 300_i64), (3, mias, 200), (4, bos, 100)] {
+        sqlx::query(
+            "INSERT INTO usage_record (id, org_id, run_id, attempt, seq, issue_id, team_id,
+                project_id, member_id, account_id, harness, provider, model, input_tokens,
+                price_source, occurred_at)
+            SELECT $1, org_id, run_id, attempt, $2, issue_id, team_id, project_id, member_id,
+                $3, harness, provider, model, $4, 'unknown', occurred_at
+            FROM usage_record WHERE run_id = $5 AND seq = 1",
+        )
+        .bind(Uuid::now_v7())
+        .bind(seq)
+        .bind(account.uuid())
+        .bind(tokens)
+        .bind(run.uuid())
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    }
+
+    let by_account = |who: &Principal| {
+        let (w, who) = (&w, who.clone());
+        async move {
+            w.platform()
+                .call(
+                    who,
+                    Via::Api,
+                    "usage.summary",
+                    json!({ "group_by": "account" }),
+                )
+                .await
+                .unwrap()["items"]
+                .as_array()
+                .unwrap()
+                .clone()
+        }
+    };
+    let sum = |rows: &[Value], field: &str| -> i64 {
+        rows.iter().map(|row| row[field].as_i64().unwrap()).sum()
+    };
+    let everything = by_account(&w.org.principal).await;
+    assert_eq!(sum(&everything, "input_tokens"), 1600);
+    for manager in [&w.org.principal, &admin] {
+        let rows = by_account(manager).await;
+        let keys: Vec<&str> = rows
+            .iter()
+            .map(|row| row["key"].as_str().unwrap())
+            .collect();
+        assert_eq!(rows.len(), 4, "{rows:?}");
+        assert!(
+            keys[0].starts_with("okey_"),
+            "the key's row is the largest: {keys:?}"
+        );
+        for account in [shared, mias, bos] {
+            assert!(
+                keys.contains(&account.to_string().as_str()),
+                "{account}: {keys:?}"
+            );
+        }
+    }
+
+    let rows = by_account(&mia).await;
+    let keys: Vec<Value> = rows.iter().map(|row| row["key"].clone()).collect();
+    assert_eq!(
+        keys,
+        [Value::Null, json!(shared), json!(mias)],
+        "the rest first, as the largest: {rows:?}"
+    );
+    assert_eq!(rows[0]["input_tokens"], 1100, "the key's 1000 and bo's 100");
+    assert_eq!(rows[0]["output_tokens"], 10);
+    for field in [
+        "records",
+        "input_tokens",
+        "cached_input_tokens",
+        "output_tokens",
+    ] {
+        assert_eq!(
+            sum(&rows, field),
+            sum(&everything, field),
+            "{field} adds up"
+        );
+    }
+    assert!(!Value::Array(rows).to_string().contains("okey_"));
 }

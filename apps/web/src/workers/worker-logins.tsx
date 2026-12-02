@@ -143,9 +143,9 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     const key = orgKey(harness);
     return key
       ? t`Not signed in · runs use the organization's ${key.provider} API key`
-      : keys.isError
-        ? t`Not signed in`
-        : t`Not signed in · nothing can run`;
+      : keys.isSuccess
+        ? t`Not signed in · nothing can run`
+        : t`Not signed in`;
   }
 
   function explain(harness: Harness, login?: WorkerLogin) {

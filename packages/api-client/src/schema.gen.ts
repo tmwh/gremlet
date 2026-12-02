@@ -1509,7 +1509,7 @@ export interface paths {
         };
         /**
          * List the organization's harness keys
-         * @description Lists the organization's API keys: for each, its harness, provider, who set it, and when. A run on a worker without a usable login for its harness uses the key of its harness for the provider of its lead's model. The key itself is never returned.
+         * @description Lists the organization's API keys: for each, its harness, provider, who set it, and when. A run on a worker without a usable login for its harness uses the key of its harness for the provider of its lead's model. Only owners and admins list them. The key itself is never returned.
          */
         get: operations["organization_key_list"];
         put?: never;
@@ -2745,7 +2745,7 @@ export interface paths {
         };
         /**
          * Sum usage
-         * @description Sums the usage ledger by organization, project, team, issue, run, agent, member, account, provider, or model, over a time range and optionally within one project, team, issue, member's issues, or run: tokens, run time, the reported cost, and the estimate from the price table. A run that has sent no usage report has no group, so its usage is unknown rather than zero; a late report is counted when it arrives.
+         * @description Sums the usage ledger by organization, project, team, issue, run, agent, member, account, provider, or model, over a time range and optionally within one project, team, issue, member's issues, or run: tokens, run time, the reported cost, and the estimate from the price table. A run that has sent no usage report has no group, so its usage is unknown rather than zero; a late report is counted when it arrives. By account, a member who is not an owner or admin sees a row only for each login worker_login.list shows them, and the rest summed in one row without a key.
          */
         get: operations["usage_summary"];
         put?: never;
@@ -2849,7 +2849,7 @@ export interface paths {
         };
         /**
          * List workers' harness logins
-         * @description Lists the harness logins of one worker, or of every worker: each one's harness and provider, whether it is signed in as the worker last reported, whether it is the one Gremlet uses, whether and why it is blocked, its current provider notice and who acknowledged it, and until when it is at its limit. A worker has one login per harness and provider; oh-my-pi lists one per provider it is signed in to, of which Gremlet uses the chosen one. A run on a worker without a usable login uses the organization's key for the harness. Never returns a credential.
+         * @description Lists the harness logins of one worker, or of every worker: each one's harness and provider, whether it is signed in as the worker last reported, whether it is the one Gremlet uses, whether and why it is blocked, its current provider notice and who acknowledged it, and until when it is at its limit. A worker has one login per harness and provider; oh-my-pi lists one per provider it is signed in to, of which Gremlet uses the chosen one. A run on a worker without a usable login uses the organization's key for the harness. Owners and admins see every login; any other member sees the logins of the workers they own and those of the organization's shared workers, the latter without the notice, and nothing of another member's personal worker. Never returns a credential.
          */
         get: operations["worker_login_list"];
         put?: never;
@@ -9404,8 +9404,11 @@ export interface components {
             limited_until?: string | null;
             /** @description The limit windows observed on it. */
             limits: components["schemas"]["AccountLimit"][];
-            /** @description The current provider notice for this login on this worker. */
-            notice: components["schemas"]["Notice"];
+            /**
+             * @description The current provider notice for this login on this worker. Null on a shared worker for
+             *     a member who is not an owner or admin, who manages none of its logins.
+             */
+            notice?: components["schemas"]["Notice"] | null;
             /**
              * @description Whether the harness is the provider's official client. False for every oh-my-pi
              *     login, whose notice is a risk warning.

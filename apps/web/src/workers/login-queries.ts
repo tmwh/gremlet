@@ -104,7 +104,8 @@ export function useOrganizationKeys(enabled = true) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("organization-keys"),
-    enabled: Boolean(company.scope) && enabled,
+    enabled:
+      Boolean(company.scope) && enabled && (company.role === "owner" || company.role === "admin"),
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
