@@ -63,7 +63,13 @@ test("smoke/US-06.1 enrolls a CLI worker from the browser's token and selected p
 
   const worker = platform.worker("browser-enrollment");
   await worker.enroll(token);
-  expect(await worker.cli("doctor")).toMatch(/^ok\s+authentication\s+/m);
+  // Nothing signs but the running worker, so with none running the doctor
+  // reports the platform's verdict from that worker and skips it here.
+  const report = await worker.cli("doctor");
+  expect(report).toMatch(
+    /^skip\s+authentication\s+not checked: no worker is running; only the running worker signs with its key/m,
+  );
+  expect(report).not.toMatch(/^(fail|warn)\s+/m);
   const { items } = await api("/v1/workers");
   expect(items).toHaveLength(1);
   const [registered] = items;

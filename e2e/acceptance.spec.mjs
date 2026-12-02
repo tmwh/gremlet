@@ -262,7 +262,13 @@ acceptance(
     });
     const worker = platform.worker("enrolled");
     await worker.enroll(token);
-    expect(await worker.cli("doctor")).toMatch(/^ok\s+authentication\s+/m);
+    // Nothing signs but the running worker, so with none running the doctor
+    // reports the platform's verdict from that worker and skips it here.
+    const report = await worker.cli("doctor");
+    expect(report).toMatch(
+      /^skip\s+authentication\s+not checked: no worker is running; only the running worker signs with its key/m,
+    );
+    expect(report).not.toMatch(/^(fail|warn)\s+/m);
     if (process.platform === "linux") {
       expect(await worker.cli("doctor", "--runtime", "container")).toMatch(
         /^ok\s+runtime\s+attempts run in containers/m,
