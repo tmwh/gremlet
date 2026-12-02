@@ -213,6 +213,13 @@ impl Tenant {
         self.tx.commit().await
     }
 
+    /// Ends this transaction without its changes and audit events, releasing its row locks
+    /// before it returns. Dropping a transaction only queues the rollback, which the pool
+    /// sends later, so until then another transaction's SKIP LOCKED passes over those rows.
+    pub async fn rollback(self) -> Result<(), Error> {
+        self.tx.rollback().await
+    }
+
     /// Marks a point this transaction can go back to, keeping the row locks taken before it.
     /// The name is fixed, so a second savepoint replaces the first for `roll_back_to` and the
     /// audit events it keeps: there is one caller, the runner of approved calls.

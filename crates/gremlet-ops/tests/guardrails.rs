@@ -768,6 +768,52 @@ async fn us_17_3_a_guarded_call_runs_once_unchanged_after_approval_and_never_oth
     w.test.drop().await;
 }
 
+/// US-17.3: a decision refused on an approval it had locked ends its transaction before it
+/// answers, so the sweep that runs next finds the approval and expires it, never skipping it
+/// as still locked.
+#[tokio::test]
+async fn us_17_3_a_refused_decision_leaves_nothing_locked_for_the_sweep() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let (first, _) = two_waiting_calls(&w).await;
+    let id = first
+        .parse::<gremlet_core::id::ApprovalId>()
+        .unwrap()
+        .uuid();
+    sqlx::query("UPDATE approval SET expires_at = now() - interval '1 second' WHERE id = $1")
+        .bind(id)
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    let mut probe = w.test.database().pool().acquire().await.unwrap();
+    for _ in 0..50 {
+        let (code, _) = refused(
+            w.call(
+                &w.org.principal,
+                "approval.decide",
+                json!({ "id": first, "decision": "approve" }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::Conflict);
+        let free: Option<uuid::Uuid> =
+            sqlx::query_scalar("SELECT id FROM approval WHERE id = $1 FOR UPDATE SKIP LOCKED")
+                .bind(id)
+                .fetch_optional(&mut *probe)
+                .await
+                .unwrap();
+        assert_eq!(
+            free,
+            Some(id),
+            "the refused decision still held the approval"
+        );
+    }
+    drop(probe);
+    assert_eq!(w.platform().sweep_approvals(w.org.id).await.unwrap(), 1);
+    w.test.drop().await;
+}
+
 /// Two stored calls on two issues of one team, both waiting for a decision after their runs
 /// ended: (first, second) approval ids.
 async fn two_waiting_calls(w: &World) -> (String, String) {

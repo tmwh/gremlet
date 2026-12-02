@@ -528,9 +528,9 @@ impl Registry {
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
                 let (target, input, summary) = requested.unwrap_or((def, input, None));
-                self.guard(&mut cx, &caller, target, input, summary).await?
+                self.guard(&mut cx, &caller, target, input, summary).await
             }
-            _ => entry.run(&mut cx, input).await?,
+            _ => entry.run(&mut cx, input).await,
         };
         let Cx {
             principal,
@@ -538,6 +538,13 @@ impl Registry {
             changes,
             ..
         } = cx;
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                let _ = tenant.rollback().await;
+                return Err(error);
+            }
+        };
         let result = match outcome {
             Outcome::Denied(reason) => {
                 let event = audit_event(&principal, via, &def, None, "denied", &reason);
@@ -745,12 +752,12 @@ impl Registry {
             .await
             .map_err(internal)?;
         let Some(row) = tenant.lock_approval(id.uuid()).await.map_err(internal)? else {
-            return Ok(());
+            return tenant.rollback().await.map_err(internal);
         };
         if row.state != ApprovalState::Approved.as_str()
             || row.gate.as_deref() == Some(Gate::HarnessPermission.as_str())
         {
-            return Ok(());
+            return tenant.rollback().await.map_err(internal);
         }
         let attempt = match failed {
             Some(reason) => Attempt::Refused(tenant, reason.to_owned()),
@@ -801,12 +808,15 @@ impl Registry {
                 .await;
                 match finished {
                     Ok(true) => return tenant.commit().await.map_err(internal),
-                    Ok(false) => return Ok(()),
+                    Ok(false) => return tenant.rollback().await.map_err(internal),
                     Err(_) if outside.load(Ordering::Relaxed) => {
                         tenant.roll_back_to(savepoint).await.map_err(internal)?;
                         (tenant, REACHED_OUTSIDE.to_owned())
                     }
-                    Err(error) => return Err(error),
+                    Err(error) => {
+                        let _ = tenant.rollback().await;
+                        return Err(error);
+                    }
                 }
             }
             Attempt::Refused(tenant, reason) => (tenant, reason),
@@ -817,7 +827,7 @@ impl Registry {
             .await
             .map_err(internal)?
         {
-            return Ok(());
+            return tenant.rollback().await.map_err(internal);
         }
         tenant.commit().await.map_err(internal)?;
         let mut attempt = 1;
