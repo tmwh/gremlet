@@ -21,10 +21,10 @@ async function fillSetup(page, code) {
 }
 
 const implemented = new Set();
-function acceptance(id, title, run) {
+function acceptance(id, title, run, register = test) {
   assert(!implemented.has(id), `Duplicate test for ${id}`);
   implemented.add(id);
-  test(`${id} ${title}`, run);
+  register(`${id} ${title}`, run);
 }
 
 // A worker in `pool` running with the stub harness; returns its id once it is online. A shared
@@ -279,6 +279,97 @@ acceptance(
     expect(items[0]).toMatchObject({ pool: "acceptance-pool", owner_member_id: null });
     expect(await worker.cli("status")).toContain(items[0].id);
   },
+);
+
+const withGitHub = test.extend({
+  githubSeed: async ({ browserName: _browserName }, use) => {
+    await use({ repositories: [{ owner: "acme", name: "shop", branches: [{ name: "main" }] }] });
+  },
+  platformEnv: async ({ githubFake }, use) => {
+    await use((origin) => ({
+      GREMLET_PUBLIC_URL: origin,
+      GREMLET_GITHUB_URL: githubFake.url,
+      GREMLET_GITHUB_API_URL: githubFake.url,
+    }));
+  },
+});
+
+acceptance(
+  "US-08.1",
+  "adds a project with a repository through the GitHub App, setting its prefix and pool, and a project without one still has a Drive",
+  async ({ page, platform }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    await signIn(page, platform);
+    await page.getByRole("link", { name: "Settings" }).first().click();
+    await page
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("link", { name: "GitHub" })
+      .click();
+    const github = page.getByRole("region", { name: "GitHub", exact: true });
+    await github.getByLabel("GitHub organization that owns the App").fill("acme");
+    await github.getByRole("button", { name: "Create the GitHub App" }).click();
+    await expect(github.getByRole("status")).toHaveText(
+      "The GitHub App was created. Install it on the repositories your teams work on.",
+    );
+    await github.getByRole("button", { name: "Install on GitHub" }).click();
+    await expect(github.getByRole("status")).toHaveText(
+      "The installation is connected to this organization.",
+    );
+
+    const { items: installations } = await api("/v1/github/installations");
+    expect(installations).toMatchObject([{ account_login: "acme" }]);
+    const { items: listed } = await api(
+      `/v1/github/installations/repositories?installation_id=${installations[0].id}`,
+    );
+    expect(listed.map((repository) => repository.full_name)).toEqual(["acme/app", "acme/shop"]);
+    const shop = listed.find((repository) => repository.full_name === "acme/shop");
+
+    await page.goto(`${platform.origin}/projects`);
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: "Add a project", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a project", exact: true });
+    await dialog.getByLabel("Project name", { exact: true }).fill("Atlas");
+    await dialog.getByLabel("Issue key prefix", { exact: true }).fill("GRM");
+    await dialog.getByLabel("Default worker pool", { exact: true }).fill("mac-workers");
+    await dialog.getByLabel("GitHub account", { exact: true }).selectOption(installations[0].id);
+    await dialog
+      .getByLabel("Repository", { exact: true })
+      .selectOption(String(shop.github_repository_id));
+    await dialog.getByRole("button", { name: "Create project", exact: true }).click();
+    await dialog.getByRole("button", { name: "Not now", exact: true }).click();
+    await dialog.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    const atlas = (await api("/v1/projects")).items.find((project) => project.name === "Atlas");
+    expect(atlas).toMatchObject({ key: "GRM", default_pool: "mac-workers" });
+    expect(atlas.repositories).toHaveLength(1);
+    const [bound] = atlas.repositories;
+    expect(bound).toMatchObject({ provider: "github", default_branch: "main" });
+    expect(bound.remote_url).toBe(shop.remote_url);
+    expect(bound.github_repository_id).toBe(shop.github_repository_id);
+
+    await page.goto(`${platform.origin}/projects`);
+    await main.getByRole("button", { name: "Add a project", exact: true }).click();
+    const second = page.getByRole("dialog", { name: "Add a project", exact: true });
+    await second.getByLabel("Project name", { exact: true }).fill("Editorial");
+    await second.getByLabel("Issue key prefix", { exact: true }).fill("EDIT");
+    await second.getByRole("button", { name: "Create project", exact: true }).click();
+    await second.getByRole("button", { name: "Not now", exact: true }).click();
+    await second.getByRole("button", { name: "Skip", exact: true }).click();
+    await expect(second).toBeHidden();
+    const editorial = (await api("/v1/projects")).items.find(
+      (project) => project.name === "Editorial",
+    );
+    expect(editorial).toMatchObject({ key: "EDIT", repositories: [] });
+    await expect(main.getByText("No repository", { exact: true })).toBeVisible();
+
+    await page.goto(`${platform.origin}/drive/`);
+    await page.locator('[data-drive-pick="project"]').filter({ hasText: "Editorial" }).click();
+    await expect(page).toHaveURL(new RegExp(`/drive/project/${editorial.id}`));
+    await expect(page.locator("[data-drive-empty]")).toBeVisible();
+  },
+  withGitHub,
 );
 
 acceptance(

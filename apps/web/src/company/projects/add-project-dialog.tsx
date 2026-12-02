@@ -16,6 +16,7 @@ import { Plus } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { type Project, useCreateProject } from "../queries";
 import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
+import { useGitHubInstallations, useInstallationRepositories } from "./github-repositories";
 import { ProjectSetupStep } from "./project-setup-step";
 
 // Adding a project in three steps: the project itself; who works on it, where a person who may
@@ -28,11 +29,18 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
   const submitting = useRef(false);
   const [open, setOpen] = useState(false);
   const [remote, setRemote] = useState("");
+  const [installation, setInstallation] = useState("");
+  const [githubRepository, setGitHubRepository] = useState<number | undefined>();
   const [failed, setFailed] = useState(false);
   const [created, setCreated] = useState<Project | null>(null);
   const [hiring, setHiring] = useState(false);
   const [step, setStep] = useState<"staffing" | "setup">("staffing");
   const canHire = useCanAddTeam();
+  const installations = useGitHubInstallations(open);
+  const repositories = useInstallationRepositories(installation || undefined);
+  const chosen = repositories.data?.find(
+    (entry) => entry.github_repository_id === githubRepository,
+  );
   const createProject = useCreateProject();
   const pending = createProject.isPending;
 
@@ -54,7 +62,7 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
       .trim()
       .toUpperCase();
     const defaultPool = String(form.get("default-pool") ?? "").trim();
-    const remoteUrl = remote.trim();
+    const remoteUrl = chosen?.remote_url ?? remote.trim();
     const branch = String(form.get("branch") ?? "").trim();
     submitting.current = true;
     setFailed(false);
@@ -64,11 +72,20 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
         name,
         key: key || null,
         default_pool: defaultPool || null,
-        repository: remoteUrl
-          ? { provider: "git", remote_url: remoteUrl, default_branch: branch || undefined }
-          : null,
+        repository: chosen
+          ? {
+              provider: "github",
+              remote_url: chosen.remote_url,
+              github_repository_id: chosen.github_repository_id,
+              default_branch: branch || chosen.default_branch,
+            }
+          : remoteUrl
+            ? { provider: "git", remote_url: remoteUrl, default_branch: branch || undefined }
+            : null,
       });
       setRemote("");
+      setInstallation("");
+      setGitHubRepository(undefined);
       if (canHire) setCreated(project);
       else finish(project);
     } catch {
@@ -91,6 +108,8 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
           setOpen(next);
           if (!next) {
             setRemote("");
+            setInstallation("");
+            setGitHubRepository(undefined);
             setFailed(false);
           }
         }}
@@ -205,6 +224,63 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
                     </p>
                   </div>
                 </div>
+                {(installations.data?.length ?? 0) > 0 && (
+                  <div className="space-y-2 rounded-lg border border-border p-3">
+                    <Label htmlFor={`${id}-installation`}>
+                      <Trans>GitHub repository</Trans>
+                    </Label>
+                    <select
+                      id={`${id}-installation`}
+                      aria-label={t`GitHub account`}
+                      value={installation}
+                      onChange={(event) => {
+                        setInstallation(event.target.value);
+                        setGitHubRepository(undefined);
+                      }}
+                      className="min-h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                    >
+                      <option value="">{t`No GitHub repository`}</option>
+                      {installations.data?.map((entry) => (
+                        <option key={entry.id} value={entry.id}>
+                          {entry.account_login}
+                        </option>
+                      ))}
+                    </select>
+                    {installation && (
+                      <select
+                        aria-label={t`Repository`}
+                        value={githubRepository ?? ""}
+                        onChange={(event) =>
+                          setGitHubRepository(
+                            event.target.value ? Number(event.target.value) : undefined,
+                          )
+                        }
+                        className="min-h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                      >
+                        <option value="">
+                          {repositories.isPending ? t`Reading the repositories…` : t`One of them`}
+                        </option>
+                        {repositories.data?.map((entry) => (
+                          <option
+                            key={entry.github_repository_id}
+                            value={entry.github_repository_id}
+                          >
+                            {entry.full_name}
+                            {entry.private ? t` (private)` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {repositories.isError && (
+                      <p role="alert" className="text-xs text-destructive">
+                        <Trans>
+                          Could not read the repositories the App reaches. Try again, or use a
+                          repository URL below.
+                        </Trans>
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor={`${id}-remote`}>
                     <Trans>Repository URL</Trans>
@@ -225,7 +301,7 @@ export function AddProjectDialog({ onCreated }: { onCreated: (project: Project) 
                     </Trans>
                   </p>
                 </div>
-                {remote.trim() && (
+                {(remote.trim() || chosen) && (
                   <div className="space-y-2">
                     <Label htmlFor={`${id}-branch`}>
                       <Trans>Default branch</Trans>

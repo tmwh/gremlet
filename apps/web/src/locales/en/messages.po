@@ -12,6 +12,10 @@ msgstr ""
 msgid " · resets {0}"
 msgstr " · resets {0}"
 
+#: src/company/projects/add-project-dialog.tsx:269
+msgid " (private)"
+msgstr " (private)"
+
 #: src/company/projects/project-intake.tsx:259
 #: src/issue-view/assignment.ts:40
 msgid " or "
@@ -238,7 +242,7 @@ msgid "{0} is archived with its agents, and its budgets return to what they were
 msgstr "{0} is archived with its agents, and its budgets return to what they were carved from. Its issues, conversations and sessions are kept, and hiring this kind of team again brings it back with its memory."
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:128
+#: src/company/projects/add-project-dialog.tsx:147
 msgid "{0} is created. A team is hired into a project, and its issues wait until one is."
 msgstr "{0} is created. A team is hired into a project, and its issues wait until one is."
 
@@ -1006,7 +1010,7 @@ msgstr "A later one was submitted at"
 msgid "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 msgstr "A login stays where the harness keeps it on this computer and also works outside Gremlet."
 
-#: src/company/projects/add-project-dialog.tsx:135
+#: src/company/projects/add-project-dialog.tsx:154
 msgid "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 msgstr "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 
@@ -1362,8 +1366,8 @@ msgstr "Add a note for the team (optional)"
 msgid "Add a note to your choice, or answer in your own words"
 msgstr "Add a note to your choice, or answer in your own words"
 
-#: src/company/projects/add-project-dialog.tsx:100
-#: src/company/projects/add-project-dialog.tsx:109
+#: src/company/projects/add-project-dialog.tsx:119
+#: src/company/projects/add-project-dialog.tsx:128
 msgid "Add a project"
 msgstr "Add a project"
 
@@ -2229,7 +2233,7 @@ msgstr "Cached input (optional)"
 
 #: src/company/guards/run-guards.tsx:139
 #: src/company/orchestration/controls.tsx:352
-#: src/company/projects/add-project-dialog.tsx:251
+#: src/company/projects/add-project-dialog.tsx:327
 #: src/company/projects/project-context.tsx:82
 #: src/company/projects/project-intake.tsx:357
 #: src/company/staffing/staffing-dialogs.tsx:144
@@ -2949,7 +2953,7 @@ msgstr "Could not create an enrollment token. Try again."
 msgid "Could not create the issue. Try again."
 msgstr "Could not create the issue. Try again."
 
-#: src/company/projects/add-project-dialog.tsx:246
+#: src/company/projects/add-project-dialog.tsx:322
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
@@ -3244,6 +3248,10 @@ msgstr "Could not reach the instance. Try again."
 msgid "Could not read the move."
 msgstr "Could not read the move."
 
+#: src/company/projects/add-project-dialog.tsx:276
+msgid "Could not read the repositories the App reaches. Try again, or use a repository URL below."
+msgstr "Could not read the repositories the App reaches. Try again, or use a repository URL below."
+
 #: src/company/staffing/team-staffing.tsx:159
 msgid "Could not read the template."
 msgstr "Could not read the template."
@@ -3436,7 +3444,7 @@ msgstr "Create enrollment token"
 msgid "Create issue"
 msgstr "Create issue"
 
-#: src/company/projects/add-project-dialog.tsx:254
+#: src/company/projects/add-project-dialog.tsx:330
 msgid "Create project"
 msgstr "Create project"
 
@@ -3465,7 +3473,7 @@ msgstr "Created {0}"
 msgid "Creating issue…"
 msgstr "Creating issue…"
 
-#: src/company/projects/add-project-dialog.tsx:254
+#: src/company/projects/add-project-dialog.tsx:330
 msgid "Creating project…"
 msgstr "Creating project…"
 
@@ -3535,11 +3543,11 @@ msgstr "Decline"
 msgid "Default"
 msgstr "Default"
 
-#: src/company/projects/add-project-dialog.tsx:231
+#: src/company/projects/add-project-dialog.tsx:307
 msgid "Default branch"
 msgstr "Default branch"
 
-#: src/company/projects/add-project-dialog.tsx:195
+#: src/company/projects/add-project-dialog.tsx:214
 #: src/company/projects/project-page.tsx:66
 msgid "Default worker pool"
 msgstr "Default worker pool"
@@ -4268,6 +4276,10 @@ msgstr "Get what needs you on this device."
 msgid "GitHub"
 msgstr "GitHub"
 
+#: src/company/projects/add-project-dialog.tsx:234
+msgid "GitHub account"
+msgstr "GitHub account"
+
 #: src/github/github-settings.tsx:21
 msgid "GitHub did not say which installation it made. Install the App again."
 msgstr "GitHub did not say which installation it made. Install the App again."
@@ -4279,6 +4291,10 @@ msgstr "GitHub organization that owns the App"
 #: src/github/github-settings.tsx:23
 msgid "GitHub refused a step of the setup. Start again; the instance's log says why."
 msgstr "GitHub refused a step of the setup. Start again; the instance's log says why."
+
+#: src/company/projects/add-project-dialog.tsx:230
+msgid "GitHub repository"
+msgstr "GitHub repository"
 
 #: src/github/github-settings.tsx:24
 msgid "GitHub setup did not finish. Start again; the instance's log says why."
@@ -4490,7 +4506,7 @@ msgid "Hire again"
 msgstr "Hire again"
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:152
+#: src/company/projects/add-project-dialog.tsx:171
 msgid "Hire into {0}"
 msgstr "Hire into {0}"
 
@@ -4880,7 +4896,7 @@ msgstr "Issue context"
 msgid "Issue filters"
 msgstr "Issue filters"
 
-#: src/company/projects/add-project-dialog.tsx:175
+#: src/company/projects/add-project-dialog.tsx:194
 #: src/routes/setup.tsx:147
 msgid "Issue key prefix"
 msgstr "Issue key prefix"
@@ -5263,7 +5279,7 @@ msgstr "Leave blank for the harness's own default."
 msgid "Leave blank to generate it from the name."
 msgstr "Leave blank to generate it from the name."
 
-#: src/company/projects/add-project-dialog.tsx:204
+#: src/company/projects/add-project-dialog.tsx:223
 msgid "Leave blank to use any worker pool."
 msgstr "Leave blank to use any worker pool."
 
@@ -6036,6 +6052,10 @@ msgstr "No figure reported"
 msgid "No file at {path} in {driveName}’s Drive."
 msgstr "No file at {path} in {driveName}’s Drive."
 
+#: src/company/projects/add-project-dialog.tsx:242
+msgid "No GitHub repository"
+msgstr "No GitHub repository"
+
 #: src/company/projects/project-intake.tsx:155
 msgid "No intake team"
 msgstr "No intake team"
@@ -6329,7 +6349,7 @@ msgstr "Nobody is picked. {intakeSay}"
 msgid "Nobody is signed in to the team’s harness on its worker."
 msgstr "Nobody is signed in to the team’s harness on its worker."
 
-#: src/company/projects/add-project-dialog.tsx:144
+#: src/company/projects/add-project-dialog.tsx:163
 msgid "Nobody yet: hire later from the project's page."
 msgstr "Nobody yet: hire later from the project's page."
 
@@ -6403,7 +6423,7 @@ msgstr "Not hired"
 msgid "Not holding the team"
 msgstr "Not holding the team"
 
-#: src/company/projects/add-project-dialog.tsx:149
+#: src/company/projects/add-project-dialog.tsx:168
 #: src/inbox/push-settings.tsx:110
 msgid "Not now"
 msgstr "Not now"
@@ -6714,6 +6734,10 @@ msgstr "One issue at a time"
 msgid "One line. This is all the lead sees until it opens the entry."
 msgstr "One line. This is all the lead sees until it opens the entry."
 
+#: src/company/projects/add-project-dialog.tsx:261
+msgid "One of them"
+msgstr "One of them"
+
 #: src/issues/new-issue-dialog.tsx:153
 msgid "One sentence is enough."
 msgstr "One sentence is enough."
@@ -6726,7 +6750,7 @@ msgstr "One sentence is enough. A team starts a run on it."
 msgid "One shared checkout"
 msgstr "One shared checkout"
 
-#: src/company/projects/add-project-dialog.tsx:141
+#: src/company/projects/add-project-dialog.tsx:160
 msgid "One team, from a template or set up by hand."
 msgstr "One team, from a template or set up by hand."
 
@@ -7271,7 +7295,7 @@ msgstr "Project"
 msgid "Project default pool"
 msgstr "Project default pool"
 
-#: src/company/projects/add-project-dialog.tsx:161
+#: src/company/projects/add-project-dialog.tsx:180
 msgid "Project name"
 msgstr "Project name"
 
@@ -7506,6 +7530,10 @@ msgstr "Read when this run ends"
 msgid "Reading the file…"
 msgstr "Reading the file…"
 
+#: src/company/projects/add-project-dialog.tsx:261
+msgid "Reading the repositories…"
+msgstr "Reading the repositories…"
+
 #: src/company/projects/project-team-tree.tsx:89
 #: src/company/projects/team-tree.tsx:485
 msgid "Reads only"
@@ -7712,6 +7740,7 @@ msgstr "Repositories and disk"
 msgid "Repositories on {target}"
 msgstr "Repositories on {target}"
 
+#: src/company/projects/add-project-dialog.tsx:251
 #: src/company/teams/team-context.tsx:269
 #: src/company/templates/templates-page.tsx:303
 msgid "Repository"
@@ -7727,7 +7756,7 @@ msgstr "Repository access"
 msgid "repository access not stated"
 msgstr "repository access not stated"
 
-#: src/company/projects/add-project-dialog.tsx:210
+#: src/company/projects/add-project-dialog.tsx:286
 msgid "Repository URL"
 msgstr "Repository URL"
 
@@ -8458,7 +8487,7 @@ msgstr "Set the organization's key for {name}"
 msgid "Set threshold"
 msgstr "Set threshold"
 
-#: src/company/projects/add-project-dialog.tsx:119
+#: src/company/projects/add-project-dialog.tsx:138
 msgid "Set up a place for your teams and issues. A repository is optional."
 msgstr "Set up a place for your teams and issues. A repository is optional."
 
@@ -8793,7 +8822,7 @@ msgstr "Source"
 msgid "Specific worker"
 msgstr "Specific worker"
 
-#: src/company/projects/add-project-dialog.tsx:126
+#: src/company/projects/add-project-dialog.tsx:145
 #: src/company/staffing/team-staffing.tsx:28
 msgid "Staffing"
 msgstr "Staffing"
@@ -8815,7 +8844,7 @@ msgstr "Start it on that computer with <0>gremlet worker run</0>."
 msgid "Start with a capital letter, like OPS."
 msgstr "Start with a capital letter, like OPS."
 
-#: src/company/projects/add-project-dialog.tsx:187
+#: src/company/projects/add-project-dialog.tsx:206
 msgid "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 
@@ -8878,17 +8907,17 @@ msgstr "Steer · read after the current step"
 msgid "Steer {teamName} on {key}"
 msgstr "Steer {teamName} on {key}"
 
-#: src/company/projects/add-project-dialog.tsx:117
+#: src/company/projects/add-project-dialog.tsx:136
 msgid "Step 1 of 3: the project. A repository is optional."
 msgstr "Step 1 of 3: the project. A repository is optional."
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:115
+#: src/company/projects/add-project-dialog.tsx:134
 msgid "Step 2 of 3: who works on {0}."
 msgstr "Step 2 of 3: who works on {0}."
 
 #. placeholder {0}: created.name
-#: src/company/projects/add-project-dialog.tsx:113
+#: src/company/projects/add-project-dialog.tsx:132
 msgid "Step 3 of 3: what the teams of {0} use, now and later."
 msgstr "Step 3 of 3: what the teams of {0} use, now and later."
 
@@ -10463,7 +10492,7 @@ msgstr "Usage, notifications, accounts, and settings appear here on a phone."
 msgid "Use a member’s checkout without resetting their uncommitted work."
 msgstr "Use a member’s checkout without resetting their uncommitted work."
 
-#: src/company/projects/add-project-dialog.tsx:223
+#: src/company/projects/add-project-dialog.tsx:299
 msgid "Use a plain git remote without credentials, or leave blank for no repository."
 msgstr "Use a plain git remote without credentials, or leave blank for no repository."
 

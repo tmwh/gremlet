@@ -93,7 +93,7 @@
       "gremlet-ops::accounts owners_and_admins_set_the_organizations_key_per_harness_and_nobody_reads_it"
     ]
   },
-  { "id": "US-08.1", "tag": "stub", "waitsFor": ["WP-26", "WP-28", "WP-37"] },
+  { "id": "US-08.1", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-08.2",
     "tag": "stub",
