@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM access_grant\n            WHERE org_id = $1 AND member_id IS NOT DISTINCT FROM $2\n              AND subject_team_id IS NOT DISTINCT FROM $3\n              AND project_id IS NOT DISTINCT FROM $4 AND team_id IS NOT DISTINCT FROM $5\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "75c50173e721a3fd688b1fd70f0713d6827f3d6036fdf03f4db4d443ad61bd5f"
+}

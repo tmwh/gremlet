@@ -1,18 +1,21 @@
 {
   "cli": [
     {
-      "description": "Lets a member see a private project or team. A grant on a team counts only while the member also sees its project. Giving a grant twice changes nothing. Owners and admins only. Returns every grant on the project or team.",
+      "description": "Lets a member see a private project or team, or lets a team's runs read it. A grant on a team counts only while the member also sees its project. A grant to a team opens what it names to that team's runs and to the runs of the teams below it, and to no member on their own. Give exactly one of member_id and subject_team_id. Giving a grant twice changes nothing. Owners and admins only. Returns every grant on the project or team.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "The project or team, and the member.",
+        "description": "The project or team, and who the grant is for: a member, or a team whose runs it opens.",
         "properties": {
           "member_id": {
-            "description": "The member's identifier.",
+            "description": "The member's identifier, or null with subject_team_id.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^mem_[0-9a-f]{32}$",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "project_id": {
             "description": "The project's identifier, or null with team_id.",
@@ -20,6 +23,17 @@
               "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject_team_id": {
+            "description": "The team whose runs read what the grant names, and the runs of the teams above it, or\nnull with member_id.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
               "null"
@@ -37,19 +51,16 @@
             ]
           }
         },
-        "required": [
-          "member_id"
-        ],
         "type": "object"
       },
       "method": "post",
       "operation": "access_grant.add",
       "operationId": "access_grant_add",
       "path": "/v1/access-grants",
-      "summary": "Give a member access to a private project or team"
+      "summary": "Give a member or a team access to a private project or team"
     },
     {
-      "description": "Lists the members granted a private project or team, by name, and the members a screen should offer ticked: for a project, whoever answers for a team in it, and for a team, whoever answers for the managing team above it, each with the reason. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.",
+      "description": "Lists the members and the teams granted a private project or team, by name, and the members a screen should offer ticked: for a project, whoever answers for a team in it, and for a team, whoever answers for the managing team above it, each with the reason. A grant on a team opens what it names to that team's runs and to the runs of the teams below it, and to no member on their own. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A project or a team: exactly one of the two.",
@@ -86,18 +97,21 @@
       "summary": "List who has access to a project or team"
     },
     {
-      "description": "Removes a member's grant on a private project or team; from their next request they no longer see it unless they are an owner or an admin. Removing a grant that does not exist changes nothing. Owners and admins only. Returns every grant left on the project or team.",
+      "description": "Removes a member's or a team's grant on a private project or team; from the next request the member no longer sees it unless they are an owner or an admin, and the team's runs no longer read it. Give exactly one of member_id and subject_team_id. Removing a grant that does not exist changes nothing. Owners and admins only. Returns every grant left on the project or team.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "The project or team, and the member.",
+        "description": "The project or team, and who the grant is for: a member, or a team whose runs it opens.",
         "properties": {
           "member_id": {
-            "description": "The member's identifier.",
+            "description": "The member's identifier, or null with subject_team_id.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^mem_[0-9a-f]{32}$",
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "project_id": {
             "description": "The project's identifier, or null with team_id.",
@@ -105,6 +119,17 @@
               "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^prj_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject_team_id": {
+            "description": "The team whose runs read what the grant names, and the runs of the teams above it, or\nnull with member_id.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
               "null"
@@ -122,16 +147,13 @@
             ]
           }
         },
-        "required": [
-          "member_id"
-        ],
         "type": "object"
       },
       "method": "post",
       "operation": "access_grant.remove",
       "operationId": "access_grant_remove",
       "path": "/v1/access-grants/remove",
-      "summary": "Take a member's access to a private project or team away"
+      "summary": "Take a member's or a team's access to a private project or team away"
     },
     {
       "description": "Adds a subagent to a team's roster and returns it. The roster is translated into the harness's own subagent definitions at the team's next run. A team has one lead, created with the team. The team's configuration revision rises. Owners, admins, and teams granted teams.manage.",

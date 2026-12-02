@@ -102,6 +102,31 @@ pub struct SuggestedGrantRow {
     pub reason: String,
 }
 
+/// Who a grant is given to: a member, or a team whose runs read through it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrantSubject {
+    Member(Uuid),
+    Team(Uuid),
+}
+
+impl GrantSubject {
+    fn columns(self) -> (Option<Uuid>, Option<Uuid>) {
+        match self {
+            Self::Member(id) => (Some(id), None),
+            Self::Team(id) => (None, Some(id)),
+        }
+    }
+}
+
+/// A team a grant names as its subject.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubjectGrantRow {
+    pub team_id: Uuid,
+    pub name: String,
+    pub granted_by_member_id: Option<Uuid>,
+    pub created_at: OffsetDateTime,
+}
+
 /// A project or a team, the two things a grant opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GrantTarget {
@@ -280,7 +305,8 @@ impl Tenant {
         sqlx::query_as!(
             AccessGrantRow,
             r#"
-            SELECT g.member_id, u.name, m.role, g.granted_by_member_id, g.created_at
+            SELECT g.member_id AS "member_id!", u.name, m.role, g.granted_by_member_id,
+                g.created_at
             FROM access_grant g
             JOIN member m ON m.id = g.member_id
             JOIN app_user u ON u.id = m.user_id
@@ -347,20 +373,46 @@ impl Tenant {
         }
     }
 
-    /// Grants a member a project or a team. Returns false when they already had it.
+    /// The teams granted a project or a team, by name.
+    pub async fn list_team_access_grants(
+        &mut self,
+        target: GrantTarget,
+    ) -> Result<Vec<SubjectGrantRow>, Error> {
+        let org_id = self.org_id;
+        let (_, project_id, team_id) = target.columns();
+        sqlx::query_as!(
+            SubjectGrantRow,
+            r#"
+            SELECT g.subject_team_id AS "team_id!", t.name, g.granted_by_member_id, g.created_at
+            FROM access_grant g
+            JOIN team t ON t.id = g.subject_team_id
+            WHERE g.org_id = $1
+              AND g.project_id IS NOT DISTINCT FROM $2 AND g.team_id IS NOT DISTINCT FROM $3
+            ORDER BY lower(t.name), t.id
+            "#,
+            org_id,
+            project_id,
+            team_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Grants a member or a team a project or a team. Returns false when it already had it.
     pub async fn add_access_grant(
         &mut self,
         target: GrantTarget,
-        member_id: Uuid,
+        subject: GrantSubject,
         granted_by_member_id: Option<Uuid>,
     ) -> Result<bool, Error> {
         let org_id = self.org_id;
         let (resource_type, project_id, team_id) = target.columns();
+        let (member_id, subject_team_id) = subject.columns();
         let added = sqlx::query!(
             r#"
             INSERT INTO access_grant (id, org_id, resource_type, project_id, team_id, member_id,
-                granted_by_member_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+                subject_team_id, granted_by_member_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             ON CONFLICT DO NOTHING
             "#,
             Uuid::now_v7(),
@@ -369,6 +421,7 @@ impl Tenant {
             project_id,
             team_id,
             member_id,
+            subject_team_id,
             granted_by_member_id,
         )
         .execute(self.conn())
@@ -377,22 +430,26 @@ impl Tenant {
         Ok(added > 0)
     }
 
-    /// Takes a member's grant on a project or a team away. Returns whether they had one.
+    /// Takes a member's or a team's grant on a project or a team away. Returns whether it had
+    /// one.
     pub async fn remove_access_grant(
         &mut self,
         target: GrantTarget,
-        member_id: Uuid,
+        subject: GrantSubject,
     ) -> Result<bool, Error> {
         let org_id = self.org_id;
         let (_, project_id, team_id) = target.columns();
+        let (member_id, subject_team_id) = subject.columns();
         let removed = sqlx::query!(
             r#"
             DELETE FROM access_grant
-            WHERE org_id = $1 AND member_id = $2
-              AND project_id IS NOT DISTINCT FROM $3 AND team_id IS NOT DISTINCT FROM $4
+            WHERE org_id = $1 AND member_id IS NOT DISTINCT FROM $2
+              AND subject_team_id IS NOT DISTINCT FROM $3
+              AND project_id IS NOT DISTINCT FROM $4 AND team_id IS NOT DISTINCT FROM $5
             "#,
             org_id,
             member_id,
+            subject_team_id,
             project_id,
             team_id,
         )

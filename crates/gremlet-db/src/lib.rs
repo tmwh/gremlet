@@ -55,8 +55,8 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 pub use access::{
-    AcceptOutcome, Acceptance, AccessGrantRow, GrantTarget, Grants, InvitationPreviewRow,
-    InvitationRow, Joiner, NewInvitation,
+    AcceptOutcome, Acceptance, AccessGrantRow, GrantSubject, GrantTarget, Grants,
+    InvitationPreviewRow, InvitationRow, Joiner, NewInvitation,
 };
 pub use account::{
     AccountLimitRow, AcknowledgementRow, HarnessKeyRow, LoginRow, LoginStateRow, NewAccountLimit,

@@ -9,15 +9,15 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, DevicePoll, DriveScope, GrantTarget, NewAccountLimit, NewAcknowledgement, NewAgent,
-    NewApiToken, NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent,
-    NewCheckpoint, NewCommand, NewComment, NewDeviceRequest, NewDriveVersion, NewEnrollmentToken,
-    NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold,
-    NewInvitation, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOAuthToken,
-    NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRelocation,
-    NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild,
-    NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation,
-    ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
+    Db, DevicePoll, DriveScope, GrantSubject, GrantTarget, NewAccountLimit, NewAcknowledgement,
+    NewAgent, NewApiToken, NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget,
+    NewChangeEvent, NewCheckpoint, NewCommand, NewComment, NewDeviceRequest, NewDriveVersion,
+    NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
+    NewHarnessKey, NewHold, NewInvitation, NewIssue, NewLogin, NewManifest, NewModelPrice,
+    NewOAuthToken, NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest,
+    NewRelocation, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTemplate,
+    NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal,
+    PairingConfirmation, ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -291,7 +291,11 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .await
         .expect("team grant");
     tenant
-        .add_access_grant(GrantTarget::Project(project), org.member_id, None)
+        .add_access_grant(
+            GrantTarget::Project(project),
+            GrantSubject::Member(org.member_id),
+            None,
+        )
         .await
         .expect("access grant");
     tenant

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT g.project_id, g.team_id FROM access_grant g\n            WHERE g.org_id = (SELECT org_id FROM team WHERE id = $1)\n              AND g.subject_team_id IN (SELECT l.id FROM team_lineage($1) l)\n            ORDER BY g.project_id NULLS LAST, g.team_id NULLS LAST\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access_grant",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "access_grant",
+            "name": "team_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "d2d1e6125b2928c7740800cc62e6b0d1d2bcc8b2642301cf0858cdd44c29af06"
+}

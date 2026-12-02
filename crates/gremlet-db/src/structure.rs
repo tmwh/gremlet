@@ -649,6 +649,31 @@ impl Tenant {
                 sight.projects.push(row.project_id);
             }
         }
+        // A grant whose subject is the team, or a team above it, opens what it names to this
+        // team's runs: the same reach, which no member inherits from the team.
+        let granted = sqlx::query!(
+            r#"
+            SELECT g.project_id, g.team_id FROM access_grant g
+            WHERE g.org_id = (SELECT org_id FROM team WHERE id = $1)
+              AND g.subject_team_id IN (SELECT l.id FROM team_lineage($1) l)
+            ORDER BY g.project_id NULLS LAST, g.team_id NULLS LAST
+            "#,
+            team_id,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        for row in granted {
+            if let Some(project_id) = row.project_id
+                && !sight.projects.contains(&project_id)
+            {
+                sight.projects.push(project_id);
+            }
+            if let Some(team_id) = row.team_id
+                && !sight.teams.contains(&team_id)
+            {
+                sight.teams.push(team_id);
+            }
+        }
         Ok(sight)
     }
 

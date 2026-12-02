@@ -2143,3 +2143,132 @@ async fn tool_results_and_run_input_name_where_their_text_came_from() {
     );
     w.test.drop().await;
 }
+
+/// D58, section 10.2: a grant whose subject is a team opens what it names to that team's runs,
+/// and to the runs of the teams below it, and to no run beside it. Taking it back closes the
+/// project at once.
+#[tokio::test]
+async fn a_grant_on_a_team_opens_what_it_names_to_that_teams_runs() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let closed = w
+        .ok(
+            "project.create",
+            json!({ "name": "Closed", "key": "SHUT", "visibility": "private" }),
+        )
+        .await;
+    let hidden_team = w
+        .ok(
+            "team.create",
+            json!({ "project_id": closed["id"], "name": "Hidden", "harness": "codex",
+                "lead": { "name": "Hush" }, "parent_team_id": w.management }),
+        )
+        .await;
+    let hidden = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Closed work", "project_id": closed["id"] }),
+        )
+        .await;
+    w.ok(
+        "issue.assign",
+        json!({ "issue": hidden["id"], "team_id": hidden_team["id"] }),
+    )
+    .await;
+
+    let managing = w.run("Watching", &w.management).await;
+    let beside = w.run("Building", &w.development).await;
+    let (code_, _) = code(
+        w.tool(
+            &managing,
+            "lead",
+            "c-1",
+            "issue_get",
+            json!({ "issue": hidden["id"] }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::NotFound,
+        "a private project below the managing team is closed to it before the grant"
+    );
+    let titles = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["title"].as_str().expect("title").to_owned())
+            .filter(|title| title == "Closed work")
+            .collect()
+    };
+    let listed = w
+        .tool(&managing, "lead", "c-2", "issue_list", json!({}))
+        .await
+        .unwrap();
+    assert!(titles(&listed).is_empty(), "{listed}");
+
+    let granted = w
+        .ok(
+            "access_grant.add",
+            json!({ "project_id": closed["id"], "subject_team_id": w.management }),
+        )
+        .await;
+    assert_eq!(granted["teams"][0]["name"], "Management", "{granted}");
+    assert_eq!(granted["items"], json!([]), "no member holds it: {granted}");
+
+    let read = w
+        .tool(
+            &managing,
+            "lead",
+            "c-3",
+            "issue_get",
+            json!({ "issue": hidden["id"] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(read["title"], "Closed work", "{read}");
+    let listed = w
+        .tool(&managing, "lead", "c-4", "issue_list", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(titles(&listed), ["Closed work"], "{listed}");
+    let (code_, _) = code(
+        w.tool(
+            &beside,
+            "lead",
+            "c-5",
+            "issue_get",
+            json!({ "issue": hidden["id"] }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::NotFound,
+        "a team beside the granted one reads nothing of it"
+    );
+
+    w.ok(
+        "access_grant.remove",
+        json!({ "project_id": closed["id"], "subject_team_id": w.management }),
+    )
+    .await;
+    let (code_, _) = code(
+        w.tool(
+            &managing,
+            "lead",
+            "c-6",
+            "issue_get",
+            json!({ "issue": hidden["id"] }),
+        )
+        .await,
+    );
+    assert_eq!(
+        code_,
+        ErrorCode::NotFound,
+        "taking the grant back closes the project at once"
+    );
+    w.test.drop().await;
+}

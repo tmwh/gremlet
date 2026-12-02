@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT g.member_id, u.name, m.role, g.granted_by_member_id, g.created_at\n            FROM access_grant g\n            JOIN member m ON m.id = g.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE g.org_id = $1\n              AND g.project_id IS NOT DISTINCT FROM $2 AND g.team_id IS NOT DISTINCT FROM $3\n            ORDER BY lower(u.name), g.member_id\n            ",
+  "query": "\n            SELECT g.subject_team_id AS \"team_id!\", t.name, g.granted_by_member_id, g.created_at\n            FROM access_grant g\n            JOIN team t ON t.id = g.subject_team_id\n            WHERE g.org_id = $1\n              AND g.project_id IS NOT DISTINCT FROM $2 AND g.team_id IS NOT DISTINCT FROM $3\n            ORDER BY lower(t.name), t.id\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "member_id",
+        "name": "team_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "access_grant",
-            "name": "member_id"
+            "name": "subject_team_id"
           }
         }
       },
@@ -20,24 +20,13 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "app_user",
+            "table": "team",
             "name": "name"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "role",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "member",
-            "name": "role"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "granted_by_member_id",
         "type_info": "Uuid",
         "origin": {
@@ -48,7 +37,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -67,12 +56,11 @@
       ]
     },
     "nullable": [
-      false,
-      false,
+      true,
       false,
       true,
       false
     ]
   },
-  "hash": "78ec40730d22fd818124142aeed98c2fdb1d519553db82d1f7d8eda6418416e7"
+  "hash": "122facb4d4e1d9282265ad580d547e9f37ea2d0ef5cbec9c2a14462b8900aa25"
 }

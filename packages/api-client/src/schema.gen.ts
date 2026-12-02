@@ -13,13 +13,13 @@ export interface paths {
         };
         /**
          * List who has access to a project or team
-         * @description Lists the members granted a private project or team, by name, and the members a screen should offer ticked: for a project, whoever answers for a team in it, and for a team, whoever answers for the managing team above it, each with the reason. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.
+         * @description Lists the members and the teams granted a private project or team, by name, and the members a screen should offer ticked: for a project, whoever answers for a team in it, and for a team, whoever answers for the managing team above it, each with the reason. A grant on a team opens what it names to that team's runs and to the runs of the teams below it, and to no member on their own. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.
          */
         get: operations["access_grant_list"];
         put?: never;
         /**
-         * Give a member access to a private project or team
-         * @description Lets a member see a private project or team. A grant on a team counts only while the member also sees its project. Giving a grant twice changes nothing. Owners and admins only. Returns every grant on the project or team.
+         * Give a member or a team access to a private project or team
+         * @description Lets a member see a private project or team, or lets a team's runs read it. A grant on a team counts only while the member also sees its project. A grant to a team opens what it names to that team's runs and to the runs of the teams below it, and to no member on their own. Give exactly one of member_id and subject_team_id. Giving a grant twice changes nothing. Owners and admins only. Returns every grant on the project or team.
          */
         post: operations["access_grant_add"];
         delete?: never;
@@ -38,8 +38,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Take a member's access to a private project or team away
-         * @description Removes a member's grant on a private project or team; from their next request they no longer see it unless they are an owner or an admin. Removing a grant that does not exist changes nothing. Owners and admins only. Returns every grant left on the project or team.
+         * Take a member's or a team's access to a private project or team away
+         * @description Removes a member's or a team's grant on a private project or team; from the next request the member no longer sees it unless they are an owner or an admin, and the team's runs no longer read it. Give exactly one of member_id and subject_team_id. Removing a grant that does not exist changes nothing. Owners and admins only. Returns every grant left on the project or team.
          */
         post: operations["access_grant_remove"];
         delete?: never;
@@ -3637,18 +3637,23 @@ export interface components {
             /** @description Their role. Owners and admins see private projects and teams without a grant. */
             role: components["schemas"]["Role"];
         };
-        /** @description The project or team, and the member. */
+        /** @description The project or team, and who the grant is for: a member, or a team whose runs it opens. */
         AccessGrantChangeInput: {
-            /** @description The member's identifier. */
-            member_id: components["schemas"]["MemberId"];
+            /** @description The member's identifier, or null with subject_team_id. */
+            member_id?: components["schemas"]["MemberId"] | null;
             /** @description The project's identifier, or null with team_id. */
             project_id?: components["schemas"]["ProjectId"] | null;
+            /**
+             * @description The team whose runs read what the grant names, and the runs of the teams above it, or
+             *     null with member_id.
+             */
+            subject_team_id?: components["schemas"]["TeamId"] | null;
             /** @description The team's identifier, or null with project_id. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
-        /** @description The members granted a project or a team, and the ones a screen offers ticked. */
+        /** @description The members and teams granted a project or a team, and the members a screen offers ticked. */
         AccessGrantPage: {
-            /** @description Every grant, by member name. */
+            /** @description Every grant on a member, by member name. */
             items: components["schemas"]["AccessGrant"][];
             /**
              * @description The members a screen should start ticked, because losing access would take from them a
@@ -3656,6 +3661,11 @@ export interface components {
              *     access is always a person's explicit act, never a placement.
              */
             suggested: components["schemas"]["SuggestedGrant"][];
+            /**
+             * @description Every grant on a team, by team name: it opens what it names to that team's runs and to
+             *     the runs of the teams above it, never to a member on their own.
+             */
+            teams: components["schemas"]["AccessTeamGrant"][];
         };
         /** @description A project or a team: exactly one of the two. */
         AccessTarget: {
@@ -3663,6 +3673,20 @@ export interface components {
             project_id?: components["schemas"]["ProjectId"] | null;
             /** @description The team's identifier. */
             team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description A team a grant names, whose runs read through it. */
+        AccessTeamGrant: {
+            /**
+             * Format: date-time
+             * @description When it was given.
+             */
+            created_at: string;
+            /** @description Who gave the grant, when a member did. */
+            granted_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description Its name. */
+            name: string;
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
         };
         /**
          * @description A worker login's identifier.
@@ -11439,7 +11463,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Give a member access to a private project or team */
+            /** @description Give a member or a team access to a private project or team */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11473,7 +11497,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Take a member's access to a private project or team away */
+            /** @description Take a member's or a team's access to a private project or team away */
             200: {
                 headers: {
                     [name: string]: unknown;
