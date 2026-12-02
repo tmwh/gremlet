@@ -827,6 +827,9 @@ vocabulary!(
         Roster => "roster",
         /// The repository's own instruction files, which the harness reads by itself (section 20.8).
         NativeFile => "native_file",
+        /// A rule file in the project's repository, `.gremlet/rules/<key>.md`, read from its
+        /// default branch (section 20.3).
+        Repository => "repository",
     }
 );
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id FROM context_item\n            WHERE owner_type = $1\n              AND project_id IS NOT DISTINCT FROM $2\n              AND team_id IS NOT DISTINCT FROM $3\n              AND member_id IS NOT DISTINCT FROM $4\n              AND kind = $5 AND key = $6\n            ",
+  "query": "\n            SELECT id FROM context_item\n            WHERE owner_type = $1\n              AND project_id IS NOT DISTINCT FROM $2\n              AND team_id IS NOT DISTINCT FROM $3\n              AND member_id IS NOT DISTINCT FROM $4\n              AND kind = $5 AND key = $6 AND source = 'platform'\n            ",
   "describe": {
     "columns": [
       {
@@ -29,5 +29,5 @@
       false
     ]
   },
-  "hash": "5cd6c711977ba11c3adc64add9122c13e6aeb2308e1f654f3515cd56501b9691"
+  "hash": "fa21f273987b88ce0734ae5c034764c3d3c1f18197062850350ca821bee40ff1"
 }

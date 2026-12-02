@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT project_repository_id, commit, synced_at, rejected\n            FROM repository_rule_sync\n            WHERE project_repository_id = $1\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_repository_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "project_repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "commit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "commit"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "synced_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "synced_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rejected",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "rejected"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d97a8bc6b0e4b5fbfab39094d666ae489482ce471a1e9ea2064ab53629da4213"
+}

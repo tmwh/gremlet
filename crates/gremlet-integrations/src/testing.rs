@@ -474,6 +474,37 @@ impl FakeGitHub {
             .to_owned()
     }
 
+    /// Deletes `paths` from `branch` of `owner/name` in one commit and returns its head.
+    pub fn remove_files(&self, owner: &str, name: &str, branch: &str, paths: &[&str]) -> String {
+        let root = lock(&self.fake).root.clone();
+        let seed = root.join(format!("seed-{owner}-{name}"));
+        let bare = root.join(owner).join(format!("{name}.git"));
+        let refspec = format!("{branch}:{branch}");
+        run_git(&seed, &["checkout", "-q", branch]);
+        let mut remove = vec!["rm", "-q", "--"];
+        remove.extend_from_slice(paths);
+        run_git(&seed, &remove);
+        run_git(
+            &seed,
+            &[
+                COMMITTER[0],
+                COMMITTER[1],
+                COMMITTER[2],
+                COMMITTER[3],
+                "commit",
+                "-q",
+                "-m",
+                "Remove files",
+            ],
+        );
+        run_git(
+            &seed,
+            &["push", "-q", "-f", bare.to_str().expect("a path"), &refspec],
+        );
+        run_git(&seed, &["checkout", "-q", "main"]);
+        git_text(&bare, &["rev-parse", branch]).expect("the branch has a head")
+    }
+
     /// Creates what `seed` describes, in order: each repository, its branches, and its pull
     /// requests with their checks and reviews. Returns the pull requests it opened.
     pub fn seed(&self, seed: &Seed) -> Vec<SeededPull> {
@@ -1515,8 +1546,95 @@ async fn repos_api(
             )
                 .into_response()
         }
+        ("GET", ["branches", branch @ ..]) => {
+            if !reads_contents(&permissions) {
+                return status(
+                    StatusCode::FORBIDDEN,
+                    "Resource not accessible by integration",
+                );
+            }
+            let branch = branch.join("/");
+            let bare = fake.root.join(&owner).join(format!("{repo}.git"));
+            match git_text(
+                &bare,
+                &["rev-parse", "--verify", &format!("refs/heads/{branch}")],
+            ) {
+                Some(sha) => {
+                    axum::Json(json!({"name": branch, "commit": {"sha": sha}})).into_response()
+                }
+                None => status(StatusCode::NOT_FOUND, "Branch not found"),
+            }
+        }
+        ("GET", ["contents", path @ ..]) => {
+            if !reads_contents(&permissions) {
+                return status(
+                    StatusCode::FORBIDDEN,
+                    "Resource not accessible by integration",
+                );
+            }
+            let path = path.join("/");
+            let reference = url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
+                .find(|(key, _)| key == "ref")
+                .map_or_else(|| "HEAD".to_owned(), |(_, value)| value.into_owned());
+            let bare = fake.root.join(&owner).join(format!("{repo}.git"));
+            let object = format!("{reference}:{path}");
+            match git_text(&bare, &["cat-file", "-t", &object]).as_deref() {
+                Some("tree") => {
+                    let listing = git_text(&bare, &["ls-tree", "-l", &object]).unwrap_or_default();
+                    let entries: Vec<Value> = listing
+                        .lines()
+                        .filter_map(|line| {
+                            let (meta, name) = line.split_once('\t')?;
+                            let mut meta = meta.split_whitespace();
+                            let (_, kind, _, size) =
+                                (meta.next()?, meta.next()?, meta.next()?, meta.next()?);
+                            Some(json!({
+                                "name": name,
+                                "path": format!("{path}/{name}"),
+                                "type": if kind == "tree" { "dir" } else { "file" },
+                                "size": size.parse::<u64>().unwrap_or_default(),
+                            }))
+                        })
+                        .collect();
+                    axum::Json(Value::Array(entries)).into_response()
+                }
+                Some("blob") => {
+                    let bytes = std::process::Command::new("git")
+                        .args(["cat-file", "blob", &object])
+                        .current_dir(&bare)
+                        .output()
+                        .map(|o| o.stdout)
+                        .unwrap_or_default();
+                    axum::Json(json!({
+                        "type": "file",
+                        "path": path,
+                        "size": bytes.len(),
+                        "encoding": "base64",
+                        "content": STANDARD.encode(&bytes),
+                    }))
+                    .into_response()
+                }
+                _ => status(StatusCode::NOT_FOUND, "Not Found"),
+            }
+        }
         _ => status(StatusCode::NOT_FOUND, "Not Found"),
     }
+}
+
+/// Whether a token's permissions read the repository's contents.
+fn reads_contents(permissions: &Value) -> bool {
+    matches!(permissions["contents"].as_str(), Some("read" | "write"))
+}
+
+/// What git prints in `dir`, trimmed; none when it fails.
+fn git_text(dir: &Path, args: &[&str]) -> Option<String> {
+    std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 async fn fake_log(

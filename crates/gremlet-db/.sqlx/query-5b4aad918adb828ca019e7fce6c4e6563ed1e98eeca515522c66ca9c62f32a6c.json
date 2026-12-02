@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.author_run_id,\n                v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version\n            WHERE (i.owner_type = 'organization'\n                OR (i.owner_type = 'project' AND ($1 OR EXISTS (\n                    SELECT 1 FROM project p WHERE p.id = i.project_id AND p.visibility = 'organization')))\n                OR (i.owner_type = 'team' AND ($1 OR EXISTS (\n                    SELECT 1 FROM team t JOIN project p ON p.id = t.project_id\n                    WHERE t.id = i.team_id AND t.visibility = 'organization' AND p.visibility = 'organization')))\n                OR (i.owner_type = 'member' AND i.member_id = $2))\n              AND ($3::text IS NULL OR i.kind = $3)\n              AND ($4::text IS NULL OR i.owner_type = $4)\n              AND ($5::uuid IS NULL OR i.project_id = $5)\n              AND ($6::uuid IS NULL OR i.team_id = $6)\n              AND ($7::uuid IS NULL OR i.member_id = $7)\n              AND ($8 OR i.archived_at IS NULL)\n              AND ($9::uuid IS NULL OR i.id < $9)\n            ORDER BY i.id DESC\n            LIMIT $10\n            ",
+  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.author_run_id,\n                i.project_repository_id, i.path, v.source_commit,\n                v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version\n            WHERE i.archived_at IS NULL\n              AND (i.owner_type = 'organization'\n                OR i.project_id = $1\n                OR i.team_id = $2\n                OR i.member_id = $3)\n            ORDER BY i.id\n            ",
   "describe": {
     "columns": [
       {
@@ -236,6 +236,39 @@
       },
       {
         "ordinal": 21,
+        "name": "project_repository_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "project_repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "source_commit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "source_commit"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
         "name": "version_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -248,16 +281,9 @@
     ],
     "parameters": {
       "Left": [
-        "Bool",
-        "Uuid",
-        "Text",
-        "Text",
         "Uuid",
         "Uuid",
-        "Uuid",
-        "Bool",
-        "Uuid",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -282,8 +308,11 @@
       true,
       true,
       true,
+      true,
+      true,
+      true,
       false
     ]
   },
-  "hash": "07c1b1cf09ca9457e58ab0d40f9fa76ad88b83b496162c24fb2fb244592828f3"
+  "hash": "5b4aad918adb828ca019e7fce6c4e6563ed1e98eeca515522c66ca9c62f32a6c"
 }

@@ -3894,6 +3894,8 @@ export interface components {
             kind: components["schemas"]["ContextKind"];
             /** @description The load mode the rule is stored with. */
             load_mode: components["schemas"]["LoadMode"];
+            /** @description For a repository rule: the repository, the file, and the commit it was read at. */
+            origin?: components["schemas"]["RuleOrigin"] | null;
             /** @description Who owns the rule. */
             owner: components["schemas"]["OwnerType"];
             /** @description The stored rule; null for an implicit roster rule. */
@@ -4960,6 +4962,11 @@ export interface components {
             issue_id?: components["schemas"]["IssueId"] | null;
             /** @description The labels matched. Null: no issue and no labels. */
             labels?: string[] | null;
+            /**
+             * @description Each repository of the project whose rules were read: the commit they come from and
+             *     the files that failed validation.
+             */
+            repository_rules: components["schemas"]["RepositoryRules"][];
             /** @description The member whose own rules apply. */
             responsible_member_id: components["schemas"]["MemberId"];
             /** @description The team. */
@@ -7662,6 +7669,13 @@ export interface components {
         Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large";
         /** @description What a card's cause is. */
         ReferenceKind: "ask" | "approval" | "deliverable" | "deliverable_review" | "comment" | "run" | "hold" | "budget" | "issue";
+        /** @description A rule file that failed validation. */
+        RejectedRuleFile: {
+            /** @description The file's path in the repository. */
+            path: string;
+            /** @description Why it was not read. */
+            reason: string;
+        };
         /** @description Which way a relation points, as seen from the issue that lists it. */
         RelationDirection: "blocks" | "blocked_by" | "relates";
         /** @description How two issues relate. */
@@ -7894,6 +7908,20 @@ export interface components {
              */
             sparse_paths: string[];
         };
+        /** @description Where a repository's rules come from (section 20.3). */
+        RepositoryRules: {
+            /** @description The default-branch commit the rules were read at. */
+            commit: string;
+            /** @description The rule files that were not read, each with the reason. */
+            rejected: components["schemas"]["RejectedRuleFile"][];
+            /** @description The repository, as owner/name. */
+            repository: string;
+            /**
+             * Format: date-time
+             * @description When they were read.
+             */
+            synced_at: string;
+        };
         /** @description How one repository reaches the worker. */
         ResolvedRepository: {
             /** @description How much of it is fetched. */
@@ -7976,6 +8004,8 @@ export interface components {
             member_id?: components["schemas"]["MemberId"] | null;
             /** @description Who owns the rule: organization, project, team, or member. */
             owner_type: components["schemas"]["OwnerType"];
+            /** @description For a repository rule: its file in the repository. */
+            path?: string | null;
             /** @description The owning project, for a project rule. */
             project_id?: components["schemas"]["ProjectId"] | null;
             /** @description Where the rule comes from. */
@@ -8032,6 +8062,18 @@ export interface components {
             /** @description Only the rules of this team. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
+        /**
+         * @description Where a repository rule was read (section 20.3): the repository, the file, and the
+         *     default-branch commit.
+         */
+        RuleOrigin: {
+            /** @description The default-branch commit the version was read at. */
+            commit: string;
+            /** @description The file's path in the repository. */
+            path: string;
+            /** @description The repository, as owner/name. */
+            repository: string;
+        };
         /** @description One page of rules, newest first. */
         RulePage: {
             /** @description The rules on this page, each with its current version. */
@@ -8050,7 +8092,7 @@ export interface components {
             version: number;
         };
         /** @description Where a rule comes from (section 20.3). */
-        RuleSource: "platform" | "roster" | "native_file";
+        RuleSource: "platform" | "roster" | "native_file" | "repository";
         /** @description A rule to create, or the next version of the rule with this owner and key. */
         RuleUpsertInput: {
             /**
@@ -8114,6 +8156,8 @@ export interface components {
              * @description The body's size in bytes.
              */
             size_bytes: number;
+            /** @description For a repository rule: the default-branch commit this version was read at. */
+            source_commit?: string | null;
             /**
              * Format: int32
              * @description The version number, from 1.

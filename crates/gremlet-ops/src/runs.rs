@@ -2755,7 +2755,7 @@ pub(crate) fn repository_specs(
 }
 
 /// owner/name of a remote URL: its last two path segments, without `.git`.
-fn repository_name(url: &str) -> String {
+pub(crate) fn repository_name(url: &str) -> String {
     let path = url.trim_end_matches('/').trim_end_matches(".git");
     let mut segments = path.rsplit(['/', ':']).filter(|s| !s.is_empty());
     let name = segments.next().unwrap_or_default();

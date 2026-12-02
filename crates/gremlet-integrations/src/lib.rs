@@ -1,5 +1,6 @@
 //! Integrations with outside services: GitHub and web push.
 
+pub mod contents;
 #[cfg(feature = "testing")]
 pub mod fake_push;
 pub mod github;

@@ -25,6 +25,7 @@ mod platform;
 pub mod pull_requests;
 mod registry;
 pub mod relocation;
+mod repository_rules;
 pub mod runs;
 pub mod scheduler;
 pub mod schema;

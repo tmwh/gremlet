@@ -6,19 +6,26 @@
 //! hash, and names it on the attempt. The effective-context operation runs the same
 //! [`compile_team`], so the view cannot disagree with what a run receives.
 
-use gremlet_core::context::{self, AgentFacts, Bundle, Candidate, Compilation, Facts, LEAD};
+use gremlet_core::context::{
+    self, AgentFacts, Bundle, Candidate, Compilation, Facts, LEAD, RuleOrigin,
+};
 use gremlet_core::id::{RuleId, RunId, TeamId};
 use gremlet_core::model::{AgentKind, ContextKind, LoadMode, OwnerType, RuleSource};
 use gremlet_core::{Error, Result};
-use gremlet_db::{RuleRow, TeamRow, Tenant};
+use gremlet_db::{ProjectRepositoryRow, RuleRow, TeamRow, Tenant};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::platform::internal;
+use crate::runs::repository_name;
 
 /// The project setting that says who receives the repository's own instruction files: absent
 /// for the default, `"off"`, or `{"to": <selector>}` (section 20.8).
 pub const NATIVE_INSTRUCTIONS: &str = "native_instructions";
+
+/// The project setting that switches its repositories' rules off: `"off"`, for a repository the
+/// project does not trust; absent or anything else reads them (section 20.12).
+pub const REPOSITORY_RULES: &str = "repository_rules";
 
 /// The key of the implicit rule that stands for the native instruction files.
 const NATIVE_KEY: &str = "native-instructions";
@@ -71,10 +78,22 @@ fn native_candidate(settings: &Value, team: &TeamRow) -> Option<Candidate> {
         load_mode: LoadMode::Always,
         enabled: true,
         body: String::new(),
+        origin: None,
     })
 }
 
-fn candidate(row: RuleRow) -> Result<Candidate> {
+fn candidate(row: RuleRow, repositories: &[ProjectRepositoryRow]) -> Result<Candidate> {
+    let origin = match (row.project_repository_id, &row.path, &row.source_commit) {
+        (Some(repository), Some(path), Some(commit)) => Some(RuleOrigin {
+            repository: repositories
+                .iter()
+                .find(|r| r.id == repository)
+                .map_or_else(String::new, |r| repository_name(&r.remote_url)),
+            path: path.clone(),
+            commit: commit.clone(),
+        }),
+        _ => None,
+    };
     Ok(Candidate {
         rule_id: Some(RuleId::from_uuid(row.id)),
         kind: row.kind.parse().map_err(internal)?,
@@ -87,6 +106,7 @@ fn candidate(row: RuleRow) -> Result<Candidate> {
         load_mode: row.load_mode.parse().map_err(internal)?,
         enabled: row.enabled,
         body: row.body,
+        origin,
     })
 }
 
@@ -143,18 +163,21 @@ pub(crate) async fn compile_team(
         .collect();
     let mut candidates =
         context::roster_candidates(&project.instructions, &team.instructions, &instructions);
+    let repositories = tenant
+        .list_project_repositories(&[project.id])
+        .await
+        .map_err(internal)?;
+    let repository_rules = project.settings.get(REPOSITORY_RULES) != Some(&json!("off"));
     for row in tenant
         .context_candidates(project.id, team.id, member_id)
         .await
         .map_err(internal)?
     {
-        candidates.push(candidate(row)?);
+        if repository_rules || row.source != RuleSource::Repository.as_str() {
+            candidates.push(candidate(row, &repositories)?);
+        }
     }
-    let has_repository = !tenant
-        .list_project_repositories(&[project.id])
-        .await
-        .map_err(internal)?
-        .is_empty();
+    let has_repository = !repositories.is_empty();
     let native = has_repository
         .then(|| native_candidate(&project.settings, team))
         .flatten();

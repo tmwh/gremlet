@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.project_repository_id, s.commit, s.synced_at, s.rejected\n            FROM repository_rule_sync s\n            JOIN project_repository r ON r.id = s.project_repository_id\n            WHERE r.project_id = $1\n            ORDER BY r.created_at, r.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "project_repository_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "project_repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "commit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "commit"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "synced_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "synced_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rejected",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "rejected"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9b145f9901008c0e7d066fbc67b20109c003d411938a366a5621a401ad7c343a"
+}

@@ -127,6 +127,21 @@ pub struct Candidate {
     pub load_mode: LoadMode,
     pub enabled: bool,
     pub body: String,
+    /// Where a repository rule was read; none for every other source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RuleOrigin>,
+}
+
+/// Where a repository rule was read (section 20.3): the repository, the file, and the
+/// default-branch commit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RuleOrigin {
+    /// The repository, as owner/name.
+    pub repository: String,
+    /// The file's path in the repository.
+    pub path: String,
+    /// The default-branch commit the version was read at.
+    pub commit: String,
 }
 
 /// One agent of the team: the lead or a roster entry.
@@ -170,6 +185,7 @@ fn implicit(
         load_mode: LoadMode::Always,
         enabled: true,
         body: body.to_owned(),
+        origin: None,
     }
 }
 
@@ -234,6 +250,9 @@ pub struct Attribution {
     pub selector: serde_json::Value,
     /// The body's size in bytes.
     pub size_bytes: usize,
+    /// For a repository rule: the repository, the file, and the commit it was read at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<RuleOrigin>,
 }
 
 /// A rule that reaches the agent.
@@ -509,6 +528,7 @@ fn attribution(candidate: &Candidate) -> Attribution {
         load_mode: candidate.load_mode,
         selector: candidate.selector.clone(),
         size_bytes: candidate.body.len(),
+        origin: candidate.origin.clone(),
     }
 }
 
@@ -519,11 +539,14 @@ fn kind_rank(kind: ContextKind) -> u8 {
     }
 }
 
+/// Within one owner and key, a later source replaces an earlier one: a platform rule replaces
+/// the repository's rule with its key.
 fn source_rank(source: RuleSource) -> u8 {
     match source {
         RuleSource::Roster => 0,
-        RuleSource::Platform => 1,
-        RuleSource::NativeFile => 2,
+        RuleSource::Repository => 1,
+        RuleSource::Platform => 2,
+        RuleSource::NativeFile => 3,
     }
 }
 
@@ -824,6 +847,7 @@ mod tests {
             load_mode: mode,
             enabled: true,
             body: body.to_owned(),
+            origin: None,
         }
     }
 

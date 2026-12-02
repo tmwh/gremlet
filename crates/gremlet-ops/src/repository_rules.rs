@@ -1,0 +1,311 @@
+//! Repository rules (architecture section 20.3, WP-23): a project's rules in its GitHub
+//! repository's `.gremlet/rules/*.md`, read from the default branch only, through the GitHub
+//! App with a token that may only read the repository's contents.
+//!
+//! A sync compares the default branch's head with the commit the rules last came from and, when
+//! it moved, reads the folder and records the result in one transaction: each valid file is a
+//! rule owned by the project with the source `repository`, its path, and a version naming the
+//! commit it was read at; a file whose content changed gets a new version, a file that is gone
+//! is archived, and a file that fails validation is recorded with the reason, which the
+//! effective-context view shows. It runs on a push to the default branch and before every run
+//! of the project's teams is sent to its worker. A push to any other branch changes nothing, so
+//! a rule on a working branch never applies until a person merges it. A project whose setting
+//! `repository_rules` is `"off"` reads none, and the rules it read before stop applying.
+
+use gremlet_core::id::OrganizationId;
+use gremlet_core::rule_file::{self, RULES_DIR};
+use gremlet_core::{Error, Result};
+use gremlet_db::{ProjectRepositoryRow, RepositoryRuleVersion, RuleRow};
+use gremlet_integrations::pulls::PullAccess;
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::context::REPOSITORY_RULES;
+use crate::github::{GitHubService, github_error, repository_of};
+use crate::platform::{Platform, internal};
+
+/// The most rule files read from one repository; the rest are rejected.
+const MAX_FILES: usize = 200;
+/// The largest rule file read: the body's limit with room for its front matter.
+const MAX_FILE_BYTES: u64 = 40 * 1024;
+
+/// A rule file as the sync read it.
+struct Read {
+    key: String,
+    path: String,
+    file: rule_file::RuleFile,
+}
+
+impl Platform {
+    /// Brings the rules of the project of `team_id` up to its repositories' default branches,
+    /// before one of the team's runs starts. A repository GitHub cannot be asked about now keeps
+    /// the rules it had; the run is never held up by it.
+    pub(crate) async fn sync_team_repository_rules(&self, org: OrganizationId, team_id: Uuid) {
+        let project = async {
+            let mut tenant = self.tenant(org.uuid()).await?;
+            let team = tenant.get_team(team_id, true).await.map_err(internal)?;
+            tenant.commit().await.map_err(internal)?;
+            Ok::<_, Error>(team.map(|team| team.project_id))
+        }
+        .await;
+        match project {
+            Ok(Some(project_id)) => self.sync_project_repository_rules(org, project_id).await,
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(%org, %error, "could not find the project whose repository rules to read");
+            }
+        }
+    }
+
+    /// Brings the rules of every GitHub repository of a project up to its default branch.
+    pub(crate) async fn sync_project_repository_rules(
+        &self,
+        org: OrganizationId,
+        project_id: Uuid,
+    ) {
+        let repositories = async {
+            let mut tenant = self.tenant(org.uuid()).await?;
+            let repositories = tenant
+                .list_project_repositories(&[project_id])
+                .await
+                .map_err(internal)?;
+            tenant.commit().await.map_err(internal)?;
+            Ok::<_, Error>(repositories)
+        }
+        .await;
+        let repositories = match repositories {
+            Ok(repositories) => repositories,
+            Err(error) => {
+                tracing::warn!(%org, %error, "could not list the repositories whose rules to read");
+                return;
+            }
+        };
+        for repository in repositories.iter().filter(|r| r.provider == "github") {
+            self.sync_repository_rules_logged(org, repository).await;
+        }
+    }
+
+    /// A push to a GitHub repository (section 14.4): the rules of each project repository it
+    /// names are read again when the push is to that repository's default branch.
+    pub(crate) async fn repository_rules_pushed(
+        &self,
+        org: OrganizationId,
+        repository: &str,
+        pushed_ref: &str,
+    ) -> Result<()> {
+        let Some(github) = self.github() else {
+            return Ok(());
+        };
+        let mut tenant = self.tenant(org.uuid()).await?;
+        let repositories = tenant.list_github_repositories().await.map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        let web = &github.urls().web;
+        for row in repositories {
+            let named = repository_of(&row.remote_url, web).is_some_and(|(owner, name)| {
+                format!("{owner}/{name}").eq_ignore_ascii_case(repository)
+            });
+            if named && pushed_ref == format!("refs/heads/{}", row.default_branch) {
+                self.sync_repository_rules_logged(org, &row).await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn sync_repository_rules_logged(
+        &self,
+        org: OrganizationId,
+        repository: &ProjectRepositoryRow,
+    ) {
+        let Some(github) = self.github() else {
+            return;
+        };
+        if let Err(error) = self.sync_repository_rules(org, github, repository).await {
+            tracing::warn!(%org, repository = %repository.remote_url, %error,
+                "could not read the repository's rules; its rules stay as they were");
+        }
+    }
+
+    /// Reads one repository's rules from the head of its default branch, when the head moved
+    /// since the last sync.
+    async fn sync_repository_rules(
+        &self,
+        org: OrganizationId,
+        github: &GitHubService,
+        repository: &ProjectRepositoryRow,
+    ) -> Result<()> {
+        let Some((owner, name)) = repository_of(&repository.remote_url, &github.urls().web) else {
+            return Ok(());
+        };
+        let mut tenant = self.tenant(org.uuid()).await?;
+        let switched_off = tenant
+            .get_project(repository.project_id, true)
+            .await
+            .map_err(internal)?
+            .is_none_or(|project| project.settings.get(REPOSITORY_RULES) == Some(&json!("off")));
+        if switched_off {
+            return tenant.commit().await.map_err(internal);
+        }
+        let installation = tenant
+            .github_installation_for_account(&owner)
+            .await
+            .map_err(internal)?;
+        let last = tenant
+            .repository_rule_syncs(repository.project_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .find(|sync| sync.project_repository_id == repository.id)
+            .map(|sync| sync.commit);
+        tenant.commit().await.map_err(internal)?;
+        let Some(installation) = installation.filter(|i| i.suspended_at.is_none()) else {
+            return Ok(());
+        };
+        let token = github
+            .pull_token(
+                installation.installation_id,
+                &name,
+                PullAccess::ReadContents,
+            )
+            .await?;
+        let client = github.client();
+        let full = format!("{owner}/{name}");
+        let Some(head) = client
+            .branch_head(&token, &full, &repository.default_branch)
+            .await
+            .map_err(github_error)?
+        else {
+            return Ok(());
+        };
+        if last.as_deref() == Some(head.as_str()) {
+            return Ok(());
+        }
+        let mut entries = client
+            .folder(&token, &full, RULES_DIR, &head)
+            .await
+            .map_err(github_error)?;
+        entries.retain(|entry| entry.kind == "file" && entry.name.ends_with(".md"));
+        entries.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut read = Vec::new();
+        let mut rejected = Vec::new();
+        for (n, entry) in entries.iter().enumerate() {
+            let reject = |reason: String| json!({ "path": entry.path, "reason": reason });
+            if n >= MAX_FILES {
+                rejected.push(reject(format!(
+                    "a repository holds at most {MAX_FILES} rule files"
+                )));
+                continue;
+            }
+            let key = match rule_file::key_of(&entry.name) {
+                Ok(key) => key,
+                Err(reason) => {
+                    rejected.push(reject(reason));
+                    continue;
+                }
+            };
+            if entry.size > MAX_FILE_BYTES {
+                rejected.push(reject(format!(
+                    "the file is {} bytes, over the limit of {MAX_FILE_BYTES}",
+                    entry.size
+                )));
+                continue;
+            }
+            let Some(bytes) = client
+                .file(&token, &full, &entry.path, &head)
+                .await
+                .map_err(github_error)?
+            else {
+                continue;
+            };
+            let Ok(text) = String::from_utf8(bytes) else {
+                rejected.push(reject("the file is not UTF-8 text".to_owned()));
+                continue;
+            };
+            match rule_file::parse(&text) {
+                Ok(file) => read.push(Read {
+                    key,
+                    path: entry.path.clone(),
+                    file,
+                }),
+                Err(reason) => rejected.push(reject(reason)),
+            }
+        }
+        self.record_repository_rules(org, repository, &head, &read, &Value::Array(rejected))
+            .await
+    }
+
+    /// Stores what one sync read, unless a sync of the same commit got there first.
+    async fn record_repository_rules(
+        &self,
+        org: OrganizationId,
+        repository: &ProjectRepositoryRow,
+        head: &str,
+        read: &[Read],
+        rejected: &Value,
+    ) -> Result<()> {
+        let mut tenant = self.tenant(org.uuid()).await?;
+        let last = tenant
+            .lock_repository_rule_sync(repository.id)
+            .await
+            .map_err(internal)?;
+        if last.is_some_and(|sync| sync.commit == head) {
+            return tenant.commit().await.map_err(internal);
+        }
+        let existing = tenant
+            .repository_rules(repository.id)
+            .await
+            .map_err(internal)?;
+        for Read { key, path, file } in read {
+            let selector = &file.selector;
+            let version = RepositoryRuleVersion {
+                description: &file.description,
+                selector,
+                load_mode: file.load_mode.as_str(),
+                enabled: file.enabled,
+                body: &file.body,
+                commit: head,
+            };
+            match existing.iter().find(|row| row.key == *key) {
+                None => tenant
+                    .insert_repository_rule(
+                        Uuid::now_v7(),
+                        repository.project_id,
+                        repository.id,
+                        key,
+                        path,
+                        &version,
+                    )
+                    .await
+                    .map_err(internal)?,
+                Some(row) if row.archived_at.is_some() || changed(row, path, &version) => tenant
+                    .add_repository_rule_version(row.id, path, &version)
+                    .await
+                    .map_err(internal)?,
+                Some(_) => {}
+            }
+        }
+        for row in &existing {
+            if row.archived_at.is_none() && !read.iter().any(|r| r.key == row.key) {
+                tenant.archive_rule(row.id).await.map_err(internal)?;
+            }
+        }
+        tenant
+            .record_repository_rule_sync(repository.id, head, rejected)
+            .await
+            .map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        tracing::info!(%org, repository = %repository.remote_url, commit = %head,
+            rules = read.len(), rejected = rejected.as_array().map_or(0, Vec::len),
+            "read the repository's rules from its default branch");
+        Ok(())
+    }
+}
+
+/// Whether a file's content or path differs from its rule's current version.
+fn changed(row: &RuleRow, path: &str, version: &RepositoryRuleVersion<'_>) -> bool {
+    row.path.as_deref() != Some(path)
+        || row.description != version.description
+        || row.selector != *version.selector
+        || row.load_mode != version.load_mode
+        || row.enabled != version.enabled
+        || row.body != version.body
+}

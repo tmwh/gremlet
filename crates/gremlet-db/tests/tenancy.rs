@@ -239,6 +239,14 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("project repository");
+    tenant
+        .record_repository_rule_sync(
+            repository,
+            "0123456789abcdef0123456789abcdef01234567",
+            &serde_json::json!([]),
+        )
+        .await
+        .expect("repository rule sync");
     let team = Uuid::now_v7();
     tenant
         .insert_team(&NewTeam {

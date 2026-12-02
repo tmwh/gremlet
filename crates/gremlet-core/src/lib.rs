@@ -9,6 +9,7 @@ pub mod error;
 pub mod id;
 pub mod model;
 pub mod principal;
+pub mod rule_file;
 pub mod secret_name;
 pub mod session_shape;
 pub mod timestamp;

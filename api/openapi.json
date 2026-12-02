@@ -1831,6 +1831,17 @@
             "$ref": "#/components/schemas/LoadMode",
             "description": "The load mode the rule is stored with."
           },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleOrigin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a repository rule: the repository, the file, and the commit it was read at."
+          },
           "owner": {
             "$ref": "#/components/schemas/OwnerType",
             "description": "Who owns the rule."
@@ -4647,6 +4658,13 @@
               "null"
             ]
           },
+          "repository_rules": {
+            "description": "Each repository of the project whose rules were read: the commit they come from and\nthe files that failed validation.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryRules"
+            },
+            "type": "array"
+          },
           "responsible_member_id": {
             "$ref": "#/components/schemas/MemberId",
             "description": "The member whose own rules apply."
@@ -4667,7 +4685,8 @@
           "team_id",
           "responsible_member_id",
           "bundle_hash",
-          "agents"
+          "agents",
+          "repository_rules"
         ],
         "type": "object"
       },
@@ -11924,6 +11943,24 @@
           }
         ]
       },
+      "RejectedRuleFile": {
+        "description": "A rule file that failed validation.",
+        "properties": {
+          "path": {
+            "description": "The file's path in the repository.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was not read.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object"
+      },
       "RelationDirection": {
         "description": "Which way a relation points, as seen from the issue that lists it.",
         "oneOf": [
@@ -12696,6 +12733,38 @@
         ],
         "type": "object"
       },
+      "RepositoryRules": {
+        "description": "Where a repository's rules come from (section 20.3).",
+        "properties": {
+          "commit": {
+            "description": "The default-branch commit the rules were read at.",
+            "type": "string"
+          },
+          "rejected": {
+            "description": "The rule files that were not read, each with the reason.",
+            "items": {
+              "$ref": "#/components/schemas/RejectedRuleFile"
+            },
+            "type": "array"
+          },
+          "repository": {
+            "description": "The repository, as owner/name.",
+            "type": "string"
+          },
+          "synced_at": {
+            "description": "When they were read.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "commit",
+          "synced_at",
+          "rejected"
+        ],
+        "type": "object"
+      },
       "ResolvedRepository": {
         "description": "How one repository reaches the worker.",
         "properties": {
@@ -12919,6 +12988,13 @@
             "$ref": "#/components/schemas/OwnerType",
             "description": "Who owns the rule: organization, project, team, or member."
           },
+          "path": {
+            "description": "For a repository rule: its file in the repository.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "project_id": {
             "anyOf": [
               {
@@ -13098,6 +13174,29 @@
         },
         "type": "object"
       },
+      "RuleOrigin": {
+        "description": "Where a repository rule was read (section 20.3): the repository, the file, and the\ndefault-branch commit.",
+        "properties": {
+          "commit": {
+            "description": "The default-branch commit the version was read at.",
+            "type": "string"
+          },
+          "path": {
+            "description": "The file's path in the repository.",
+            "type": "string"
+          },
+          "repository": {
+            "description": "The repository, as owner/name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "path",
+          "commit"
+        ],
+        "type": "object"
+      },
       "RulePage": {
         "description": "One page of rules, newest first.",
         "properties": {
@@ -13157,6 +13256,11 @@
           {
             "const": "native_file",
             "description": "The repository's own instruction files, which the harness reads by itself (section 20.8).",
+            "type": "string"
+          },
+          {
+            "const": "repository",
+            "description": "A rule file in the project's repository, `.gremlet/rules/<key>.md`, read from its\ndefault branch (section 20.3).",
             "type": "string"
           }
         ]
@@ -13300,6 +13404,13 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "source_commit": {
+            "description": "For a repository rule: the default-branch commit this version was read at.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "version": {
             "description": "The version number, from 1.",

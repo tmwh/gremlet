@@ -267,7 +267,9 @@ function AgentContext({
         ? t`Roster`
         : rule.source === "native_file"
           ? t`Repository`
-          : t`Platform · v${rule.version}`;
+          : rule.source === "repository" && rule.origin
+            ? t`${rule.origin.repository}: ${rule.origin.path} at ${rule.origin.commit.slice(0, 7)}`
+            : t`Platform · v${rule.version}`;
   const delivery = (rule: Attribution, as: Attribution["load_mode"]) =>
     rule.source === "native_file"
       ? t`Read by ${harness} itself`

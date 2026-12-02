@@ -387,6 +387,28 @@ impl Platform {
         let Ok(payload) = serde_json::from_slice::<Value>(body) else {
             return Ok(WebhookOutcome::Accepted);
         };
+        if event == "push" {
+            let (Some(repository), Some(pushed_ref), Some(installation)) = (
+                payload["repository"]["full_name"].as_str(),
+                payload["ref"].as_str(),
+                payload["installation"]["id"].as_i64(),
+            ) else {
+                return Ok(WebhookOutcome::Accepted);
+            };
+            if let Some(org_id) = system
+                .github_installation_org(installation)
+                .await
+                .map_err(internal)?
+            {
+                self.repository_rules_pushed(
+                    OrganizationId::from_uuid(org_id),
+                    repository,
+                    pushed_ref,
+                )
+                .await?;
+            }
+            return Ok(WebhookOutcome::Accepted);
+        }
         let Some((repository, number, head)) = event_target(event, &payload) else {
             return Ok(WebhookOutcome::Accepted);
         };

@@ -1450,6 +1450,7 @@ impl Platform {
             responsible_member_id: MemberId::from_uuid(started.responsible_member_id),
             triggers,
         };
+        self.sync_team_repository_rules(org, run.team_id).await;
         match channel.assign(assignment).await {
             Ok(()) => return Ok(true),
             Err(error @ (ChannelError::NotConnected | ChannelError::Refused(_))) => {

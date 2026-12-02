@@ -460,10 +460,33 @@ impl Tenant {
         .await
     }
 
+    /// Every GitHub repository of the organization's projects.
+    pub async fn list_github_repositories(&mut self) -> Result<Vec<ProjectRepositoryRow>, Error> {
+        sqlx::query_as!(
+            ProjectRepositoryRow,
+            r#"
+            SELECT id, project_id, provider, remote_url, github_repository_id, default_branch,
+                created_at
+            FROM project_repository WHERE provider = 'github' ORDER BY project_id, created_at, id
+            "#,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     pub async fn delete_project_repository(
         &mut self,
         id: Uuid,
     ) -> Result<Option<ProjectRepositoryRow>, Error> {
+        sqlx::query!(
+            r#"
+            UPDATE context_item SET archived_at = now(), updated_at = now()
+            WHERE project_repository_id = $1 AND archived_at IS NULL
+            "#,
+            id,
+        )
+        .execute(self.conn())
+        .await?;
         sqlx::query_as!(
             ProjectRepositoryRow,
             r#"

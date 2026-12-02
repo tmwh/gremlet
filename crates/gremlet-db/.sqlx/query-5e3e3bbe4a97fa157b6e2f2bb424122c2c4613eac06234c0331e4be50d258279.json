@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO repository_rule_sync (org_id, project_repository_id, commit, rejected)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (org_id, project_repository_id)\n            DO UPDATE SET commit = $3, rejected = $4, synced_at = now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5e3e3bbe4a97fa157b6e2f2bb424122c2c4613eac06234c0331e4be50d258279"
+}

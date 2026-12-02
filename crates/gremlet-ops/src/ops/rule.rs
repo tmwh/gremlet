@@ -25,6 +25,7 @@ use crate::operation::{
     OperationDef,
 };
 use crate::platform::internal;
+use crate::runs::repository_name;
 
 const RULE: &str = "rule";
 
@@ -53,6 +54,9 @@ pub struct RuleVersion {
     pub author_run_id: Option<RunId>,
     /// When this version was written.
     pub created_at: Timestamp,
+    /// For a repository rule: the default-branch commit this version was read at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_commit: Option<String>,
 }
 
 /// A rule: an addressed piece of context with an owner, a selector, and a load mode.
@@ -74,6 +78,9 @@ pub struct Rule {
     pub key: String,
     /// Where the rule comes from.
     pub source: RuleSource,
+    /// For a repository rule: its file in the repository.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// The number of the current version.
     pub current_version: i32,
     /// The version this response shows: the current one unless another was asked for.
@@ -97,6 +104,7 @@ impl Rule {
             member_id: row.member_id.map(MemberId::from_uuid),
             key: row.key,
             source: row.source.parse().map_err(internal)?,
+            path: row.path,
             current_version: row.current_version,
             version: RuleVersion {
                 version: row.version,
@@ -110,6 +118,7 @@ impl Rule {
                 author_member_id: row.author_member_id.map(MemberId::from_uuid),
                 author_run_id: row.author_run_id.map(RunId::from_uuid),
                 created_at: row.version_created_at.into(),
+                source_commit: row.source_commit,
             },
             created_at: row.created_at.into(),
             updated_at: row.updated_at.into(),
@@ -224,6 +233,17 @@ pub(super) async fn may_edit(cx: &mut Cx, owner: Owner) -> Result<Decision> {
 }
 
 /// Loads a rule of kind `rule` the caller may see, for a change.
+/// A repository rule changes only by a change to its file on the default branch (section 20.3).
+fn written_here(row: &RuleRow) -> Result<()> {
+    if row.source == RuleSource::Repository.as_str() {
+        return Err(Error::invalid_input(
+            "this rule is read from a file in the project's repository; change or delete the file \
+             on the default branch, or write a platform rule with the same key to replace it",
+        ));
+    }
+    Ok(())
+}
+
 async fn visible_rule(cx: &mut Cx, id: RuleId) -> Result<RuleRow> {
     let viewer = viewer(cx);
     cx.tenant()
@@ -680,6 +700,7 @@ impl Operation for RuleArchive {
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
         let row = visible_rule(cx, input.rule_id).await?;
+        written_here(&row)?;
         may_edit(cx, Owner::of(&row)?).await
     }
 
@@ -725,6 +746,7 @@ impl Operation for RuleRollback {
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
         let row = visible_rule(cx, input.rule_id).await?;
+        written_here(&row)?;
         may_edit(cx, Owner::of(&row)?).await
     }
 
@@ -807,6 +829,31 @@ pub struct EffectiveContext {
     /// Set when the project's repository is not checked out for this team because it is
     /// outside the addressee of the native instruction files: why, in a sentence.
     pub without_checkout: Option<String>,
+    /// Each repository of the project whose rules were read: the commit they come from and
+    /// the files that failed validation.
+    pub repository_rules: Vec<RepositoryRules>,
+}
+
+/// Where a repository's rules come from (section 20.3).
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RepositoryRules {
+    /// The repository, as owner/name.
+    pub repository: String,
+    /// The default-branch commit the rules were read at.
+    pub commit: String,
+    /// When they were read.
+    pub synced_at: Timestamp,
+    /// The rule files that were not read, each with the reason.
+    pub rejected: Vec<RejectedRuleFile>,
+}
+
+/// A rule file that failed validation.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+pub struct RejectedRuleFile {
+    /// The file's path in the repository.
+    pub path: String,
+    /// Why it was not read.
+    pub reason: String,
 }
 
 pub struct ContextEffective;
@@ -876,6 +923,27 @@ impl Operation for ContextEffective {
             compilation,
             without_checkout,
         } = compile_team(cx.tenant(), &team, responsible, labels.clone()).await?;
+        let repositories = cx
+            .tenant()
+            .list_project_repositories(&[team.project_id])
+            .await
+            .map_err(internal)?;
+        let repository_rules = cx
+            .tenant()
+            .repository_rule_syncs(team.project_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|sync| RepositoryRules {
+                repository: repositories
+                    .iter()
+                    .find(|r| r.id == sync.project_repository_id)
+                    .map_or_else(String::new, |r| repository_name(&r.remote_url)),
+                commit: sync.commit,
+                synced_at: sync.synced_at.into(),
+                rejected: serde_json::from_value(sync.rejected).unwrap_or_default(),
+            })
+            .collect();
         let withheld = responsible != member_of(cx).uuid();
         let hash = compilation.bundle.hash();
         let agents: Vec<EffectiveAgent> = compilation
@@ -911,6 +979,7 @@ impl Operation for ContextEffective {
             bundle_hash: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
             agents,
             without_checkout,
+            repository_rules,
         })
     }
 }

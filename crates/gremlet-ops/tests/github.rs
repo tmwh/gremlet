@@ -3,7 +3,8 @@
 //! for that repository alone, with the permission its team's repository access gives, minted
 //! once per attempt and refused to a stale attempt, another worker, another repository, and
 //! another organization's installation. Test names carry the story and acceptance test of
-//! docs/m1-specification.md section 4 whose platform side they check.
+//! docs/m1-specification.md section 4 whose platform side they check. The project reads no
+//! repository rules, so every token the fake mints is a git credential.
 
 #![allow(clippy::unwrap_used)]
 
@@ -44,7 +45,8 @@ async fn world() -> Option<World> {
         .ok(
             "project.create",
             json!({ "name": "App", "key": "APP", "repository": {
-                "provider": "github", "remote_url": w.url, "default_branch": "main" } }),
+                "provider": "github", "remote_url": w.url, "default_branch": "main" },
+                "settings": { "repository_rules": "off" } }),
         )
         .await;
     w.ok(

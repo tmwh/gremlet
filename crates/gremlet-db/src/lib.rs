@@ -60,7 +60,10 @@ pub use api_token::{ApiTokenRow, LiveApiTokenRow, NewApiToken};
 pub use attachment::{AttachmentRow, NewAttachment};
 pub use blob::BlobRow;
 pub use change::{CHANGE_REPORTS_KEPT, NewChangeDiff, NewWorkspaceChange, WorkspaceChangeRow};
-pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
+pub use context::{
+    NewRuleVersion, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleFilter, RuleOwner, RuleRow,
+    RuleViewer,
+};
 pub use deliverable::{
     DeliverableFill, DeliverableReviewRow, DeliverableRow, NewDeliverable, NewDeliverableReview,
 };

@@ -22,6 +22,8 @@ pub enum PullAccess {
     Write,
     /// Also merge, which writes the repository's contents.
     Merge,
+    /// Read the repository's files, for its rules (section 20.3).
+    ReadContents,
 }
 
 impl PullAccess {
@@ -43,6 +45,7 @@ impl PullAccess {
                 ("issues", "read"),
             ],
             Self::Merge => &[("pull_requests", "write"), ("contents", "write")],
+            Self::ReadContents => &[("contents", "read")],
         }
     }
 }

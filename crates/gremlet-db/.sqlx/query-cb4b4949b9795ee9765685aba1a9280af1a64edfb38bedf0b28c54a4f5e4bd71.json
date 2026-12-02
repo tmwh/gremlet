@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO context_item (id, org_id, kind, owner_type, project_id, key, source,\n                project_repository_id, path)\n            VALUES ($1, $2, 'rule', 'project', $3, $4, 'repository', $5, $6)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cb4b4949b9795ee9765685aba1a9280af1a64edfb38bedf0b28c54a4f5e4bd71"
+}

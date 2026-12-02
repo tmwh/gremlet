@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE context_item SET archived_at = now(), updated_at = now()\n            WHERE project_repository_id = $1 AND archived_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55b5e52b738251833a29ac64b4c21e3421a463b75b6a0418867de082da3f02f4"
+}
