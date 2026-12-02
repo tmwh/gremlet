@@ -46,6 +46,15 @@ function tkOrgs(idp) {
 }
 
 // ---- consent for a connected app: /oauth/consent?request=… ----
+function ocAsked() { return state.q.st === "none" ? ["projects.manage", "budgets.manage"] : state.q.req === "wide" ? ["read", "issues", "teams.manage", "budgets.manage"] : ["read", "issues", "usage.read"]; }
+// Ticked from the start: what the app asked for and the role holds, except an elevated scope, which waits for the person.
+function ocTicks() {
+  var t = tkq("octicks"), asked = ocAsked(), st = state.q.st;
+  if (t) return t === "-" ? [] : t.split(",");
+  if (st === "empty") return [];
+  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s) && (!s[3] || st === "elev"); }).map(function (s) { return s[0]; });
+}
+Actions["oc-tick"] = function (name) { var t = ocTicks(), i = t.indexOf(name); if (i < 0) t.push(name); else t.splice(i, 1); state.tkS = state.tkS || {}; state.tkS.octicks = t.join(",") || "-"; };
 function ConsentPage() {
   var st = state.q.st || "", kind = state.q.kind || "verified", C = "Quill", org = esc(DATA.org.name);
   if (st === "loading") return AuthPage("Gremlet", "", authWait("Checking the request"));
@@ -55,16 +64,17 @@ function ConsentPage() {
   var who = kind === "verified" ? '<div class="tk-who">' + statusIcon("done") + '<span class="col"><span><b>' + C + '</b> <span class="muted">· quill.example.com</span></span><small class="muted">Verified: the app is published at quill.example.com.</small></span></div>' :
     '<div class="callout warn">' + icon("alert") + "<span><b>" + C + " · not verified.</b> This app chose its own name, and nothing proves who made it. Allow it only if you started this yourself, just now.</span></div>";
   var back = '<p class="muted">After you answer, you go back to ' + (kind === "local" ? "a program on this computer (127.0.0.1:33418)." : kind === "verified" ? "quill.example.com." : "app.quill.example.net.") + "</p>";
-  var asked = st === "none" || state.q.req === "wide" ? ["read", "issues", "teams.manage", "budgets.manage"] : ["read", "issues", "usage.read"];
-  if (st === "none") asked = ["projects.manage", "budgets.manage"];
-  var nothing = st === "none" && tkMember();
+  var asked = ocAsked(), ticks = ocTicks();
+  var nothing = !TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s); }).length, off = nothing || !ticks.length;
+  var elev = TK_SCOPES.filter(function (s) { return s[3] && ticks.indexOf(s[0]) >= 0; }).map(function (s) { return s[0]; });
   return AuthPage("Connect " + C + " to Gremlet?", C + " asks to use Gremlet’s tools as you.",
     who + back + tkOrgs("oc") +
-    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", { none: st === "empty", elev: "only for an app you would trust with this." }) +
-    (nothing ? authErr("Your role in " + org + " allows nothing of what " + C + " asks for.") : st === "empty" ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
+    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", { on: ticks, act: "oc-tick", elev: "only for an app you would trust with this." }) +
+    (nothing ? authErr("Your role in " + org + " allows nothing of what " + C + " asks for.") : !ticks.length ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
+    (elev.length ? '<div class="callout warn">' + icon("alert") + "<span><b>" + C + " will hold these elevated scopes, which change what teams may do or where they run: " + elev.join(", ") + ".</b> It can use them as you.</span></div>" : "") +
     '<div class="callout">' + icon("shield") + "<span><b>" + C + " will act as you in " + org + ", within the scopes you choose.</b> It reaches Gremlet’s tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days.</span></div>" +
     (st === "fail" ? authErr("Could not allow it. Try again.") : "") +
-    '<div class="row tk-go"><a class="btn btn-outline" href="' + href("oauth/consent", { st: "denied" }) + '">Deny</a><a class="btn btn-primary' + (nothing || st === "empty" ? " disabled" : "") + '"' + (nothing || st === "empty" ? ' aria-disabled="true"' : ' href="' + href("oauth/consent", { st: "allowed" }) + '"') + ">Allow</a></div>");
+    '<div class="row tk-go"><a class="btn btn-outline" href="' + href("oauth/consent", { st: "denied" }) + '">Deny</a><a class="btn btn-primary' + (off ? " disabled" : "") + '"' + (off ? ' aria-disabled="true"' : ' href="' + href("oauth/consent", { st: "allowed" }) + '"') + ">Allow</a></div>");
 }
 Screens.oauth = { title: "Connect an app", bare: true, render: function () { return ConsentPage(); } };
 
