@@ -25,7 +25,7 @@ async function poll(origin, deviceCode) {
   return { status: response.status, body: await response.json() };
 }
 
-test("smoke/TMW-187 the device page approves only what is ticked, never from the link alone", async ({
+test("smoke/device sign-in: a member approves only the ticked scopes, never from the link alone", async ({
   page,
   platform,
 }) => {
@@ -61,7 +61,7 @@ test("smoke/TMW-187 the device page approves only what is ticked, never from the
     .toBe(200);
 });
 
-test("smoke/TMW-187 the device page denies a typed code and refuses wrong codes, then too many", async ({
+test("smoke/device sign-in: a member denies a typed code, and wrong codes are refused, then limited", async ({
   page,
   platform,
 }) => {
@@ -92,10 +92,7 @@ test("smoke/TMW-187 the device page denies a typed code and refuses wrong codes,
   await expect(page.locator('[data-device-state="limited"]')).toContainText("Too many wrong codes");
 });
 
-test("smoke/TMW-187 phone: the device page fits a phone in every state", async ({
-  page,
-  platform,
-}) => {
+test("smoke/device sign-in: the page fits a phone in every state", async ({ page, platform }) => {
   await platform.setup();
   const started = await startDevice(platform.origin, "read issues workers teams.manage staffing");
   await signIn(page, platform);
@@ -128,4 +125,52 @@ test("smoke/TMW-187 phone: the device page fits a phone in every state", async (
       problems.push(`${width} missing: ${problem}`);
   }
   expect(problems).toEqual([]);
+});
+
+test("smoke/device sign-in: choosing the second organization reads the code again there and the token belongs to it", async ({
+  page,
+  platform,
+}) => {
+  await platform.setup();
+  const started = await startDevice(platform.origin, "read issues budgets.manage");
+  const secondId = await platform.addOrganization("Side Yard", "member");
+  await signIn(page, platform);
+  const { organizations } = await page.evaluate(async () =>
+    (await fetch("/v1/session", { credentials: "include" })).json(),
+  );
+  expect(organizations.map((org) => org.id)).toContain(secondId);
+  const first = organizations.find((org) => org.id !== secondId);
+
+  await page.goto(`${platform.origin}/device?code=${started.user_code}`);
+  const card = page.locator('[data-device-state="review"]');
+  await expect(card).toBeVisible();
+  const shown = card.getByRole("radio");
+  await expect(shown).toHaveCount(2);
+  await expect(card.getByRole("radio", { name: new RegExp(first.name) })).toBeChecked();
+  await expect(card.locator('[data-scope="budgets.manage"]')).toBeChecked();
+
+  await card.getByRole("radio", { name: /Side Yard/ }).check();
+  await expect(card.getByRole("radio", { name: /Side Yard/ })).toBeChecked();
+  await expect(card.locator('[data-scope="read"]')).toBeChecked();
+  await expect(card.locator('[data-scope="issues"]')).toBeChecked();
+  await expect(card.locator('[data-scope="budgets.manage"]')).not.toBeChecked();
+  await expect(card.locator('[data-scope="budgets.manage"]')).toBeDisabled();
+  await expect(card).toContainText("The CLI will act as you in Side Yard");
+  await card.getByRole("button", { name: "Approve", exact: true }).click();
+  await expect(page.locator('[data-device-state="approved"]')).toContainText("Side Yard");
+
+  let token;
+  await expect
+    .poll(async () => {
+      const answer = await poll(platform.origin, started.device_code);
+      token = answer.body.access_token;
+      return answer.status;
+    })
+    .toBe(200);
+  const read = async (organization) =>
+    fetch(`${platform.origin}/v1/members`, {
+      headers: { Authorization: `Bearer ${token}`, "Gremlet-Organization": organization },
+    });
+  expect((await read(secondId)).status).toBe(200);
+  expect((await read(first.id)).status).not.toBe(200);
 });

@@ -274,6 +274,27 @@ export const test = base.extend({
             memberId: `mem_${memberId.replaceAll("-", "")}`,
           };
         },
+        async addOrganization(name, role = "member") {
+          const orgId = randomUUID();
+          const memberId = randomUUID();
+          const slug = name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
+          const id = await database.sql(`
+            WITH fixture_org AS (
+              INSERT INTO organization (id, slug, name, issue_prefix)
+              VALUES ('${orgId}', '${slug}', '${name}', 'SIDE')
+              RETURNING id
+            ),
+            fixture_member AS (
+              INSERT INTO member (id, org_id, user_id, role)
+              SELECT '${memberId}', o.id, u.id, '${role}'
+              FROM fixture_org AS o, app_user AS u WHERE u.email = 'admin@example.test'
+              RETURNING id
+            )
+            SELECT id FROM fixture_member;
+          `);
+          assert.equal(id, memberId, "The fixture owner must exist to join a second organization");
+          return `org_${orgId.replaceAll("-", "")}`;
+        },
         async setup() {
           assert.ok(setupCode, "Server did not issue a setup code");
           const { token, organizations } = await call("/v1/setup", {

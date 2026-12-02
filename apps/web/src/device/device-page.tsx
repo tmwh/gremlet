@@ -74,7 +74,7 @@ export function DevicePage({ code: linked }: { code?: string }) {
     );
   }
   return (
-    <Answering
+    <DeviceAnswer
       origin={instance.origin}
       organizations={auth.state.info.organizations}
       linked={linked}
@@ -82,7 +82,7 @@ export function DevicePage({ code: linked }: { code?: string }) {
   );
 }
 
-function Answering({
+export function DeviceAnswer({
   origin,
   organizations,
   linked,
