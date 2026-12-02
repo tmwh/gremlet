@@ -54,7 +54,23 @@ function show(
     reads.push(url.pathname + url.search);
     if (url.pathname === "/v1/teams") {
       return Response.json({
-        items: [{ id: "team_1", name: "Engineering", key: "GRM/engineering" }],
+        items: [
+          {
+            id: "team_1",
+            name: "Engineering",
+            key: "GRM/engineering",
+            agents: [
+              { id: "agt_1", handle: "lead", name: "Rivet" },
+              { id: "agt_2", handle: "build", name: "Bolt" },
+            ],
+          },
+          {
+            id: "team_2",
+            name: "Design",
+            key: "GRM/design",
+            agents: [{ id: "agt_3", handle: "lead", name: "Pip" }],
+          },
+        ],
       });
     }
     if (url.pathname !== "/v1/approvals") return Response.json({ items: [] });
@@ -108,6 +124,7 @@ test("says so when nothing waits or was decided", async () => {
 
 test("appends the next page and starts over when team and requester filters change", async () => {
   const reads = show((query) => {
+    if (query.get("team_id") === "team_2") return { items: [approval("design", "pending")] };
     if (query.has("team_id")) {
       return { items: [approval("filtered", "rejected")], next_cursor: "filtered-next" };
     }
@@ -115,6 +132,7 @@ test("appends the next page and starts over when team and requester filters chan
     return { items: [approval("first", "pending")], next_cursor: "unfiltered-next" };
   });
   expect(await screen.findByText("Call first")).toBeTruthy();
+  expect(screen.queryByRole("combobox", { name: "Requester" })).toBeNull();
   expect(screen.queryByText("Nothing has been decided yet.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Load more" }));
   expect(await screen.findByText("Call older")).toBeTruthy();
@@ -123,19 +141,29 @@ test("appends the next page and starts over when team and requester filters chan
 
   await screen.findByRole("option", { name: "Engineering (GRM/engineering)" });
   expect(reads).toContain("/v1/teams?include_archived=true");
-  fireEvent.change(screen.getByRole("combobox", { name: "Requesting team" }), {
+  const team = screen.getByRole("combobox", { name: "Requesting team" });
+  fireEvent.change(team, {
     target: { value: "team_1" },
   });
-  fireEvent.change(screen.getByRole("textbox", { name: "Requester handle" }), {
-    target: { value: " lead " },
-  });
+  const requester = screen.getByRole<HTMLSelectElement>("combobox", { name: "Requester" });
+  expect([...requester.options].map((option) => option.text)).toEqual(["Anyone", "Rivet", "Bolt"]);
+  fireEvent.change(requester, { target: { value: "lead" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
   expect(await screen.findByText("Call filtered")).toBeTruthy();
   expect(screen.queryByText("Call older")).toBeNull();
   expect(screen.queryByText("Call first")).toBeNull();
+  fireEvent.change(team, { target: { value: "team_2" } });
+  const nextRequester = screen.getByRole<HTMLSelectElement>("combobox", { name: "Requester" });
+  expect([...nextRequester.options].map((option) => option.text)).toEqual(["Anyone", "Pip"]);
+  expect(nextRequester.value).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(await screen.findByText("Call design")).toBeTruthy();
+  fireEvent.change(team, { target: { value: "" } });
+  expect(screen.queryByRole("combobox", { name: "Requester" })).toBeNull();
   expect(reads.filter((url) => url.startsWith("/v1/approvals"))).toEqual([
     "/v1/approvals",
     "/v1/approvals?cursor=unfiltered-next",
     "/v1/approvals?team_id=team_1&requester=lead",
+    "/v1/approvals?team_id=team_2",
   ]);
 });

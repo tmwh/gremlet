@@ -1,12 +1,11 @@
 import type { components } from "@gremlet/api-client";
 import { Badge } from "@gremlet/ui/components/badge";
 import { Button } from "@gremlet/ui/components/button";
-import { Input } from "@gremlet/ui/components/input";
 import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useContext, useId, useState } from "react";
+import { useContext, useState } from "react";
 import { ApiSessionContext } from "../../api-session";
 import { InboxItem } from "../../inbox/inbox-page";
 import { useMembers } from "../../issue-view/queries";
@@ -94,9 +93,10 @@ function DecidedRow({ approval }: { approval: Approval }) {
 /** Settings → Approvals: the calls that wait for a person, and the ones already decided. */
 export function ApprovalsPage() {
   const { t } = useLingui();
-  const requesterId = useId();
+  const [draftTeamId, setDraftTeamId] = useState("");
   const [{ teamId, requester }, setFilters] = useState({ teamId: "", requester: "" });
   const teams = useTeams(undefined, true);
+  const draftTeam = teams.data?.find((team) => team.id === draftTeamId);
   const query = useApprovals(teamId, requester);
   const approvals = new Map<string, Approval>();
   for (const page of query.data?.pages ?? []) {
@@ -115,8 +115,8 @@ export function ApprovalsPage() {
           event.preventDefault();
           const values = new FormData(event.currentTarget);
           setFilters({
-            teamId: String(values.get("team") ?? ""),
-            requester: String(values.get("requester") ?? "").trim(),
+            teamId: draftTeam?.id ?? "",
+            requester: draftTeam ? String(values.get("requester") ?? "") : "",
           });
         }}
       >
@@ -124,7 +124,8 @@ export function ApprovalsPage() {
           <Trans>Requesting team</Trans>
           <select
             className="h-9 max-w-64 rounded-md border border-input bg-background px-3"
-            name="team"
+            value={draftTeamId}
+            onChange={(event) => setDraftTeamId(event.target.value)}
             disabled={teams.isPending || teams.isError}
           >
             <option value="">{t`All teams`}</option>
@@ -135,10 +136,22 @@ export function ApprovalsPage() {
             ))}
           </select>
         </label>
-        <label className="grid gap-1 text-sm" htmlFor={requesterId}>
-          <Trans>Requester handle</Trans>
-          <Input id={requesterId} name="requester" placeholder={t`Any requester`} />
-        </label>
+        {draftTeam && (
+          <label key={draftTeam.id} className="grid gap-1 text-sm">
+            <Trans>Requester</Trans>
+            <select
+              className="h-9 max-w-64 rounded-md border border-input bg-background px-3"
+              name="requester"
+            >
+              <option value="">{t`Anyone`}</option>
+              {draftTeam.agents.map((agent) => (
+                <option key={agent.id} value={agent.handle}>
+                  {agent.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <Button type="submit" variant="outline">
           <Trans>Apply filters</Trans>
         </Button>
