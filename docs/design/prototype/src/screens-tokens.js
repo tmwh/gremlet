@@ -86,12 +86,13 @@ Screens.oauth = { title: "Connect an app", bare: true, render: function () { ret
 function dvOrgs() { return [[DATA.org.name, person(viewer()).role.toLowerCase()], ["Side Yard", "member"]]; }
 function dvAt() { return state.q.orgs === "2" ? +tkq("org") || 0 : 0; }
 function dvAsked() { return state.q.req === "two" ? ["read", "issues"] : state.q.req === "admin" ? ["projects.manage", "budgets.manage"] : TK_SCOPES.map(function (s) { return s[0]; }); }
-// Ticked from the start: what the CLI asked for and the role holds, except an elevated scope, which waits for the person.
+// Ticked from the start: read and issues, when the CLI asked for them. Every other scope waits for the person, even when the
+// role holds it, because a sign-in can come from someone else's terminal.
 function dvTicks() {
   var t = tkq("ticks"), asked = dvAsked(), member = dvOrgs()[dvAt()][1] === "member", st = state.q.st;
   if (t) return t === "-" ? [] : t.split(",");
   if (st === "empty") return [];
-  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member) && (!s[3] || (st === "elev" && s[0] !== "staffing")); }).map(function (s) { return s[0]; });
+  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member) && (s[0] === "read" || s[0] === "issues" || (st === "elev" && s[3] && s[0] !== "staffing")); }).map(function (s) { return s[0]; });
 }
 Actions["dv-tick"] = function (name) { var t = dvTicks(), i = t.indexOf(name); if (i < 0) t.push(name); else t.splice(i, 1); state.tkS = state.tkS || {}; state.tkS.ticks = t.join(",") || "-"; };
 Actions["dv-org"] = function (n) { state.tkS = { org: n }; };
@@ -137,7 +138,7 @@ function tkTokens() {
 function tkApps() {
   var org = esc(DATA.org.name);
   return [["Quill", "", org, "read, issues, usage.read", "Signed in 28 Nov · last used today 13:40"],
-    ["Gremlet CLI", "", org, tkMember() ? "read, issues, accounts.manage, usage.read" : "read, issues, projects.manage, accounts.manage, budgets.manage, usage.read", "Signed in 1 Dec · last used 2 minutes ago"],
+    ["Gremlet CLI", "", org, "read, issues", "Signed in 1 Dec · last used 2 minutes ago"],
     ["Tidepool", "Not verified", org, "read", "Signed in 19 Nov · last used 20 Nov"]];
 }
 function TokensSettings() {
