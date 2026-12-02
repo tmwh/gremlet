@@ -1420,10 +1420,14 @@ acceptance(
       await expect(log.getByText("alpha-mark", { exact: true })).toBeVisible({ timeout: 30_000 });
     }
 
+    // The check is armed before the restart, because the banner is up only while the client
+    // has no stream: a restart that takes a while over a loaded runner can reconnect both views
+    // before it resolves, and the banner would then be gone before the first look for it.
+    const reconnecting = views.map(({ page }) =>
+      expect(page.getByText(/^Reconnecting\./)).toBeVisible({ timeout: 60_000 }),
+    );
     await platform.restart();
-    for (const { page } of views) {
-      await expect(page.getByText(/^Reconnecting\./)).toBeVisible({ timeout: 10_000 });
-    }
+    await Promise.all(reconnecting);
     for (const { page } of views) {
       await expect(page.getByText(/^Reconnecting\./)).toHaveCount(0, { timeout: 20_000 });
     }
