@@ -210,7 +210,11 @@ impl StateDir {
     /// whether it is still stored without them (the layout before they were
     /// pinned; [`Worker::load`](crate::Worker::load) pins it). Refused when the
     /// key is pinned to another platform or instance than `state` names.
-    pub fn signing_key(&self, state: &WorkerState) -> Result<(SigningKey, bool), StateError> {
+    /// Crate-private: only the process that runs the worker signs.
+    pub(crate) fn signing_key(
+        &self,
+        state: &WorkerState,
+    ) -> Result<(SigningKey, bool), StateError> {
         let (key, pinned) = self.stored(state.key_store)?;
         let Some((server_url, instance_id)) = pinned else {
             return Ok((key, true));

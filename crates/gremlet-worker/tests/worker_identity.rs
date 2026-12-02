@@ -175,19 +175,17 @@ async fn a_stopped_worker_whose_registration_is_rewritten_signs_nothing_when_sta
     let platform = "https://platform.invalid";
     let (url, tokens) = listening_server().await;
     let key = SigningKey::from_bytes(&[7; 32]);
+    let registered = registration(platform, &key);
+    // Another platform, then another instance at the same address.
     for rewritten in [
         registration(&url, &key),
         WorkerState {
             instance_id: "inst_other".to_owned(),
-            ..registration(&url, &key)
+            ..registered.clone()
         },
     ] {
         let scratch = tempfile::tempdir().unwrap();
         let dir = StateDir::new(scratch.path().join("worker"));
-        let registered = WorkerState {
-            server_url: platform.to_owned(),
-            ..rewritten.clone()
-        };
         dir.save_key(&registered, &key).unwrap();
         dir.save(&registered).unwrap();
         dir.save(&rewritten).unwrap();
