@@ -1032,6 +1032,44 @@ impl Operation for IssueUpdate {
     }
 }
 
+/// A team reassigns or moves an issue that another team paused only when it placed the pause or
+/// manages the team that did, so that it cannot release a pause by moving the issue out from
+/// below the team that placed it (US-18.5). A person is not bound by it.
+async fn under_pause_of_another_team(cx: &mut Cx, issue: &str) -> Result<Decision> {
+    let Some(caller) = cx.principal().team().map(|caller| caller.team_id.uuid()) else {
+        return Ok(Decision::Allow);
+    };
+    let Ok(row) = find_row(cx, issue).await else {
+        return Ok(Decision::Allow);
+    };
+    let placers: Vec<Uuid> = cx
+        .tenant()
+        .issue_holds(row.id)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .filter(|hold| hold.scope_type == "issue")
+        .filter_map(|hold| hold.set_by_team_id)
+        .collect();
+    for placer in placers {
+        if placer == caller
+            || cx
+                .tenant()
+                .subtree_allows(caller, placer, "run.resume")
+                .await
+                .map_err(internal)?
+        {
+            continue;
+        }
+        let viewer = cx.principal().clone();
+        let paused = guards::paused_by_team(cx.tenant(), placer, "issue", Some(&viewer)).await?;
+        return Ok(Decision::Deny(format!(
+            "{paused} Only that team, a team that manages it, or a person reassigns or moves it."
+        )));
+    }
+    Ok(Decision::Allow)
+}
+
 /// The issue to assign, and to whom.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -1056,7 +1094,7 @@ impl Operation for IssueAssign {
         description: "Assigns an issue to exactly one team of its project, or to one member, and \
             returns it; a team in another project is refused, since the issue would belong to that \
             project: move it first with issue.move. With neither team_id nor member_id the issue \
-            becomes unassigned. An issue has one assignee at a time.",
+            becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue             that another team paused, unless it placed the pause or manages the team that did.",
         http: HttpBinding::post("/v1/issues/{issue}/assign"),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -1064,8 +1102,8 @@ impl Operation for IssueAssign {
         example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
     };
 
-    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(Decision::Allow)
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        under_pause_of_another_team(cx, &input.issue).await
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -1164,6 +1202,10 @@ impl Operation for IssueMove {
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        let paused = under_pause_of_another_team(cx, &input.issue).await?;
+        if matches!(paused, Decision::Deny(_)) {
+            return Ok(paused);
+        }
         let (role, member_id) = (cx.principal().role(), cx.principal().member_id());
         if matches!(role, Role::Owner | Role::Admin) {
             return Ok(Decision::Allow);

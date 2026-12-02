@@ -271,6 +271,26 @@ fn person(viewer: Option<&Principal>) -> bool {
     viewer.is_some_and(|viewer| matches!(viewer, Principal::Member { .. }))
 }
 
+/// The statement for a pause a team placed on the issue or the team that is held: it names the
+/// team when the viewer may see it (US-18.5).
+pub(crate) async fn paused_by_team(
+    tenant: &mut Tenant,
+    team: Uuid,
+    held: &str,
+    viewer: Option<&Principal>,
+) -> Result<String> {
+    Ok(
+        match tenant
+            .get_team(team, managers(viewer))
+            .await
+            .map_err(internal)?
+        {
+            Some(team) => format!("The {held} is paused by the team {}.", team.name),
+            None => format!("The {held} is paused by a team that manages it."),
+        },
+    )
+}
+
 /// The hold that stops the team, or with `issue` the issue, first the widest: the organization,
 /// then the project, the team, the budgets, and the issue itself.
 pub(crate) async fn held(
@@ -344,14 +364,7 @@ pub(crate) async fn held(
         } else {
             "issue"
         };
-        answer.text = match tenant
-            .get_team(team, managers(viewer))
-            .await
-            .map_err(internal)?
-        {
-            Some(team) => format!("The {held} is paused by the team {}.", team.name),
-            None => format!("The {held} is paused by a team that manages it."),
-        };
+        answer.text = paused_by_team(tenant, team, held, viewer).await?;
     }
     answer.hold_id = Some(HoldId::from_uuid(hold.id));
     answer.hold_reason = Some(reason);

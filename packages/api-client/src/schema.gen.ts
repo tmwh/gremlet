@@ -1011,7 +1011,7 @@ export interface paths {
         put?: never;
         /**
          * Assign an issue to a team or a member
-         * @description Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time.
+         * @description Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue             that another team paused, unless it placed the pause or manages the team that did.
          */
         post: operations["issue_assign"];
         delete?: never;

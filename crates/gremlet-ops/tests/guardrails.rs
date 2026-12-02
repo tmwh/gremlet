@@ -2047,6 +2047,86 @@ async fn us_18_5_the_reason_an_issue_cannot_run_names_the_team_that_paused_it() 
     w.test.drop().await;
 }
 
+/// US-18.5: a team cannot release another team's pause by moving the paused issue out from
+/// below it. The paused issue's own team and a team beside it are refused with the pause's
+/// reason; the team that placed the pause reassigns it and the change releases the pause, and so
+/// does a person's reassignment.
+#[tokio::test]
+async fn us_18_5_only_the_pausing_team_or_a_person_moves_a_paused_issue_out_from_below() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let design = w
+        .create_team("Design", Some(&w.management), "standing")
+        .await;
+    let board = w.create_team("Board", None, "standing").await;
+    let manager = w.run("Reorganize", &w.management).await;
+    let child = w.run("Build the page", &w.development).await;
+    let sibling = w.run("Draw the page", &design).await;
+    let paused = |title: &'static str| {
+        let w = &w;
+        let manager = &manager;
+        async move {
+            let issue = w
+                .ok(
+                    "issue.create",
+                    json!({ "title": title, "project_id": w.project,
+                        "assignee_team_id": w.development }),
+                )
+                .await;
+            let pause = w
+                .tool(
+                    manager,
+                    &format!("p-{title}"),
+                    "hold_place",
+                    json!({ "issue": issue["id"] }),
+                )
+                .await
+                .unwrap();
+            (issue, pause)
+        }
+    };
+    let (issue, pause) = paused("Icons").await;
+
+    for (run, to) in [(&child, &w.management), (&sibling, &board)] {
+        let (code, message) = refused(
+            w.tool(
+                run,
+                &format!("a-{to}"),
+                "issue_assign",
+                json!({ "issue": issue["id"], "team_id": to }),
+            )
+            .await,
+        );
+        assert_eq!(code, ErrorCode::Forbidden, "{message}");
+        assert!(
+            message.contains("The issue is paused by the team Management."),
+            "{message}"
+        );
+    }
+    let held = w.ok("hold.list", json!({ "issue": issue["id"] })).await;
+    assert_eq!(held["items"][0]["id"], pause["id"], "{held}");
+
+    w.tool(
+        &manager,
+        "a-placer",
+        "issue_assign",
+        json!({ "issue": issue["id"], "team_id": board }),
+    )
+    .await
+    .unwrap();
+    released_by_the_change(&w, json!({ "issue": issue["id"] }), &pause).await;
+
+    let (issue, pause) = paused("Fonts").await;
+    w.ok(
+        "issue.assign",
+        json!({ "issue": issue["id"], "team_id": board }),
+    )
+    .await;
+    released_by_the_change(&w, json!({ "issue": issue["id"] }), &pause).await;
+    w.test.drop().await;
+}
+
 /// The pause on scope, released by a change rather than by a person or a team.
 async fn released_by_the_change(w: &World, scope: Value, pause: &Value) {
     let mut filter = scope;
