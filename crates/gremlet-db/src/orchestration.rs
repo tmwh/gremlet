@@ -533,9 +533,9 @@ impl Tenant {
         .await
     }
 
-    /// Queued runs that may be placed on a worker: not stopping, not waiting out a backoff,
-    /// oldest first.
-    pub async fn runs_to_place(&mut self, limit: i64) -> Result<Vec<RunRow>, Error> {
+    /// Queued runs that may be placed on a worker: not stopping, not waiting out a backoff, not
+    /// in `skip`, oldest first.
+    pub async fn runs_to_place(&mut self, skip: &[Uuid], limit: i64) -> Result<Vec<RunRow>, Error> {
         sqlx::query_as!(
             RunRow,
             r#"
@@ -543,10 +543,11 @@ impl Tenant {
                 stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
                 not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE state = 'queued' AND stop_reason IS NULL
-              AND (not_before IS NULL OR not_before <= now())
+              AND (not_before IS NULL OR not_before <= now()) AND id <> ALL($1)
             ORDER BY started_at, id
-            LIMIT $1
+            LIMIT $2
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())
@@ -691,15 +692,16 @@ impl Tenant {
     }
 
     /// The runs asked to stop that a worker may still be running and that no cancel was sent
-    /// for yet.
-    pub async fn cancels_due(&mut self, limit: i64) -> Result<Vec<Uuid>, Error> {
+    /// for yet, leaving out those in `skip`.
+    pub async fn cancels_due(&mut self, skip: &[Uuid], limit: i64) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
             SELECT id FROM run
             WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
-              AND cancel_sent_at IS NULL AND current_attempt > 0
-            ORDER BY id LIMIT $1
+              AND cancel_sent_at IS NULL AND current_attempt > 0 AND id <> ALL($1)
+            ORDER BY id LIMIT $2
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())
@@ -845,19 +847,24 @@ impl Tenant {
     }
 
     /// Open waits that are due or past their maximum age, locked so that only one sweep
-    /// resolves each (section 5.8).
-    pub async fn lock_due_waits(&mut self, limit: i64) -> Result<Vec<WaitRow>, Error> {
+    /// resolves each (section 5.8), leaving out those in `skip`.
+    pub async fn lock_due_waits(
+        &mut self,
+        skip: &[Uuid],
+        limit: i64,
+    ) -> Result<Vec<WaitRow>, Error> {
         sqlx::query_as!(
             WaitRow,
             r#"
             SELECT id, issue_id, created_by_run_id, kind, waited_issue_id, reference, note, due_at,
                 expires_at, resolved_at, resolution, created_at
             FROM wait
-            WHERE resolved_at IS NULL AND least(due_at, expires_at) <= now()
+            WHERE resolved_at IS NULL AND least(due_at, expires_at) <= now() AND id <> ALL($1)
             ORDER BY least(due_at, expires_at), id
-            LIMIT $1
+            LIMIT $2
             FOR UPDATE SKIP LOCKED
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())

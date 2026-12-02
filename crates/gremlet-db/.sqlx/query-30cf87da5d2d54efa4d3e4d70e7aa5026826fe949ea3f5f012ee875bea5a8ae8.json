@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id FROM approval\n            WHERE state = 'approved' AND gate IS DISTINCT FROM 'harness_permission'\n              AND decided_at < $1\n            ORDER BY decided_at\n            LIMIT $2\n            ",
+  "query": "\n            SELECT id FROM approval\n            WHERE state = 'pending' AND expires_at <= now() AND id <> ALL($1)\n            ORDER BY expires_at\n            LIMIT $2\n            FOR UPDATE SKIP LOCKED\n            ",
   "describe": {
     "columns": [
       {
@@ -17,7 +17,7 @@
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
+        "UuidArray",
         "Int8"
       ]
     },
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "6af44d0106d4ef458f27056f5cea81adc2bb1cd6533a107fe53fe0549cb76361"
+  "hash": "30cf87da5d2d54efa4d3e4d70e7aa5026826fe949ea3f5f012ee875bea5a8ae8"
 }

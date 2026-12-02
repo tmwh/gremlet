@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id FROM run\n            WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')\n              AND cancel_sent_at IS NULL AND current_attempt > 0\n            ORDER BY id LIMIT $1\n            ",
+  "query": "\n            SELECT id FROM run\n            WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')\n              AND cancel_sent_at IS NULL AND current_attempt > 0 AND id <> ALL($1)\n            ORDER BY id LIMIT $2\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "UuidArray",
         "Int8"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "229a1f7ed95275c726fecc7140f6abec69d864a8f6c7fed7a59edc97189f0c3b"
+  "hash": "023a7c95a9bbe41ce196f6d4ac7ad71d06f404c110692f348ab3dfd068e3a630"
 }

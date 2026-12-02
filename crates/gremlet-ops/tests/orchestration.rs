@@ -1211,6 +1211,59 @@ async fn a_failing_wait_is_skipped_and_the_pass_goes_on() {
     w.test.drop().await;
 }
 
+/// TMW-172: waits that are waiting out their backoff do not fill the step's batch, so a full
+/// batch of failing waits does not keep a later wait from resolving.
+#[tokio::test]
+async fn failing_waits_waiting_out_their_backoff_leave_room_for_the_others() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let broken = w.issue("Read the old logs", None, "high").await;
+    let fine = w.issue("Read the new logs", None, "high").await;
+    let soon = OffsetDateTime::now_utc() + time::Duration::milliseconds(100);
+    let spec = |issue: &str, due_at| WaitSpec {
+        issue_id: issue.parse().unwrap(),
+        kind: WaitKind::Timer,
+        created_by_run_id: None,
+        waited_issue_id: None,
+        reference: None,
+        note: None,
+        due_at: Some(due_at),
+        max_age: None,
+    };
+    for _ in 0..100 {
+        let wait = w
+            .test
+            .platform
+            .add_wait(w.org.id, spec(&broken, soon))
+            .await
+            .unwrap();
+        w.test.platform.fail_item(Step::Waits, wait.id.uuid());
+    }
+    w.test
+        .platform
+        .add_wait(
+            w.org.id,
+            spec(&fine, soon + time::Duration::milliseconds(10)),
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    w.pass().await;
+    assert_eq!(
+        resolution(&w, &fine).await,
+        Value::Null,
+        "the batch held only the failing waits"
+    );
+    w.pass().await;
+    assert_eq!(
+        resolution(&w, &fine).await,
+        "done",
+        "the next batch leaves out the waits waiting before their next try"
+    );
+    w.test.drop().await;
+}
+
 /// TMW-172: a team whose dispatch fails is skipped; the other teams start their runs.
 #[tokio::test]
 async fn a_team_whose_dispatch_fails_does_not_keep_the_others_from_starting() {

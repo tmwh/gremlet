@@ -221,8 +221,13 @@ impl Tenant {
     }
 
     /// The current attempts whose worker has been away longer than its pool's grace period, in
-    /// a replaceable pool, on a shared worker the team does not pin (section 5.5), each locked.
-    pub async fn lock_lost_attempts(&mut self, limit: i64) -> Result<Vec<LostAttemptRow>, Error> {
+    /// a replaceable pool, on a shared worker the team does not pin (section 5.5), each locked,
+    /// leaving out the runs in `skip`.
+    pub async fn lock_lost_attempts(
+        &mut self,
+        skip: &[Uuid],
+        limit: i64,
+    ) -> Result<Vec<LostAttemptRow>, Error> {
         sqlx::query_as!(
             LostAttemptRow,
             r#"
@@ -244,10 +249,12 @@ impl Tenant {
               AND a.worker_offline_since <= now() - make_interval(secs => p.grace_seconds)
               AND (w.last_seen_at IS NULL
                 OR w.last_seen_at <= now() - make_interval(secs => p.grace_seconds))
+              AND a.run_id <> ALL($1)
             ORDER BY a.worker_offline_since, a.run_id
-            LIMIT $1
+            LIMIT $2
             FOR UPDATE OF a, r SKIP LOCKED
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())

@@ -434,16 +434,21 @@ impl Tenant {
         }
     }
 
-    /// Locks the pending approvals whose time is up, oldest first.
-    pub async fn lock_expired_approvals(&mut self, limit: i64) -> Result<Vec<Uuid>, Error> {
+    /// Locks the pending approvals whose time is up, oldest first, leaving out those in `skip`.
+    pub async fn lock_expired_approvals(
+        &mut self,
+        skip: &[Uuid],
+        limit: i64,
+    ) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
             SELECT id FROM approval
-            WHERE state = 'pending' AND expires_at <= now()
+            WHERE state = 'pending' AND expires_at <= now() AND id <> ALL($1)
             ORDER BY expires_at
-            LIMIT $1
+            LIMIT $2
             FOR UPDATE SKIP LOCKED
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())
@@ -469,21 +474,23 @@ impl Tenant {
     }
 
     /// Approved calls the platform has not run yet, decided before `before`: the ones a
-    /// restart interrupted.
+    /// restart interrupted, leaving out those in `skip`.
     pub async fn approved_calls(
         &mut self,
         before: OffsetDateTime,
+        skip: &[Uuid],
         limit: i64,
     ) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
             SELECT id FROM approval
             WHERE state = 'approved' AND gate IS DISTINCT FROM 'harness_permission'
-              AND decided_at < $1
+              AND decided_at < $1 AND id <> ALL($2)
             ORDER BY decided_at
-            LIMIT $2
+            LIMIT $3
             "#,
             before,
+            skip,
             limit,
         )
         .fetch_all(self.conn())

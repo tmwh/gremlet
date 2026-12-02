@@ -2,7 +2,8 @@
 //! 5.8). Each step of the pass works item by item: a wait, an approval, a team, a run. A failing
 //! item is undone alone, logged with its id, counted in a metric, and skipped, and the step and
 //! the pass go on. An item that keeps failing is tried again later each time, up to [`LONGEST`]
-//! apart, instead of on every pass. That memory is this replica's own and starts empty.
+//! apart, instead of on every pass, and meanwhile its step's listing leaves it out so that it
+//! does not take a place in the batch. That memory is this replica's own and starts empty.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -81,6 +82,18 @@ impl Failing {
             .is_none_or(|failure| failure.retry_at <= now)
     }
 
+    /// The items of `step` waiting before their next try, which its listing leaves out so that
+    /// they do not fill its batch.
+    fn waiting(&self, step: Step, now: Instant) -> Vec<Uuid> {
+        self.items
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|((s, _), failure)| *s == step && failure.retry_at > now)
+            .map(|((_, id), _)| *id)
+            .collect()
+    }
+
     /// Records one more failure of an item and returns how many in a row and the wait before
     /// the next try. Items not tried again for a long while are forgotten.
     fn failed(&self, step: Step, id: Uuid, now: Instant) -> (u32, Duration) {
@@ -118,6 +131,11 @@ impl Failing {
 }
 
 impl Platform {
+    /// The items of `step` waiting before their next try, for its listing to leave out.
+    pub(crate) fn backing_off(&self, step: Step) -> Vec<Uuid> {
+        self.failing.waiting(step, Instant::now())
+    }
+
     /// Runs one item of `step` in `work`'s transaction. A failing item's writes and changes are
     /// undone and the transaction stays usable for the next item. Returns None when the item
     /// failed or is waiting before its next try; an error only when the transaction itself
@@ -255,6 +273,12 @@ mod tests {
         assert!(
             failing.due(Step::Placement, id, start),
             "nor the same id in another step"
+        );
+        assert_eq!(failing.waiting(Step::Waits, start), [id]);
+        assert!(failing.waiting(Step::Placement, start).is_empty());
+        assert!(
+            failing.waiting(Step::Waits, start + LONGEST).is_empty(),
+            "an item due again is listed again"
         );
         failing.succeeded(Step::Waits, id);
         assert!(failing.due(Step::Waits, id, start));

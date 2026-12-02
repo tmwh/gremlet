@@ -1251,7 +1251,11 @@ impl Platform {
     /// Resolves the waits that came due or expired, each once, with its trigger (section 5.8).
     pub async fn sweep_waits(&self, org: OrganizationId) -> Result<usize> {
         self.in_work(org, async |work| {
-            let due = work.tenant.lock_due_waits(BATCH).await.map_err(internal)?;
+            let due = work
+                .tenant
+                .lock_due_waits(&self.backing_off(Step::Waits), BATCH)
+                .await
+                .map_err(internal)?;
             let mut resolved = 0;
             for wait in &due {
                 let fired = wait.due_at.is_some_and(|due_at| due_at <= wait.expires_at);
@@ -1403,7 +1407,7 @@ impl Platform {
         let queued = self
             .tenant(org.uuid())
             .await?
-            .runs_to_place(BATCH)
+            .runs_to_place(&self.backing_off(Step::Placement), BATCH)
             .await
             .map_err(internal)?;
         let mut placed = 0;
@@ -1743,7 +1747,10 @@ impl Platform {
     ) -> Result<usize> {
         let due = self
             .in_work(org, async |work| {
-                work.tenant.cancels_due(BATCH).await.map_err(internal)
+                work.tenant
+                    .cancels_due(&self.backing_off(Step::Cancels), BATCH)
+                    .await
+                    .map_err(internal)
             })
             .await?;
         let mut sent = 0;

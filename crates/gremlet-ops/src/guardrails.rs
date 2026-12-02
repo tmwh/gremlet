@@ -579,7 +579,7 @@ impl Platform {
             .in_work(org, async |work| {
                 let due = work
                     .tenant
-                    .lock_expired_approvals(BATCH)
+                    .lock_expired_approvals(&self.backing_off(Step::Approvals), BATCH)
                     .await
                     .map_err(internal)?;
                 let mut expired = 0;
@@ -609,7 +609,11 @@ impl Platform {
                 }
                 let stranded = work
                     .tenant
-                    .approved_calls(OffsetDateTime::now_utc() - APPROVED_GRACE, BATCH)
+                    .approved_calls(
+                        OffsetDateTime::now_utc() - APPROVED_GRACE,
+                        &self.backing_off(Step::Approvals),
+                        BATCH,
+                    )
                     .await
                     .map_err(internal)?;
                 Ok((expired, stranded))
