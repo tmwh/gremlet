@@ -20,7 +20,9 @@
 use gremlet_core::id::OrganizationId;
 use gremlet_core::rule_file::{self, RULES_DIR};
 use gremlet_core::{Error, Result};
-use gremlet_db::{ProjectRepositoryRow, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleRow};
+use gremlet_db::{
+    ProjectRepositoryRow, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleRow, Tenant,
+};
 use gremlet_integrations::pulls::PullAccess;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -49,8 +51,8 @@ impl Platform {
     pub(crate) async fn sync_team_repository_rules(&self, org: OrganizationId, team_id: Uuid) {
         let project = async {
             let mut tenant = self.tenant(org.uuid()).await?;
-            let team = tenant.get_team(team_id, true).await.map_err(internal)?;
-            tenant.commit().await.map_err(internal)?;
+            let team = tenant.get_team(team_id, true).await.map_err(internal);
+            let team = ended(tenant, team).await?;
             Ok::<_, Error>(team.map(|team| team.project_id))
         }
         .await;
@@ -74,9 +76,8 @@ impl Platform {
             let repositories = tenant
                 .list_project_repositories(&[project_id])
                 .await
-                .map_err(internal)?;
-            tenant.commit().await.map_err(internal)?;
-            Ok::<_, Error>(repositories)
+                .map_err(internal);
+            ended(tenant, repositories).await
         }
         .await;
         let repositories = match repositories {
@@ -105,8 +106,8 @@ impl Platform {
             return Ok(());
         };
         let mut tenant = self.tenant(org.uuid()).await?;
-        let repositories = tenant.list_github_repositories().await.map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
+        let repositories = tenant.list_github_repositories().await.map_err(internal);
+        let repositories = ended(tenant, repositories).await?;
         let web = &github.urls().web;
         for row in repositories {
             let named = repository_of(&row.remote_url, web).is_some_and(|(owner, name)| {
@@ -146,25 +147,33 @@ impl Platform {
             return Ok(());
         };
         let mut tenant = self.tenant(org.uuid()).await?;
-        let switched_off = tenant
-            .get_project(repository.project_id, true)
-            .await
-            .map_err(internal)?
-            .is_none_or(|project| project.settings.get(REPOSITORY_RULES) == Some(&json!("off")));
-        if switched_off {
-            return tenant.commit().await.map_err(internal);
+        let looked = async {
+            let switched_off = tenant
+                .get_project(repository.project_id, true)
+                .await
+                .map_err(internal)?
+                .is_none_or(|project| {
+                    project.settings.get(REPOSITORY_RULES) == Some(&json!("off"))
+                });
+            if switched_off {
+                return Ok(None);
+            }
+            let installation = tenant
+                .github_installation_for_account(&owner)
+                .await
+                .map_err(internal)?;
+            let last = tenant
+                .repository_rule_syncs(repository.project_id)
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .find(|sync| sync.project_repository_id == repository.id);
+            Ok(Some((installation, last)))
         }
-        let installation = tenant
-            .github_installation_for_account(&owner)
-            .await
-            .map_err(internal)?;
-        let last = tenant
-            .repository_rule_syncs(repository.project_id)
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .find(|sync| sync.project_repository_id == repository.id);
-        tenant.commit().await.map_err(internal)?;
+        .await;
+        let Some((installation, last)) = ended(tenant, looked).await? else {
+            return Ok(());
+        };
         let Some(installation) = installation.filter(|i| i.suspended_at.is_none()) else {
             return Ok(());
         };
@@ -285,81 +294,106 @@ impl Platform {
         read: Vec<Read>,
     ) -> Result<()> {
         let mut tenant = self.tenant(org.uuid()).await?;
-        let last = tenant
-            .lock_repository_rule_sync(repository.id)
-            .await
-            .map_err(internal)?;
-        let stale = last.is_some_and(|last| {
-            last.synced_at > sync.synced_at
-                || (last.commit == sync.commit
-                    && last.branch == sync.branch
-                    && last.note == sync.note)
-        });
-        if stale {
-            return tenant.commit().await.map_err(internal);
-        }
-        let organization_keys = tenant.organization_rule_keys().await.map_err(internal)?;
-        let (read, overruling): (Vec<Read>, Vec<Read>) = read
-            .into_iter()
-            .partition(|r| !organization_keys.contains(&r.key));
-        if let Value::Array(rejected) = &mut sync.rejected {
-            rejected.extend(overruling.iter().map(|r| {
-                json!({ "path": r.path, "reason": format!(
+        let recorded = async {
+            let last = tenant
+                .lock_repository_rule_sync(repository.id)
+                .await
+                .map_err(internal)?;
+            let stale = last.is_some_and(|last| {
+                last.synced_at > sync.synced_at
+                    || (last.commit == sync.commit
+                        && last.branch == sync.branch
+                        && last.note == sync.note)
+            });
+            if stale {
+                return Ok(None);
+            }
+            let organization_keys = tenant.organization_rule_keys().await.map_err(internal)?;
+            let (read, overruling): (Vec<Read>, Vec<Read>) = read
+                .into_iter()
+                .partition(|r| !organization_keys.contains(&r.key));
+            if let Value::Array(rejected) = &mut sync.rejected {
+                rejected.extend(overruling.iter().map(|r| {
+                    json!({ "path": r.path, "reason": format!(
                     "the organization has a rule with the key {}; a rule from the repository does \
                      not replace or switch off an organization rule",
                     r.key
                 ) })
-            }));
-            rejected.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
-        }
-        let existing = tenant
-            .repository_rules(repository.id)
-            .await
-            .map_err(internal)?;
-        let commit = sync.commit.clone().unwrap_or_default();
-        for Read { key, path, file } in &read {
-            let selector = &file.selector;
-            let version = RepositoryRuleVersion {
-                description: &file.description,
-                selector,
-                load_mode: file.load_mode.as_str(),
-                enabled: file.enabled,
-                body: &file.body,
-                commit: &commit,
-            };
-            match existing.iter().find(|row| row.key == *key) {
-                None => tenant
-                    .insert_repository_rule(
-                        Uuid::now_v7(),
-                        repository.project_id,
-                        repository.id,
-                        key,
-                        path,
-                        &version,
-                    )
-                    .await
-                    .map_err(internal)?,
-                Some(row) if row.archived_at.is_some() || changed(row, path, &version) => tenant
-                    .add_repository_rule_version(row.id, path, &version)
-                    .await
-                    .map_err(internal)?,
-                Some(_) => {}
+                }));
+                rejected.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
             }
-        }
-        for row in &existing {
-            if row.archived_at.is_none() && !read.iter().any(|r| r.key == row.key) {
-                tenant.archive_rule(row.id).await.map_err(internal)?;
+            let existing = tenant
+                .repository_rules(repository.id)
+                .await
+                .map_err(internal)?;
+            let commit = sync.commit.clone().unwrap_or_default();
+            for Read { key, path, file } in &read {
+                let selector = &file.selector;
+                let version = RepositoryRuleVersion {
+                    description: &file.description,
+                    selector,
+                    load_mode: file.load_mode.as_str(),
+                    enabled: file.enabled,
+                    body: &file.body,
+                    commit: &commit,
+                };
+                match existing.iter().find(|row| row.key == *key) {
+                    None => tenant
+                        .insert_repository_rule(
+                            Uuid::now_v7(),
+                            repository.project_id,
+                            repository.id,
+                            key,
+                            path,
+                            &version,
+                        )
+                        .await
+                        .map_err(internal)?,
+                    Some(row) if row.archived_at.is_some() || changed(row, path, &version) => {
+                        tenant
+                            .add_repository_rule_version(row.id, path, &version)
+                            .await
+                            .map_err(internal)?
+                    }
+                    Some(_) => {}
+                }
             }
+            for row in &existing {
+                if row.archived_at.is_none() && !read.iter().any(|r| r.key == row.key) {
+                    tenant.archive_rule(row.id).await.map_err(internal)?;
+                }
+            }
+            tenant
+                .record_repository_rule_sync(&sync)
+                .await
+                .map_err(internal)?;
+            Ok(Some((commit, read.len())))
         }
-        tenant
-            .record_repository_rule_sync(&sync)
-            .await
-            .map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
+        .await;
+        let Some((commit, rules)) = ended(tenant, recorded).await? else {
+            return Ok(());
+        };
         tracing::info!(%org, repository = %repository.remote_url, commit = %commit,
-            rules = read.len(), note = sync.note.as_deref().unwrap_or_default(),
+            rules, note = sync.note.as_deref().unwrap_or_default(),
             "read the repository's rules from its default branch");
         Ok(())
+    }
+}
+
+/// Ends `tenant`'s transaction before returning: commits it when `result` is a value and rolls
+/// it back when it is an error, so no early return leaves it open and holding its locks.
+async fn ended<T>(tenant: Tenant, result: Result<T>) -> Result<T> {
+    match result {
+        Ok(value) => {
+            tenant.commit().await.map_err(internal)?;
+            Ok(value)
+        }
+        Err(error) => {
+            if let Err(rollback) = tenant.rollback().await {
+                tracing::warn!(%rollback, "cannot roll back a transaction; its connection is dropped");
+            }
+            Err(error)
+        }
     }
 }
 
