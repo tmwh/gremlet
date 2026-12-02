@@ -669,9 +669,10 @@ impl Registry {
     /// ended on the approval. Does nothing for an approval that is not approved and waiting.
     /// A transaction that ran into another one is run again like an operation's; when it
     /// still cannot finish, the approval stays approved and the sweep runs it after its grace.
-    /// A call that fails while it runs is rolled back to a savepoint taken after the approval
-    /// was locked, and recorded as failed in that same transaction, so no other runner waiting
-    /// on the lock finds it still approved. One that reached outside the database first is
+    /// A call that fails while it runs, or after it reached outside the database and its result
+    /// could not be recorded, is rolled back to a savepoint taken after the approval was
+    /// locked and recorded as failed in that same transaction, so no other runner waiting on
+    /// the lock finds it still approved. One that reached outside the database first is
     /// recorded with what to check, so neither the sweep nor a retry runs it a second time.
     pub(crate) async fn execute_approval(
         &self,
@@ -704,7 +705,7 @@ impl Registry {
     }
 
     /// Records an approved call that reached outside the database as failed, with what to
-    /// check, when the transaction it ran in could not record it: one row in a new
+    /// check, when the transaction it ran in could not commit: one row in a new
     /// transaction, run again when it runs into another. When that still fails, the approval
     /// stays approved and the sweep runs it again after its grace.
     async fn fail_approval(
@@ -758,71 +759,84 @@ impl Registry {
                     .await?
             }
         };
-        let (mut tenant, state, result) = match attempt {
+        let (mut tenant, reason) = match attempt {
             Attempt::Ran {
                 mut tenant,
+                savepoint,
                 principal,
                 def,
                 output,
                 changes,
             } => {
-                if let Some(first) = changes.first() {
-                    let approver = row
-                        .decided_by_member_id
-                        .map(|member| MemberId::from_uuid(member).to_string())
-                        .unwrap_or_default();
-                    let summary = attributed(
-                        &principal,
-                        format!("{} {}, approved by {approver}", def.name, first.label),
-                    );
-                    record(
-                        &mut tenant,
-                        &principal,
-                        Via::McpInjected,
-                        &def,
-                        &changes,
-                        &summary,
-                    )
-                    .await?;
+                let finished = async {
+                    if let Some(first) = changes.first() {
+                        let approver = row
+                            .decided_by_member_id
+                            .map(|member| MemberId::from_uuid(member).to_string())
+                            .unwrap_or_default();
+                        let summary = attributed(
+                            &principal,
+                            format!("{} {}, approved by {approver}", def.name, first.label),
+                        );
+                        record(
+                            &mut tenant,
+                            &principal,
+                            Via::McpInjected,
+                            &def,
+                            &changes,
+                            &summary,
+                        )
+                        .await?;
+                    }
+                    if !tenant
+                        .finish_approval(row.id, ApprovalState::Executed.as_str(), &output)
+                        .await
+                        .map_err(internal)?
+                    {
+                        return Ok(false);
+                    }
+                    announce_finished(&mut tenant, row.id, &output).await?;
+                    Ok(true)
                 }
-                (tenant, ApprovalState::Executed, output)
+                .await;
+                match finished {
+                    Ok(true) => return tenant.commit().await.map_err(internal),
+                    Ok(false) => return Ok(()),
+                    Err(_) if outside.load(Ordering::Relaxed) => {
+                        tenant.roll_back_to(savepoint).await.map_err(internal)?;
+                        (tenant, REACHED_OUTSIDE.to_owned())
+                    }
+                    Err(error) => return Err(error),
+                }
             }
-            Attempt::Refused(tenant, reason) => (
-                tenant,
-                ApprovalState::Failed,
-                serde_json::json!({ "error": reason }),
-            ),
+            Attempt::Refused(tenant, reason) => (tenant, reason),
         };
+        let result = serde_json::json!({ "error": reason });
         if !tenant
-            .finish_approval(row.id, state.as_str(), &result)
+            .finish_approval(row.id, ApprovalState::Failed.as_str(), &result)
             .await
             .map_err(internal)?
         {
             return Ok(());
         }
-        if state == ApprovalState::Failed {
-            tenant.commit().await.map_err(internal)?;
-            let mut attempt = 1;
-            loop {
-                let mut tenant = services
-                    .db
-                    .begin_tenant(org.uuid())
-                    .await
-                    .map_err(internal)?;
-                match announce_finished(&mut tenant, row.id, &result).await {
-                    Ok(()) => return tenant.commit().await.map_err(internal),
-                    Err(error) if error.is_transient() && attempt < ATTEMPTS => {
-                        attempt += 1;
-                        self.retried.fetch_add(1, Ordering::Relaxed);
-                        pause(attempt).await;
-                    }
-                    Err(error) => return Err(error),
+        tenant.commit().await.map_err(internal)?;
+        let mut attempt = 1;
+        loop {
+            let mut tenant = services
+                .db
+                .begin_tenant(org.uuid())
+                .await
+                .map_err(internal)?;
+            match announce_finished(&mut tenant, row.id, &result).await {
+                Ok(()) => return tenant.commit().await.map_err(internal),
+                Err(error) if error.is_transient() && attempt < ATTEMPTS => {
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
                 }
+                Err(error) => return Err(error),
             }
         }
-        announce_finished(&mut tenant, row.id, &result).await?;
-        tenant.commit().await.map_err(internal)?;
-        Ok(())
     }
 
     /// The stored call, run in the transaction as the team that made it.
@@ -913,6 +927,7 @@ impl Registry {
             Ok(Outcome::Done(output)) => {
                 return Ok(Attempt::Ran {
                     tenant: cx.tenant,
+                    savepoint,
                     principal: cx.principal,
                     def,
                     output,
@@ -1048,9 +1063,11 @@ async fn pause(attempt: u32) {
 
 /// How running an approved call went.
 enum Attempt {
-    /// It ran; its changes are not recorded yet.
+    /// It ran; its changes are not recorded yet, and the savepoint taken before it is still
+    /// there to go back to if recording them fails.
     Ran {
         tenant: gremlet_db::Tenant,
+        savepoint: gremlet_db::Savepoint,
         principal: Principal,
         def: OperationDef,
         output: Value,

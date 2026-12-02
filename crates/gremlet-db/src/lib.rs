@@ -214,6 +214,8 @@ impl Tenant {
     }
 
     /// Marks a point this transaction can go back to, keeping the row locks taken before it.
+    /// The name is fixed, so a second savepoint replaces the first for `roll_back_to` and the
+    /// audit events it keeps: there is one caller, the runner of approved calls.
     pub async fn savepoint(&mut self) -> Result<Savepoint, Error> {
         sqlx::query("SAVEPOINT attempt")
             .execute(&mut *self.tx)

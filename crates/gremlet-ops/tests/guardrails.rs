@@ -1086,10 +1086,40 @@ async fn us_17_3_an_approved_call_that_failed_after_reaching_outside_is_not_left
     w.test.drop().await;
 }
 
-static WAITING_ARMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static WAITING_RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-static WAITING_OUTSIDE_RUNS: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+/// A point an approved test call passes before it acts outside the platform: until the test
+/// arms it the call runs into another transaction, and once past it the call waits for the
+/// test to release it.
+struct OutsideGate {
+    armed: std::sync::atomic::AtomicBool,
+    released: std::sync::atomic::AtomicBool,
+    runs: std::sync::atomic::AtomicUsize,
+}
+
+impl OutsideGate {
+    const fn new() -> Self {
+        Self {
+            armed: std::sync::atomic::AtomicBool::new(false),
+            released: std::sync::atomic::AtomicBool::new(false),
+            runs: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    async fn pass(&self, cx: &mut gremlet_ops::Cx) -> gremlet_core::Result<()> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if !self.armed.load(SeqCst) {
+            return Err(gremlet_core::Error::transient("a deadlock, before acting"));
+        }
+        self.runs.fetch_add(1, SeqCst);
+        cx.reach_outside();
+        while !self.released.load(SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        Ok(())
+    }
+}
+
+static FAILS_GATE: OutsideGate = OutsideGate::new();
+static DONE_GATE: OutsideGate = OutsideGate::new();
 
 struct WaitsOutside;
 
@@ -1100,8 +1130,8 @@ impl gremlet_ops::Operation for WaitsOutside {
     const DEF: gremlet_ops::OperationDef = gremlet_ops::OperationDef {
         name: "test.waits_outside",
         summary: "Acts outside the platform, waits, then fails as GitHub does on a 502",
-        description: "A test write that runs into another transaction until the test arms it, \
-            then acts outside the platform and fails once the test releases it.",
+        description: "A test write that acts outside the platform once the test arms it, and \
+            fails once the test releases it.",
         http: gremlet_ops::HttpBinding::post("/v1/test/waits-outside"),
         capability: gremlet_ops::Capability::Issues,
         effect: gremlet_ops::Effect::Write,
@@ -1117,28 +1147,59 @@ impl gremlet_ops::Operation for WaitsOutside {
     }
 
     async fn execute(cx: &mut gremlet_ops::Cx, _: Self::Input) -> gremlet_core::Result<Value> {
-        use std::sync::atomic::Ordering::SeqCst;
-        if !WAITING_ARMED.load(SeqCst) {
-            return Err(gremlet_core::Error::transient("a deadlock, before acting"));
-        }
-        WAITING_OUTSIDE_RUNS.fetch_add(1, SeqCst);
-        cx.reach_outside();
-        while !WAITING_RELEASED.load(SeqCst) {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
+        FAILS_GATE.pass(cx).await?;
         Err(gremlet_core::Error::internal("GitHub answered 502"))
     }
 }
 
-/// An approved call that fails after acting outside the platform is recorded as failed before
-/// its lock is let go, so a second runner already waiting on that lock, such as the sweep on
-/// another replica, finds it failed and does not act a second time.
-#[tokio::test]
-async fn us_17_3_a_runner_waiting_on_an_approval_that_failed_outside_finds_it_failed() {
+struct WaitsOutsideThenCannotRecord;
+
+impl gremlet_ops::Operation for WaitsOutsideThenCannotRecord {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: gremlet_ops::OperationDef = gremlet_ops::OperationDef {
+        name: "test.waits_outside_then_cannot_record",
+        summary: "Acts outside the platform, waits, then returns a change the database refuses",
+        description: "A test write that acts outside the platform once the test arms it and \
+            returns once the test releases it, with a change the change feed cannot store.",
+        http: gremlet_ops::HttpBinding::post("/v1/test/waits-outside-then-cannot-record"),
+        capability: gremlet_ops::Capability::Issues,
+        effect: gremlet_ops::Effect::Write,
+        exposure: gremlet_ops::Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(
+        _: &mut gremlet_ops::Cx,
+        _: &Self::Input,
+    ) -> gremlet_core::Result<gremlet_ops::Decision> {
+        Ok(gremlet_ops::Decision::Allow)
+    }
+
+    async fn execute(cx: &mut gremlet_ops::Cx, _: Self::Input) -> gremlet_core::Result<Value> {
+        DONE_GATE.pass(cx).await?;
+        cx.changed(gremlet_ops::Change::new(
+            "test",
+            uuid::Uuid::nil(),
+            gremlet_ops::ChangeKind::Updated,
+            "a change the change feed cannot store",
+            &json!({ "text": "\u{0}" }),
+        )?);
+        Ok(json!({}))
+    }
+}
+
+/// Runs an approved call through two sweeps at once: the first takes the approval's lock and
+/// acts outside the platform, the second queues on that lock, and the call is let go only once
+/// the second is waiting. The call must end failed and act outside once.
+async fn a_second_runner_finds_it_failed(
+    registry: gremlet_ops::Registry,
+    tool: &str,
+    gate: &OutsideGate,
+) {
     use std::sync::atomic::Ordering::SeqCst;
-    let Some(test) =
-        TestPlatform::with_registry(gremlet_ops::Registry::standard().with::<WaitsOutside>()).await
-    else {
+    let Some(test) = TestPlatform::with_registry(registry).await else {
         return;
     };
     let Some(w) = setup(test).await else {
@@ -1150,7 +1211,7 @@ async fn us_17_3_a_runner_waiting_on_an_approval_that_failed_outside_finds_it_fa
             &run,
             "o-1",
             "ask_approval",
-            json!({ "summary": "Act outside", "tool": "test_waits_outside", "input": {} }),
+            json!({ "summary": "Act outside", "tool": tool, "input": {} }),
         )
         .await
         .unwrap();
@@ -1177,10 +1238,10 @@ async fn us_17_3_a_runner_waiting_on_an_approval_that_failed_outside_finds_it_fa
         .execute(pool)
         .await
         .unwrap();
-    WAITING_ARMED.store(true, SeqCst);
+    gate.armed.store(true, SeqCst);
     let first = w.platform().sweep_approvals(w.org.id);
     let second = async {
-        while WAITING_OUTSIDE_RUNS.load(SeqCst) == 0 {
+        while gate.runs.load(SeqCst) == 0 {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         w.platform().sweep_approvals(w.org.id).await
@@ -1190,7 +1251,8 @@ async fn us_17_3_a_runner_waiting_on_an_approval_that_failed_outside_finds_it_fa
         loop {
             let queued: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM pg_stat_activity \
-                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                 WHERE datname = current_database() AND wait_event_type = 'Lock' \
+                 AND query LIKE 'SELECT id FROM approval WHERE id = $1 FOR UPDATE%'",
             )
             .fetch_one(pool)
             .await
@@ -1199,26 +1261,59 @@ async fn us_17_3_a_runner_waiting_on_an_approval_that_failed_outside_finds_it_fa
                 break;
             }
             waited += 1;
-            assert!(waited < 1000, "the second runner never waited on the lock");
+            assert!(
+                waited < 1000,
+                "the second runner never waited on the approval's lock"
+            );
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
-        WAITING_RELEASED.store(true, SeqCst);
+        gate.released.store(true, SeqCst);
     };
     let (first, second, ()) = tokio::join!(first, second, release);
     first.unwrap();
     second.unwrap();
-    assert_eq!(
-        WAITING_OUTSIDE_RUNS.load(SeqCst),
-        1,
-        "it acted outside once"
-    );
-    let state: String = sqlx::query_scalar("SELECT state FROM approval WHERE id = $1")
-        .bind(id)
-        .fetch_one(pool)
-        .await
-        .unwrap();
+    assert_eq!(gate.runs.load(SeqCst), 1, "it acted outside once");
+    let (state, result): (String, Value) =
+        sqlx::query_as("SELECT state, result FROM approval WHERE id = $1")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
     assert_eq!(state, "failed");
+    assert!(
+        result["error"]
+            .as_str()
+            .unwrap()
+            .contains("may already have taken it"),
+        "{result}"
+    );
     w.test.drop().await;
+}
+
+/// An approved call that fails after acting outside the platform is recorded as failed before
+/// its lock is let go, so a second runner already waiting on that lock, such as the sweep on
+/// another replica, finds it failed and does not act a second time.
+#[tokio::test]
+async fn us_17_3_a_runner_waiting_on_an_approval_that_failed_outside_finds_it_failed() {
+    a_second_runner_finds_it_failed(
+        gremlet_ops::Registry::standard().with::<WaitsOutside>(),
+        "test_waits_outside",
+        &FAILS_GATE,
+    )
+    .await;
+}
+
+/// The same when the call acted outside and returned done, but recording what it did failed:
+/// it is rolled back to before the call and recorded as failed under the same lock.
+#[tokio::test]
+async fn us_17_3_a_runner_waiting_on_an_approval_whose_result_could_not_be_recorded_finds_it_failed()
+ {
+    a_second_runner_finds_it_failed(
+        gremlet_ops::Registry::standard().with::<WaitsOutsideThenCannotRecord>(),
+        "test_waits_outside_then_cannot_record",
+        &DONE_GATE,
+    )
+    .await;
 }
 
 /// US-17.3: a team can never raise its own permissions, directly or through a team it
