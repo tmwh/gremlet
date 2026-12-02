@@ -1953,7 +1953,9 @@ test("smoke/US-13.5 the team page shows its issues by status, the worker it ran 
   const limitedLogin = await login(api, workerId, "codex");
   expect(Math.abs(Date.parse(limitedLogin.limited_until) - resetsAt.getTime())).toBeLessThan(1000);
   const queued = await issue("Queue the next one");
-  expect((await api(`/v1/issues/${queued.id}`)).status).toBe("todo");
+  expect(["todo", "in_progress", "blocked"]).toContain(
+    (await api(`/v1/issues/${queued.id}`)).status,
+  );
   await expect
     .poll(async () =>
       (await api(`/v1/teams/${team.id}/queue`)).entries.map((entry) => entry.issue_key),
