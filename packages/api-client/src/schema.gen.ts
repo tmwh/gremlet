@@ -4583,8 +4583,14 @@ export interface components {
         /** @description The sign-in to approve and what it may do. */
         DeviceRequestApproveInput: {
             /**
+             * @description The organization device_request.lookup showed. It must be the one the call is made in,
+             *     so a sign-in is never approved into an organization the page did not show.
+             */
+            organization_id: components["schemas"]["OrganizationId"];
+            /**
              * @description The scopes to grant, at least one, each one your role in this organization holds.
-             *     They need not be the ones asked for.
+             *     Only the scopes listed are granted, whatever the client asked for, so an elevated
+             *     scope is granted only when it is listed here. They need not be the ones asked for.
              */
             scopes: string[];
             /** @description The code the CLI printed. */
@@ -11260,6 +11266,7 @@ export interface operations {
             content: {
                 /**
                  * @example {
+                 *       "organization_id": "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
                  *       "scopes": [
                  *         "read",
                  *         "issues"

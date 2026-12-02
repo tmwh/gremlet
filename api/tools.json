@@ -1541,8 +1541,16 @@
         "additionalProperties": false,
         "description": "The sign-in to approve and what it may do.",
         "properties": {
+          "organization_id": {
+            "description": "The organization device_request.lookup showed. It must be the one the call is made in,\nso a sign-in is never approved into an organization the page did not show.",
+            "examples": [
+              "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^org_[0-9a-f]{32}$",
+            "type": "string"
+          },
           "scopes": {
-            "description": "The scopes to grant, at least one, each one your role in this organization holds.\nThey need not be the ones asked for.",
+            "description": "The scopes to grant, at least one, each one your role in this organization holds.\nOnly the scopes listed are granted, whatever the client asked for, so an elevated\nscope is granted only when it is listed here. They need not be the ones asked for.",
             "items": {
               "type": "string"
             },
@@ -1555,6 +1563,7 @@
         },
         "required": [
           "user_code",
+          "organization_id",
           "scopes"
         ],
         "type": "object"

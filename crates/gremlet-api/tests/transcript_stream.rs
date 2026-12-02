@@ -673,6 +673,54 @@ async fn us_13_1_an_issue_stream_replays_resumes_from_its_cursor_and_goes_live()
     test.drop().await;
 }
 
+/// A token a run prints split across two streamed deltas reaches watching clients, and the
+/// item's text so far, redacted, and neither delta shows any part of its secret.
+#[tokio::test]
+async fn a_token_split_across_two_deltas_is_streamed_redacted() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let Running {
+        issue_id,
+        run_id,
+        credential,
+        ..
+    } = running(&test, &alpha).await;
+    let runs = test.platform.runs();
+    let mut live = runs.live();
+    let secret = "s3cretS3cretS3cretS3cretS3cretS3cretS3cr";
+    let token = format!("gremlet_pat_{}_{secret}", alpha.id.uuid().simple());
+    let (first, second) = token.split_at(token.len() - 30);
+    let delta = |text: String| IncomingDelta {
+        agent: "lead".to_owned(),
+        item_id: "item-9".to_owned(),
+        kind: "message".to_owned(),
+        text,
+    };
+    runs.deltas(
+        &credential,
+        &run_id,
+        1,
+        &[
+            delta(format!("use {first}")),
+            delta(format!("{second} now")),
+        ],
+    )
+    .await
+    .unwrap();
+    let mut shown = String::new();
+    while let Ok(delta) = live.try_recv() {
+        assert!(!delta.text.contains(&secret[..10]), "{}", delta.text);
+        shown.push_str(&delta.text);
+    }
+    assert_eq!(shown, "use gremlet_pat_[redacted] now");
+    let items = runs.live_items(alpha.id, issue_id);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].text, "use gremlet_pat_[redacted] now");
+    test.drop().await;
+}
+
 /// Reads the org topic until a change of `entity_type` whose data `matches`, skipping the rest.
 async fn change_of(
     events: &mut Events,

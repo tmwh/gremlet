@@ -215,8 +215,12 @@ impl Operation for DeviceRequestLookup {
 pub struct DeviceRequestApproveInput {
     /// The code the CLI printed.
     pub user_code: String,
+    /// The organization device_request.lookup showed. It must be the one the call is made in,
+    /// so a sign-in is never approved into an organization the page did not show.
+    pub organization_id: OrganizationId,
     /// The scopes to grant, at least one, each one your role in this organization holds.
-    /// They need not be the ones asked for.
+    /// Only the scopes listed are granted, whatever the client asked for, so an elevated
+    /// scope is granted only when it is listed here. They need not be the ones asked for.
     pub scopes: Vec<String>,
 }
 
@@ -261,7 +265,7 @@ impl Operation for DeviceRequestApprove {
         capability: Capability::Issues,
         effect: Effect::Write,
         exposure: MEMBERS_ONLY,
-        example: r#"{"user_code": "HJKM-NPQR", "scopes": ["read", "issues"]}"#,
+        example: r#"{"user_code": "HJKM-NPQR", "organization_id": "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "scopes": ["read", "issues"]}"#,
     };
 
     async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
@@ -269,6 +273,12 @@ impl Operation for DeviceRequestApprove {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if input.organization_id != cx.principal().org_id() {
+            return Err(Error::conflict(
+                "the sign-in was shown for another organization: look the code up again in the \
+                 organization to approve it in",
+            ));
+        }
         let mut scopes = input.scopes;
         scopes.sort();
         scopes.dedup();

@@ -22,6 +22,11 @@ use crate::{
     RunAssignment, RunCancel, RunChannel, WorkerChooser, new_session_token,
 };
 
+/// The organization operation examples name where the caller's own goes, such as the one
+/// device_request.approve's example approves in; suites that run every example put the
+/// calling organization's id in its place.
+pub const EXAMPLE_ORGANIZATION: &str = "org_019ad6a0c3e47b2a9f1d5e8c4b7a6d30";
+
 /// The master key test platforms seal under. Tests only: it is public.
 pub fn master_key() -> MasterKey {
     MasterKey::from_bytes(&[0x5a; gremlet_store::KEY_BYTES])

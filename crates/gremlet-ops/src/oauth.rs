@@ -249,18 +249,15 @@ impl Platform {
         })
     }
 
-    /// Answers the token endpoint: the device grant and the refresh grant. Failures are
-    /// counted per address and per client, and past the limit the endpoint answers 429.
+    /// Answers the token endpoint: the device grant and the refresh grant. A request is always
+    /// read first, so a valid device code or refresh token is never refused. A failed grant is
+    /// counted against its address alone, never the client id, which every CLI shares, and an
+    /// address past the limit has its further failures answered 429.
     pub async fn grant_token(
         &self,
         request: TokenRequest,
         address: &str,
     ) -> Result<TokenGrant, OAuthError> {
-        let client = request.client_id.as_deref().unwrap_or_default();
-        let keys = [format!("address {address}"), format!("client {client}")];
-        for key in &keys {
-            self.token_failures.check(key)?;
-        }
         let granted = match request.grant_type.as_deref() {
             Some(DEVICE_GRANT) => self.device_grant(&request).await,
             Some("refresh_token") => self.refresh_grant(&request).await,
@@ -278,9 +275,8 @@ impl Platform {
                 "invalid_grant" | "invalid_client" | "invalid_request"
             )
         }) {
-            for key in &keys {
-                self.token_failures.failed(key);
-            }
+            self.token_failures.check(address)?;
+            self.token_failures.failed(address);
         }
         granted
     }

@@ -4,7 +4,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use gremlet_ops::HttpMethod;
-use gremlet_ops::testing::TestPlatform;
+use gremlet_ops::testing::{EXAMPLE_ORGANIZATION, TestPlatform};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -171,7 +171,11 @@ async fn the_generated_routes_serve_the_operations() {
         .await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
-        let mut example: Value = serde_json::from_str(def.example).expect("example");
+        let mut example: Value = serde_json::from_str(
+            &def.example
+                .replace(EXAMPLE_ORGANIZATION, &alpha.id.to_string()),
+        )
+        .expect("example");
         let mut path = def.http.path.to_owned();
         for name in def.http.path_parameters() {
             let value = example

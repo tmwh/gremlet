@@ -9,11 +9,11 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApiToken, NewApproval,
-    NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand,
-    NewComment, NewDriveVersion, NewEnrollmentToken, NewEvent, NewGatePolicy,
-    NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue, NewLogin,
-    NewManifest, NewModelPrice, NewOAuthToken, NewOrganizationKey, NewProject,
+    Db, DevicePoll, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApiToken,
+    NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint,
+    NewCommand, NewComment, NewDeviceRequest, NewDriveVersion, NewEnrollmentToken, NewEvent,
+    NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue,
+    NewLogin, NewManifest, NewModelPrice, NewOAuthToken, NewOrganizationKey, NewProject,
     NewProjectRepository, NewPullRequest, NewRelocation, NewRuleVersion, NewSecret,
     NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger,
     NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner,
@@ -1151,6 +1151,70 @@ async fn count(db: &Db, as_org: Uuid, sql: &str) -> i64 {
         .fetch_one(tenant.connection())
         .await
         .expect("count")
+}
+
+/// A device request names no organization until a person approves it. Then only that
+/// organization sees it, besides the CLI's poll outside any organization.
+#[tokio::test]
+async fn an_approved_device_request_is_seen_only_in_its_organization() {
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let a = seed(db, "alpha", "ALP").await;
+    let b = seed(db, "bravo", "BRV").await;
+    let mut ids = Vec::new();
+    for n in 0..2 {
+        let id = Uuid::now_v7();
+        let created = db
+            .create_device_request(
+                &NewDeviceRequest {
+                    id,
+                    device_code_hash: &[n; 32],
+                    user_code_hash: &[n + 10; 32],
+                    client_id: "gremlet-cli",
+                    scopes: &["read".to_owned()],
+                    requested_from: "198.51.100.1",
+                    interval_s: 5,
+                    expires_at: OffsetDateTime::now_utc() + Duration::minutes(10),
+                },
+                20,
+            )
+            .await
+            .expect("device request");
+        assert!(created);
+        ids.push(id);
+    }
+    let user_id: Uuid = sqlx::query_scalar("SELECT user_id FROM member WHERE id = $1")
+        .bind(a.member_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("the member's person");
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let approved = tenant
+        .approve_device_request(ids[0], user_id, a.member_id, &["read".to_owned()])
+        .await
+        .expect("approve");
+    assert!(approved);
+    tenant.commit().await.expect("commit");
+
+    let all = "SELECT count(*) FROM device_request";
+    assert_eq!(
+        count(db, a.id, all).await,
+        2,
+        "alpha sees its approval and the pending one"
+    );
+    assert_eq!(
+        count(db, b.id, all).await,
+        1,
+        "bravo sees only the pending one"
+    );
+    assert_eq!(
+        db.poll_device_request(&[0; 32]).await.expect("poll"),
+        DevicePoll::Approved { org_id: a.id },
+        "the poll outside any organization learns where the token is given"
+    );
+    test.drop().await;
 }
 
 #[tokio::test]

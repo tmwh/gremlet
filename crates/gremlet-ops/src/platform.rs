@@ -96,7 +96,7 @@ pub struct Platform {
     bearer_failures: Throttle,
     /// Device sign-ins started, per address.
     pub(crate) device_starts: Throttle,
-    /// Token requests refused for a bad code or token, per address and per client.
+    /// Token requests refused for a bad code or token, per address.
     pub(crate) token_failures: Throttle,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     device_lookups: std::sync::Arc<Throttle>,

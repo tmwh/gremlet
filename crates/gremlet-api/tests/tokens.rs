@@ -1149,7 +1149,7 @@ async fn the_cli_signs_in_with_a_device_code_and_refreshes_within_its_sign_in() 
             "/v1/device-requests/approve",
             &alpha.token,
             Some(&org),
-            Some(json!({ "user_code": user_code, "scopes": ["read"] })),
+            Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read"] })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{approved}");
@@ -1308,7 +1308,7 @@ async fn a_device_code_that_is_denied_expired_unknown_or_for_another_client_give
             "/v1/device-requests/approve",
             &alpha.token,
             Some(&org),
-            Some(json!({ "user_code": denied_user_code, "scopes": ["read"] })),
+            Some(json!({ "user_code": denied_user_code, "organization_id": org, "scopes": ["read"] })),
         )
         .await;
     assert_eq!(
@@ -1361,6 +1361,62 @@ async fn a_device_code_that_is_denied_expired_unknown_or_for_another_client_give
 }
 
 #[tokio::test]
+async fn bad_token_requests_naming_the_cli_never_stop_a_valid_refresh_or_poll() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let cli = Client::new(test.platform.clone(), "198.51.100.40");
+    let flood = Client::new(test.platform.clone(), "198.51.100.41");
+    let mut codes = Vec::new();
+    for _ in 0..2 {
+        let (code, user_code) = cli.start_device("read").await;
+        let (status, _) = cli
+            .send(
+                Method::POST,
+                "/v1/device-requests/approve",
+                &alpha.token,
+                Some(&org),
+                Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read"] })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        codes.push(code);
+    }
+    let (status, granted) = cli.poll(&codes[0]).await;
+    assert_eq!(status, StatusCode::OK, "{granted}");
+
+    let mut limited = false;
+    for _ in 0..40 {
+        let (status, answer) = flood.refresh("gremlet_ort_madeup").await;
+        assert_ne!(status, StatusCode::OK, "{answer}");
+        limited |= status == StatusCode::TOO_MANY_REQUESTS;
+    }
+    assert!(limited, "an address that keeps failing is limited");
+
+    let (status, refreshed) = cli
+        .refresh(granted["refresh_token"].as_str().unwrap())
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a valid refresh from another address, under the CLI's client id: {refreshed}"
+    );
+    let (status, polled) = cli.poll(&codes[1]).await;
+    assert_eq!(status, StatusCode::OK, "a valid poll: {polled}");
+    let (status, again) = flood
+        .refresh(refreshed["refresh_token"].as_str().unwrap())
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a valid refresh token is read before the limit, even from the limited address: {again}"
+    );
+    test.drop().await;
+}
+
+#[tokio::test]
 async fn a_member_grants_only_scopes_their_role_holds_and_wrong_codes_are_limited() {
     let Some(test) = TestPlatform::new().await else {
         return;
@@ -1397,17 +1453,48 @@ async fn a_member_grants_only_scopes_their_role_holds_and_wrong_codes_are_limite
             "/v1/device-requests/approve",
             &mia,
             Some(&org),
-            Some(json!({ "user_code": user_code, "scopes": ["read", "projects.manage"] })),
+            Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read", "projects.manage"] })),
         )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    let bravo = test.organization("bravo", "BRV").await;
+    let (status, elsewhere) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &mia,
+            Some(&org),
+            Some(
+                json!({ "user_code": user_code, "organization_id": bravo.id.to_string(),
+                "scopes": ["read"] }),
+            ),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "a sign-in is approved only in the organization the page showed: {elsewhere}"
+    );
+    let (status, unlisted) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &mia,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "organization_id": org })),
+        )
+        .await;
+    assert!(
+        status.is_client_error(),
+        "nothing is granted without a list: {unlisted}"
+    );
     let (status, approved) = client
         .send(
             Method::POST,
             "/v1/device-requests/approve",
             &mia,
             Some(&org),
-            Some(json!({ "user_code": user_code, "scopes": ["read", "workers"] })),
+            Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read", "workers"] })),
         )
         .await;
     assert_eq!(
@@ -1418,6 +1505,26 @@ async fn a_member_grants_only_scopes_their_role_holds_and_wrong_codes_are_limite
     let (status, granted) = client.poll(&code).await;
     assert_eq!(status, StatusCode::OK, "{granted}");
     assert_eq!(granted["scope"], "read workers");
+
+    let (everything, everything_user_code) = client.start_device("").await;
+    let (status, approved) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &mia,
+            Some(&org),
+            Some(
+                json!({ "user_code": everything_user_code, "organization_id": org,
+                "scopes": ["read", "issues"] }),
+            ),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let (_, granted) = client.poll(&everything).await;
+    assert_eq!(
+        granted["scope"], "issues read",
+        "the CLI asked for every scope, the elevated ones included, and got only those listed"
+    );
 
     let (_, next_code) = client.start_device("read").await;
     for n in 0..5 {
@@ -1478,7 +1585,7 @@ async fn revoking_a_sign_in_ends_its_tokens_and_members_show_what_ending_access_
                     "/v1/device-requests/approve",
                     &session,
                     Some(&org),
-                    Some(json!({ "user_code": user_code, "scopes": ["read"] })),
+                    Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read"] })),
                 )
                 .await;
             assert_eq!(status, StatusCode::OK);

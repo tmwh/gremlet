@@ -110,6 +110,69 @@ pub fn redact_tokens_in(value: &mut serde_json::Value) {
     }
 }
 
+/// Redacts tokens in a text that arrives in pieces, such as a message streamed delta by delta.
+/// The end of a piece that may still become a token is held back until the next piece settles
+/// it, so a token split across pieces is redacted as if it had arrived whole.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct StreamRedaction {
+    held: String,
+    in_token: bool,
+}
+
+impl StreamRedaction {
+    /// The part of the text so far that can be shown now, tokens redacted.
+    pub fn push(&mut self, piece: &str) -> String {
+        let mut text = std::mem::take(&mut self.held);
+        text.push_str(piece);
+        if self.in_token {
+            let end = text.find(|c: char| !is_token_char(c)).unwrap_or(text.len());
+            text.drain(..end);
+            if text.is_empty() {
+                return text;
+            }
+            self.in_token = false;
+        }
+        let tail = text.split_off(held_from(&text));
+        let mut shown = redact_tokens(&text).into_owned();
+        match TOKEN_PREFIXES
+            .iter()
+            .find(|prefix| tail.starts_with(**prefix))
+        {
+            Some(prefix) if tail.len() - prefix.len() >= REDACT_MIN_SECRET => {
+                shown.push_str(prefix);
+                shown.push_str(REDACTED);
+                self.in_token = true;
+            }
+            _ => self.held = tail,
+        }
+        shown
+    }
+}
+
+fn is_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '-' || c == '_'
+}
+
+/// Where the end of a text that may still become a token starts: a prefix followed by nothing
+/// but token characters, or the beginning of a prefix, at the very end.
+fn held_from(text: &str) -> usize {
+    let mut from = text.len();
+    for prefix in TOKEN_PREFIXES {
+        if let Some((at, _)) = text
+            .match_indices(prefix)
+            .find(|(at, _)| text[at + prefix.len()..].chars().all(is_token_char))
+        {
+            from = from.min(at);
+        }
+        for len in 1..prefix.len() {
+            if text.ends_with(&prefix[..len]) {
+                from = from.min(text.len() - len);
+            }
+        }
+    }
+    from
+}
+
 /// Whether a bearer credential is a token rather than a session: a token names its own
 /// organization.
 pub fn is_token(credential: &str) -> bool {
@@ -752,6 +815,36 @@ mod tests {
         assert_eq!(
             value,
             serde_json::json!({ "output": ["gremlet_pat_[redacted]"], "gremlet_pat_[redacted]": 1 })
+        );
+    }
+
+    #[test]
+    fn a_token_split_across_streamed_pieces_is_redacted_and_no_piece_shows_its_secret() {
+        let token = new_personal_token(OrganizationId::new()).token;
+        let secret = &token[PERSONAL_TOKEN_PREFIX.len() + 33..];
+        let text = format!("run with {token} and go");
+        for split in 1..text.len() {
+            let mut stream = StreamRedaction::default();
+            let pieces = [stream.push(&text[..split]), stream.push(&text[split..])];
+            assert_eq!(
+                pieces.concat(),
+                "run with gremlet_pat_[redacted] and go",
+                "split at {split}"
+            );
+            for piece in &pieces {
+                assert!(!piece.contains(&secret[..8]), "split at {split}: {piece}");
+            }
+        }
+        let mut stream = StreamRedaction::default();
+        let shown: String = ["the prefix gremlet_p", "at_ names ", "a thing"]
+            .iter()
+            .map(|piece| stream.push(piece))
+            .collect();
+        assert_eq!(shown, "the prefix gremlet_pat_ names a thin");
+        assert_eq!(
+            stream.push("."),
+            "g.",
+            "a held end shows once the next piece settles it"
         );
     }
 

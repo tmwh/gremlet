@@ -734,7 +734,7 @@ pub struct LiveDelta {
     pub text: String,
 }
 
-/// The text so far of an item still being produced.
+/// The text so far of an item still being produced, tokens redacted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveItem {
     pub run_id: RunId,
@@ -742,6 +742,7 @@ pub struct LiveItem {
     pub item_id: String,
     pub kind: String,
     pub text: String,
+    redaction: crate::credentials::StreamRedaction,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2264,7 +2265,7 @@ impl RunService {
         let mut items = lock(&self.inner.items);
         let items = items.entry((org_id, issue_id)).or_default();
         for delta in deltas {
-            items
+            let item = items
                 .entry(delta.item_id.clone())
                 .or_insert_with(|| LiveItem {
                     run_id: run,
@@ -2272,9 +2273,13 @@ impl RunService {
                     item_id: delta.item_id.clone(),
                     kind: delta.kind.clone(),
                     text: String::new(),
-                })
-                .text
-                .push_str(&delta.text);
+                    redaction: crate::credentials::StreamRedaction::default(),
+                });
+            let text = item.redaction.push(&delta.text);
+            if text.is_empty() {
+                continue;
+            }
+            item.text.push_str(&text);
             let _ = self.inner.live.send(LiveDelta {
                 org_id,
                 issue_id,
@@ -2282,7 +2287,7 @@ impl RunService {
                 agent: delta.agent.clone(),
                 item_id: delta.item_id.clone(),
                 kind: delta.kind.clone(),
-                text: delta.text.clone(),
+                text,
             });
         }
         Ok(())

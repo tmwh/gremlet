@@ -44,6 +44,15 @@ CREATE INDEX device_request_address_idx ON device_request (requested_from, expir
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON device_request TO gremlet_app;
 
+-- A pending or denied request names no organization: a person looks its code up from any
+-- organization. Once approved, the request names the organization, the member and the scopes,
+-- and only that organization sees it, besides the CLI's poll, which reads it by its device code
+-- outside any organization to learn where its token is given.
+ALTER TABLE device_request ENABLE ROW LEVEL SECURITY;
+ALTER TABLE device_request FORCE ROW LEVEL SECURITY;
+CREATE POLICY decided_in_one_organization ON device_request
+    USING (org_id IS NULL OR current_org_id() IS NULL OR org_id = current_org_id());
+
 CREATE TABLE oauth_token (
     id uuid PRIMARY KEY,
     org_id uuid NOT NULL REFERENCES organization (id) ON DELETE CASCADE,

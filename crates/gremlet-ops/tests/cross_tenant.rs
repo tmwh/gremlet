@@ -13,7 +13,7 @@ use gremlet_core::principal::Principal;
 use gremlet_db::Db;
 use gremlet_ops::Registry;
 use gremlet_ops::credentials::Audience;
-use gremlet_ops::testing::TestPlatform;
+use gremlet_ops::testing::{EXAMPLE_ORGANIZATION, TestPlatform};
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
@@ -519,7 +519,10 @@ async fn no_operation_reads_or_changes_another_organization() {
     let mut covered = 0;
     for def in registry.definitions() {
         let before = fingerprint(test.database(), bravo.id.uuid()).await;
-        let input: Value = serde_json::from_str(def.example).expect("the example is JSON");
+        let example = def
+            .example
+            .replace(EXAMPLE_ORGANIZATION, &alpha.id.to_string());
+        let input: Value = serde_json::from_str(&example).expect("the example is JSON");
         let result = platform
             .call(alpha.principal.clone(), Via::Api, def.name, input)
             .await;
