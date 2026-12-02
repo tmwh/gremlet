@@ -7,11 +7,6 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
-#. placeholder {0}: i18n.date(new Date(login.limited_until), { timeStyle: "short" })
-#: src/company/teams/team-status.tsx:92
-msgid " · limited until {0}"
-msgstr " · limited until {0}"
-
 #. placeholder {0}: when(limit.resets_at)
 #: src/usage/credentials-block.tsx:46
 msgid " · resets {0}"
@@ -88,7 +83,7 @@ msgstr "{0, plural, one {responsible for # team} other {responsible for # teams}
 
 #. placeholder {0}: harnessNames[login.harness]
 #. placeholder {1}: providerNames[login.provider] ?? login.provider
-#: src/company/teams/team-status.tsx:89
+#: src/company/teams/team-status.tsx:99
 msgid "{0} · {1}"
 msgstr "{0} · {1}"
 
@@ -317,7 +312,7 @@ msgstr "{0} of {1}"
 #. placeholder {0}: formatMetric("run_seconds", budget.used)
 #. placeholder {1}: formatMetric("run_seconds", budget.limit)
 #. placeholder {2}: periodWords[budget.period]
-#: src/company/teams/team-status.tsx:75
+#: src/company/teams/team-status.tsx:76
 msgid "{0} of {1} {2}"
 msgstr "{0} of {1} {2}"
 
@@ -395,7 +390,7 @@ msgid "{0} submitted it · <0/>"
 msgstr "{0} submitted it · <0/>"
 
 #. placeholder {0}: used < 60_000 ? t`<1 min` : formatRunTime(used)
-#: src/company/teams/team-status.tsx:77
+#: src/company/teams/team-status.tsx:78
 msgid "{0} this week"
 msgstr "{0} this week"
 
@@ -841,7 +836,7 @@ msgstr "<0>{0}</0> from <1>{1}</1>"
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
-#: src/company/teams/team-status.tsx:77
+#: src/company/teams/team-status.tsx:78
 msgid "<1 min"
 msgstr "<1 min"
 
@@ -1206,7 +1201,7 @@ msgstr "a week"
 msgid "a worker"
 msgstr "a worker"
 
-#: src/company/teams/team-status.tsx:64
+#: src/company/teams/team-status.tsx:65
 #: src/issue-view/leftover-offer.tsx:38
 msgid "A worker"
 msgstr "A worker"
@@ -2110,7 +2105,7 @@ msgstr "Budget of {0}"
 msgid "Budget of {0} at {1}% of {2}"
 msgstr "Budget of {0} at {1}% of {2}"
 
-#: src/company/teams/team-status.tsx:74
+#: src/company/teams/team-status.tsx:75
 #: src/inbox/notifications-api.ts:24
 msgid "Budget used up"
 msgstr "Budget used up"
@@ -3316,7 +3311,7 @@ msgstr "Couldn’t load this issue."
 msgid "Couldn’t load this team."
 msgstr "Couldn’t load this team."
 
-#: src/company/teams/team-status.tsx:33
+#: src/company/teams/team-status.tsx:34
 msgid "Couldn’t load where the team runs and what it used."
 msgstr "Couldn’t load where the team runs and what it used."
 
@@ -4973,7 +4968,7 @@ msgstr "Its key or title"
 msgid "Its own"
 msgstr "Its own"
 
-#: src/company/teams/team-status.tsx:61
+#: src/company/teams/team-status.tsx:62
 msgid "Its pinned worker. No run has reached it yet."
 msgstr "Its pinned worker. No run has reached it yet."
 
@@ -5119,6 +5114,12 @@ msgstr "Last move: to {target} by {who}, {when}."
 #: src/relocation/move-entry.tsx:145
 msgid "Last move: to {target}, {when}."
 msgstr "Last move: to {target}, {when}."
+
+#: src/company/teams/team-status.tsx:97
+#: src/company/teams/team-status.tsx:107
+#: src/company/teams/team-status.tsx:112
+msgid "Last placed run"
+msgstr "Last placed run"
 
 #. placeholder {0}: time(item.last_success_at)
 #: src/inbox/push-settings.tsx:229
@@ -5900,10 +5901,6 @@ msgstr "No commit changes a file yet."
 msgid "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 msgstr "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 
-#: src/company/teams/team-status.tsx:113
-msgid "No credential"
-msgstr "No credential"
-
 #: src/usage/credentials-block.tsx:222
 msgid "No credential paid for a run in this period."
 msgstr "No credential paid for a run in this period."
@@ -6042,13 +6039,17 @@ msgstr "No rules: everything nobody assigns goes to {intakeName}."
 msgid "No run has finished yet, so there is nothing to show. Changes appear after a run ends."
 msgstr "No run has finished yet, so there is nothing to show. Changes appear after a run ends."
 
-#: src/company/teams/team-status.tsx:67
+#: src/company/teams/team-status.tsx:68
 msgid "No run has reached a worker yet."
 msgstr "No run has reached a worker yet."
 
 #: src/company/orchestration/controls.tsx:131
 msgid "No run has started."
 msgstr "No run has started."
+
+#: src/company/teams/team-status.tsx:114
+msgid "No run has used a credential yet"
+msgstr "No run has used a credential yet"
 
 #: src/company/teams/team-queue.tsx:336
 msgid "No run of this team has ended yet."
@@ -6331,10 +6332,6 @@ msgstr "Not running. Its workspace is restored on {targetName} at its next run."
 msgid "Not sent. Nothing was lost: your message is still here."
 msgstr "Not sent. Nothing was lost: your message is still here."
 
-#: src/company/teams/team-status.tsx:111
-msgid "Not shown to you"
-msgstr "Not shown to you"
-
 #: src/issue-view/changes-view.tsx:125
 msgid "Not shown: the platform holds no diff for this file."
 msgstr "Not shown: the platform holds no diff for this file."
@@ -6458,7 +6455,7 @@ msgstr "Nothing runs until someone resumes it."
 msgid "Nothing unread."
 msgstr "Nothing unread."
 
-#: src/company/teams/team-status.tsx:78
+#: src/company/teams/team-status.tsx:79
 msgid "Nothing used this week"
 msgstr "Nothing used this week"
 
@@ -9163,6 +9160,10 @@ msgstr "The conversation was compacted automatically"
 msgid "The conversation was compacted on request"
 msgstr "The conversation was compacted on request"
 
+#: src/company/teams/team-status.tsx:95
+msgid "The credential its last placed run used. The next run's limit is not readable here."
+msgstr "The credential its last placed run used. The next run's limit is not readable here."
+
 #: src/workers/add-worker-dialog.tsx:123
 msgid "The desktop app pairs this computer for you."
 msgstr "The desktop app pairs this computer for you."
@@ -9711,17 +9712,13 @@ msgstr "The worker is short on disk space."
 msgid "The worker logins and organization keys that paid for runs in this period."
 msgstr "The worker logins and organization keys that paid for runs in this period."
 
-#: src/company/teams/team-status.tsx:60
+#: src/company/teams/team-status.tsx:61
 msgid "The worker of its latest run"
 msgstr "The worker of its latest run"
 
 #: src/desktop/this-computer.tsx:142
 msgid "The worker on this computer keeps running in the menu bar when you close the window."
 msgstr "The worker on this computer keeps running in the menu bar when you close the window."
-
-#: src/company/teams/team-status.tsx:99
-msgid "The worker's logins"
-msgstr "The worker's logins"
 
 #: src/issue-view/changes-view.tsx:519
 msgid "The workspace is released. This is the report stored when it ended."
@@ -10718,7 +10715,7 @@ msgstr "Where it runs"
 msgid "Where it runs and who pays"
 msgstr "Where it runs and who pays"
 
-#: src/company/teams/team-status.tsx:47
+#: src/company/teams/team-status.tsx:48
 msgid "Where the team runs"
 msgstr "Where the team runs"
 
@@ -10812,7 +10809,7 @@ msgstr "Work comes down to a team from the one it reports to, and what blocks it
 
 #: src/company/teams/team-settings.tsx:62
 #: src/company/teams/team-settings.tsx:303
-#: src/company/teams/team-status.tsx:51
+#: src/company/teams/team-status.tsx:52
 #: src/company/workspace/policy-values.tsx:31
 #: src/company/workspace/project-workspace.tsx:151
 #: src/company/workspace/project-workspace.tsx:411

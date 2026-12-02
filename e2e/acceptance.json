@@ -229,7 +229,12 @@
   { "id": "US-13.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.3", "tag": "stub", "waitsFor": ["WP-35"] },
   { "id": "US-13.4", "tag": "stub", "waitsFor": [] },
-  { "id": "US-13.5", "tag": "stub", "waitsFor": [] },
+  {
+    "id": "US-13.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "a read of the limit state of the credential the team would run with: no surface names it, and a limited login holds its issue instead of leaving a blocked run"
+  },
   { "id": "US-13.6", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-13.7",

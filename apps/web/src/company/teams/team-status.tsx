@@ -19,11 +19,12 @@ const periodWords = {
 
 /**
  * The team header's facts (TEAM-8): the worker its runs landed on, what it used, and the
- * credential those runs used in the worker page's words with its limit state where a read
- * gives one. Each opens what it is measured against: Usage and the worker's logins.
+ * credential its last placed run used. The credential is named as that, because the limit that
+ * decides the next run is not readable and a stale one would mislead. Each chip opens what it is
+ * measured against: Usage and the worker's logins.
  */
 export function TeamStatus({ team, pool }: { team: Team; pool: string }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const status = useTeamStatus(team);
   const workers = useWorkers();
   const budgets = useBudgets();
@@ -83,34 +84,34 @@ export function TeamStatus({ team, pool }: { team: Team; pool: string }) {
 }
 
 function CredentialChip({ credential }: { credential: TeamCredential }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   if (credential.kind === "login") {
     const { login } = credential;
-    const words = t`${harnessNames[login.harness]} · ${providerNames[login.provider] ?? login.provider}`;
-    const limited =
-      login.limited_until && Date.parse(login.limited_until) > Date.now()
-        ? t` · limited until ${i18n.date(new Date(login.limited_until), { timeStyle: "short" })}`
-        : "";
     return (
       <Link
         to="/workers/$workerId"
         params={{ workerId: login.worker_id }}
         className={chipClass}
-        title={t`The worker's logins`}
+        title={t`The credential its last placed run used. The next run's limit is not readable here.`}
       >
-        {words}
-        {limited}
+        <Trans>Last placed run</Trans>
+        {": "}
+        {t`${harnessNames[login.harness]} · ${providerNames[login.provider] ?? login.provider}`}
       </Link>
     );
   }
   return (
     <span className={chipClass}>
       {credential.kind === "key" ? (
-        <Trans>Organization key</Trans>
+        <>
+          <Trans>Last placed run</Trans>
+          {": "}
+          <Trans>Organization key</Trans>
+        </>
       ) : credential.kind === "hidden" ? (
-        <Trans>Not shown to you</Trans>
+        <Trans>Last placed run</Trans>
       ) : (
-        <Trans>No credential</Trans>
+        <Trans>No run has used a credential yet</Trans>
       )}
     </span>
   );
