@@ -205,6 +205,64 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     "/more",
     "/design",
   ];
+  const main = page.getByRole("main");
+  const text = (value) => main.getByText(value).filter({ visible: true }).first();
+  const issueReady = [
+    main.locator("header").getByRole("link", { name: team.name, exact: true }),
+    text(/^Assigned to Core team by /),
+  ];
+  const teamReady = [main.getByRole("button", { name: "Pause team" })];
+  const projectReady = [main.getByRole("button", { name: "Pause project" })];
+  const content = {
+    "/inbox": [text("Allow Rivet to use shell?")],
+    "/inbox?tab=updates": [text(/^Core team · /)],
+    "/issues": [main.locator("[data-issue-row]").first()],
+    [`/issues?issue=${issue.key}`]: issueReady,
+    ...Object.fromEntries(asking.map((asked) => [`/issues?issue=${asked.key}`, issueReady])),
+    "/issues?dialog=new-issue": [page.getByRole("dialog")],
+    "/issues?dialog=palette": [page.getByRole("dialog")],
+    "/teams": [text(team.name)],
+    [`/teams/${team.id}`]: [...teamReady, text(asking[1].key)],
+    [`/teams/${team.id}?tab=queue`]: [...teamReady, text("No active issue to show.")],
+    [`/teams/${team.id}?tab=roster`]: [...teamReady, text("Core team lead")],
+    [`/teams/${team.id}?tab=context`]: [...teamReady, text(/^On an issue labelled/)],
+    [`/teams/${team.id}?tab=settings`]: [...teamReady, text(/^Core team was hired/)],
+    "/projects": [text("No teams yet.")],
+    [`/projects/${project.id}`]: [...projectReady, text(asking[1].title)],
+    [`/projects/${project.id}?tab=issues`]: [
+      ...projectReady,
+      main.locator("[data-issue-row]").first(),
+    ],
+    [`/projects/${project.id}?tab=context`]: [
+      ...projectReady,
+      text("The project owns no rules yet."),
+    ],
+    [`/projects/${project.id}?tab=workspace`]: [
+      ...projectReady,
+      text("This project has no repository."),
+    ],
+    [`/projects/${project.id}?tab=settings`]: projectReady,
+    "/workers": [text("Online")],
+    "/workers/pair?code=K7Q4-MXAB": [text(/^No open pairing has this code/)],
+    [`/workers/${worker.id}`]: [text("Online"), main.getByRole("list", { name: "Harnesses" })],
+    "/usage": [text(/^(Core team|Nothing has been used in this period\.)$/)],
+    "/settings": [text("No secrets in this scope.")],
+    "/settings/notifications": [text("Push on this device")],
+    "/settings/api-keys": [text(/ runs Codex CLI on this key\.$/)],
+    "/settings/security": [text("Use Gremlet from another client")],
+    "/settings/templates": [main.locator("[data-template]")],
+    "/settings/approvals": [text(/^Rivet tried to use shell/)],
+    "/settings/guards": [main.getByRole("textbox").first()],
+    "/settings/rules": [text("review-checklist-for-every-pull-request-in-every-team")],
+    "/drive/organization/": [text(/ B used$/), text(/^Nothing in .+ here yet\.$/)],
+    "/more": [text("Pause all teams")],
+    "/design": [text("Component reference")],
+  };
+  const drawn = async (route) => {
+    const ready = content[route];
+    if (!ready) throw new Error(`Nothing to wait for on ${route}`);
+    for (const locator of ready) await expect(locator, route).toBeVisible();
+  };
   const askRoutes = new Set(asking.map((asked) => `/issues?issue=${asked.key}`));
   const harnessButton = (page, name) =>
     page.getByRole("list", { name: "Harnesses" }).getByRole("button", { name }).first();
@@ -303,6 +361,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
           await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
         }
         if (askRoutes.has(route)) await expect(page.locator("[data-request]")).toHaveCount(5);
+        await drawn(route);
         await page.evaluate(() => document.fonts.ready);
         for (const problem of await page.evaluate(misfits))
           problems.push(`${theme} ${width} px ${route}: ${problem}`);
@@ -316,6 +375,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
       for (const [route, name, open] of dialogs) {
         await page.goto(`${platform.origin}${route}`);
         await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+        await drawn(route);
         await open(page);
         await expect(page.getByRole("dialog")).toBeVisible();
         for (const problem of await page.evaluate(misfits))

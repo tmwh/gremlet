@@ -104,6 +104,39 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
     "/drive/member/",
     `/drive/project/${project.id}/`,
   ];
+  const main = page.getByRole("main");
+  const text = (value) => main.getByText(value).filter({ visible: true }).first();
+  const projectReady = main.getByRole("button", { name: "Pause project" });
+  const markdownTable = main.locator("[data-markdown] table");
+  const empty = text(/^Nothing in .+ here yet\.$/);
+  const content = {
+    "/settings/templates": [main.locator("[data-template]")],
+    "/settings/approvals": [
+      text("Nothing waits for a decision."),
+      text("Nothing has been decided yet."),
+    ],
+    "/settings/guards": [main.getByRole("textbox").first()],
+    "/settings/rules": [text("The organization owns no rules yet.")],
+    "/settings/github": [text(/GREMLET_PUBLIC_URL/)],
+    "/usage": [text("Nothing has been used in this period.")],
+    [`/projects/${project.id}?tab=issues`]: [
+      projectReady,
+      main.locator("[data-issue-row]").first(),
+    ],
+    [`/projects/${project.id}?tab=context`]: [
+      projectReady,
+      text("review-before-merging-anything-that-touches-checkout"),
+    ],
+    "/drive/organization/": [text(/ B used$/), text(/^\d+ files?$/)],
+    "/drive/organization/reports/": [
+      text(/ B used$/),
+      main.getByRole("link", { name: /plan\.md/ }),
+    ],
+    "/drive/organization/reports/plan.md": [markdownTable],
+    "/drive/organization/reports/plan.md?history=true": [markdownTable, text("Current")],
+    "/drive/member/": [text(/ B used$/), empty],
+    [`/drive/project/${project.id}/`]: [text(/ B used$/), empty],
+  };
   const problems = [];
   const check = async (where) => {
     await page.evaluate(() =>
@@ -126,8 +159,7 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
       await page.goto(`${platform.origin}${route}`);
       await expect(page.locator("[data-slot='skeleton']")).toHaveCount(0);
       await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
-      if (route.includes("/plan.md"))
-        await expect(page.locator("[data-markdown] table")).toBeVisible();
+      for (const ready of content[route]) await expect(ready, route).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await check(`${width} px ${route}`);
       if (shots) {
@@ -208,14 +240,15 @@ test("smoke/US-21.2 the hiring policy, the workspace policy with a repository op
   };
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
-    for (const route of [
-      "/settings/hiring",
-      `/projects/${project.id}?tab=settings`,
-      "/workers",
-      "/workers/pair",
+    for (const [route, ready] of [
+      ["/settings/hiring", page.locator("[data-hiring-policy] input").first()],
+      [`/projects/${project.id}?tab=settings`, page.getByRole("button", { name: "Pause project" })],
+      ["/workers", page.getByText("No workers connected")],
+      ["/workers/pair", page.getByText("Pair a computer")],
     ]) {
       await page.goto(`${platform.origin}${route}`);
       await settle();
+      await expect(ready, route).toBeVisible();
       await check(`${width} px ${route}`);
     }
     for (const route of [
@@ -328,6 +361,7 @@ test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the
     await page.goto(`${platform.origin}/inbox`);
     const card = main.locator('[data-notification="ask"]');
     await expect(card).toBeVisible();
+    await expect(card.getByText("Evicts the least recently used entry")).toBeVisible();
     const top = (await card.boundingBox()).y;
     if (top > 200)
       problems.push(`${width} px inbox: the first card starts at ${Math.round(top)} px`);
