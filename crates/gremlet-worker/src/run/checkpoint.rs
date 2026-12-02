@@ -413,6 +413,11 @@ struct Chain {
     checkpoint_id: String,
     depth: u32,
     parts: BTreeMap<String, String>,
+    /// The latest is a leftover this worker stored after its attempt was fenced, which a run
+    /// starts from only once a person takes it. A chain recorded before this was kept reads as
+    /// not one.
+    #[serde(default)]
+    leftover: bool,
 }
 
 /// One checkpoint taken on this worker, before it is uploaded.
@@ -589,6 +594,57 @@ impl Checkpointer {
     /// The latest checkpoint of the workspace this worker stored or restored.
     pub fn latest(&self) -> Option<String> {
         self.load_chain().map(|chain| chain.checkpoint_id)
+    }
+
+    /// Whether a run that starts on this worker's copy of the workspace must first restore
+    /// `assigned`, the workspace's latest checkpoint on the platform. Only when this worker
+    /// knows its own latest, that is not `assigned`, and either it is a leftover this worker
+    /// stored after a fence, or one of its parts does not build on `assigned`'s commit. A
+    /// latest that builds on `assigned` holds newer work and is kept, and so is a copy whose
+    /// latest this worker does not know.
+    pub async fn must_restore(
+        &self,
+        remote: &dyn SessionRemote,
+        assigned: &str,
+    ) -> Result<bool, SyncError> {
+        let Some(chain) = self.load_chain() else {
+            return Ok(false);
+        };
+        if chain.checkpoint_id == assigned {
+            return Ok(false);
+        }
+        if chain.leftover {
+            return Ok(true);
+        }
+        let lock = lock_for(&self.meta);
+        let _guard = lock.lock().await;
+        let level = self.download_level(remote, assigned).await?;
+        for bundle in level.bundles.iter().flatten() {
+            let _ = std::fs::remove_file(bundle);
+        }
+        for part in &level.contents.parts {
+            let Some(head) = chain.parts.get(&part.path) else {
+                return Ok(true);
+            };
+            let Ok(local) = self.part(&part.path) else {
+                return Ok(true);
+            };
+            if !local.repo.has_commit(&part.commit).await {
+                return Ok(true);
+            }
+            let builds_on = local
+                .repo
+                .run(
+                    Index::Real,
+                    &["merge-base", "--is-ancestor", &part.commit, head],
+                )
+                .await
+                .is_ok();
+            if !builds_on {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn load_chain(&self) -> Option<Chain> {
@@ -994,6 +1050,7 @@ impl Checkpointer {
                             .iter()
                             .map(|p| (p.path.clone(), p.commit.clone()))
                             .collect(),
+                        leftover: ready.kind() == v1::CheckpointKind::Leftover,
                     })?;
                     return Ok(Some(receipt));
                 }
@@ -1193,6 +1250,7 @@ impl Checkpointer {
                 .iter()
                 .map(|p| (p.path.clone(), p.commit.clone()))
                 .collect(),
+            leftover: false,
         })
     }
 

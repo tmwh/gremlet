@@ -1932,11 +1932,28 @@ async fn run(
     if let Err(error) = checkpointer.remember_checkouts(&checkouts) {
         tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not record the workspace's checkouts");
     }
-    if !was_here
-        && !spec.checkpoint_id.is_empty()
-        && checkpointer.latest().as_deref() != Some(spec.checkpoint_id.as_str())
-        && let Some(remote) = inner.config.sessions.clone()
-    {
+    let remote = inner
+        .config
+        .sessions
+        .clone()
+        .filter(|_| !spec.checkpoint_id.is_empty());
+    let restore = match &remote {
+        None => false,
+        Some(_) if !was_here => {
+            checkpointer.latest().as_deref() != Some(spec.checkpoint_id.as_str())
+        }
+        Some(remote) => {
+            let checked = tokio::select! {
+                checked = checkpointer.must_restore(remote.as_ref(), &spec.checkpoint_id) => checked,
+                () = attempt.cancelled.cancelled() => return cancelled(),
+            };
+            checked.unwrap_or_else(|error| {
+                tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not tell whether the workspace is behind its checkpoint; keeping it");
+                false
+            })
+        }
+    };
+    if restore && let Some(remote) = remote {
         let restored = tokio::select! {
             restored = checkpointer.restore(remote.as_ref(), &spec.checkpoint_id) => restored,
             () = attempt.cancelled.cancelled() => return cancelled(),
