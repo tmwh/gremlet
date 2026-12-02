@@ -1667,10 +1667,27 @@ async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() 
     let b = w.worker(&w.alpha, 2).await;
     let d = w.worker(&w.bravo, 4).await;
 
+    let project = w
+        .ok(&w.alpha, "issue.get", json!({ "issue": issue.to_string() }))
+        .await["project_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let registered = w
+        .ok(
+            &w.alpha,
+            "project_repository.add",
+            json!({ "project_id": project, "provider": "git", "remote_url": url,
+                "default_branch": "main" }),
+        )
+        .await;
+    let repository_id = registered["id"].as_str().unwrap().to_owned();
+
     let run = w.place(&w.alpha, &a).await;
     let mut assign = w.assign(run, "changes-1");
     let workspace = assign.workspace.as_mut().unwrap();
     workspace.repositories = vec![v1::RepositorySpec {
+        repository_id: repository_id.clone(),
         url,
         base_ref: "main".into(),
         path: "app".into(),
@@ -1766,6 +1783,49 @@ async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() 
         .await;
     assert_eq!(diff["state"], "stored");
     assert!(diff["diff"].as_str().unwrap().contains("+# Plan"), "{diff}");
+    // US-08.6: the branch the run pushed is the deliverable, and the ref and commit the platform
+    // names for it are the ones the remote actually holds.
+    let remote = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(source.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    };
+    let branch = app["branch"].as_str().unwrap();
+    let on_remote = remote(&["rev-parse", &format!("refs/heads/{branch}")]);
+    assert_eq!(
+        on_remote, app["pushed_sha"],
+        "the remote holds the commit the run pushed: {app}"
+    );
+    let submitted = w
+        .ok(
+            &w.alpha,
+            "deliverable.submit",
+            json!({ "issue": issue.to_string(), "kind": "branch", "title": "The change",
+                "repository_id": app["repository_id"], "branch": branch }),
+        )
+        .await;
+    let read = w
+        .ok(
+            &w.alpha,
+            "deliverable.get",
+            json!({ "id": submitted["id"] }),
+        )
+        .await;
+    assert_eq!(read["deliverable"]["content"], "ready", "{read}");
+    assert_eq!(read["deliverable"]["branch"], branch, "{read}");
+    assert_eq!(
+        read["deliverable"]["head_sha"], on_remote,
+        "the deliverable is the commit the remote holds: {read}"
+    );
+
     let hidden = w
         .platform
         .call(

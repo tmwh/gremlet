@@ -357,6 +357,47 @@ impl World {
         .unwrap()
     }
 
+    /// The issue's latest attempt reports running, then ends cleanly, as a harness's own end does.
+    async fn end_run(&self, worker: &Worker, issue: &str) {
+        let (run_id, attempt, worker_id) = self.attempt(issue).await.unwrap();
+        assert_eq!(worker_id, worker.id.uuid());
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
+        for end in [
+            None,
+            Some(EndReport {
+                reason: "completed".to_owned(),
+                ..EndReport::default()
+            }),
+        ] {
+            self.test
+                .platform
+                .worker_status(
+                    &credential,
+                    &StatusReport {
+                        run_id: gremlet_core::id::RunId::from_uuid(run_id).to_string(),
+                        attempt: u32::try_from(attempt).unwrap(),
+                        phase: if end.is_some() {
+                            ReportedPhase::Ended
+                        } else {
+                            ReportedPhase::Running
+                        },
+                        end,
+                        reason: String::new(),
+                        blocked_reason: None,
+                        disk: Value::Null,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+    }
+
     /// The issue's latest attempt reports running, then ends at its login's limit with no reset
     /// named, as a harness's limit error does. Returns how long the login is limited for.
     async fn end_at_limit(
@@ -673,7 +714,38 @@ async fn a_run_waits_with_one_cause_until_a_worker_qualifies_and_then_starts_by_
             .iter()
             .all(|a| a.worker_id != mac.id)
     );
-    w.test.drop().await;
+
+    // US-06.4: a worker set for two runs takes two teams' runs at once, a third waits with
+    // capacity, and it starts as soon as one of the two ends and frees its slot.
+    w.offer(&linux, &["0.9.0"], Some(2)).await;
+    let mut queued = Vec::new();
+    for name in ["Writers", "Reviewers", "Auditors"] {
+        let team = w.team(json!({ "name": name })).await;
+        queued.push(w.issue(&w.admin(), &team).await);
+    }
+    w.dispatch().await;
+    for issue in &queued[..2] {
+        assert_eq!(
+            w.attempt(issue).await.map(|a| a.2),
+            Some(linux.id.uuid()),
+            "two of the worker's two slots are taken"
+        );
+    }
+    let waiting = w.run(&queued[2]).await;
+    assert_eq!(
+        waiting["blocked_reason"].as_str(),
+        Some("capacity"),
+        "the third team's run has no slot: {waiting}"
+    );
+    assert_eq!(w.attempt(&queued[2]).await, None, "so it starts nothing");
+
+    w.end_run(&linux, &queued[0]).await;
+    w.dispatch().await;
+    assert_eq!(
+        w.attempt(&queued[2]).await.map(|a| a.2),
+        Some(linux.id.uuid()),
+        "it starts once a slot frees"
+    );
 }
 
 #[tokio::test]

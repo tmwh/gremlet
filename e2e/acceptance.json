@@ -75,7 +75,14 @@
       "gremlet-worker::clones us_06_3_a_worktree_is_refused_in_a_container_and_a_clone_on_the_host"
     ]
   },
-  { "id": "US-06.4", "tag": "stub", "waitsFor": ["G1"] },
+  {
+    "id": "US-06.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::placement a_run_waits_with_one_cause_until_a_worker_qualifies_and_then_starts_by_itself"
+    ]
+  },
   { "id": "US-07.1", "tag": "manual", "waitsFor": [] },
   { "id": "US-07.2", "tag": "manual", "waitsFor": [] },
   {
@@ -142,7 +149,14 @@
       "gremlet-gateway::runs us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_plain_text"
     ]
   },
-  { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
+  {
+    "id": "US-08.6",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::sessions a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker"
+    ]
+  },
   { "id": "US-09.1", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-09.2",
