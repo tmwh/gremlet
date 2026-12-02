@@ -22,7 +22,7 @@ use crate::orchestration::Placement;
 use crate::platform::internal;
 use crate::scheduler::{PlacementInput, credential, login_serves, place};
 
-/// How a run pays for what it uses.
+/// Which credential a run pays with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CredentialKind {
@@ -39,10 +39,19 @@ pub struct TeamCredentialUse {
     pub kind: CredentialKind,
     /// The provider it pays.
     pub provider: String,
-    /// The worker's account, for a login.
+    /// The worker's account, for a login, and null for a key.
     pub account_id: Option<AccountId>,
-    /// The organization's key, for a key.
+    /// The organization's key, for a key, and null for a login.
     pub key_id: Option<OrganizationKeyId>,
+}
+
+/// The worker a run would land on.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct TeamWorker {
+    /// The worker.
+    pub id: WorkerId,
+    /// The worker's name, when it has one.
+    pub name: Option<String>,
 }
 
 /// The credential a team's next run would use, and what it may not do.
@@ -53,9 +62,7 @@ pub struct TeamCredential {
     /// The harness every agent of the team runs on.
     pub harness: Harness,
     /// The worker the run would land on. Null when no worker would take it.
-    pub worker_id: Option<WorkerId>,
-    /// The worker's name, when it has one.
-    pub worker_name: Option<String>,
+    pub worker: Option<TeamWorker>,
     /// The credential the attempt would use. Null when nothing would serve it, with the cause
     /// in [`TeamCredential::blocked`].
     pub credential: Option<TeamCredentialUse>,
@@ -158,8 +165,7 @@ impl Operation for TeamCredentialGet {
         let mut answer = TeamCredential {
             team_id: input.team_id,
             harness,
-            worker_id: None,
-            worker_name: None,
+            worker: None,
             credential: None,
             limited_until: None,
             blocked: None,
@@ -178,13 +184,15 @@ impl Operation for TeamCredentialGet {
                     .iter()
                     .filter(|(worker, login)| ids.contains(worker) && login.limited_at(now));
                 if let (Some((worker, login)), None) = (limited.next(), limited.next()) {
-                    answer.worker_id = Some(*worker);
-                    answer.worker_name = cx
-                        .tenant()
-                        .worker(worker.uuid())
-                        .await
-                        .map_err(internal)?
-                        .and_then(|row| row.name);
+                    answer.worker = Some(TeamWorker {
+                        id: *worker,
+                        name: cx
+                            .tenant()
+                            .worker(worker.uuid())
+                            .await
+                            .map_err(internal)?
+                            .and_then(|row| row.name),
+                    });
                     answer.credential = Some(TeamCredentialUse {
                         kind: CredentialKind::Login,
                         provider: login.provider.clone(),
@@ -196,13 +204,15 @@ impl Operation for TeamCredentialGet {
             }
             return Ok(answer);
         };
-        answer.worker_id = Some(worker);
-        answer.worker_name = cx
-            .tenant()
-            .worker(worker.uuid())
-            .await
-            .map_err(internal)?
-            .and_then(|row| row.name);
+        answer.worker = Some(TeamWorker {
+            id: worker,
+            name: cx
+                .tenant()
+                .worker(worker.uuid())
+                .await
+                .map_err(internal)?
+                .and_then(|row| row.name),
+        });
         let serves = workers
             .iter()
             .find(|row| row.id == worker.uuid())

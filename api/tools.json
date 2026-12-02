@@ -49286,7 +49286,7 @@
             "description": "The credential the attempt would use. Null when nothing would serve it, with the cause\nin [`TeamCredential::blocked`].",
             "properties": {
               "account_id": {
-                "description": "The worker's account, for a login.",
+                "description": "The worker's account, for a login, and null for a key.",
                 "examples": [
                   "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -49297,7 +49297,7 @@
                 ]
               },
               "key_id": {
-                "description": "The organization's key, for a key.",
+                "description": "The organization's key, for a key, and null for a login.",
                 "examples": [
                   "okey_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -49372,21 +49372,30 @@
             "pattern": "^team_[0-9a-f]{32}$",
             "type": "string"
           },
-          "worker_id": {
+          "worker": {
             "description": "The worker the run would land on. Null when no worker would take it.",
-            "examples": [
-              "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            "properties": {
+              "id": {
+                "description": "The worker.",
+                "examples": [
+                  "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^wkr_[0-9a-f]{32}$",
+                "type": "string"
+              },
+              "name": {
+                "description": "The worker's name, when it has one.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id"
             ],
-            "pattern": "^wkr_[0-9a-f]{32}$",
             "type": [
-              "string",
-              "null"
-            ]
-          },
-          "worker_name": {
-            "description": "The worker's name, when it has one.",
-            "type": [
-              "string",
+              "object",
               "null"
             ]
           }

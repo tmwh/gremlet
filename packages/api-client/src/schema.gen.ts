@@ -4808,7 +4808,7 @@ export interface components {
         };
         /** @description What a piece of context is (section 20.1). */
         ContextKind: "rule" | "memory";
-        /** @description How a run pays for what it uses. */
+        /** @description Which credential a run pays with. */
         CredentialKind: "login" | "organization_key";
         /** @description Something submitted on an issue for review. */
         Deliverable: {
@@ -9790,9 +9790,7 @@ export interface components {
             /** @description The team. */
             team_id: components["schemas"]["TeamId"];
             /** @description The worker the run would land on. Null when no worker would take it. */
-            worker_id?: components["schemas"]["WorkerId"] | null;
-            /** @description The worker's name, when it has one. */
-            worker_name?: string | null;
+            worker?: components["schemas"]["TeamWorker"] | null;
         };
         /** @description The team whose next run to read. */
         TeamCredentialInput: {
@@ -9801,9 +9799,9 @@ export interface components {
         };
         /** @description The credential a run would use: which one, never its secret. */
         TeamCredentialUse: {
-            /** @description The worker's account, for a login. */
+            /** @description The worker's account, for a login, and null for a key. */
             account_id?: components["schemas"]["AccountId"] | null;
-            /** @description The organization's key, for a key. */
+            /** @description The organization's key, for a key, and null for a login. */
             key_id?: components["schemas"]["OrganizationKeyId"] | null;
             /** @description A worker's own login, or the organization's key. */
             kind: components["schemas"]["CredentialKind"];
@@ -10001,6 +9999,13 @@ export interface components {
             include_resolved?: boolean | null;
             /** @description The team's identifier. */
             team_id: components["schemas"]["TeamId"];
+        };
+        /** @description The worker a run would land on. */
+        TeamWorker: {
+            /** @description The worker. */
+            id: components["schemas"]["WorkerId"];
+            /** @description The worker's name, when it has one. */
+            name?: string | null;
         };
         /** @description A team template. */
         Template: {

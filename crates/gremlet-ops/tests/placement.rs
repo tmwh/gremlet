@@ -1486,7 +1486,7 @@ async fn us_13_5_the_team_credential_read_names_what_the_next_run_would_pay_with
     assert_eq!(empty["credential"], Value::Null);
     assert_eq!(empty["blocked"], "no_worker");
     assert_eq!(empty["harness"], "codex");
-    assert_eq!(empty["worker_id"], Value::Null);
+    assert_eq!(empty["worker"], Value::Null);
 
     let signed_in = w.worker("signed-in", None).await;
     let keyed = w.worker("keyed", None).await;
@@ -1509,7 +1509,7 @@ async fn us_13_5_the_team_credential_read_names_what_the_next_run_would_pay_with
     assert_eq!(missing["blocked"], "account_missing");
     assert_eq!(missing["credential"], Value::Null);
     assert_eq!(
-        missing["worker_id"],
+        missing["worker"],
         Value::Null,
         "a run with no credential is blocked before a worker is chosen"
     );
@@ -1518,7 +1518,10 @@ async fn us_13_5_the_team_credential_read_names_what_the_next_run_would_pay_with
     let usable = w.credential_of(&team).await;
     assert_eq!(usable["blocked"], Value::Null);
     assert_eq!(usable["limited_until"], Value::Null);
-    assert_eq!(usable["worker_id"], signed_in.id.to_string());
+    assert_eq!(
+        usable["worker"],
+        json!({ "id": signed_in.id, "name": Value::Null })
+    );
     assert_eq!(usable["credential"]["kind"], "login");
     assert_eq!(usable["credential"]["account_id"], login["id"]);
     assert_eq!(usable["credential"]["provider"], login["provider"]);
@@ -1539,7 +1542,7 @@ async fn us_13_5_the_team_credential_read_names_what_the_next_run_would_pay_with
     let until = w.limit(&login, time::Duration::seconds(600)).await;
     let limited = w.credential_of(&team).await;
     assert_eq!(limited["blocked"], "account_limited");
-    assert_eq!(limited["worker_id"], signed_in.id.to_string());
+    assert_eq!(limited["worker"]["id"], signed_in.id.to_string());
     assert_eq!(
         limited["credential"]["kind"], "login",
         "the key never takes over from a limited login on the same worker"

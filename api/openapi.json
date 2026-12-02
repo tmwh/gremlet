@@ -3417,7 +3417,7 @@
         ]
       },
       "CredentialKind": {
-        "description": "How a run pays for what it uses.",
+        "description": "Which credential a run pays with.",
         "oneOf": [
           {
             "const": "login",
@@ -16662,23 +16662,16 @@
             "$ref": "#/components/schemas/TeamId",
             "description": "The team."
           },
-          "worker_id": {
+          "worker": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/WorkerId"
+                "$ref": "#/components/schemas/TeamWorker"
               },
               {
                 "type": "null"
               }
             ],
             "description": "The worker the run would land on. Null when no worker would take it."
-          },
-          "worker_name": {
-            "description": "The worker's name, when it has one.",
-            "type": [
-              "string",
-              "null"
-            ]
           }
         },
         "required": [
@@ -16713,7 +16706,7 @@
                 "type": "null"
               }
             ],
-            "description": "The worker's account, for a login."
+            "description": "The worker's account, for a login, and null for a key."
           },
           "key_id": {
             "anyOf": [
@@ -16724,7 +16717,7 @@
                 "type": "null"
               }
             ],
-            "description": "The organization's key, for a key."
+            "description": "The organization's key, for a key, and null for a login."
           },
           "kind": {
             "$ref": "#/components/schemas/CredentialKind",
@@ -17278,6 +17271,26 @@
         },
         "required": [
           "team_id"
+        ],
+        "type": "object"
+      },
+      "TeamWorker": {
+        "description": "The worker a run would land on.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WorkerId",
+            "description": "The worker."
+          },
+          "name": {
+            "description": "The worker's name, when it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
