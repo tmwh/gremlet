@@ -16,10 +16,12 @@ export function AuthPage({
   title,
   description,
   children,
+  titleClassName = "font-display text-3xl font-normal",
 }: {
   title: ReactNode;
   description?: ReactNode;
   children?: ReactNode;
+  titleClassName?: string;
 }) {
   return (
     <main id="main-content" tabIndex={-1} className="grid min-h-svh grid-rows-[auto_1fr]">
@@ -33,7 +35,7 @@ export function AuthPage({
         </div>
         <Card className="border ring-0">
           <CardHeader>
-            <CardTitle className="font-display text-3xl font-normal">
+            <CardTitle className={titleClassName}>
               <h1>{title}</h1>
             </CardTitle>
             {description && <CardDescription>{description}</CardDescription>}

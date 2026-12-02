@@ -29,6 +29,7 @@ import { Route as WorkspaceWelcomeRouteImport } from "./routes/_workspace.welcom
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
 import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
 import { Route as DesktopSignInRouteImport } from "./routes/desktop.sign-in";
+import { Route as OauthConsentRouteImport } from "./routes/oauth.consent";
 import { Route as WorkspaceDriveIndexRouteImport } from "./routes/_workspace.drive.index";
 import { Route as WorkspaceDriveSplatRouteImport } from "./routes/_workspace.drive.$";
 import { Route as WorkspaceProjectsIndexRouteImport } from "./routes/_workspace.projects.index";
@@ -137,6 +138,11 @@ const DesktopInstanceRoute = DesktopInstanceRouteImport.update({
 const DesktopSignInRoute = DesktopSignInRouteImport.update({
   id: "/desktop/sign-in",
   path: "/desktop/sign-in",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: "/oauth/consent",
+  path: "/oauth/consent",
   getParentRoute: () => rootRouteImport,
 } as any);
 const WorkspaceDriveIndexRoute = WorkspaceDriveIndexRouteImport.update({
@@ -265,6 +271,7 @@ export interface FileRoutesByFullPath {
   "/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/oauth/consent": typeof OauthConsentRoute;
   "/drive/$": typeof WorkspaceDriveSplatRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
@@ -300,6 +307,7 @@ export interface FileRoutesByTo {
   "/welcome": typeof WorkspaceWelcomeRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/oauth/consent": typeof OauthConsentRoute;
   "/drive/$": typeof WorkspaceDriveSplatRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
@@ -341,6 +349,7 @@ export interface FileRoutesById {
   "/_workspace/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/oauth/consent": typeof OauthConsentRoute;
   "/_workspace/drive/$": typeof WorkspaceDriveSplatRoute;
   "/_workspace/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/_workspace/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
@@ -382,6 +391,7 @@ export interface FileRouteTypes {
     | "/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/oauth/consent"
     | "/drive/$"
     | "/projects/$projectId"
     | "/settings/api-keys"
@@ -417,6 +427,7 @@ export interface FileRouteTypes {
     | "/welcome"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/oauth/consent"
     | "/drive/$"
     | "/projects/$projectId"
     | "/settings/api-keys"
@@ -457,6 +468,7 @@ export interface FileRouteTypes {
     | "/_workspace/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/oauth/consent"
     | "/_workspace/drive/$"
     | "/_workspace/projects/$projectId"
     | "/_workspace/settings/api-keys"
@@ -487,6 +499,7 @@ export interface RootRouteChildren {
   SignInRoute: typeof SignInRoute;
   DesktopInstanceRoute: typeof DesktopInstanceRoute;
   DesktopSignInRoute: typeof DesktopSignInRoute;
+  OauthConsentRoute: typeof OauthConsentRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -615,6 +628,13 @@ declare module "@tanstack/react-router" {
       path: "/desktop/sign-in";
       fullPath: "/desktop/sign-in";
       preLoaderRoute: typeof DesktopSignInRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/oauth/consent": {
+      id: "/oauth/consent";
+      path: "/oauth/consent";
+      fullPath: "/oauth/consent";
+      preLoaderRoute: typeof OauthConsentRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/_workspace/drive/": {
@@ -877,6 +897,7 @@ const rootRouteChildren: RootRouteChildren = {
   SignInRoute: SignInRoute,
   DesktopInstanceRoute: DesktopInstanceRoute,
   DesktopSignInRoute: DesktopSignInRoute,
+  OauthConsentRoute: OauthConsentRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
