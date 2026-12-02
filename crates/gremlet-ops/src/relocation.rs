@@ -878,12 +878,12 @@ impl Platform {
                 }
             }
         }
-        let due = self
-            .tenant(org.uuid())
-            .await?
+        let mut listing = self.tenant(org.uuid()).await?;
+        let due = listing
             .source_copies_due(SOURCE_COPY_KEPT.as_seconds_f64(), None, BATCH)
             .await
             .map_err(internal)?;
+        listing.commit().await.map_err(internal)?;
         for copy in due {
             if let Err(error) = self.release_source_copy(org, &copy).await {
                 tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(copy.relocation_id), %error, "cannot release a source copy");
