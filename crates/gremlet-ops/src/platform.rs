@@ -119,6 +119,8 @@ pub struct Platform {
     pub(crate) device_starts: Throttle,
     /// Token requests refused for a bad code or token, per address.
     pub(crate) token_failures: Throttle,
+    /// Requests that look up or use a password reset link, per address.
+    pub(crate) password_reset_requests: Throttle,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     device_lookups: std::sync::Arc<Throttle>,
     /// Reads the metadata documents of MCP clients named by an address; None when no HTTP
@@ -165,6 +167,11 @@ impl Platform {
                 30,
                 std::time::Duration::from_secs(60),
                 "too many token requests with a code or token that is not valid; try again later",
+            ),
+            password_reset_requests: Throttle::new(
+                10,
+                std::time::Duration::from_secs(60),
+                "too many password reset requests from this address; try again in a minute",
             ),
             pairing_lookups: std::sync::Arc::default(),
             device_lookups: std::sync::Arc::new(crate::ops::device_lookups()),

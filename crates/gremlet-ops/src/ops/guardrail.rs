@@ -107,8 +107,11 @@ fn may_act(viewer: Viewer, responsible: Uuid, what: &str) -> (bool, Option<Strin
 }
 
 /// Whether the viewer decides this approval: the hiring policy's approver when it names one,
-/// otherwise the issue's responsible member.
+/// otherwise the issue's responsible member. When that member is deactivated, any owner or admin.
 fn may_decide(viewer: Viewer, row: &ApprovalRow) -> (bool, Option<String>) {
+    if row.decider_deactivated && matches!(viewer, Some((_, Role::Owner | Role::Admin))) {
+        return (true, None);
+    }
     match (row.approver_member_id, viewer) {
         (None, _) => may_act(viewer, row.responsible_member_id, "decides its approvals"),
         (Some(approver), Some((member, _))) if member.uuid() == approver => (true, None),

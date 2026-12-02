@@ -34,6 +34,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "master_key_check",
     "oauth_client",
     "orchestration_due",
+    "password_reset",
     "worker_challenge",
     "worker_key",
     "worker_pairing",
@@ -615,9 +616,11 @@ async fn no_operation_reads_or_changes_another_organization() {
     assert_eq!(
         alpha_members["items"],
         json!([
-            { "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner",
+            { "id": alpha.principal.member_id().to_string(), "name": "alpha",
+                "email": "owner@alpha.example", "role": "owner", "deactivated_at": null,
                 "live_tokens": 1, "connected_apps": 0 },
-            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "templates", "role": "admin",
+            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "templates",
+                "email": "templates@fixture.example", "role": "admin", "deactivated_at": null,
                 "live_tokens": 0, "connected_apps": 0 }
         ]),
         "alpha lists its own members and not bravo's, and counts only its own credentials: \

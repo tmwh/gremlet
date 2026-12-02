@@ -302,6 +302,11 @@ impl Tenant {
               )
               AND NOT EXISTS (SELECT 1 FROM run r WHERE r.issue_id = i.id AND r.state <> 'ended')
               AND NOT EXISTS (SELECT 1 FROM relocation_issue ri WHERE ri.issue_id = i.id AND ri.live)
+              AND NOT EXISTS (
+                  SELECT 1 FROM member m
+                  WHERE m.org_id = i.org_id AND m.id = i.responsible_member_id
+                    AND m.deactivated_at IS NOT NULL
+              )
             ORDER BY
                 CASE i.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
                 p.oldest, i.id

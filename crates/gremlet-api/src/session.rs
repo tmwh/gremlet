@@ -242,6 +242,52 @@ pub(crate) async fn sign_in(
     )
 }
 
+/// Who a password reset link is for, while it works. The token is in the body, never the URL.
+pub(crate) async fn password_reset_lookup(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    body: Bytes,
+) -> Response {
+    respond(
+        async {
+            let input: gremlet_ops::PasswordResetLookupInput = json_body(&body)?;
+            let view = platform
+                .password_reset_lookup(input, &client_address(&headers, &extensions))
+                .await?;
+            Ok(no_store(axum::Json(view).into_response()))
+        }
+        .await,
+    )
+}
+
+/// Sets a new password with a reset link. Every session and token of the person ends; the
+/// person then signs in.
+pub(crate) async fn use_password_reset(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    body: Bytes,
+) -> Response {
+    respond(
+        async {
+            let input: gremlet_ops::PasswordResetInput = json_body(&body)?;
+            platform
+                .use_password_reset(input, &client_address(&headers, &extensions))
+                .await?;
+            Ok(no_store(StatusCode::NO_CONTENT.into_response()))
+        }
+        .await,
+    )
+}
+
+fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
 pub(crate) async fn current(
     State(platform): State<Arc<Platform>>,
     headers: HeaderMap,

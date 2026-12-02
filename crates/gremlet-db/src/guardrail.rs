@@ -70,6 +70,8 @@ pub struct ApprovalRow {
     pub approver_member_id: Option<Uuid>,
     /// The issue's responsible member, who decides when no approver is named.
     pub responsible_member_id: Uuid,
+    /// Whether the member who decides is deactivated, so any owner or admin decides instead.
+    pub decider_deactivated: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -297,7 +299,13 @@ impl Tenant {
                 a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,
                 a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,
                 a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
-                a.approver_member_id, i.responsible_member_id
+                a.approver_member_id, i.responsible_member_id,
+                EXISTS (
+                    SELECT 1 FROM member d
+                    WHERE d.org_id = a.org_id
+                      AND d.id = coalesce(a.approver_member_id, i.responsible_member_id)
+                      AND d.deactivated_at IS NOT NULL
+                ) AS "decider_deactivated!"
             FROM approval a JOIN issue i ON i.id = a.issue_id
             WHERE a.id = $1
             "#,
@@ -329,7 +337,13 @@ impl Tenant {
                 a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,
                 a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,
                 a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
-                a.approver_member_id, i.responsible_member_id
+                a.approver_member_id, i.responsible_member_id,
+                EXISTS (
+                    SELECT 1 FROM member d
+                    WHERE d.org_id = a.org_id
+                      AND d.id = coalesce(a.approver_member_id, i.responsible_member_id)
+                      AND d.deactivated_at IS NOT NULL
+                ) AS "decider_deactivated!"
             FROM approval a JOIN issue i ON i.id = a.issue_id
             JOIN project p ON p.id = i.project_id
             WHERE ($1::uuid IS NULL OR a.issue_id = $1)

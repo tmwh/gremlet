@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                t.id, t.member_id, m.user_id, u.email, u.name, u.is_instance_admin, m.role,\n                t.audiences, t.scopes, t.expires_at\n            FROM api_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.token_hash = $2\n              AND t.revoked_at IS NULL AND t.expires_at > now() AND u.disabled_at IS NULL\n            ",
+  "query": "\n            SELECT\n                t.id, t.member_id, m.user_id, u.email, u.name, u.is_instance_admin, m.role,\n                t.audiences, t.scopes, t.expires_at\n            FROM api_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.token_hash = $2\n              AND t.revoked_at IS NULL AND t.expires_at > now() AND u.disabled_at IS NULL\n              AND m.deactivated_at IS NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -133,5 +133,5 @@
       false
     ]
   },
-  "hash": "17121e525bc3950b24ce84d22e86251596a433a0f73de9b2c50d70599caa2c98"
+  "hash": "0ad8fcfef799903b52262c9656a8cb47737ef10ac5153165c48861640b8bf75a"
 }

@@ -91,6 +91,11 @@ pub fn router(platform: Arc<Platform>) -> Router {
         )
         .route("/v1/sessions", post(session::sign_in))
         .route(
+            "/v1/password-reset/lookup",
+            post(session::password_reset_lookup),
+        )
+        .route("/v1/password-reset", post(session::use_password_reset))
+        .route(
             "/v1/session",
             get(session::current).delete(session::sign_out),
         )

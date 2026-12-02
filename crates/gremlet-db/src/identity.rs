@@ -169,7 +169,7 @@ impl Db {
             SELECT o.id AS org_id, o.slug, o.name, o.issue_prefix, m.id AS member_id, m.role
             FROM member m
             JOIN organization o ON o.id = m.org_id
-            WHERE m.user_id = $1
+            WHERE m.user_id = $1 AND m.deactivated_at IS NULL
             ORDER BY o.name, o.id
             "#,
             user_id,

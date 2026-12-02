@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT m.id, u.name, m.role\n            FROM member m\n            JOIN app_user u ON u.id = m.user_id\n            WHERE m.org_id = $1\n            ORDER BY lower(u.name), m.id\n            ",
+  "query": "SELECT id, user_id, role, deactivated_at FROM member\n             WHERE org_id = $1 AND user_id = $2 AND deactivated_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -16,12 +16,12 @@
       },
       {
         "ordinal": 1,
-        "name": "name",
-        "type_info": "Text",
+        "name": "user_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "app_user",
-            "name": "name"
+            "table": "member",
+            "name": "user_id"
           }
         }
       },
@@ -35,18 +35,31 @@
             "name": "role"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "deactivated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "member",
+            "name": "deactivated_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "e9689a6e275312fc631381c2eebb850b18cfbd4f04a55dfa0b2abb5b0147d29e"
+  "hash": "4fb6f92943299f7074f0188a5afb89d2465ad7068eb8905348f3e01a53c01fc3"
 }

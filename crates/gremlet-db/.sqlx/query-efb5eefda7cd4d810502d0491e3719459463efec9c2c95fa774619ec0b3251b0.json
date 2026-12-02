@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM member WHERE id = $1) AS \"exists!\"",
+  "query": "SELECT deactivated_at IS NULL AS \"active!\" FROM member WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "exists!",
+        "name": "active!",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "274ce71ef19af0ee8abb8e047ab81276a4405188416f0c59d2aede3f1a595a3a"
+  "hash": "efb5eefda7cd4d810502d0491e3719459463efec9c2c95fa774619ec0b3251b0"
 }

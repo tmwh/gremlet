@@ -948,6 +948,65 @@ async fn us_25_4_a_person_takes_or_discards_a_returning_worker_s_leftover() {
 /// issue that waits on the parent in turn, in issue.get, the issue list, and the waiting team's
 /// queue. Releasing the hold clears it on every issue at the next pass.
 #[tokio::test]
+async fn an_issue_whose_responsible_member_is_deactivated_starts_no_run_until_that_changes() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    w.worker("builder").await;
+    let bea = w.colleague("bea").await;
+    let first = id(&w.issue(&team).await);
+    let second = id(&w.issue(&team).await);
+    for issue in [&first, &second] {
+        w.call(
+            "issue.update",
+            json!({ "issue": issue, "responsible_member_id": bea.member_id() }),
+        )
+        .await;
+    }
+    w.call("member.deactivate", json!({ "member_id": bea.member_id() }))
+        .await;
+    w.pass().await;
+    for issue in [&first, &second] {
+        assert!(
+            w.runs_of(issue).await.is_empty(),
+            "no run starts on {issue}"
+        );
+    }
+    let held = w.call("issue.get", json!({ "issue": first })).await;
+    assert_eq!(
+        held["cannot_run"]["cause"], "responsible_deactivated",
+        "{held}"
+    );
+    assert_eq!(
+        held["cannot_run"]["action"],
+        "issue.update with responsible_member_id"
+    );
+    assert_eq!(held["cannot_run"]["may_act"], true);
+
+    w.call(
+        "issue.update",
+        json!({ "issue": second, "responsible_member_id": w.org.principal.member_id() }),
+    )
+    .await;
+    w.pass().await;
+    assert!(
+        w.active(&second).await.is_some(),
+        "the issue given to someone else starts"
+    );
+    assert!(w.runs_of(&first).await.is_empty(), "the other stays held");
+
+    w.call("member.reactivate", json!({ "member_id": bea.member_id() }))
+        .await;
+    let free = w.call("issue.get", json!({ "issue": first })).await;
+    assert_eq!(
+        free["cannot_run"]["cause"], "busy",
+        "reactivating bea lifts the hold; only the team's other run is ahead: {free}"
+    );
+    w.test.drop().await;
+}
+
+#[tokio::test]
 async fn us_25_3_an_issue_waiting_on_a_paused_team_s_sub_issue_shows_that_cause() {
     let Some(w) = world().await else {
         return;

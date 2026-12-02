@@ -529,6 +529,9 @@ vocabulary!(
         Busy => "busy",
         /// The issue or the team started as many runs as the guard allows in the last hour.
         Capped => "capped",
+        /// The issue's responsible member is deactivated; no run starts until another member is
+        /// made responsible.
+        ResponsibleDeactivated => "responsible_deactivated",
     }
 );
 

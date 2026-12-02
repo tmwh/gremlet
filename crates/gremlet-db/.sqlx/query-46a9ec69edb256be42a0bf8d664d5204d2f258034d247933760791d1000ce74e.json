@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                (SELECT count(*) FROM password_reset\n                 WHERE user_id = $1 AND created_at > now() - interval '1 hour') AS \"person!\",\n                (SELECT count(*) FROM password_reset\n                 WHERE created_by_member_id = $2 AND created_at > now() - interval '1 hour') AS \"creator!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "creator!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "46a9ec69edb256be42a0bf8d664d5204d2f258034d247933760791d1000ce74e"
+}

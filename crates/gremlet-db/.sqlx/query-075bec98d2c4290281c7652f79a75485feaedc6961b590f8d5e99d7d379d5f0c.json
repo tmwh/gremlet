@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, role FROM member WHERE org_id = $1 AND id = $2",
+  "query": "\n            SELECT r.id, r.user_id, r.org_id\n            FROM password_reset r\n            JOIN app_user u ON u.id = r.user_id\n            WHERE r.token_hash = $1 AND r.used_at IS NULL AND r.revoked_at IS NULL\n              AND r.expires_at > now() AND u.disabled_at IS NULL\n            FOR UPDATE OF r\n            ",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "member",
+            "table": "password_reset",
             "name": "id"
           }
         }
@@ -20,27 +20,26 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "member",
+            "table": "password_reset",
             "name": "user_id"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "role",
-        "type_info": "Text",
+        "name": "org_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "member",
-            "name": "role"
+            "table": "password_reset",
+            "name": "org_id"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid"
+        "Bytea"
       ]
     },
     "nullable": [
@@ -49,5 +48,5 @@
       false
     ]
   },
-  "hash": "ea3a6f9f1c4751dbe2fdadf2d68dd341abeacf48b463fa082dd988fa89fd721c"
+  "hash": "075bec98d2c4290281c7652f79a75485feaedc6961b590f8d5e99d7d379d5f0c"
 }

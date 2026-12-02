@@ -180,6 +180,7 @@ impl Tenant {
             JOIN app_user u ON u.id = m.user_id
             WHERE t.org_id = $1 AND t.token_hash = $2
               AND t.revoked_at IS NULL AND t.expires_at > now() AND u.disabled_at IS NULL
+              AND m.deactivated_at IS NULL
             "#,
             org_id,
             hash,

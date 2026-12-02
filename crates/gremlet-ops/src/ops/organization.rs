@@ -98,8 +98,13 @@ pub struct Member {
     pub id: MemberId,
     /// The name they go by.
     pub name: String,
+    /// Their email address. Shown to owners and admins only; null for everyone else.
+    pub email: Option<String>,
     /// owner, admin, or member.
     pub role: Role,
+    /// When an owner or admin deactivated them; null for an active member. A deactivated
+    /// member is listed only when include_deactivated asks for them.
+    pub deactivated_at: Option<Timestamp>,
     /// How many of their personal access tokens still work: what member.revoke_credentials
     /// would end. Shown to owners and admins only; null for everyone else.
     pub live_tokens: Option<i64>,
@@ -108,10 +113,13 @@ pub struct Member {
     pub connected_apps: Option<i64>,
 }
 
-/// No input: every member of the organization the call is made in.
+/// Which members to list.
 #[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MemberListInput {}
+pub struct MemberListInput {
+    /// Also list deactivated members. Owners and admins only; false when omitted.
+    pub include_deactivated: Option<bool>,
+}
 
 /// The organization's members, by name.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -129,10 +137,11 @@ impl Operation for MemberList {
     const DEF: OperationDef = OperationDef {
         name: "member.list",
         summary: "List the organization's members",
-        description: "Lists every member of the current organization by name: the identifier \
-            that comments, runs, and accounts name them by, their display name, and their role. \
-            Owners and admins also see how many personal access tokens and connected apps of \
-            each still work. Nothing else about a member, such as an email address, is shown.",
+        description: "Lists the active members of the current organization by name: the \
+            identifier that comments, runs, and accounts name them by, their display name, and \
+            their role. Owners and admins also see each member's email address and how many \
+            personal access tokens and connected apps of each still work, and may list \
+            deactivated members with include_deactivated. Nothing else about a member is shown.",
         http: HttpBinding::get("/v1/members"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -140,13 +149,16 @@ impl Operation for MemberList {
         example: "{}",
     };
 
-    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(Decision::Allow)
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        Ok(if input.include_deactivated == Some(true) && !manager(cx) {
+            Decision::Deny("only owners and admins list deactivated members".to_owned())
+        } else {
+            Decision::Allow
+        })
     }
 
-    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
-        let manager = cx.principal().team().is_none()
-            && matches!(cx.principal().role(), Role::Owner | Role::Admin);
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let manager = manager(cx);
         let counts = if manager {
             cx.tenant().credential_counts().await.map_err(internal)?
         } else {
@@ -155,21 +167,38 @@ impl Operation for MemberList {
         Ok(MemberPage {
             items: cx
                 .tenant()
-                .list_members()
+                .list_members(input.include_deactivated.unwrap_or(false))
                 .await
                 .map_err(internal)?
                 .into_iter()
                 .map(|row| {
                     let count = counts.iter().find(|count| count.member_id == row.id);
-                    Ok(Member {
-                        id: MemberId::from_uuid(row.id),
-                        name: row.name,
-                        role: row.role.parse().map_err(internal)?,
-                        live_tokens: count.map(|count| count.tokens),
-                        connected_apps: count.map(|count| count.authorizations),
-                    })
+                    let mut member = Member::from_row(row, manager)?;
+                    member.live_tokens = count.map(|count| count.tokens);
+                    member.connected_apps = count.map(|count| count.authorizations);
+                    Ok(member)
                 })
                 .collect::<Result<_>>()?,
+        })
+    }
+}
+
+/// Whether the caller is an owner or admin acting as a person, not through a team.
+pub(super) fn manager(cx: &Cx) -> bool {
+    cx.principal().team().is_none() && matches!(cx.principal().role(), Role::Owner | Role::Admin)
+}
+
+impl Member {
+    /// A member as the caller may see them: the email only for an owner or admin.
+    pub(super) fn from_row(row: gremlet_db::ColleagueRow, manager: bool) -> Result<Self> {
+        Ok(Self {
+            id: MemberId::from_uuid(row.id),
+            name: row.name,
+            email: manager.then_some(row.email),
+            role: row.role.parse().map_err(internal)?,
+            deactivated_at: row.deactivated_at.map(Into::into),
+            live_tokens: None,
+            connected_apps: None,
         })
     }
 }

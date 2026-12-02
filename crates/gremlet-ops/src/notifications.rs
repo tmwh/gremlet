@@ -853,7 +853,7 @@ async fn to_managers(
     excerpt: &str,
 ) -> Result<()> {
     let managers: Vec<Uuid> = tenant
-        .list_members()
+        .list_members(false)
         .await
         .map_err(internal)?
         .into_iter()

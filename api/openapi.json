@@ -1131,6 +1131,26 @@
         ],
         "type": "object"
       },
+      "ApprovalRef": {
+        "description": "A pending approval, by id, issue, and summary.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ApprovalId"
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "issue_id",
+          "summary"
+        ],
+        "type": "object"
+      },
       "ApprovalState": {
         "description": "Where an approval is.",
         "oneOf": [
@@ -2515,6 +2535,11 @@
           {
             "const": "capped",
             "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+            "type": "string"
+          },
+          {
+            "const": "responsible_deactivated",
+            "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
             "type": "string"
           }
         ]
@@ -6709,6 +6734,29 @@
         ],
         "type": "object"
       },
+      "HiringPolicyRef": {
+        "description": "A hiring policy, by id and the scope it is set on.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/HiringPolicyId"
+          },
+          "scope_id": {
+            "description": "The organization, project, or team.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "scope_type": {
+            "description": "organization, project, or team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope_type",
+          "scope_id"
+        ],
+        "type": "object"
+      },
       "HiringPolicySetInput": {
         "additionalProperties": false,
         "description": "The whole policy of one scope. A limit left out or null is not set there.",
@@ -8142,6 +8190,38 @@
         ],
         "type": "object"
       },
+      "IssueRef": {
+        "description": "An open issue, by id, number, and title.",
+        "properties": {
+          "assigned": {
+            "description": "Whether it is assigned to the member.",
+            "type": "boolean"
+          },
+          "id": {
+            "$ref": "#/components/schemas/IssueId"
+          },
+          "number": {
+            "description": "The issue's number in the organization.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "responsible": {
+            "description": "Whether the member is responsible for it.",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "title",
+          "responsible",
+          "assigned"
+        ],
+        "type": "object"
+      },
       "IssueRelation": {
         "description": "A relation between this issue and another.",
         "properties": {
@@ -8567,6 +8647,21 @@
               "null"
             ]
           },
+          "deactivated_at": {
+            "description": "When an owner or admin deactivated them; null for an active member. A deactivated\nmember is listed only when include_deactivated asks for them.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "description": "Their email address. Shown to owners and admins only; null for everyone else.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/MemberId",
             "description": "The member's identifier, as comments, runs, and accounts name them."
@@ -8622,6 +8717,42 @@
         ],
         "type": "object"
       },
+      "MemberDeactivated": {
+        "description": "A deactivated member, what the deactivation ended, and what they were responsible for.",
+        "properties": {
+          "api_tokens_revoked": {
+            "description": "How many of their personal access tokens it revoked.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "member": {
+            "$ref": "#/components/schemas/Member",
+            "description": "The member, now deactivated."
+          },
+          "oauth_authorizations_revoked": {
+            "description": "How many of their connected apps and CLI sign-ins it ended.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "responsibilities": {
+            "$ref": "#/components/schemas/MemberResponsibilities",
+            "description": "What the member was responsible for, to give to someone else."
+          },
+          "sessions_ended": {
+            "description": "Whether it ended the person's signed-in sessions: only when this was the last\norganization where they are an active member. Otherwise their sessions keep working\nin their other organizations and this one refuses them.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "member",
+          "api_tokens_revoked",
+          "oauth_authorizations_revoked",
+          "sessions_ended",
+          "responsibilities"
+        ],
+        "type": "object"
+      },
       "MemberId": {
         "description": "A member's identifier: one person in one organization.",
         "examples": [
@@ -8630,9 +8761,32 @@
         "pattern": "^mem_[0-9a-f]{32}$",
         "type": "string"
       },
+      "MemberInput": {
+        "additionalProperties": false,
+        "description": "The member to act on.",
+        "properties": {
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member."
+          }
+        },
+        "required": [
+          "member_id"
+        ],
+        "type": "object"
+      },
       "MemberListInput": {
         "additionalProperties": false,
-        "description": "No input: every member of the organization the call is made in.",
+        "description": "Which members to list.",
+        "properties": {
+          "include_deactivated": {
+            "description": "Also list deactivated members. Owners and admins only; false when omitted.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "MemberPage": {
@@ -8648,6 +8802,73 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "MemberResponsibilities": {
+        "description": "Everything that names a member and needs another member once they leave.",
+        "properties": {
+          "approvals": {
+            "description": "Pending approvals the member decides. Any owner or admin decides those of a deactivated\nmember.",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRef"
+            },
+            "type": "array"
+          },
+          "hiring_policies": {
+            "description": "Hiring policies that name the member as their approver: change them with\nhiring_policy.set. A deactivated approver is not copied into new approvals.",
+            "items": {
+              "$ref": "#/components/schemas/HiringPolicyRef"
+            },
+            "type": "array"
+          },
+          "issues": {
+            "description": "Open issues the member is responsible for or assigned to: change them with\nissue.update and issue.assign. No new run starts on an issue whose responsible member\nis deactivated.",
+            "items": {
+              "$ref": "#/components/schemas/IssueRef"
+            },
+            "type": "array"
+          },
+          "live_runs": {
+            "description": "Runs that have not ended with the member responsible. Each finishes the attempt it is in.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member."
+          },
+          "personal_workers": {
+            "description": "The member's personal workers.",
+            "items": {
+              "$ref": "#/components/schemas/WorkerRef"
+            },
+            "type": "array"
+          },
+          "reporting_teams": {
+            "description": "Teams that report to the member: change them with team.update.",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            },
+            "type": "array"
+          },
+          "teams": {
+            "description": "Teams the member is responsible for: change them with team.update.",
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "member_id",
+          "teams",
+          "reporting_teams",
+          "issues",
+          "live_runs",
+          "personal_workers",
+          "hiring_policies",
+          "approvals"
         ],
         "type": "object"
       },
@@ -10541,6 +10762,30 @@
             "type": "string"
           }
         ]
+      },
+      "PasswordResetLink": {
+        "description": "A password reset link, shown once.",
+        "properties": {
+          "expires_at": {
+            "description": "When the link stops working.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member it is for."
+          },
+          "path": {
+            "description": "The link's path on this instance, with the token after \"#\": send the instance's address\nfollowed by this path to the person. It works once, until expires_at. Making a new link\nfor the same person ends this one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "path",
+          "expires_at"
+        ],
+        "type": "object"
       },
       "PendingWorkerPairing": {
         "description": "The machine showing a pairing code, as it reported itself. Nothing else of the pairing.",
@@ -16229,6 +16474,22 @@
         ],
         "type": "object"
       },
+      "TeamRef": {
+        "description": "A team, by id and name.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/TeamId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "TeamSession": {
         "description": "One team's session on the issue. An issue worked by several teams has one each.",
         "properties": {
@@ -19050,6 +19311,22 @@
         "required": [
           "name",
           "replaceable"
+        ],
+        "type": "object"
+      },
+      "WorkerRef": {
+        "description": "A worker, by id and name.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WorkerId"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -25676,11 +25953,24 @@
     },
     "/v1/members": {
       "get": {
-        "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.",
+        "description": "Lists the active members of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see each member's email address and how many personal access tokens and connected apps of each still work, and may list deactivated members with include_deactivated. Nothing else about a member is shown.",
         "operationId": "member_list",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "Also list deactivated members. Owners and admins only; false when omitted.",
+            "in": "query",
+            "name": "include_deactivated",
+            "required": false,
+            "schema": {
+              "description": "Also list deactivated members. Owners and admins only; false when omitted.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -25712,6 +26002,165 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/members/deactivate": {
+      "post": {
+        "description": "Deactivates a member of the current organization, keeping everything that names them. From the next request on, every session, personal access token, connected app, and CLI sign-in of theirs is refused here, and their open change streams end at the next heartbeat. Their tokens are revoked; their signed-in sessions end only when this was the last organization where they are active. A deactivated member cannot be made responsible, assigned, mentioned, or named as an approver. No new run starts on an issue they are responsible for until someone else is made responsible; a run already in an attempt finishes it. Any owner or admin decides the approvals waiting on them. Answers with what they were responsible for. Owners and admins only; only an owner deactivates an owner, the last active owner cannot be deactivated, and nobody deactivates themselves.",
+        "operationId": "member_deactivate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/MemberInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberDeactivated"
+                }
+              }
+            },
+            "description": "Deactivate a member"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Deactivate a member",
+        "tags": [
+          "member"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/members/password-reset": {
+      "post": {
+        "description": "Makes a link that lets a member of the current organization choose a new password, for the caller to send them by hand: the instance sends no mail. The link is shown once, works once, and expires after an hour; using it ends every session and token of the person, everywhere. A new link for the same person ends the earlier one. A person's password is theirs on the whole instance, so in every organization where the person is an active member the caller must be an owner, or an admin while the person is not an owner there. Owners and admins only; only an owner makes one for an owner; not for a deactivated member. At most 5 links per person and 20 per caller in an hour.",
+        "operationId": "member_password_reset",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/MemberInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetLink"
+                }
+              }
+            },
+            "description": "Make a password reset link for a member"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Make a password reset link for a member",
+        "tags": [
+          "member"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/members/reactivate": {
+      "post": {
+        "description": "Reactivates a deactivated member of the current organization: their sessions work here again. The tokens their deactivation revoked stay revoked, so they make new ones. Owners and admins only; only an owner reactivates an owner.",
+        "operationId": "member_reactivate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/MemberInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            },
+            "description": "Reactivate a member"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Reactivate a member",
+        "tags": [
+          "member"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
       }
     },
     "/v1/members/revoke-credentials": {
@@ -25765,6 +26214,56 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/members/{member_id}/responsibilities": {
+      "get": {
+        "description": "Lists what names a member and needs another member when they leave: the teams they are responsible for and that report to them, the open issues they are responsible for or assigned to, their live runs, their personal workers, the hiring policies that name them as approver, and the pending approvals they decide. Owners and admins only.",
+        "operationId": "member_responsibilities",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The member.",
+            "in": "path",
+            "name": "member_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/MemberId",
+              "description": "The member."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberResponsibilities"
+                }
+              }
+            },
+            "description": "List what a member is responsible for"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List what a member is responsible for",
+        "tags": [
+          "member"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/memory": {

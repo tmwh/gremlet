@@ -1050,13 +1050,14 @@ impl Tenant {
         .await
     }
 
-    /// Whether a member of the organization has this id.
-    pub async fn member_exists(&mut self, id: Uuid) -> Result<bool, Error> {
+    /// Whether the member with this id is active: none when the organization has no such
+    /// member, false when they are deactivated.
+    pub async fn member_active(&mut self, id: Uuid) -> Result<Option<bool>, Error> {
         sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM member WHERE id = $1) AS "exists!""#,
+            r#"SELECT deactivated_at IS NULL AS "active!" FROM member WHERE id = $1"#,
             id
         )
-        .fetch_one(self.conn())
+        .fetch_optional(self.conn())
         .await
     }
 }

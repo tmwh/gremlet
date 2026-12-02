@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                a.approver_member_id, i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            JOIN project p ON p.id = i.project_id\n            WHERE ($1::uuid IS NULL OR a.issue_id = $1)\n              AND ($2::text IS NULL OR a.state = $2)\n              AND ($3::uuid IS NULL OR a.requested_by_team_id = $3)\n              AND ($4::text IS NULL OR a.requested_by_agent = $4)\n              AND ($5 OR p.visibility = 'organization')\n              AND ($8::uuid IS NULL OR (a.state = 'pending', a.created_at, a.id) < ($6, $7, $8))\n            ORDER BY (a.state = 'pending') DESC, a.created_at DESC, a.id DESC\n            LIMIT $9\n            ",
+  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                a.approver_member_id, i.responsible_member_id,\n                EXISTS (\n                    SELECT 1 FROM member d\n                    WHERE d.org_id = a.org_id\n                      AND d.id = coalesce(a.approver_member_id, i.responsible_member_id)\n                      AND d.deactivated_at IS NOT NULL\n                ) AS \"decider_deactivated!\"\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            JOIN project p ON p.id = i.project_id\n            WHERE ($1::uuid IS NULL OR a.issue_id = $1)\n              AND ($2::text IS NULL OR a.state = $2)\n              AND ($3::uuid IS NULL OR a.requested_by_team_id = $3)\n              AND ($4::text IS NULL OR a.requested_by_agent = $4)\n              AND ($5 OR p.visibility = 'organization')\n              AND ($8::uuid IS NULL OR (a.state = 'pending', a.created_at, a.id) < ($6, $7, $8))\n            ORDER BY (a.state = 'pending') DESC, a.created_at DESC, a.id DESC\n            LIMIT $9\n            ",
   "describe": {
     "columns": [
       {
@@ -255,6 +255,12 @@
             "name": "responsible_member_id"
           }
         }
+      },
+      {
+        "ordinal": 23,
+        "name": "decider_deactivated!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -293,8 +299,9 @@
       true,
       false,
       true,
-      false
+      false,
+      null
     ]
   },
-  "hash": "62deed6a0c20781ab4dd1f54e3e1af959e6008005f3bd02d29f1e7905fcc88b6"
+  "hash": "d75cccf6377b611c77d44decd8b403aa03406adf730b6e633bb5ac41c33f8c83"
 }

@@ -1421,11 +1421,71 @@ export interface paths {
         };
         /**
          * List the organization's members
-         * @description Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.
+         * @description Lists the active members of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see each member's email address and how many personal access tokens and connected apps of each still work, and may list deactivated members with include_deactivated. Nothing else about a member is shown.
          */
         get: operations["member_list"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/members/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a member
+         * @description Deactivates a member of the current organization, keeping everything that names them. From the next request on, every session, personal access token, connected app, and CLI sign-in of theirs is refused here, and their open change streams end at the next heartbeat. Their tokens are revoked; their signed-in sessions end only when this was the last organization where they are active. A deactivated member cannot be made responsible, assigned, mentioned, or named as an approver. No new run starts on an issue they are responsible for until someone else is made responsible; a run already in an attempt finishes it. Any owner or admin decides the approvals waiting on them. Answers with what they were responsible for. Owners and admins only; only an owner deactivates an owner, the last active owner cannot be deactivated, and nobody deactivates themselves.
+         */
+        post: operations["member_deactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/members/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a password reset link for a member
+         * @description Makes a link that lets a member of the current organization choose a new password, for the caller to send them by hand: the instance sends no mail. The link is shown once, works once, and expires after an hour; using it ends every session and token of the person, everywhere. A new link for the same person ends the earlier one. A person's password is theirs on the whole instance, so in every organization where the person is an active member the caller must be an owner, or an admin while the person is not an owner there. Owners and admins only; only an owner makes one for an owner; not for a deactivated member. At most 5 links per person and 20 per caller in an hour.
+         */
+        post: operations["member_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/members/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a member
+         * @description Reactivates a deactivated member of the current organization: their sessions work here again. The tokens their deactivation revoked stay revoked, so they make new ones. Owners and admins only; only an owner reactivates an owner.
+         */
+        post: operations["member_reactivate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1446,6 +1506,26 @@ export interface paths {
          * @description Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.
          */
         post: operations["member_revoke_credentials"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/members/{member_id}/responsibilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what a member is responsible for
+         * @description Lists what names a member and needs another member when they leave: the teams they are responsible for and that report to them, the open issues they are responsible for or assigned to, their live runs, their personal workers, the hiring policies that name them as approver, and the pending approvals they decide. Owners and admins only.
+         */
+        get: operations["member_responsibilities"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3768,6 +3848,12 @@ export interface components {
             /** @description Pass as `cursor` to get the next page. Null on the last page. */
             next_cursor?: string | null;
         };
+        /** @description A pending approval, by id, issue, and summary. */
+        ApprovalRef: {
+            id: components["schemas"]["ApprovalId"];
+            issue_id: components["schemas"]["IssueId"];
+            summary: string;
+        };
         /** @description Where an approval is. */
         ApprovalState: "pending" | "approved" | "rejected" | "expired" | "executed" | "failed";
         /** @description A question, a secret, or a manual step a team asked a person. */
@@ -4214,7 +4300,7 @@ export interface components {
             until?: string | null;
         };
         /** @description Why a team cannot start an issue now (section 5.9, ISS-15). */
-        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "no_worker" | "worker_offline" | "busy" | "capped";
+        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "no_worker" | "worker_offline" | "busy" | "capped" | "responsible_deactivated";
         /** @description The budgets carved from one budget. */
         Carved: {
             /**
@@ -5850,6 +5936,17 @@ export interface components {
             /** @description The organization's first, then the projects', then the teams'. */
             items: components["schemas"]["HiringPolicy"][];
         };
+        /** @description A hiring policy, by id and the scope it is set on. */
+        HiringPolicyRef: {
+            id: components["schemas"]["HiringPolicyId"];
+            /**
+             * Format: uuid
+             * @description The organization, project, or team.
+             */
+            scope_id: string;
+            /** @description organization, project, or team. */
+            scope_type: string;
+        };
         /** @description The whole policy of one scope. A limit left out or null is not set there. */
         HiringPolicySetInput: {
             /** @description Whether teams may be hired into the project. Project scope only. */
@@ -6325,6 +6422,20 @@ export interface components {
              */
             unread_comments: number;
         };
+        /** @description An open issue, by id, number, and title. */
+        IssueRef: {
+            /** @description Whether it is assigned to the member. */
+            assigned: boolean;
+            id: components["schemas"]["IssueId"];
+            /**
+             * Format: int64
+             * @description The issue's number in the organization.
+             */
+            number: number;
+            /** @description Whether the member is responsible for it. */
+            responsible: boolean;
+            title: string;
+        };
         /** @description A relation between this issue and another. */
         IssueRelation: {
             /** @description The other issue. */
@@ -6459,6 +6570,14 @@ export interface components {
              *     admins only; null for everyone else.
              */
             connected_apps?: number | null;
+            /**
+             * Format: date-time
+             * @description When an owner or admin deactivated them; null for an active member. A deactivated
+             *     member is listed only when include_deactivated asks for them.
+             */
+            deactivated_at?: string | null;
+            /** @description Their email address. Shown to owners and admins only; null for everyone else. */
+            email?: string | null;
             /** @description The member's identifier, as comments, runs, and accounts name them. */
             id: components["schemas"]["MemberId"];
             /**
@@ -6484,17 +6603,80 @@ export interface components {
              */
             oauth_authorizations: number;
         };
+        /** @description A deactivated member, what the deactivation ended, and what they were responsible for. */
+        MemberDeactivated: {
+            /**
+             * Format: uint
+             * @description How many of their personal access tokens it revoked.
+             */
+            api_tokens_revoked: number;
+            /** @description The member, now deactivated. */
+            member: components["schemas"]["Member"];
+            /**
+             * Format: int64
+             * @description How many of their connected apps and CLI sign-ins it ended.
+             */
+            oauth_authorizations_revoked: number;
+            /** @description What the member was responsible for, to give to someone else. */
+            responsibilities: components["schemas"]["MemberResponsibilities"];
+            /**
+             * @description Whether it ended the person's signed-in sessions: only when this was the last
+             *     organization where they are an active member. Otherwise their sessions keep working
+             *     in their other organizations and this one refuses them.
+             */
+            sessions_ended: boolean;
+        };
         /**
          * @description A member's identifier: one person in one organization.
          * @example mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         MemberId: string;
-        /** @description No input: every member of the organization the call is made in. */
-        MemberListInput: Record<string, never>;
+        /** @description The member to act on. */
+        MemberInput: {
+            /** @description The member. */
+            member_id: components["schemas"]["MemberId"];
+        };
+        /** @description Which members to list. */
+        MemberListInput: {
+            /** @description Also list deactivated members. Owners and admins only; false when omitted. */
+            include_deactivated?: boolean | null;
+        };
         /** @description The organization's members, by name. */
         MemberPage: {
             /** @description Every member. */
             items: components["schemas"]["Member"][];
+        };
+        /** @description Everything that names a member and needs another member once they leave. */
+        MemberResponsibilities: {
+            /**
+             * @description Pending approvals the member decides. Any owner or admin decides those of a deactivated
+             *     member.
+             */
+            approvals: components["schemas"]["ApprovalRef"][];
+            /**
+             * @description Hiring policies that name the member as their approver: change them with
+             *     hiring_policy.set. A deactivated approver is not copied into new approvals.
+             */
+            hiring_policies: components["schemas"]["HiringPolicyRef"][];
+            /**
+             * @description Open issues the member is responsible for or assigned to: change them with
+             *     issue.update and issue.assign. No new run starts on an issue whose responsible member
+             *     is deactivated.
+             */
+            issues: components["schemas"]["IssueRef"][];
+            /**
+             * Format: int64
+             * @description Runs that have not ended with the member responsible. Each finishes the attempt it is in.
+             */
+            live_runs: number;
+            /** @description The member. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description The member's personal workers. */
+            personal_workers: components["schemas"]["WorkerRef"][];
+            /** @description Teams that report to the member: change them with team.update. */
+            reporting_teams: components["schemas"]["TeamRef"][];
+            /** @description Teams the member is responsible for: change them with team.update. */
+            teams: components["schemas"]["TeamRef"][];
         };
         /** @description The member whose credentials to revoke. */
         MemberRevokeCredentialsInput: {
@@ -7300,6 +7482,22 @@ export interface components {
         };
         /** @description Who owns a rule: it decides who may edit it and its place in the precedence (CTX-2, CTX-6). */
         OwnerType: "organization" | "project" | "team" | "member";
+        /** @description A password reset link, shown once. */
+        PasswordResetLink: {
+            /**
+             * Format: date-time
+             * @description When the link stops working.
+             */
+            expires_at: string;
+            /** @description The member it is for. */
+            member_id: components["schemas"]["MemberId"];
+            /**
+             * @description The link's path on this instance, with the token after "#": send the instance's address
+             *     followed by this path to the person. It works once, until expires_at. Making a new link
+             *     for the same person ends this one.
+             */
+            path: string;
+        };
         /** @description The machine showing a pairing code, as it reported itself. Nothing else of the pairing. */
         PendingWorkerPairing: {
             /** @description The machine's processor architecture, such as `aarch64`. */
@@ -9318,6 +9516,11 @@ export interface components {
             /** @description The team's identifier. */
             team_id: components["schemas"]["TeamId"];
         };
+        /** @description A team, by id and name. */
+        TeamRef: {
+            id: components["schemas"]["TeamId"];
+            name: string;
+        };
         /** @description One team's session on the issue. An issue worked by several teams has one each. */
         TeamSession: {
             /** @description The lead first, then each subagent instance in the order it appeared. */
@@ -10437,6 +10640,11 @@ export interface components {
             name: string;
             /** @description Whether a run whose worker is lost starts again on another worker of the pool. */
             replaceable: boolean;
+        };
+        /** @description A worker, by id and name. */
+        WorkerRef: {
+            id: components["schemas"]["WorkerId"];
+            name: string;
         };
         /** @description The worker to remove. */
         WorkerRemoveInput: {
@@ -13644,7 +13852,10 @@ export interface operations {
     };
     member_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also list deactivated members. Owners and admins only; false when omitted. */
+                include_deactivated?: boolean | null;
+            };
             header: {
                 /** @description The organization the request is made in, as its identifier. */
                 "Gremlet-Organization": components["parameters"]["Organization"];
@@ -13661,6 +13872,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_deactivate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberInput"];
+            };
+        };
+        responses: {
+            /** @description Deactivate a member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberDeactivated"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_password_reset: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberInput"];
+            };
+        };
+        responses: {
+            /** @description Make a password reset link for a member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetLink"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_reactivate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberInput"];
+            };
+        };
+        responses: {
+            /** @description Reactivate a member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -13694,6 +14004,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MemberCredentialsRevoked"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_responsibilities: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The member. */
+                member_id: components["schemas"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List what a member is responsible for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberResponsibilities"];
                 };
             };
             default: components["responses"]["Problem"];

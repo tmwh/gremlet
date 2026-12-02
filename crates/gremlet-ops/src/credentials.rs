@@ -38,15 +38,20 @@ pub const AUTHORIZATION_CODE_PREFIX: &str = "gremlet_oac_";
 /// before any organization is chosen, so it names none.
 pub const DEVICE_CODE_PREFIX: &str = "gremlet_odc_";
 
-/// The prefixes of every token the platform issues: personal access tokens, and the OAuth access,
-/// refresh, authorization-code, and device-code tokens. A secret holds none of them, so a
-/// member's token never reaches a run.
-pub const TOKEN_PREFIXES: [&str; 5] = [
+/// The prefix of a password reset token, followed by 256 random bits in URL-safe base64: it sets
+/// a person's password once, within an hour.
+pub const PASSWORD_RESET_PREFIX: &str = "gremlet_reset_";
+
+/// The prefixes of every token the platform issues: personal access tokens, the OAuth access,
+/// refresh, authorization-code, and device-code tokens, and password reset tokens. A secret
+/// holds none of them, so a member's token never reaches a run.
+pub const TOKEN_PREFIXES: [&str; 6] = [
     PERSONAL_TOKEN_PREFIX,
     ACCESS_TOKEN_PREFIX,
     REFRESH_TOKEN_PREFIX,
     AUTHORIZATION_CODE_PREFIX,
     DEVICE_CODE_PREFIX,
+    PASSWORD_RESET_PREFIX,
 ];
 
 /// Whether a value holds a token the platform issued.
@@ -394,6 +399,7 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "issue_relation.remove",
     "label.list",
     "member.list",
+    "member.responsibilities",
     "memory.delete",
     "memory.get",
     "memory.list",
@@ -512,6 +518,9 @@ pub const TOKENS_NEVER_CALL: &[&str] = &[
     "ask.secret",
     "ask.withdraw",
     "member.revoke_credentials",
+    "member.deactivate",
+    "member.reactivate",
+    "member.password_reset",
     "pull_request.create",
     "pull_request.get",
     "push_subscription.create",

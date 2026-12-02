@@ -1,27 +1,27 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, role FROM member WHERE org_id = $1 AND user_id = $2",
+  "query": "\n            SELECT org_id, id AS member_id, role, deactivated_at IS NOT NULL AS \"deactivated!\"\n            FROM member\n            WHERE user_id = $1\n            ORDER BY org_id\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "org_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "member",
-            "name": "id"
+            "name": "org_id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "user_id",
+        "name": "member_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "member",
-            "name": "user_id"
+            "name": "id"
           }
         }
       },
@@ -35,19 +35,25 @@
             "name": "role"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "deactivated!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "350e37e21f94d3b8d0b01cb81a9cd4781095f772f926f40d534674cde075318f"
+  "hash": "ff4ec0a372bf57c9bf672834e03d7dcc922858fc1fcef36770142353d02104cc"
 }

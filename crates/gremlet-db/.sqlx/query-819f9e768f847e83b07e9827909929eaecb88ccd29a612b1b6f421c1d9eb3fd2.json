@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"count!\" FROM (\n                SELECT 1 FROM member\n                WHERE org_id = $1 AND role = 'owner' AND deactivated_at IS NULL\n                FOR UPDATE\n            ) owners\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "819f9e768f847e83b07e9827909929eaecb88ccd29a612b1b6f421c1d9eb3fd2"
+}

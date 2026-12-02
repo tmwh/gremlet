@@ -475,43 +475,51 @@ impl Operation for MemberRevokeCredentials {
         {
             return Err(Error::not_found("there is no member with this id"));
         }
-        let by = cx.principal().member_id().uuid();
-        let rows = cx
-            .tenant()
-            .revoke_member_api_tokens(input.member_id.uuid(), by)
-            .await
-            .map_err(internal)?;
-        let mut api_tokens = Vec::with_capacity(rows.len());
-        for row in rows {
-            let token = ApiToken::from_row(row)?;
-            token.changed(cx, ChangeKind::Updated)?;
-            api_tokens.push(token);
-        }
-        let oauth_authorizations = cx
-            .tenant()
-            .revoke_member_oauth_tokens(input.member_id.uuid(), by)
-            .await
-            .map_err(internal)?;
-        let revoked = MemberCredentialsRevoked {
-            member_id: input.member_id,
-            api_tokens,
-            oauth_authorizations,
-        };
-        cx.changed(
-            Change::new(
-                "member_credentials",
-                input.member_id.uuid(),
-                ChangeKind::Updated,
-                format!(
-                    "{} {} tokens and {} sign-ins revoked",
-                    input.member_id,
-                    revoked.api_tokens.len(),
-                    revoked.oauth_authorizations
-                ),
-                &revoked,
-            )?
-            .for_member(input.member_id),
-        );
-        Ok(revoked)
+        revoke_member_credentials(cx, input.member_id).await
     }
+}
+
+/// Revokes every personal access token and OAuth token of a member, as the caller.
+pub(super) async fn revoke_member_credentials(
+    cx: &mut Cx,
+    member_id: MemberId,
+) -> Result<MemberCredentialsRevoked> {
+    let by = cx.principal().member_id().uuid();
+    let rows = cx
+        .tenant()
+        .revoke_member_api_tokens(member_id.uuid(), by)
+        .await
+        .map_err(internal)?;
+    let mut api_tokens = Vec::with_capacity(rows.len());
+    for row in rows {
+        let token = ApiToken::from_row(row)?;
+        token.changed(cx, ChangeKind::Updated)?;
+        api_tokens.push(token);
+    }
+    let oauth_authorizations = cx
+        .tenant()
+        .revoke_member_oauth_tokens(member_id.uuid(), by)
+        .await
+        .map_err(internal)?;
+    let revoked = MemberCredentialsRevoked {
+        member_id,
+        api_tokens,
+        oauth_authorizations,
+    };
+    cx.changed(
+        Change::new(
+            "member_credentials",
+            member_id.uuid(),
+            ChangeKind::Updated,
+            format!(
+                "{} {} tokens and {} sign-ins revoked",
+                member_id,
+                revoked.api_tokens.len(),
+                revoked.oauth_authorizations
+            ),
+            &revoked,
+        )?
+        .for_member(member_id),
+    );
+    Ok(revoked)
 }

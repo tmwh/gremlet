@@ -376,6 +376,7 @@ impl Tenant {
             WHERE t.org_id = $1 AND t.access_hash = $2
               AND t.revoked_at IS NULL AND t.rotated_at IS NULL
               AND t.access_expires_at > now() AND u.disabled_at IS NULL
+              AND m.deactivated_at IS NULL
             "#,
             org_id,
             access_hash,
@@ -406,7 +407,7 @@ impl Tenant {
                 t.id, t.member_id, t.client_id, t.family_id, t.audiences, t.scopes,
                 t.signed_in_at, t.family_expires_at, t.rotated_at, t.revoked_at,
                 t.refresh_expires_at > now() AND t.family_expires_at > now() AS "open!",
-                u.disabled_at IS NULL AS "enabled!"
+                u.disabled_at IS NULL AND m.deactivated_at IS NULL AS "enabled!"
             FROM oauth_token t
             JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id
             JOIN app_user u ON u.id = m.user_id

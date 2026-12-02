@@ -18,6 +18,7 @@ mod oauth;
 mod orchestration;
 mod organization;
 mod organization_key;
+mod people;
 mod project;
 mod pull_request;
 mod relocation;
@@ -91,6 +92,9 @@ pub use orchestration::{
 pub use organization::{MemberList, Organization, OrganizationGet, OrganizationSettingsUpdate};
 pub use organization_key::{
     OrganizationKey, OrganizationKeyDelete, OrganizationKeyList, OrganizationKeySet,
+};
+pub use people::{
+    MemberDeactivate, MemberPasswordReset, MemberReactivate, MemberResponsibilitiesGet,
 };
 pub use project::{
     Project, ProjectArchive, ProjectCreate, ProjectGet, ProjectList, ProjectNativeInstructionsSet,

@@ -4282,10 +4282,45 @@
       "summary": "List labels"
     },
     {
-      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.",
+      "description": "Deactivates a member of the current organization, keeping everything that names them. From the next request on, every session, personal access token, connected app, and CLI sign-in of theirs is refused here, and their open change streams end at the next heartbeat. Their tokens are revoked; their signed-in sessions end only when this was the last organization where they are active. A deactivated member cannot be made responsible, assigned, mentioned, or named as an approver. No new run starts on an issue they are responsible for until someone else is made responsible; a run already in an attempt finishes it. Any owner or admin decides the approvals waiting on them. Answers with what they were responsible for. Owners and admins only; only an owner deactivates an owner, the last active owner cannot be deactivated, and nobody deactivates themselves.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "No input: every member of the organization the call is made in.",
+        "description": "The member to act on.",
+        "properties": {
+          "member_id": {
+            "description": "The member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "member.deactivate",
+      "operationId": "member_deactivate",
+      "path": "/v1/members/deactivate",
+      "summary": "Deactivate a member"
+    },
+    {
+      "description": "Lists the active members of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see each member's email address and how many personal access tokens and connected apps of each still work, and may list deactivated members with include_deactivated. Nothing else about a member is shown.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which members to list.",
+        "properties": {
+          "include_deactivated": {
+            "description": "Also list deactivated members. Owners and admins only; false when omitted.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "method": "get",
@@ -4293,6 +4328,84 @@
       "operationId": "member_list",
       "path": "/v1/members",
       "summary": "List the organization's members"
+    },
+    {
+      "description": "Makes a link that lets a member of the current organization choose a new password, for the caller to send them by hand: the instance sends no mail. The link is shown once, works once, and expires after an hour; using it ends every session and token of the person, everywhere. A new link for the same person ends the earlier one. A person's password is theirs on the whole instance, so in every organization where the person is an active member the caller must be an owner, or an admin while the person is not an owner there. Owners and admins only; only an owner makes one for an owner; not for a deactivated member. At most 5 links per person and 20 per caller in an hour.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The member to act on.",
+        "properties": {
+          "member_id": {
+            "description": "The member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "member.password_reset",
+      "operationId": "member_password_reset",
+      "path": "/v1/members/password-reset",
+      "summary": "Make a password reset link for a member"
+    },
+    {
+      "description": "Reactivates a deactivated member of the current organization: their sessions work here again. The tokens their deactivation revoked stay revoked, so they make new ones. Owners and admins only; only an owner reactivates an owner.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The member to act on.",
+        "properties": {
+          "member_id": {
+            "description": "The member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "member.reactivate",
+      "operationId": "member_reactivate",
+      "path": "/v1/members/reactivate",
+      "summary": "Reactivate a member"
+    },
+    {
+      "description": "Lists what names a member and needs another member when they leave: the teams they are responsible for and that report to them, the open issues they are responsible for or assigned to, their live runs, their personal workers, the hiring policies that name them as approver, and the pending approvals they decide. Owners and admins only.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The member to act on.",
+        "properties": {
+          "member_id": {
+            "description": "The member.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id"
+        ],
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "member.responsibilities",
+      "operationId": "member_responsibilities",
+      "path": "/v1/members/{member_id}/responsibilities",
+      "summary": "List what a member is responsible for"
     },
     {
       "description": "Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.",
@@ -25595,6 +25708,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -26182,6 +26300,11 @@
                       {
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
                       }
                     ]
@@ -27096,6 +27219,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -27683,6 +27811,11 @@
                       {
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
                       }
                     ]
@@ -28347,6 +28480,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -28934,6 +29072,11 @@
                       {
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
                       }
                     ]
@@ -29728,6 +29871,11 @@
                           "const": "capped",
                           "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                           "type": "string"
+                        },
+                        {
+                          "const": "responsible_deactivated",
+                          "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                          "type": "string"
                         }
                       ]
                     },
@@ -30315,6 +30463,11 @@
                             {
                               "const": "capped",
                               "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "responsible_deactivated",
+                              "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                               "type": "string"
                             }
                           ]
@@ -30928,6 +31081,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -31515,6 +31673,11 @@
                       {
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
                       }
                     ]
@@ -32929,6 +33092,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -33516,6 +33684,11 @@
                       {
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
                       }
                     ]
@@ -34130,6 +34303,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -34717,6 +34895,11 @@
                       {
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                        "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
                       }
                     ]
@@ -35331,6 +35514,11 @@
                     "const": "capped",
                     "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                     "type": "string"
+                  },
+                  {
+                    "const": "responsible_deactivated",
+                    "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                    "type": "string"
                   }
                 ]
               },
@@ -35919,6 +36107,11 @@
                         "const": "capped",
                         "description": "The issue or the team started as many runs as the guard allows in the last hour.",
                         "type": "string"
+                      },
+                      {
+                        "const": "responsible_deactivated",
+                        "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -36308,10 +36501,19 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.",
+      "description": "Lists the active members of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see each member's email address and how many personal access tokens and connected apps of each still work, and may list deactivated members with include_deactivated. Nothing else about a member is shown.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "No input: every member of the organization the call is made in.",
+        "description": "Which members to list.",
+        "properties": {
+          "include_deactivated": {
+            "description": "Also list deactivated members. Owners and admins only; false when omitted.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "name": "member_list",
@@ -36328,6 +36530,21 @@
                   "format": "int64",
                   "type": [
                     "integer",
+                    "null"
+                  ]
+                },
+                "deactivated_at": {
+                  "description": "When an owner or admin deactivated them; null for an active member. A deactivated\nmember is listed only when include_deactivated asks for them.",
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "email": {
+                  "description": "Their email address. Shown to owners and admins only; null for everyone else.",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -50997,6 +51214,11 @@
                             {
                               "const": "capped",
                               "description": "The issue or the team started as many runs as the guard allows in the last hour.",
+                              "type": "string"
+                            },
+                            {
+                              "const": "responsible_deactivated",
+                              "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                               "type": "string"
                             }
                           ]

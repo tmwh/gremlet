@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                a.approver_member_id, i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            WHERE a.id = $1\n            ",
+  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                a.approver_member_id, i.responsible_member_id,\n                EXISTS (\n                    SELECT 1 FROM member d\n                    WHERE d.org_id = a.org_id\n                      AND d.id = coalesce(a.approver_member_id, i.responsible_member_id)\n                      AND d.deactivated_at IS NOT NULL\n                ) AS \"decider_deactivated!\"\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            WHERE a.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -255,6 +255,12 @@
             "name": "responsible_member_id"
           }
         }
+      },
+      {
+        "ordinal": 23,
+        "name": "decider_deactivated!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -285,8 +291,9 @@
       true,
       false,
       true,
-      false
+      false,
+      null
     ]
   },
-  "hash": "c299c92bd02fe092e607b309f4d740efc003cba222088c1b8d775517ab91f29b"
+  "hash": "eeb5d3a3052e319ccc9e5a60d03f4d9fa9a13091f0b1033dc0e3918fc6abdd67"
 }

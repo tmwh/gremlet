@@ -22,6 +22,7 @@ pub mod oauth;
 mod operation;
 mod ops;
 pub mod orchestration;
+mod password_reset;
 mod platform;
 pub mod pull_requests;
 mod registry;
@@ -91,6 +92,7 @@ pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
     RunChannel, RunReport, RunTrigger, WaitSpec, WorkerChooser,
 };
+pub use password_reset::{PasswordResetInput, PasswordResetLookupInput, PasswordResetView};
 pub use platform::{Platform, StartupError};
 pub use registry::Registry;
 pub use secrets::{InjectedSecret, RunSecrets, SecretValue};

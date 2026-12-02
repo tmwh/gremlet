@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT o.id AS org_id, o.slug, o.name, o.issue_prefix, m.id AS member_id, m.role\n            FROM member m\n            JOIN organization o ON o.id = m.org_id\n            WHERE m.user_id = $1\n            ORDER BY o.name, o.id\n            ",
+  "query": "\n            SELECT o.id AS org_id, o.slug, o.name, o.issue_prefix, m.id AS member_id, m.role\n            FROM member m\n            JOIN organization o ON o.id = m.org_id\n            WHERE m.user_id = $1 AND m.deactivated_at IS NULL\n            ORDER BY o.name, o.id\n            ",
   "describe": {
     "columns": [
       {
@@ -84,5 +84,5 @@
       false
     ]
   },
-  "hash": "36eb181c1824334a990c8a47d20e1ffcb20c645be64d03a4031e8e1388825052"
+  "hash": "845a34183ccaf6380833f385cf935ff0f7a9cd74af1ba2d2ba9b5d3e1b71258e"
 }

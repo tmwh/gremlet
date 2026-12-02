@@ -1,6 +1,6 @@
 //! member.list: what every member may know about their colleagues (an id, a display name,
-//! and a role), what owners and admins see besides (each member's live credentials), and
-//! nothing of another organization.
+//! and a role), what owners and admins see besides (each member's email and live credentials),
+//! and nothing of another organization.
 
 use gremlet_core::id::{MemberId, UserId};
 use gremlet_core::model::{Role, Via};
@@ -42,21 +42,23 @@ async fn member_list_shows_each_colleague_by_name_and_role_and_no_other_organiza
     assert_eq!(
         listed,
         json!({ "items": [
-            { "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner",
+            { "id": alpha.principal.member_id().to_string(), "name": "alpha",
+                "email": "owner@alpha.example", "role": "owner", "deactivated_at": null,
                 "live_tokens": 0, "connected_apps": 0 },
-            { "id": colleague.to_string(), "name": "Zoe Park", "role": "admin",
-                "live_tokens": 0, "connected_apps": 0 },
+            { "id": colleague.to_string(), "name": "Zoe Park", "email": "zoe@alpha.example",
+                "role": "admin", "deactivated_at": null, "live_tokens": 0, "connected_apps": 0 },
         ] }),
-        "an owner sees each member's live tokens and sign-ins"
+        "an owner sees each member's email, live tokens, and sign-ins"
     );
     let text = listed.to_string();
-    assert!(!text.contains('@'), "no email address is shown: {text}");
+    assert!(!text.contains("bravo.example"), "{text}");
     assert!(!text.contains(&bravo.principal.member_id().to_string()));
 
     assert_eq!(
         members(&test, &bravo).await,
         json!({ "items": [
-            { "id": bravo.principal.member_id().to_string(), "name": "bravo", "role": "owner",
+            { "id": bravo.principal.member_id().to_string(), "name": "bravo",
+                "email": "owner@bravo.example", "role": "owner", "deactivated_at": null,
                 "live_tokens": 0, "connected_apps": 0 },
         ] }),
         "another organization's members are not listed"

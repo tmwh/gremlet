@@ -800,6 +800,51 @@ async fn us_17_3_a_guarded_call_runs_once_unchanged_after_approval_and_never_oth
 /// US-17.3: a decision refused on an approval it had locked ends its transaction before it
 /// answers, so the sweep that runs next finds the approval and expires it, never skipping it
 /// as still locked.
+/// An approval that waits on a member who was deactivated is decided by any owner or admin
+/// directly, without taking the issue over first.
+#[tokio::test]
+async fn an_approval_waiting_on_a_deactivated_member_is_decided_by_an_owner_or_admin() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Post the plan", &w.management).await;
+    let comment = json!({ "issue": run.issue, "body": "Asked for by the team" });
+    let asked = w
+        .tool(
+            &run,
+            "c-1",
+            "ask_approval",
+            json!({ "summary": "Post the plan", "tool": "comment_add", "input": comment }),
+        )
+        .await
+        .unwrap();
+    w.end(&run).await;
+    let bo = w.member("bo", Role::Member).await;
+    let admin = w.member("admin", Role::Admin).await;
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue, "responsible_member_id": bo.member_id() }),
+    )
+    .await;
+    let decide = json!({ "id": asked["approval_id"], "decision": "approve" });
+    let (code, _) = refused(w.call(&admin, "approval.decide", decide.clone()).await);
+    assert_eq!(code, ErrorCode::Forbidden, "bo decides while he is active");
+
+    w.ok("member.deactivate", json!({ "member_id": bo.member_id() }))
+        .await;
+    let seen = w
+        .call(
+            &admin,
+            "approval.get",
+            json!({ "id": asked["approval_id"] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(seen["can_decide"], true, "{seen}");
+    let approved = w.call(&admin, "approval.decide", decide).await.unwrap();
+    assert_eq!(approved["state"], "executed", "{approved}");
+}
+
 #[tokio::test]
 async fn us_17_3_a_refused_decision_leaves_nothing_locked_for_the_sweep() {
     let Some(w) = world().await else {

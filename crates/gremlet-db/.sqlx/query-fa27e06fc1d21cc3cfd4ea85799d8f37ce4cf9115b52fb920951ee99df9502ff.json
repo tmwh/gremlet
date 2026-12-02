@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                t.id, t.family_id, t.member_id, m.user_id, u.email, u.name, u.is_instance_admin,\n                m.role, t.client_id, t.audiences, t.scopes, t.access_expires_at\n            FROM oauth_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.access_hash = $2\n              AND t.revoked_at IS NULL AND t.rotated_at IS NULL\n              AND t.access_expires_at > now() AND u.disabled_at IS NULL\n            ",
+  "query": "\n            SELECT\n                t.id, t.family_id, t.member_id, m.user_id, u.email, u.name, u.is_instance_admin,\n                m.role, t.client_id, t.audiences, t.scopes, t.access_expires_at\n            FROM oauth_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.access_hash = $2\n              AND t.revoked_at IS NULL AND t.rotated_at IS NULL\n              AND t.access_expires_at > now() AND u.disabled_at IS NULL\n              AND m.deactivated_at IS NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -157,5 +157,5 @@
       false
     ]
   },
-  "hash": "85159dbc057bd34149bbef506f75daaef1017a761acdacff8e184e3964aee7fa"
+  "hash": "fa27e06fc1d21cc3cfd4ea85799d8f37ce4cf9115b52fb920951ee99df9502ff"
 }

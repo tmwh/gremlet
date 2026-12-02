@@ -430,6 +430,23 @@ pub(crate) async fn runnable(
     if let Some(cause) = held(tenant, team.id, team.project_id, Some(issue_id), viewer).await? {
         return Ok(Some(cause));
     }
+    if tenant
+        .issue_responsible_deactivated(issue_id)
+        .await
+        .map_err(internal)?
+    {
+        return Ok(Some(
+            CannotRun::new(
+                CannotRunCause::ResponsibleDeactivated,
+                "The issue is held: its responsible member is deactivated.".to_owned(),
+            )
+            .acted(
+                "issue.update with responsible_member_id",
+                "owners and admins",
+                managers(viewer),
+            ),
+        ));
+    }
     let own = tenant
         .active_run_of_issue(issue_id)
         .await

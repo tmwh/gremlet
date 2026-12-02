@@ -436,6 +436,9 @@ impl Operation for HiringPolicySet {
             .map(serde_json::to_value)
             .transpose()
             .map_err(internal)?;
+        if let Some(approver) = input.approver_member_id {
+            super::team::require_member(cx, "approver_member_id", approver).await?;
+        }
         let member = cx.principal().member_id().uuid();
         let row = cx
             .tenant()
@@ -2248,10 +2251,23 @@ impl Operation for HireSubmit {
                     let stored = serde_json::to_value(&*preview).map_err(internal)?;
                     let managing =
                         visible_team(cx, TeamId::from_uuid(row.managing_team_id)).await?;
-                    let approver = effective_policy(cx, &managing)
+                    let approver = match effective_policy(cx, &managing)
                         .await?
                         .approver_member_id
-                        .value;
+                        .value
+                    {
+                        Some(approver)
+                            if cx
+                                .tenant()
+                                .member_active(approver.uuid())
+                                .await
+                                .map_err(internal)?
+                                == Some(true) =>
+                        {
+                            Some(approver)
+                        }
+                        _ => None,
+                    };
                     let output = crate::guardrails::request_approval(
                         cx,
                         caller,

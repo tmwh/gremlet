@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE member\n            SET deactivated_at = CASE WHEN $3::uuid IS NULL THEN NULL ELSE now() END,\n                deactivated_by_member_id = $3\n            WHERE org_id = $1 AND id = $2 AND (deactivated_at IS NULL) = ($3::uuid IS NOT NULL)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "94e6a0545418e856c8d9166f3b8a4ba440e1d6c2a2ead1ca90eab737e12838ff"
+}

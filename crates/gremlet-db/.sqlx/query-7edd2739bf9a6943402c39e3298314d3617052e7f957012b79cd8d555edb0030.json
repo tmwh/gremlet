@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                t.id, t.member_id, t.client_id, t.family_id, t.audiences, t.scopes,\n                t.signed_in_at, t.family_expires_at, t.rotated_at, t.revoked_at,\n                t.refresh_expires_at > now() AND t.family_expires_at > now() AS \"open!\",\n                u.disabled_at IS NULL AS \"enabled!\"\n            FROM oauth_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.refresh_hash = $2\n            FOR UPDATE OF t\n            ",
+  "query": "\n            SELECT\n                t.id, t.member_id, t.client_id, t.family_id, t.audiences, t.scopes,\n                t.signed_in_at, t.family_expires_at, t.rotated_at, t.revoked_at,\n                t.refresh_expires_at > now() AND t.family_expires_at > now() AS \"open!\",\n                u.disabled_at IS NULL AND m.deactivated_at IS NULL AS \"enabled!\"\n            FROM oauth_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.refresh_hash = $2\n            FOR UPDATE OF t\n            ",
   "describe": {
     "columns": [
       {
@@ -147,5 +147,5 @@
       null
     ]
   },
-  "hash": "98817af94142c809457c540c05fc10a824d82470ecbac81ea1fc47f605c09b45"
+  "hash": "7edd2739bf9a6943402c39e3298314d3617052e7f957012b79cd8d555edb0030"
 }

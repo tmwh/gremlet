@@ -1,0 +1,67 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT i.id AS issue_id, i.responsible_member_id, i.priority,\n                p.oldest AS \"oldest_trigger_at!\", p.kinds AS \"trigger_kinds!\"\n            FROM issue i\n            JOIN LATERAL (\n                SELECT min(t.created_at) AS oldest, array_agg(t.kind ORDER BY t.created_at, t.id) AS kinds\n                FROM trigger t WHERE t.issue_id = i.id AND t.consumed_by_run_id IS NULL\n            ) p ON p.oldest IS NOT NULL\n            WHERE i.assignee_team_id = $1\n              AND i.archived_at IS NULL\n              AND NOT EXISTS (\n                  SELECT 1 FROM hold h\n                  WHERE h.released_at IS NULL AND h.scope_type = 'issue' AND h.scope_id = i.id\n              )\n              AND NOT EXISTS (\n                  SELECT 1 FROM hold h JOIN budget b ON b.id = h.scope_id\n                  WHERE h.released_at IS NULL AND h.scope_type = 'budget'\n                    AND b.scope_type = 'issue' AND b.scope_id = i.id\n              )\n              AND NOT EXISTS (SELECT 1 FROM run r WHERE r.issue_id = i.id AND r.state <> 'ended')\n              AND NOT EXISTS (SELECT 1 FROM relocation_issue ri WHERE ri.issue_id = i.id AND ri.live)\n              AND NOT EXISTS (\n                  SELECT 1 FROM member m\n                  WHERE m.org_id = i.org_id AND m.id = i.responsible_member_id\n                    AND m.deactivated_at IS NOT NULL\n              )\n            ORDER BY\n                CASE i.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,\n                p.oldest, i.id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "priority",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "oldest_trigger_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "trigger_kinds!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "aa94c6e1918f269fd3d14df450a5ca730c801eaa8613c8346daf77fa1f353421"
+}

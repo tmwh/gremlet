@@ -467,17 +467,20 @@ pub(super) fn labels(values: Vec<String>) -> Result<Vec<String>> {
 }
 
 async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
-    if cx
+    match cx
         .tenant()
-        .member_exists(id.uuid())
+        .member_active(id.uuid())
         .await
         .map_err(internal)?
     {
-        return Ok(());
+        Some(true) => Ok(()),
+        Some(false) => Err(Error::invalid_input(format!(
+            "{field} is deactivated: choose an active member"
+        ))),
+        None => Err(Error::not_found(format!(
+            "{field} is not a member of the organization"
+        ))),
     }
-    Err(Error::not_found(format!(
-        "{field} is not a member of the organization"
-    )))
 }
 
 fn tree_error(error: gremlet_db::Error) -> Error {

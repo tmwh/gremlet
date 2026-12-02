@@ -54,6 +54,9 @@ const NOT_TENANT_DATA: &[&str] = &[
     // When each organization next needs the orchestrator: a time per organization, written
     // only through orchestration_wake, which touches the caller's own row (section 5.3).
     "orchestration_due",
+    // A password reset link: the password is the person's on the whole instance, so the link
+    // is not one organization's; it names the organization and the member who made it.
+    "password_reset",
     "worker_challenge",
     "worker_key",
     "worker_pairing",

@@ -26,6 +26,7 @@ mod notification;
 mod oauth;
 mod orchestration;
 mod organization;
+mod people;
 mod placement;
 mod pull_request;
 mod registry;
@@ -101,6 +102,10 @@ pub use orchestration::{
     TriggerRow, WaitRow,
 };
 pub use organization::{ColleagueRow, MemberRow, OrganizationRow};
+pub use people::{
+    ApproverPolicyRow, NamedRow, NewPasswordReset, PersonMembershipRow, ResponsibleIssueRow,
+    UsedPasswordReset, WaitingApprovalRow,
+};
 pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
 pub use pull_request::{NewPullRequest, PullRequestClaim, PullRequestRow, PullRequestState};
 pub use registry::{ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
