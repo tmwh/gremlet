@@ -621,7 +621,7 @@ impl PlainWorktrees {
         }
         git(mirror, &args).await?;
         if !checkout.sparse_paths.is_empty() {
-            let mut sparse = vec!["sparse-checkout", "set", "--cone", "--"];
+            let mut sparse = vec!["sparse-checkout", "set", "--cone", "--sparse-index", "--"];
             sparse.extend(checkout.sparse_paths.iter().map(String::as_str));
             git(target, &sparse).await?;
             git(target, &["reset", "--quiet", "--hard"]).await?;
@@ -1290,12 +1290,7 @@ impl WorkspacePreparer for PlainWorktrees {
                 Self::add_worktree(&mirror, &target, checkout, &repository.base_ref).await?;
             }
             if let Some(commit) = checkout.parked.take() {
-                restore(
-                    &target,
-                    &commit,
-                    &self.root.join(format!("restore-{id}.idx")),
-                )
-                .await?;
+                restore(&target, &commit).await?;
                 let name = format!("{PARKED_REFS}/{id}/{index}");
                 let _ = git(&mirror, &["update-ref", "-d", &name]).await;
             }
@@ -1510,9 +1505,11 @@ impl WorkspacePreparer for PlainWorktrees {
 }
 
 /// A commit of the checkout's tracked and untracked files on top of its `HEAD`, made with a
-/// separate index so the checkout's own index is left alone. Nothing is fetched: in a partial
-/// clone the entries a sparse checkout leaves out keep their object ids without their blobs, and
-/// only what the checkout changed must be here.
+/// copy of the checkout's own index so that index is left alone. The copy keeps a sparse index
+/// sparse and its cached trees, so the work follows what the sparse checkout holds and what
+/// changed, not the whole tree. Nothing is fetched: in a partial clone the entries a sparse
+/// checkout leaves out keep their object ids without their blobs, and only what the checkout
+/// changed must be here.
 async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
     let _ = tokio::fs::remove_file(index).await;
     let no_fetch = std::ffi::OsStr::new("1");
@@ -1521,7 +1518,10 @@ async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
         ("GIT_NO_LAZY_FETCH", no_fetch),
     ];
     let result = async {
-        run_git(dir, &["read-tree", "HEAD"], &env, None).await?;
+        let own = git_output(dir, &["rev-parse", "--git-path", "index"]).await?;
+        if tokio::fs::copy(dir.join(own.trim()), index).await.is_err() {
+            run_git(dir, &["read-tree", "HEAD"], &env, None).await?;
+        }
         run_git(dir, &["add", "--all", "."], &env, None).await?;
         let tree = run_git(dir, &["write-tree", "--missing-ok"], &env, None).await?;
         let head = git_output(dir, &["rev-parse", "HEAD"]).await?;
@@ -1592,11 +1592,10 @@ async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
 }
 
 /// Put a parked tree back into a fresh checkout of its branch, leaving the index at `HEAD` so
-/// changes show as they did before. Only paths that differ from `HEAD` are written, so a sparse
-/// checkout stays sparse.
-async fn restore(dir: &Path, commit: &str, index: &Path) -> Result<(), PrepareError> {
-    let _ = tokio::fs::remove_file(index).await;
-    let env = [("GIT_INDEX_FILE", index.as_os_str())];
+/// changes show as they did before. Only paths that differ from `HEAD` are written, straight
+/// from the commit's tree, so a sparse checkout stays sparse and its index is never filled with
+/// the paths it leaves out.
+async fn restore(dir: &Path, commit: &str) -> Result<(), PrepareError> {
     let changed_paths = |filter: &'static str| {
         let filter = format!("--diff-filter={filter}");
         async move {
@@ -1617,27 +1616,29 @@ async fn restore(dir: &Path, commit: &str, index: &Path) -> Result<(), PrepareEr
             .await
         }
     };
-    let result = async {
-        run_git(dir, &["read-tree", commit], &env, None).await?;
-        let written = changed_paths("AMT").await?;
-        if !written.is_empty() {
-            run_git(
-                dir,
-                &["checkout-index", "--force", "-z", "--stdin"],
-                &env,
-                Some(written.as_bytes()),
-            )
-            .await?;
-        }
-        let deleted = changed_paths("D").await?;
-        for path in deleted.split(char::from(0)).filter(|p| !p.is_empty()) {
-            let _ = tokio::fs::remove_file(dir.join(path)).await;
-        }
-        Ok(())
+    let written = changed_paths("AMT").await?;
+    if !written.is_empty() {
+        let source = format!("--source={commit}");
+        run_git(
+            dir,
+            &[
+                "--literal-pathspecs",
+                "restore",
+                &source,
+                "--worktree",
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ],
+            &[],
+            Some(written.as_bytes()),
+        )
+        .await?;
     }
-    .await;
-    let _ = tokio::fs::remove_file(index).await;
-    result
+    let deleted = changed_paths("D").await?;
+    for path in deleted.split(char::from(0)).filter(|p| !p.is_empty()) {
+        let _ = tokio::fs::remove_file(dir.join(path)).await;
+    }
+    Ok(())
 }
 
 /// Make a bare mirror of `url` at `dir` in `shape` and fetch it, with the remote's branches as
@@ -1949,5 +1950,204 @@ mod tests {
         assert!(Shape::Full > Shape::Blobless);
         assert!(Shape::Blobless > Shape::Shallow);
         assert_eq!(Shape::of(&v1::RepositorySpec::default()), Shape::Blobless);
+    }
+
+    const LEFT_OUT: usize = 3000;
+
+    fn run_sync(dir: &Path, args: &[&str], input: Option<&str>) -> String {
+        use std::io::Write as _;
+        let mut child = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin.write_all(input.as_bytes()).unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).trim().to_owned()
+    }
+
+    /// A repository served for blobless fetches: twenty files under `apps/web` for the sparse
+    /// checkout, and `LEFT_OUT` files under `other` that it leaves out.
+    fn sparse_origin(at: &Path) -> String {
+        std::fs::create_dir_all(at).unwrap();
+        run_sync(at, &["init", "--quiet", "--bare", "-b", "main"], None);
+        run_sync(at, &["config", "uploadpack.allowFilter", "true"], None);
+        run_sync(
+            at,
+            &["config", "uploadpack.allowAnySHA1InWant", "true"],
+            None,
+        );
+        let mut stream = String::from(
+            "commit refs/heads/main\ncommitter Test <test@example.invalid> 1700000000 +0000\ndata 5\nfirst\n",
+        );
+        let mut file = |path: String, text: String| {
+            stream.push_str(&format!(
+                "M 100644 inline {path}\ndata {}\n{text}",
+                text.len()
+            ));
+            stream.push('\n');
+        };
+        file(".gitignore".to_owned(), "build/\n".to_owned());
+        for i in 0..20 {
+            file(format!("apps/web/f{i}.txt"), format!("web {i}\n"));
+        }
+        for i in 0..LEFT_OUT {
+            file(
+                format!("other/d{}/f{i}.txt", i / 100),
+                format!("other {i}\n"),
+            );
+        }
+        run_sync(at, &["fast-import", "--quiet"], Some(&stream));
+        format!("file://{}", at.display())
+    }
+
+    fn sparse_spec(url: &str, id: &str, mode: v1::WorkspaceMode, slots: u32) -> v1::WorkspaceSpec {
+        v1::WorkspaceSpec {
+            workspace_id: id.into(),
+            runtime: "host_dir".into(),
+            project_id: "prj-1".into(),
+            policy: Some(v1::WorkspacePolicy {
+                mode: mode.into(),
+                max_workspaces: slots,
+                ..Default::default()
+            }),
+            repositories: vec![v1::RepositorySpec {
+                url: url.into(),
+                base_ref: "main".into(),
+                path: "app".into(),
+                fetch: v1::FetchShape::Blobless.into(),
+                sparse_paths: vec!["apps/web".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    async fn ready_app(
+        preparer: &PlainWorktrees,
+        runtime: &gremlet_harness::host::HostRuntime,
+        spec: &v1::WorkspaceSpec,
+    ) -> PathBuf {
+        preparer
+            .admit(runtime, spec, &BTreeSet::new())
+            .await
+            .expect("room for the workspace");
+        let handle = preparer
+            .prepare(runtime, spec)
+            .await
+            .expect("the workspace is prepared");
+        runtime.paths(&handle).outside.join("app")
+    }
+
+    /// The largest index any traced git process read or wrote, and how often one expanded a
+    /// sparse index to the whole tree.
+    fn traced(dir: &Path) -> (usize, usize) {
+        let mut largest = 0;
+        let mut expanded = 0;
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+            expanded += text.matches("\"label\":\"ensure_full_index\"").count();
+            for key in ["read/cache_nr", "write/cache_nr"] {
+                let key = format!("\"key\":\"{key}\",\"value\":\"");
+                for (at, _) in text.match_indices(&key) {
+                    let digits: String = text[at + key.len()..]
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .collect();
+                    largest = largest.max(digits.parse().unwrap_or(0));
+                }
+            }
+        }
+        (largest, expanded)
+    }
+
+    /// US-19.1, worker side: on a blobless sparse checkout, handing a shared checkout over,
+    /// parking a workspace for another in a one-slot worker, and restoring the parked one never
+    /// put the paths the sparse checkout leaves out in an index, and fetch nothing. Every git
+    /// process the worker runs records its index through Trace2, so a step whose work grows with
+    /// the whole tree fails here.
+    #[tokio::test]
+    async fn us_19_1_hand_over_parking_and_restore_follow_the_sparse_checkout_not_the_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = sparse_origin(&dir.path().join("origin.git"));
+        for (name, mode, slots) in [
+            ("shared", v1::WorkspaceMode::Shared, 0),
+            ("worktree", v1::WorkspaceMode::Worktree, 1),
+        ] {
+            let root = dir.path().join(name);
+            let runtime = gremlet_harness::host::HostRuntime::new(&root, BTreeMap::new());
+            let preparer = PlainWorktrees::new(&root);
+            let missing = || {
+                let mirror = std::fs::read_dir(root.join("repos"))
+                    .unwrap()
+                    .flatten()
+                    .next()
+                    .unwrap()
+                    .path();
+                run_sync(
+                    &mirror,
+                    &["rev-list", "--objects", "--all", "--missing=print"],
+                    None,
+                )
+                .lines()
+                .filter(|line| line.starts_with('?'))
+                .count()
+            };
+            let app = ready_app(&preparer, &runtime, &sparse_spec(&url, "ws-a", mode, slots)).await;
+            std::fs::write(app.join("apps/web/f1.txt"), "changed\n").unwrap();
+            std::fs::write(app.join("apps/web/new.txt"), "new\n").unwrap();
+            std::fs::remove_file(app.join("apps/web/f2.txt")).unwrap();
+            let before = missing();
+            assert!(before >= LEFT_OUT, "{name}: the mirror is blobless");
+
+            let trace = dir.path().join(format!("trace-{name}"));
+            std::fs::create_dir_all(&trace).unwrap();
+            let env =
+                BTreeMap::from([("GIT_TRACE2_EVENT".to_owned(), trace.display().to_string())]);
+            let back = crate::run::git::PREPARE_ENV
+                .scope(env, async {
+                    ready_app(&preparer, &runtime, &sparse_spec(&url, "ws-b", mode, slots)).await;
+                    ready_app(&preparer, &runtime, &sparse_spec(&url, "ws-a", mode, slots)).await
+                })
+                .await;
+
+            let read = |path: &str| std::fs::read_to_string(back.join(path)).unwrap();
+            assert_eq!(read("apps/web/f1.txt"), "changed\n", "{name}");
+            assert_eq!(read("apps/web/new.txt"), "new\n", "{name}");
+            assert!(!back.join("apps/web/f2.txt").exists(), "{name}");
+            assert!(
+                !back.join("other").exists(),
+                "{name}: the checkout stays sparse"
+            );
+            assert_eq!(missing(), before, "{name}: nothing was fetched");
+            let (largest, expanded) = traced(&trace);
+            assert!(largest > 0, "{name}: git reported its index");
+            assert!(
+                largest < LEFT_OUT / 10,
+                "{name}: an index held {largest} entries, the sparse checkout about 20"
+            );
+            assert_eq!(
+                expanded, 0,
+                "{name}: a sparse index was expanded to the whole tree"
+            );
+        }
     }
 }

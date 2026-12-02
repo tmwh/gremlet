@@ -290,7 +290,7 @@ async fn set_sparse(dir: &Path, paths: &[String]) -> Result<(), PrepareError> {
         }
         return Ok(());
     }
-    let mut args = vec!["sparse-checkout", "set", "--cone", "--"];
+    let mut args = vec!["sparse-checkout", "set", "--cone", "--sparse-index", "--"];
     args.extend(paths.iter().map(String::as_str));
     git(dir, &args).await
 }
@@ -580,7 +580,7 @@ impl PlainWorktrees {
                 target
             };
             if let Some(commit) = checkout.parked.take() {
-                restore(&dir, &commit, &self.root.join(format!("restore-{id}.idx"))).await?;
+                restore(&dir, &commit).await?;
                 let name = format!("{PARKED_REFS}/{id}/{index}");
                 let _ = git(&dir, &["update-ref", "-d", &name]).await;
             }
@@ -854,15 +854,7 @@ async fn clear_saved(dir: &Path, commit: &str) -> Result<usize, PrepareError> {
     if !added.is_empty() {
         run_git(
             dir,
-            &[
-                "--literal-pathspecs",
-                "rm",
-                "--cached",
-                "--quiet",
-                "--ignore-unmatch",
-                "--pathspec-from-file=-",
-                "--pathspec-file-nul",
-            ],
+            &["update-index", "-z", "--force-remove", "--stdin"],
             &[],
             Some(&list(&added)),
         )
