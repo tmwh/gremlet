@@ -7514,6 +7514,32 @@
       "summary": "Create a team"
     },
     {
+      "description": "Returns the credential the team's next run would use on the worker it would land on, and whether that credential is at its limit: a worker's own login or the organization's key for the team's harness, by kind, provider, and id, never the secret itself. Null, with the cause the run would wait with, when no credential would serve it or no worker would take it. A login at its limit stays the credential named, with the run blocked on it and limited_until the time the platform expects it to free up, which is the platform's own estimate of the reset rather than a promise. The decision is the scheduler's own, so the answer is the one the run would meet.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The team whose next run to read.",
+        "properties": {
+          "team_id": {
+            "description": "The team's identifier.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "team.credential",
+      "operationId": "team_credential",
+      "path": "/v1/teams/{team_id}/credential",
+      "summary": "Read the credential a team's next run would use"
+    },
+    {
       "description": "Dismisses a team hired on demand and every team below it: they are archived with their agents, and their carved budgets return to what they were carved from. A later hire of the same entry brings the team back with its memory. Refused with team_busy while any of them has an open issue or a run, and with standing_below when a standing team sits below it; both name what blocks it. A managing team dismisses the teams below it; owners and admins dismiss any.",
       "inputSchema": {
         "additionalProperties": false,
@@ -49112,6 +49138,266 @@
         "type": "object"
       },
       "title": "Create a team"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "teams.manage",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "mcp_injected",
+          "cli"
+        ],
+        "gremlet/operation": "team.credential"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Returns the credential the team's next run would use on the worker it would land on, and whether that credential is at its limit: a worker's own login or the organization's key for the team's harness, by kind, provider, and id, never the secret itself. Null, with the cause the run would wait with, when no credential would serve it or no worker would take it. A login at its limit stays the credential named, with the run blocked on it and limited_until the time the platform expects it to free up, which is the platform's own estimate of the reset rather than a promise. The decision is the scheduler's own, so the answer is the one the run would meet.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The team whose next run to read.",
+        "properties": {
+          "team_id": {
+            "description": "The team's identifier.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "name": "team_credential",
+      "outputSchema": {
+        "description": "The credential a team's next run would use, and what it may not do.",
+        "properties": {
+          "blocked": {
+            "anyOf": [
+              {
+                "description": "Why a queued run has not started (section 5.4).",
+                "oneOf": [
+                  {
+                    "const": "no_worker",
+                    "description": "No worker can take the run.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "worker_offline",
+                    "description": "The run is pinned to a worker that is away.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_missing",
+                    "description": "No worker the run may use has a login for the team's harness, and the organization\nhas no key for it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "account_limited",
+                    "description": "The logins that would pay for the run are at their limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "capacity",
+                    "description": "Every suitable worker is busy.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "disk_pressure",
+                    "description": "The worker refused it: its disk is too full.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "workspace_limit",
+                    "description": "The worker refused it: the project is at its workspace limit.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "checkout_busy",
+                    "description": "The shared checkout on the worker is held by another issue (section 7.7).",
+                    "type": "string"
+                  },
+                  {
+                    "const": "checkout_dirty",
+                    "description": "The worker refused it: the member's checkout has changes of the member's own.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "checkout_unfinished",
+                    "description": "The worker refused it: the member's checkout is in the middle of a merge or rebase.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "harness_missing",
+                    "description": "No worker the run may use offers the team's harness at a version it accepts.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "host_runtime_shared",
+                    "description": "The worker refused it: it is shared and would have to run the attempt on the host.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "container_runtime_missing",
+                    "description": "No shared worker the run may use runs attempts in containers, and a shared worker never\nruns one on the host.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "container_login_unsupported",
+                    "description": "The run would use the worker's own login of a harness whose login cannot serve a run\nin a container (oh-my-pi), on a worker that runs attempts in containers, and the\norganization has no key for the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "provider_key_missing",
+                    "description": "The provider of the lead's model takes an organization key, and the organization\nhas none for it, or the lead's model names no provider and the organization has\nseveral keys for the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "provider_login_only",
+                    "description": "The provider of the lead's model takes only a worker's login, and no worker the run\nmay use has a login that can serve it.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "login_provider_mismatch",
+                    "description": "A model the team names is of another provider than the worker's chosen oh-my-pi\nlogin, and no organization key serves the run instead. Nothing switches the chosen\nlogin by itself (D28 with D67).",
+                    "type": "string"
+                  },
+                  {
+                    "const": "backoff",
+                    "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why no credential would serve the run, or why the one that would is at its limit: the\nreason the run would wait with. Null when the run would start."
+          },
+          "credential": {
+            "description": "The credential the attempt would use. Null when nothing would serve it, with the cause\nin [`TeamCredential::blocked`].",
+            "properties": {
+              "account_id": {
+                "description": "The worker's account, for a login.",
+                "examples": [
+                  "acct_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^acct_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "key_id": {
+                "description": "The organization's key, for a key.",
+                "examples": [
+                  "okey_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^okey_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "description": "A worker's own login, or the organization's key.",
+                "oneOf": [
+                  {
+                    "const": "login",
+                    "description": "The worker's own sign-in for the harness.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "organization_key",
+                    "description": "The organization's key for the harness.",
+                    "type": "string"
+                  }
+                ]
+              },
+              "provider": {
+                "description": "The provider it pays.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "provider"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "harness": {
+            "description": "The harness every agent of the team runs on.",
+            "oneOf": [
+              {
+                "const": "claude_code",
+                "description": "Claude Code.",
+                "type": "string"
+              },
+              {
+                "const": "codex",
+                "description": "Codex CLI.",
+                "type": "string"
+              },
+              {
+                "const": "oh_my_pi",
+                "description": "oh-my-pi.",
+                "type": "string"
+              }
+            ]
+          },
+          "limited_until": {
+            "description": "When the credential's limit lifts, when it is at its limit now. Null otherwise.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "description": "The team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "worker_id": {
+            "description": "The worker the run would land on. Null when no worker would take it.",
+            "examples": [
+              "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^wkr_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "worker_name": {
+            "description": "The worker's name, when it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "harness"
+        ],
+        "type": "object"
+      },
+      "title": "Read the credential a team's next run would use"
     },
     {
       "_meta": {

@@ -429,6 +429,7 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "run.get",
     "run.list",
     "run.stop",
+    "team.credential",
     "team.get",
     "team.list",
     "team.queue",

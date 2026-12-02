@@ -3416,6 +3416,21 @@
           }
         ]
       },
+      "CredentialKind": {
+        "description": "How a run pays for what it uses.",
+        "oneOf": [
+          {
+            "const": "login",
+            "description": "The worker's own sign-in for the harness.",
+            "type": "string"
+          },
+          {
+            "const": "organization_key",
+            "description": "The organization's key for the harness.",
+            "type": "string"
+          }
+        ]
+      },
       "Deliverable": {
         "description": "Something submitted on an issue for review.",
         "properties": {
@@ -16603,6 +16618,126 @@
           "name",
           "harness",
           "lead"
+        ],
+        "type": "object"
+      },
+      "TeamCredential": {
+        "description": "The credential a team's next run would use, and what it may not do.",
+        "properties": {
+          "blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunBlockedReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why no credential would serve the run, or why the one that would is at its limit: the\nreason the run would wait with. Null when the run would start."
+          },
+          "credential": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamCredentialUse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The credential the attempt would use. Null when nothing would serve it, with the cause\nin [`TeamCredential::blocked`]."
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness every agent of the team runs on."
+          },
+          "limited_until": {
+            "description": "When the credential's limit lifts, when it is at its limit now. Null otherwise.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team."
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker the run would land on. Null when no worker would take it."
+          },
+          "worker_name": {
+            "description": "The worker's name, when it has one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "harness"
+        ],
+        "type": "object"
+      },
+      "TeamCredentialInput": {
+        "additionalProperties": false,
+        "description": "The team whose next run to read.",
+        "properties": {
+          "team_id": {
+            "$ref": "#/components/schemas/TeamId",
+            "description": "The team's identifier."
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "TeamCredentialUse": {
+        "description": "The credential a run would use: which one, never its secret.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AccountId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker's account, for a login."
+          },
+          "key_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationKeyId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The organization's key, for a key."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CredentialKind",
+            "description": "A worker's own login, or the organization's key."
+          },
+          "provider": {
+            "description": "The provider it pays.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "provider"
         ],
         "type": "object"
       },
@@ -32240,6 +32375,56 @@
         ],
         "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/teams/{team_id}/credential": {
+      "get": {
+        "description": "Returns the credential the team's next run would use on the worker it would land on, and whether that credential is at its limit: a worker's own login or the organization's key for the team's harness, by kind, provider, and id, never the secret itself. Null, with the cause the run would wait with, when no credential would serve it or no worker would take it. A login at its limit stays the credential named, with the run blocked on it and limited_until the time the platform expects it to free up, which is the platform's own estimate of the reset rather than a promise. The decision is the scheduler's own, so the answer is the one the run would meet.",
+        "operationId": "team_credential",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The team's identifier.",
+            "in": "path",
+            "name": "team_id",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TeamId",
+              "description": "The team's identifier."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamCredential"
+                }
+              }
+            },
+            "description": "Read the credential a team's next run would use"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read the credential a team's next run would use",
+        "tags": [
+          "team"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/teams/{team_id}/dismiss": {

@@ -273,6 +273,7 @@ impl Registry {
             .with::<crate::ops::ProjectRepositoryRemove>()
             .with::<crate::ops::TeamCreate>()
             .with::<crate::ops::TeamGet>()
+            .with::<crate::ops::TeamCredentialGet>()
             .with::<crate::ops::TeamList>()
             .with::<crate::ops::TeamUpdate>()
             .with::<crate::ops::TeamMove>()

@@ -227,6 +227,12 @@ impl World {
         .await
     }
 
+    /// What the team's next run would pay with.
+    async fn credential_of(&self, team: &str) -> Value {
+        self.call(&self.admin(), "team.credential", json!({ "team_id": team }))
+            .await
+    }
+
     /// The organization's Codex key.
     async fn api_key(&self) -> Value {
         self.call(
@@ -1463,5 +1469,157 @@ async fn an_oh_my_pi_team_of_another_provider_than_the_chosen_login_waits_or_tak
         Some(server.id),
         "a person chose the xai-oauth login"
     );
+    w.test.drop().await;
+}
+
+/// US-13.5, architecture section 10.4: the team's credential read answers with the decision the
+/// team's next run would meet, in each of its states, and never with a secret. A login at its
+/// limit stays the credential named even when a key is present, because the run waits for that
+/// login and the key never takes over from it.
+#[tokio::test]
+async fn us_13_5_the_team_credential_read_names_what_the_next_run_would_pay_with() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let alone = w.team(json!({})).await;
+    let empty = w.credential_of(&alone).await;
+    assert_eq!(empty["credential"], Value::Null);
+    assert_eq!(empty["blocked"], "no_worker");
+    assert_eq!(empty["harness"], "codex");
+    assert_eq!(empty["worker_id"], Value::Null);
+
+    let signed_in = w.worker("signed-in", None).await;
+    let keyed = w.worker("keyed", None).await;
+    let bare = w.worker("bare", None).await;
+    for worker in [&signed_in, &keyed, &bare] {
+        w.offer(worker, &["0.9.0"], Some(4)).await;
+    }
+    let team = w
+        .team(json!({ "name": "Signed in", "target_worker_id": signed_in.id }))
+        .await;
+    let on_keyed = w
+        .team(json!({ "name": "Keyed", "target_worker_id": keyed.id }))
+        .await;
+    let on_bare = w
+        .team(json!({ "name": "Bare", "target_worker_id": bare.id }))
+        .await;
+
+    let login = w.login(&w.admin(), &signed_in).await;
+    let missing = w.credential_of(&on_keyed).await;
+    assert_eq!(missing["blocked"], "account_missing");
+    assert_eq!(missing["credential"], Value::Null);
+    assert_eq!(
+        missing["worker_id"],
+        Value::Null,
+        "a run with no credential is blocked before a worker is chosen"
+    );
+
+    w.signed_in(&signed_in, &[&login]).await;
+    let usable = w.credential_of(&team).await;
+    assert_eq!(usable["blocked"], Value::Null);
+    assert_eq!(usable["limited_until"], Value::Null);
+    assert_eq!(usable["worker_id"], signed_in.id.to_string());
+    assert_eq!(usable["credential"]["kind"], "login");
+    assert_eq!(usable["credential"]["account_id"], login["id"]);
+    assert_eq!(usable["credential"]["provider"], login["provider"]);
+    assert_eq!(usable["credential"]["key_id"], Value::Null);
+
+    let key = w.api_key().await;
+    let by_key = w.credential_of(&on_keyed).await;
+    assert_eq!(by_key["blocked"], Value::Null);
+    assert_eq!(by_key["credential"]["kind"], "organization_key");
+    assert_eq!(by_key["credential"]["key_id"], key["id"]);
+    assert_eq!(by_key["credential"]["account_id"], Value::Null);
+    let on_the_bare_worker = w.credential_of(&on_bare).await;
+    assert_eq!(
+        on_the_bare_worker["credential"]["kind"], "organization_key",
+        "the key is the organization's, so every worker of the harness pays with it"
+    );
+
+    let until = w.limit(&login, time::Duration::seconds(600)).await;
+    let limited = w.credential_of(&team).await;
+    assert_eq!(limited["blocked"], "account_limited");
+    assert_eq!(limited["worker_id"], signed_in.id.to_string());
+    assert_eq!(
+        limited["credential"]["kind"], "login",
+        "the key never takes over from a limited login on the same worker"
+    );
+    assert_eq!(limited["credential"]["account_id"], login["id"]);
+    assert_eq!(at(&limited["limited_until"]), until);
+    assert_eq!(
+        w.credential_of(&on_keyed).await["credential"]["kind"],
+        "organization_key"
+    );
+    w.test.drop().await;
+}
+
+/// US-13.5 with D67: a worker that runs attempts in containers cannot serve an oh-my-pi login,
+/// so without a key the team's read says the credential is missing for that reason and names
+/// nothing as usable.
+#[tokio::test]
+async fn us_13_5_a_login_that_cannot_serve_a_container_run_is_not_the_credential() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let server = w.worker("server", None).await;
+    w.offer_harness(&server, Harness::OhMyPi, &["19.2.1"], Some(8))
+        .await;
+    w.sql(
+        "UPDATE worker SET features = '{workspace.shared.v1,runtime.container.v1}' WHERE id = $1",
+        server.id.uuid(),
+    )
+    .await;
+    let login = w
+        .call(
+            &w.admin(),
+            "worker_login.acknowledge",
+            json!({ "worker_id": server.id, "harness": "oh_my_pi", "provider": "openai",
+                "notice_version": 1, "confirmation": "openai" }),
+        )
+        .await;
+    w.signed_in(&server, &[&login]).await;
+    let team = w
+        .team(json!({ "name": "Container", "harness": "oh_my_pi" }))
+        .await;
+
+    let unsupported = w.credential_of(&team).await;
+    assert_eq!(unsupported["blocked"], "container_login_unsupported");
+    assert_eq!(unsupported["credential"], Value::Null);
+
+    let key = w
+        .call(
+            &w.admin(),
+            "organization_key.set",
+            json!({ "harness": "oh_my_pi", "provider": "openai", "api_key": FAKE_KEY }),
+        )
+        .await;
+    let by_key = w.credential_of(&team).await;
+    assert_eq!(by_key["blocked"], Value::Null);
+    assert_eq!(by_key["credential"]["kind"], "organization_key");
+    assert_eq!(by_key["credential"]["key_id"], key["id"]);
+    w.test.drop().await;
+}
+
+/// Every new operation gets its cross-tenant test: another organization reads no team it does
+/// not own, and cannot tell it apart from a team that does not exist.
+#[tokio::test]
+async fn team_credential_reads_only_the_callers_own_teams() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let other = w.test.organization("other", "OTH").await;
+    let refused = w
+        .test
+        .platform
+        .call(
+            other.principal.clone(),
+            Via::Api,
+            "team.credential",
+            json!({ "team_id": team }),
+        )
+        .await
+        .expect_err("another organization's team is not readable");
+    assert_eq!(refused.code, gremlet_core::ErrorCode::NotFound);
     w.test.drop().await;
 }

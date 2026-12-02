@@ -29,6 +29,7 @@ mod secret;
 mod staffing;
 mod structure;
 mod team;
+mod team_credential;
 mod template;
 mod toolset;
 mod transcript;
@@ -127,6 +128,7 @@ pub use staffing::{
 pub(crate) use structure::{sees_every_private, sight_of};
 pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
+pub use team_credential::TeamCredentialGet;
 pub use template::{
     TemplateArchive, TemplateCreate, TemplateExport, TemplateGet, TemplateImportApply,
     TemplateImportPreview, TemplateInstantiate, TemplateInstantiatePreview, TemplateList,

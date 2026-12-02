@@ -2884,6 +2884,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/teams/{team_id}/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the credential a team's next run would use
+         * @description Returns the credential the team's next run would use on the worker it would land on, and whether that credential is at its limit: a worker's own login or the organization's key for the team's harness, by kind, provider, and id, never the secret itself. Null, with the cause the run would wait with, when no credential would serve it or no worker would take it. A login at its limit stays the credential named, with the run blocked on it and limited_until the time the platform expects it to free up, which is the platform's own estimate of the reset rather than a promise. The decision is the scheduler's own, so the answer is the one the run would meet.
+         */
+        get: operations["team_credential"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/teams/{team_id}/dismiss": {
         parameters: {
             query?: never;
@@ -4788,6 +4808,8 @@ export interface components {
         };
         /** @description What a piece of context is (section 20.1). */
         ContextKind: "rule" | "memory";
+        /** @description How a run pays for what it uses. */
+        CredentialKind: "login" | "organization_key";
         /** @description Something submitted on an issue for review. */
         Deliverable: {
             /** @description For a branch: its name. */
@@ -9745,6 +9767,48 @@ export interface components {
             target_worker_id?: components["schemas"]["WorkerId"] | null;
             /** @description Who can see the team. Defaults to organization. */
             visibility?: components["schemas"]["Visibility"] | null;
+        };
+        /** @description The credential a team's next run would use, and what it may not do. */
+        TeamCredential: {
+            /**
+             * @description Why no credential would serve the run, or why the one that would is at its limit: the
+             *     reason the run would wait with. Null when the run would start.
+             */
+            blocked?: components["schemas"]["RunBlockedReason"] | null;
+            /**
+             * @description The credential the attempt would use. Null when nothing would serve it, with the cause
+             *     in [`TeamCredential::blocked`].
+             */
+            credential?: components["schemas"]["TeamCredentialUse"] | null;
+            /** @description The harness every agent of the team runs on. */
+            harness: components["schemas"]["Harness"];
+            /**
+             * Format: date-time
+             * @description When the credential's limit lifts, when it is at its limit now. Null otherwise.
+             */
+            limited_until?: string | null;
+            /** @description The team. */
+            team_id: components["schemas"]["TeamId"];
+            /** @description The worker the run would land on. Null when no worker would take it. */
+            worker_id?: components["schemas"]["WorkerId"] | null;
+            /** @description The worker's name, when it has one. */
+            worker_name?: string | null;
+        };
+        /** @description The team whose next run to read. */
+        TeamCredentialInput: {
+            /** @description The team's identifier. */
+            team_id: components["schemas"]["TeamId"];
+        };
+        /** @description The credential a run would use: which one, never its secret. */
+        TeamCredentialUse: {
+            /** @description The worker's account, for a login. */
+            account_id?: components["schemas"]["AccountId"] | null;
+            /** @description The organization's key, for a key. */
+            key_id?: components["schemas"]["OrganizationKeyId"] | null;
+            /** @description A worker's own login, or the organization's key. */
+            kind: components["schemas"]["CredentialKind"];
+            /** @description The provider it pays. */
+            provider: string;
         };
         /** @description The team to dismiss. */
         TeamDismissInput: {
@@ -17264,6 +17328,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Team"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    team_credential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The team's identifier. */
+                team_id: components["schemas"]["TeamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Read the credential a team's next run would use */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamCredential"];
                 };
             };
             default: components["responses"]["Problem"];
