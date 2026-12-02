@@ -908,6 +908,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             reason: "paused",
             note: None,
             set_by_member_id: Some(org.member_id),
+            set_by_team_id: None,
         })
         .await
         .expect("hold");

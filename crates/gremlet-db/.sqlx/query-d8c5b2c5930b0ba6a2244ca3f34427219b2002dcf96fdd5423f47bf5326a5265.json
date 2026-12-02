@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE scope_type = 'budget' AND released_at IS NULL\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at, set_by_team_id, released_by_team_id\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'issue' AND scope_id = $1)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1))\n                OR id IN (\n                    SELECT r.hold_id FROM relocation_issue ri\n                    JOIN relocation r ON r.id = ri.relocation_id\n                    WHERE ri.issue_id = $1 AND ri.live AND r.hold_id IS NOT NULL))\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -101,10 +101,34 @@
             "name": "released_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "set_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "set_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "released_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_by_team_id"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       false,
@@ -115,8 +139,10 @@
       true,
       false,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "05c22238073bc46d8ed851859ef4ef762a7dbccbf4529ca4051f0da6799ad90e"
+  "hash": "d8c5b2c5930b0ba6a2244ca3f34427219b2002dcf96fdd5423f47bf5326a5265"
 }

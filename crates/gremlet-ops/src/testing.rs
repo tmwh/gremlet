@@ -664,6 +664,7 @@ impl TestPlatform {
                 reason: "paused",
                 note: None,
                 set_by_member_id: Some(member_id.uuid()),
+                set_by_team_id: None,
             })
             .await
             .expect("a hold is stored");

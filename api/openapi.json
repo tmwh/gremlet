@@ -6853,7 +6853,7 @@
         ]
       },
       "Hold": {
-        "description": "A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person\nreleases the hold.",
+        "description": "A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it\n(US-18.5), or by the platform. A held scope starts no runs until the hold is released.",
         "properties": {
           "created_at": {
             "description": "When it was placed.",
@@ -6892,7 +6892,18 @@
                 "type": "null"
               }
             ],
-            "description": "Who released it."
+            "description": "The person who released it."
+          },
+          "released_by_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The managing team that released it."
           },
           "scope_id": {
             "description": "The organization, project, team, or issue it covers.",
@@ -6911,7 +6922,18 @@
                 "type": "null"
               }
             ],
-            "description": "Who placed it. Null when the platform did."
+            "description": "The person who placed it. Null when a team or the platform did."
+          },
+          "set_by_team_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeamId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The managing team that placed it. Null when a person or the platform did."
           }
         },
         "required": [
@@ -23019,7 +23041,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until a person releases it with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it.",
+        "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until it is released with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it. A managing team pauses an issue or a team below it, never itself or a team above it.",
         "operationId": "hold_place",
         "parameters": [
           {
@@ -23073,7 +23095,7 @@
     },
     "/v1/holds/{hold_id}/release": {
       "post": {
-        "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
+        "description": "Releases a hold, whatever placed it: a person's stop or pause, a managing team's pause, a budget, or the no-progress guard. A team releases only a pause it placed itself, on an issue or a team still below it. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
         "operationId": "hold_release",
         "parameters": [
           {

@@ -564,7 +564,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold
             WHERE scope_type = 'budget' AND scope_id = $1 AND released_at IS NULL
             ORDER BY created_at
@@ -582,7 +582,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold
             WHERE scope_type = 'budget' AND released_at IS NULL
             ORDER BY created_at, id

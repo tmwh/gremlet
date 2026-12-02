@@ -1664,6 +1664,162 @@ async fn us_18_5_a_managing_team_asks_a_person_to_change_a_child_s_grants() {
     w.test.drop().await;
 }
 
+/// US-18.5: the managing team pauses and resumes the issues and teams below it through its own
+/// toolset, and a pause stops what it covers. It cannot pause itself, a team above or beside it,
+/// one of its own issues, a project or the organization. It releases only a pause it placed,
+/// never a person's, and a person may release the team's.
+#[tokio::test]
+async fn us_18_5_a_managing_team_pauses_and_resumes_only_below_itself() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let board = id(&w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Board", "harness": "codex",
+                "lead": { "name": "Oak" } }),
+        )
+        .await);
+    let run = w.run("Reorganize", &w.management).await;
+    let child_issue = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Draw the icons", "project_id": w.project,
+                "assignee_team_id": w.development }),
+        )
+        .await;
+
+    let child: IssueId = child_issue["id"].as_str().unwrap().parse().unwrap();
+    w.orchestrate().await;
+    assert_eq!(w.runs(&child).await[0]["state"], "starting");
+    let tries = [
+        json!({ "team_id": w.management }),
+        json!({ "team_id": board }),
+        json!({ "issue": run.issue }),
+        json!({ "project_id": w.project }),
+        json!({ "organization": true }),
+    ];
+    for (n, input) in tries.iter().enumerate() {
+        let (code, message) = refused(
+            w.tool(&run, &format!("p-{n}"), "hold_place", input.clone())
+                .await,
+        );
+        assert_eq!(code, ErrorCode::Forbidden, "{input}: {message}");
+        assert!(
+            message.contains("only issues and teams below it"),
+            "{message}"
+        );
+    }
+    for team in [&w.management, &board] {
+        let listed = w
+            .ok(
+                "hold.list",
+                json!({ "team_id": team, "include_released": true }),
+            )
+            .await;
+        assert_eq!(listed["items"], json!([]), "{listed}");
+    }
+
+    let paused = w
+        .tool(
+            &run,
+            "p-team",
+            "hold_place",
+            json!({ "team_id": w.development, "note": "Hold while we reorganize" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(paused["reason"], "paused", "{paused}");
+    assert_eq!(paused["set_by_team_id"], json!(w.management));
+    assert!(paused["set_by_member_id"].is_null(), "{paused}");
+    let issue_pause = w
+        .tool(
+            &run,
+            "p-issue",
+            "hold_place",
+            json!({ "issue": child_issue["id"] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(issue_pause["scope_id"], child_issue["id"]);
+    let stopped = w.runs(&child).await;
+    assert_eq!(stopped.len(), 1);
+    assert_eq!(
+        stopped[0]["stop_reason"], "held",
+        "the pause stops the child's run: {stopped:?}"
+    );
+    assert_eq!(stopped[0]["state"], "ending");
+    w.end(&Run {
+        issue: child,
+        run: stopped[0]["id"].as_str().unwrap().parse().unwrap(),
+        member: run.member,
+    })
+    .await;
+    w.orchestrate().await;
+    assert_eq!(
+        w.runs(&child).await.len(),
+        1,
+        "nothing starts while it is paused"
+    );
+
+    let person = w
+        .ok(
+            "hold.place",
+            json!({ "team_id": w.development, "note": "Mine" }),
+        )
+        .await;
+    let (code, message) = refused(
+        w.tool(
+            &run,
+            "r-person",
+            "hold_release",
+            json!({ "hold_id": person["id"] }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden, "{message}");
+    assert!(message.contains("only a pause it placed"), "{message}");
+
+    let released = w
+        .tool(
+            &run,
+            "r-team",
+            "hold_release",
+            json!({ "hold_id": paused["id"] }),
+        )
+        .await
+        .unwrap();
+    assert!(released["released_at"].is_string(), "{released}");
+    assert_eq!(released["released_by_team_id"], json!(w.management));
+    assert!(released["released_by_member_id"].is_null(), "{released}");
+
+    let by_person = w
+        .ok("hold.release", json!({ "hold_id": issue_pause["id"] }))
+        .await;
+    assert_eq!(
+        by_person["released_by_member_id"],
+        json!(w.org.principal.member_id()),
+        "a person releases a team's pause"
+    );
+    assert!(by_person["released_by_team_id"].is_null());
+    w.orchestrate().await;
+    assert_eq!(
+        w.runs(&child).await.len(),
+        1,
+        "the person's own pause still holds the team"
+    );
+    w.ok("hold.release", json!({ "hold_id": person["id"] }))
+        .await;
+    w.orchestrate().await;
+    let resumed = w.runs(&child).await;
+    assert_eq!(resumed.len(), 2, "{resumed:?}");
+    assert_eq!(
+        resumed[0]["state"], "starting",
+        "the issue resumes: {resumed:?}"
+    );
+    w.test.drop().await;
+}
+
 /// US-17.4, platform side: by default every gate is on, and a team's work inside its issues
 /// (issues, comments, waits) never asks; a person's own calls are never gated. Gates are
 /// policy rows: the most specific setting wins.

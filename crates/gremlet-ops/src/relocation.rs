@@ -1108,6 +1108,7 @@ async fn begin_cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
             reason: HoldReason::Moving.as_str(),
             note: Some("Moving to another worker."),
             set_by_member_id: Some(row.requested_by_member_id),
+            set_by_team_id: None,
         })
         .await
         .map_err(internal)?;
@@ -1384,7 +1385,10 @@ async fn release(
 ) -> Result<()> {
     let tenant = &mut work.tenant;
     if let Some(hold) = row.hold_id {
-        tenant.release_hold(hold, None).await.map_err(internal)?;
+        tenant
+            .release_hold(hold, None, None)
+            .await
+            .map_err(internal)?;
     }
     for ri in issues.iter().filter(|ri| ri.run_id.is_some()) {
         add_trigger(

@@ -927,7 +927,7 @@ export interface paths {
         put?: never;
         /**
          * Pause an issue, a team, a project, or the organization
-         * @description Places a hold: the held issue, team, project, or the whole organization starts no runs until a person releases it with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it.
+         * @description Places a hold: the held issue, team, project, or the whole organization starts no runs until it is released with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it. A managing team pauses an issue or a team below it, never itself or a team above it.
          */
         post: operations["hold_place"];
         delete?: never;
@@ -947,7 +947,7 @@ export interface paths {
         put?: never;
         /**
          * Release a hold
-         * @description Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.
+         * @description Releases a hold, whatever placed it: a person's stop or pause, a managing team's pause, a budget, or the no-progress guard. A team releases only a pause it placed itself, on an issue or a team still below it. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.
          */
         post: operations["hold_release"];
         delete?: never;
@@ -5793,8 +5793,8 @@ export interface components {
         /** @description Where a hiring policy applies (ORG-13). */
         HiringScope: ("organization" | "project") | "team";
         /**
-         * @description A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person
-         *     releases the hold.
+         * @description A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it
+         *     (US-18.5), or by the platform. A held scope starts no runs until the hold is released.
          */
         Hold: {
             /**
@@ -5813,14 +5813,18 @@ export interface components {
              * @description When it was released. Null while it holds.
              */
             released_at?: string | null;
-            /** @description Who released it. */
+            /** @description The person who released it. */
             released_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The managing team that released it. */
+            released_by_team_id?: components["schemas"]["TeamId"] | null;
             /** @description The organization, project, team, or issue it covers. */
             scope_id: string;
             /** @description What the hold covers. */
             scope_type: components["schemas"]["HoldScope"];
-            /** @description Who placed it. Null when the platform did. */
+            /** @description The person who placed it. Null when a team or the platform did. */
             set_by_member_id?: components["schemas"]["MemberId"] | null;
+            /** @description The managing team that placed it. Null when a person or the platform did. */
+            set_by_team_id?: components["schemas"]["TeamId"] | null;
         };
         /**
          * @description A hold's identifier.

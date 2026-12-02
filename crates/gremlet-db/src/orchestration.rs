@@ -97,6 +97,8 @@ pub struct HoldRow {
     pub created_at: OffsetDateTime,
     pub released_by_member_id: Option<Uuid>,
     pub released_at: Option<OffsetDateTime>,
+    pub set_by_team_id: Option<Uuid>,
+    pub released_by_team_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -107,6 +109,7 @@ pub struct NewHold<'a> {
     pub reason: &'a str,
     pub note: Option<&'a str>,
     pub set_by_member_id: Option<Uuid>,
+    pub set_by_team_id: Option<Uuid>,
 }
 
 /// One issue in a team's queue: assigned to the team, with pending triggers, not held, and not
@@ -244,7 +247,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold
             WHERE released_at IS NULL
               AND ((scope_type = 'team' AND scope_id = $1)
@@ -926,10 +929,11 @@ impl Tenant {
         sqlx::query_as!(
             HoldRow,
             r#"
-            INSERT INTO hold (id, org_id, scope_type, scope_id, reason, note, set_by_member_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO hold (id, org_id, scope_type, scope_id, reason, note, set_by_member_id,
+                set_by_team_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             "#,
             new.id,
             org_id,
@@ -938,6 +942,7 @@ impl Tenant {
             new.reason,
             new.note,
             new.set_by_member_id,
+            new.set_by_team_id,
         )
         .fetch_one(self.conn())
         .await
@@ -948,7 +953,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold WHERE id = $1
             "#,
             id,
@@ -963,17 +968,20 @@ impl Tenant {
         &mut self,
         id: Uuid,
         member_id: Option<Uuid>,
+        team_id: Option<Uuid>,
     ) -> Result<Option<HoldRow>, Error> {
         sqlx::query_as!(
             HoldRow,
             r#"
-            UPDATE hold SET released_at = clock_timestamp(), released_by_member_id = $2
+            UPDATE hold SET released_at = clock_timestamp(), released_by_member_id = $2,
+                released_by_team_id = $3
             WHERE id = $1 AND released_at IS NULL
             RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             "#,
             id,
             member_id,
+            team_id,
         )
         .fetch_optional(self.conn())
         .await
@@ -991,7 +999,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold
             WHERE ($1::text IS NULL OR (scope_type = $1 AND scope_id = $2))
               AND ($3 OR released_at IS NULL)

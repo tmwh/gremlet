@@ -638,6 +638,7 @@ pub(crate) async fn settle_progress(
             reason: HoldReason::NoProgress.as_str(),
             note: Some(&format!("{threshold} runs in a row changed nothing.")),
             set_by_member_id: None,
+            set_by_team_id: None,
         })
         .await
         .map_err(internal)?;

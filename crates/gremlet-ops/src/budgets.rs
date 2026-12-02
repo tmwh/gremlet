@@ -277,6 +277,7 @@ async fn hold(
             reason: HoldReason::Budget.as_str(),
             note: Some("the budget is used up"),
             set_by_member_id: None,
+            set_by_team_id: None,
         })
         .await
         .map_err(internal)?;
@@ -304,7 +305,7 @@ pub(crate) async fn release(
     member: Option<Uuid>,
 ) -> Result<()> {
     let Some(row) = tenant
-        .release_hold(hold.id, member)
+        .release_hold(hold.id, member, None)
         .await
         .map_err(internal)?
     else {

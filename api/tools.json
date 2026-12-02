@@ -3068,7 +3068,7 @@
       "summary": "List holds"
     },
     {
-      "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until a person releases it with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it.",
+      "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until it is released with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it. A managing team pauses an issue or a team below it, never itself or a team above it.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "What to hold. Name exactly one scope.",
@@ -3126,7 +3126,7 @@
       "summary": "Pause an issue, a team, a project, or the organization"
     },
     {
-      "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
+      "description": "Releases a hold, whatever placed it: a person's stop or pause, a managing team's pause, a budget, or the no-progress guard. A team releases only a pause it placed itself, on an issue or a team still below it. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The hold to release.",
@@ -24578,7 +24578,7 @@
           "items": {
             "description": "The holds.",
             "items": {
-              "description": "A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person\nreleases the hold.",
+              "description": "A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it\n(US-18.5), or by the platform. A held scope starts no runs until the hold is released.",
               "properties": {
                 "created_at": {
                   "description": "When it was placed.",
@@ -24639,11 +24639,22 @@
                   ]
                 },
                 "released_by_member_id": {
-                  "description": "Who released it.",
+                  "description": "The person who released it.",
                   "examples": [
                     "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
                   "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "released_by_team_id": {
+                  "description": "The managing team that released it.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
                   "type": [
                     "string",
                     "null"
@@ -24684,11 +24695,22 @@
                   ]
                 },
                 "set_by_member_id": {
-                  "description": "Who placed it. Null when the platform did.",
+                  "description": "The person who placed it. Null when a team or the platform did.",
                   "examples": [
                     "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
                   "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "set_by_team_id": {
+                  "description": "The managing team that placed it. Null when a person or the platform did.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
                   "type": [
                     "string",
                     "null"
@@ -24720,6 +24742,7 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
+          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "hold.place"
@@ -24730,7 +24753,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until a person releases it with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it.",
+      "description": "Places a hold: the held issue, team, project, or the whole organization starts no runs until it is released with hold.release. Runs it covers that are active are stopped, and their issues resume when the hold is released. Holding the organization is the global stop; only owners and admins place it. A managing team pauses an issue or a team below it, never itself or a team above it.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "What to hold. Name exactly one scope.",
@@ -24783,7 +24806,7 @@
       },
       "name": "hold_place",
       "outputSchema": {
-        "description": "A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person\nreleases the hold.",
+        "description": "A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it\n(US-18.5), or by the platform. A held scope starts no runs until the hold is released.",
         "properties": {
           "created_at": {
             "description": "When it was placed.",
@@ -24844,11 +24867,22 @@
             ]
           },
           "released_by_member_id": {
-            "description": "Who released it.",
+            "description": "The person who released it.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_by_team_id": {
+            "description": "The managing team that released it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
               "null"
@@ -24889,11 +24923,22 @@
             ]
           },
           "set_by_member_id": {
-            "description": "Who placed it. Null when the platform did.",
+            "description": "The person who placed it. Null when a team or the platform did.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set_by_team_id": {
+            "description": "The managing team that placed it. Null when a person or the platform did.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
               "null"
@@ -24917,6 +24962,7 @@
         "gremlet/exposure": [
           "api",
           "mcp_remote",
+          "mcp_injected",
           "cli"
         ],
         "gremlet/operation": "hold.release"
@@ -24927,7 +24973,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Releases a hold, whatever placed it: a person's stop or pause, a budget, or the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
+      "description": "Releases a hold, whatever placed it: a person's stop or pause, a managing team's pause, a budget, or the no-progress guard. A team releases only a pause it placed itself, on an issue or a team still below it. Issues whose runs the hold stopped, and a held issue itself, get a resume trigger and rejoin their team's queue. Releasing the organization's hold takes an owner or an admin. Releasing a no-progress hold starts the count again; no_progress_runs gives the issue a higher count than the guard's before it is held again.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The hold to release.",
@@ -24958,7 +25004,7 @@
       },
       "name": "hold_release",
       "outputSchema": {
-        "description": "A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person\nreleases the hold.",
+        "description": "A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it\n(US-18.5), or by the platform. A held scope starts no runs until the hold is released.",
         "properties": {
           "created_at": {
             "description": "When it was placed.",
@@ -25019,11 +25065,22 @@
             ]
           },
           "released_by_member_id": {
-            "description": "Who released it.",
+            "description": "The person who released it.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "released_by_team_id": {
+            "description": "The managing team that released it.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
               "null"
@@ -25064,11 +25121,22 @@
             ]
           },
           "set_by_member_id": {
-            "description": "Who placed it. Null when the platform did.",
+            "description": "The person who placed it. Null when a team or the platform did.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^mem_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "set_by_team_id": {
+            "description": "The managing team that placed it. Null when a person or the platform did.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
             "type": [
               "string",
               "null"
@@ -44561,11 +44629,22 @@
                 ]
               },
               "released_by_member_id": {
-                "description": "Who released it.",
+                "description": "The person who released it.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "released_by_team_id": {
+                "description": "The managing team that released it.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -44606,11 +44685,22 @@
                 ]
               },
               "set_by_member_id": {
-                "description": "Who placed it. Null when the platform did.",
+                "description": "The person who placed it. Null when a team or the platform did.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "set_by_team_id": {
+                "description": "The managing team that placed it. Null when a person or the platform did.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -46425,11 +46515,22 @@
                 ]
               },
               "released_by_member_id": {
-                "description": "Who released it.",
+                "description": "The person who released it.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "released_by_team_id": {
+                "description": "The managing team that released it.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -46470,11 +46571,22 @@
                 ]
               },
               "set_by_member_id": {
-                "description": "Who placed it. Null when the platform did.",
+                "description": "The person who placed it. Null when a team or the platform did.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
                 "pattern": "^mem_[0-9a-f]{32}$",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "set_by_team_id": {
+                "description": "The managing team that placed it. Null when a person or the platform did.",
+                "examples": [
+                  "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                ],
+                "pattern": "^team_[0-9a-f]{32}$",
                 "type": [
                   "string",
                   "null"
@@ -50248,7 +50360,7 @@
           "holds": {
             "description": "The holds that stop the team: on it, its project, or the organization.",
             "items": {
-              "description": "A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person\nreleases the hold.",
+              "description": "A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it\n(US-18.5), or by the platform. A held scope starts no runs until the hold is released.",
               "properties": {
                 "created_at": {
                   "description": "When it was placed.",
@@ -50309,11 +50421,22 @@
                   ]
                 },
                 "released_by_member_id": {
-                  "description": "Who released it.",
+                  "description": "The person who released it.",
                   "examples": [
                     "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
                   "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "released_by_team_id": {
+                  "description": "The managing team that released it.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
                   "type": [
                     "string",
                     "null"
@@ -50354,11 +50477,22 @@
                   ]
                 },
                 "set_by_member_id": {
-                  "description": "Who placed it. Null when the platform did.",
+                  "description": "The person who placed it. Null when a team or the platform did.",
                   "examples": [
                     "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
                   "pattern": "^mem_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "set_by_team_id": {
+                  "description": "The managing team that placed it. Null when a person or the platform did.",
+                  "examples": [
+                    "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^team_[0-9a-f]{32}$",
                   "type": [
                     "string",
                     "null"

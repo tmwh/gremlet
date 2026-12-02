@@ -1067,7 +1067,6 @@ async fn the_assignment_carries_the_tools_of_the_teams_groups() {
         "team_create",
         "secret_set",
         "run_stop",
-        "hold_place",
         "comment_update",
         "account_create",
     ] {

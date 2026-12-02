@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'issue' AND scope_id = $1)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1))\n                OR id IN (\n                    SELECT r.hold_id FROM relocation_issue ri\n                    JOIN relocation r ON r.id = ri.relocation_id\n                    WHERE ri.issue_id = $1 AND ri.live AND r.hold_id IS NOT NULL))\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at, set_by_team_id, released_by_team_id\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'team' AND scope_id = $1)\n                OR (scope_type = 'project' AND scope_id = $2)\n                OR (scope_type = 'organization' AND scope_id = $3)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id\n                      AND ((b.scope_type = 'team' AND b.scope_id = $1)\n                        OR (b.scope_type = 'project' AND b.scope_id = $2)\n                        OR (b.scope_type = 'subtree'\n                            AND b.scope_id IN (SELECT l.id FROM team_lineage($1) l))\n                        OR b.scope_type = 'organization'))))\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -101,10 +101,34 @@
             "name": "released_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "set_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "set_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "released_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_by_team_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
+        "Uuid",
         "Uuid"
       ]
     },
@@ -117,8 +141,10 @@
       true,
       false,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "2a61f8c5ee2bfce6404a9c349f5024af02a9aaf20d3c1e9fb0d8573a2ba21f6a"
+  "hash": "d55ff8f76e6a496823f9b395a1f21358aba6cf770c4c301a77cf90de49bbd90f"
 }
