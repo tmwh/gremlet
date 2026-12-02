@@ -29,7 +29,16 @@
     "waitsFor": [],
     "rustTests": ["gremlet-ops::identity us_03_2_admins_change_roles_and_members_do_not"]
   },
-  { "id": "US-03.3", "tag": "stub", "waitsFor": ["WP-31"] },
+  {
+    "id": "US-03.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::identity us_03_3_private_projects_and_teams_are_invisible_to_members_outside_them",
+      "gremlet-ops::toolset a_team_reads_its_own_private_project_and_its_managing_chains_and_no_other",
+      "gremlet-api::access a_grant_opens_the_private_project_it_names_and_nothing_else"
+    ]
+  },
   {
     "id": "US-03.4",
     "tag": "stub",
