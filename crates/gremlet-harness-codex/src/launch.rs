@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use gremlet_harness::{
     AccountHome, Credential, Error, NativeFiles, ProcessSpec, Result, RosterAgent, RunCx,
+    described_with_disciplines, instructed_with_disciplines,
 };
 use serde_json::{Map, Value, json};
 
@@ -70,12 +71,15 @@ fn toml_string(s: &str) -> String {
 
 /// A roster agent as a Codex role file. A tool allow-list can switch off only the shell and web
 /// search for one role; everything else is session-wide (D39).
-pub(crate) fn role_file(agent: &RosterAgent) -> String {
+pub(crate) fn role_file(agent: &RosterAgent, disciplines: &[String]) -> String {
     let mut toml = format!(
         "name = {}\ndescription = {}\ndeveloper_instructions = {}\n",
         toml_string(&agent.handle),
-        toml_string(&agent.description),
-        toml_string(&agent.instructions),
+        toml_string(&described_with_disciplines(&agent.description, disciplines)),
+        toml_string(&instructed_with_disciplines(
+            &agent.instructions,
+            disciplines
+        )),
     );
     if let Some(model) = &agent.model {
         toml.push_str(&format!("model = {}\n", toml_string(model)));
@@ -111,9 +115,11 @@ pub(crate) fn thread_params(cx: &RunCx) -> Result<Value> {
     let mut agents = Map::new();
     for agent in &cx.team.roster {
         let path = dir.join(format!("{}.toml", agent.handle));
-        std::fs::write(&path, role_file(agent)).map_err(|source| Error::Io {
-            context: format!("write {}", path.display()),
-            source,
+        std::fs::write(&path, role_file(agent, &cx.team.disciplines)).map_err(|source| {
+            Error::Io {
+                context: format!("write {}", path.display()),
+                source,
+            }
         })?;
         agents.insert(
             agent.handle.clone(),
@@ -192,6 +198,7 @@ mod tests {
                     effort: None,
                 },
                 roster: Vec::new(),
+                disciplines: Vec::new(),
             },
             mcp_servers: Vec::new(),
             context: ContextSpec {
@@ -268,14 +275,24 @@ mod tests {
             tools: Some(vec!["shell".into()]),
         };
         assert_eq!(
-            role_file(&agent),
+            role_file(&agent, &[]),
             "name = \"g-scout\"\ndescription = \"Scouts.\"\ndeveloper_instructions = \"Say SCOUT.\"\nmodel = \"gpt-6-luna\"\nmodel_reasoning_effort = \"low\"\nweb_search = \"disabled\"\n"
         );
         let no_tools = RosterAgent {
             tools: Some(Vec::new()),
-            ..agent
+            ..agent.clone()
         };
-        assert!(role_file(&no_tools).ends_with("\n[features]\nshell_tool = false\n"));
+        assert!(role_file(&no_tools, &[]).ends_with("\n[features]\nshell_tool = false\n"));
+        let disciplines = vec!["engineering".to_owned(), "platform".to_owned()];
+        let filed = role_file(&agent, &disciplines);
+        assert!(
+            filed.contains("description = \"Scouts. Disciplines: engineering, platform.\""),
+            "{filed}"
+        );
+        assert!(
+            filed.contains("developer_instructions = \"Disciplines: engineering, platform."),
+            "{filed}"
+        );
     }
 
     #[test]

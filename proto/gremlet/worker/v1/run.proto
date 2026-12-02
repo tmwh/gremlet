@@ -175,6 +175,9 @@ message TeamSnapshot {
   // conversation when its context reaches about this size (D69). 0 keeps the
   // harness's own.
   uint32 compaction_threshold_tokens = 7;
+  // The team's disciplines. Every agent of the team has them, and each harness writes
+  // them into the agent definition it starts the lead with.
+  repeated string disciplines = 8;
 }
 
 message AgentSpec {

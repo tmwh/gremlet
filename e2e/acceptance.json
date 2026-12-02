@@ -175,7 +175,15 @@
     "waitsFor": [],
     "rustTests": ["gremlet-ops::budgets us_09_5_a_budget_on_the_project_applies_to_both_teams"]
   },
-  { "id": "US-10.1", "tag": "stub", "waitsFor": ["WP-37"] },
+  {
+    "id": "US-10.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-harness-claude-code launch::tests::every_agent_definition_carries_the_team_s_disciplines",
+      "gremlet-harness-codex launch::tests::a_role_file_carries_the_roster_entry_and_the_limits_codex_can_enforce"
+    ]
+  },
   { "id": "US-10.2", "tag": "stub", "waitsFor": ["WP-37"] },
   { "id": "US-10.3", "tag": "real", "waitsFor": [] },
   {

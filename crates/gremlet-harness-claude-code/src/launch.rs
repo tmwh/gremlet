@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use gremlet_harness::confine::confine;
 use gremlet_harness::{
     Credential, Error, IsolationLevel, NativeFiles, ProcessSpec, Result, RunCx, SessionCx,
+    described_with_disciplines, instructed_with_disciplines,
 };
 use serde_json::{Map, Value, json};
 
@@ -120,8 +121,8 @@ pub(crate) fn agents(cx: &RunCx) -> Value {
     let mut agents = Map::new();
     for agent in &cx.team.roster {
         let mut def = json!({
-            "description": agent.description,
-            "prompt": agent.instructions,
+            "description": described_with_disciplines(&agent.description, &cx.team.disciplines),
+            "prompt": instructed_with_disciplines(&agent.instructions, &cx.team.disciplines),
             "background": true,
         });
         if let Some(model) = &agent.model {
@@ -372,6 +373,7 @@ mod tests {
                         tools: None,
                     },
                 ],
+                disciplines: vec!["engineering".to_owned()],
             },
             mcp_servers: vec![McpServer {
                 key: "gremlet".into(),
@@ -513,6 +515,32 @@ mod tests {
         .unwrap();
         assert!(settings.get("hooks").is_none());
         launch.spec
+    }
+
+    #[test]
+    fn every_agent_definition_carries_the_team_s_disciplines() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = agents(&cx(dir.path(), None, ContextSpec::default()));
+        for handle in ["g-scout", "g-scribe"] {
+            assert_eq!(
+                agents[handle]["description"],
+                format!(
+                    "{} Disciplines: engineering.",
+                    if handle == "g-scout" {
+                        "Scout."
+                    } else {
+                        "Scribe."
+                    }
+                ),
+                "{handle}: {agents}"
+            );
+            assert!(
+                agents[handle]["prompt"]
+                    .as_str()
+                    .is_some_and(|prompt| prompt.starts_with("Disciplines: engineering.\n\n")),
+                "{handle}: {agents}"
+            );
+        }
     }
 
     #[test]

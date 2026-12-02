@@ -428,6 +428,7 @@ fn encode(
                         .team
                         .compaction_threshold_tokens
                         .unwrap_or_default(),
+                    disciplines: assign.team.disciplines,
                 }),
                 workspace: Some(v1::WorkspaceSpec {
                     workspace_id: workspace.workspace_id,

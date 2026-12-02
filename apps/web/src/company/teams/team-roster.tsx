@@ -28,6 +28,7 @@ import { accessLabels, accessOptions, accessRank, controlClass, Field, listItems
 import { Gremlin } from "./gremlin";
 
 export function TeamRoster({ team }: { team: Team }) {
+  const { t } = useLingui();
   const roster = useRoster(team.id);
   const [selection, setSelection] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -91,6 +92,11 @@ export function TeamRoster({ team }: { team: Team }) {
                     )}
                     <span className="truncate font-mono text-xs text-muted-foreground">
                       {entry.model || <Trans>Harness default</Trans>}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {team.disciplines.length > 0
+                        ? t`Disciplines, from the team: ${team.disciplines.join(", ")}`
+                        : t`No disciplines: this agent has none because the team has none`}
                     </span>
                   </span>
                 </button>

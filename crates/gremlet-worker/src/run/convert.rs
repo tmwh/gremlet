@@ -194,6 +194,7 @@ pub(crate) fn team(team: &v1::TeamSnapshot, context: Option<&Bundle>) -> TeamSna
                 tools: Some(agent.tools.clone()).filter(|t| !t.is_empty()),
             })
             .collect(),
+        disciplines: team.disciplines.clone(),
     }
 }
 

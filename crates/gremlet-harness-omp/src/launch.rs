@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use gremlet_harness::{
-    AccountHome, Credential, Error, NativeFiles, ProcessSpec, Result, RosterAgent, RunCx, SessionCx,
+    AccountHome, Credential, Error, NativeFiles, ProcessSpec, Result, RosterAgent, RunCx,
+    SessionCx, described_with_disciplines, instructed_with_disciplines,
 };
 use serde_json::{Map, Value, json};
 
@@ -78,11 +79,11 @@ fn yaml(s: &str) -> String {
 
 /// A roster agent as an oh-my-pi agent file: front matter and the instructions as the body. The
 /// tool allow-list limits built-in tools only; MCP tools stay available (G-3).
-pub(crate) fn agent_file(agent: &RosterAgent) -> String {
+pub(crate) fn agent_file(agent: &RosterAgent, disciplines: &[String]) -> String {
     let mut s = format!(
         "---\nname: {}\ndescription: {}\n",
         yaml(&agent.handle),
-        yaml(&agent.description)
+        yaml(&described_with_disciplines(&agent.description, disciplines))
     );
     if let Some(model) = &agent.model {
         s.push_str(&format!("model: {}\n", yaml(model)));
@@ -94,7 +95,10 @@ pub(crate) fn agent_file(agent: &RosterAgent) -> String {
         s.push_str(&format!("tools: {}\n", json!(tools)));
     }
     s.push_str("---\n");
-    s.push_str(&agent.instructions);
+    s.push_str(&instructed_with_disciplines(
+        &agent.instructions,
+        disciplines,
+    ));
     s.push('\n');
     s
 }
@@ -156,7 +160,7 @@ pub(crate) fn launch(program: &Path, cx: &RunCx) -> Result<ProcessSpec> {
     for agent in &cx.team.roster {
         write(
             &ext.join("agents").join(format!("{}.md", agent.handle)),
-            agent_file(agent).as_bytes(),
+            agent_file(agent, &cx.team.disciplines).as_bytes(),
         )?;
     }
     let gate = write(
@@ -309,6 +313,7 @@ pub(crate) mod tests {
                         ..Default::default()
                     },
                 ],
+                disciplines: Vec::new(),
             },
             mcp_servers: vec![McpServer {
                 key: "gremlet".into(),

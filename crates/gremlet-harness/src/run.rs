@@ -29,6 +29,35 @@ pub struct RunCx {
 pub struct TeamSnapshot {
     pub lead: LeadAgent,
     pub roster: Vec<RosterAgent>,
+    /// The team's disciplines, which every agent of the team shares.
+    #[serde(default)]
+    pub disciplines: Vec<String>,
+}
+
+/// The team's disciplines as one clause, which every native agent definition carries: an
+/// agent's disciplines are its team's, so they are written where the harness shows them to the
+/// lead and to the agent itself.
+#[must_use]
+pub fn disciplines_clause(disciplines: &[String]) -> Option<String> {
+    (!disciplines.is_empty()).then(|| format!("Disciplines: {}.", disciplines.join(", ")))
+}
+
+/// `description` with the team's disciplines appended, for a native agent definition.
+#[must_use]
+pub fn described_with_disciplines(description: &str, disciplines: &[String]) -> String {
+    match disciplines_clause(disciplines) {
+        Some(clause) => format!("{description} {clause}"),
+        None => description.to_owned(),
+    }
+}
+
+/// `instructions` with the team's disciplines as their first line.
+#[must_use]
+pub fn instructed_with_disciplines(instructions: &str, disciplines: &[String]) -> String {
+    match disciplines_clause(disciplines) {
+        Some(clause) => format!("{clause}\n\n{instructions}"),
+        None => instructions.to_owned(),
+    }
 }
 
 /// The session's main agent. Its instructions are the compiled always text of section 20.5 and

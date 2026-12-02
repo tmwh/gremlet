@@ -204,6 +204,10 @@ pub struct TeamSnapshot {
     /// The team's compaction threshold in tokens (D69). None: the harness's own.
     #[serde(default)]
     pub compaction_threshold_tokens: Option<u32>,
+    /// The team's disciplines. An agent's disciplines are the team's: they are stamped here
+    /// once, so a roster edit cannot leave an agent with a different set.
+    #[serde(default)]
+    pub disciplines: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1373,6 +1377,7 @@ impl RunService {
                     .collect(),
                 repo_access: team.repo_access.clone(),
                 compaction_threshold_tokens: compaction_threshold_tokens(&team.settings),
+                disciplines: team.disciplines.clone(),
             },
             workspace,
             session: SessionReference {

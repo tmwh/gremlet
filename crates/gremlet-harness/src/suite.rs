@@ -392,6 +392,9 @@ fn first_tool_call(output: &AdapterOutput) -> bool {
     )
 }
 
+/// The discipline the contract suite's team carries, which every agent definition must show.
+const TEAM_DISCIPLINE: &str = "engineering";
+
 struct Fixture<'a> {
     target: &'a dyn Target,
     adapter: Arc<dyn HarnessAdapter>,
@@ -503,6 +506,7 @@ impl<'a> Fixture<'a> {
                 agent("g-scout", SCOUT_TAG, models.small, scout_extra),
                 agent("g-scribe", SCRIBE_TAG, models.large, ""),
             ],
+            disciplines: vec![TEAM_DISCIPLINE.to_owned()],
         }
     }
 
@@ -1858,6 +1862,7 @@ exit 1
                     effort: None,
                 },
                 roster: Vec::new(),
+                disciplines: Vec::new(),
             },
             mcp_servers: Vec::new(),
             context: ContextSpec::default(),

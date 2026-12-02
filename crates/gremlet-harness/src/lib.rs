@@ -47,6 +47,7 @@ pub use event::{
 pub use run::{
     CompactionSpec, ContextRestore, ContextSpec, DeliverMode, Delivery, Input, LeadAgent,
     McpServer, Message, NativeFiles, PathTrigger, RosterAgent, RunCx, TeamSnapshot,
+    described_with_disciplines, disciplines_clause, instructed_with_disciplines,
 };
 pub use runtime::{
     ChildProcess, ExitStatus, IsolationLevel, ProcessSpec, Signal, WorkspaceHandle, WorkspacePaths,
