@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use super::issue::find_row;
 use super::orchestration::visible_team;
-use super::structure::{managers_only, patch};
+use super::structure::{managers_only, patch, sight};
 use super::team::{Team, record_revision};
 use super::worker::MEMBERS_ONLY;
 use crate::budgets;
@@ -1781,18 +1781,15 @@ async fn hire_plan(
     let mut slugs = BTreeSet::new();
     let mut names = BTreeSet::new();
     if let Some(project) = project_id {
+        let filter = TeamFilter {
+            project_id: Some(project.uuid()),
+            parent_team_id: None,
+            include_archived: true,
+            sight: sight(cx),
+        };
         for team in cx
             .tenant()
-            .list_teams(
-                &TeamFilter {
-                    project_id: Some(project.uuid()),
-                    parent_team_id: None,
-                    include_archived: true,
-                    see_private: true,
-                },
-                None,
-                1000,
-            )
+            .list_teams(&filter, None, 1000)
             .await
             .map_err(internal)?
         {
