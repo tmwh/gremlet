@@ -281,16 +281,15 @@ impl Tenant {
         Ok(approved > 0)
     }
 
-    /// Deny a pending, unexpired device request. False when it is no longer pending or it
-    /// expired.
-    pub async fn deny_device_request(&mut self, id: Uuid, user_id: Uuid) -> Result<bool, Error> {
+    /// Deny a pending, unexpired device request. A denial names no organization, so it records
+    /// no person either. False when it is no longer pending or it expired.
+    pub async fn deny_device_request(&mut self, id: Uuid) -> Result<bool, Error> {
         let denied = sqlx::query!(
             r#"
-            UPDATE device_request SET state = 'denied', decided_at = now(), user_id = $2
+            UPDATE device_request SET state = 'denied', decided_at = now()
             WHERE id = $1 AND state = 'pending' AND expires_at > now()
             "#,
             id,
-            user_id,
         )
         .execute(self.conn())
         .await?

@@ -1232,6 +1232,30 @@ async fn an_approved_device_request_is_seen_only_in_its_organization() {
         DevicePoll::Approved { org_id: a.id },
         "the poll outside any organization learns where the token is given"
     );
+
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    assert!(tenant.deny_device_request(ids[1]).await.expect("deny"));
+    tenant.commit().await.expect("commit");
+    assert_eq!(
+        count(
+            db,
+            b.id,
+            "SELECT count(*) FROM device_request WHERE state = 'denied'"
+        )
+        .await,
+        1,
+        "a denial names no organization, so every organization sees it until the sweep"
+    );
+    assert_eq!(
+        count(
+            db,
+            b.id,
+            "SELECT count(*) FROM device_request WHERE user_id IS NOT NULL"
+        )
+        .await,
+        0,
+        "so it names no person either"
+    );
     test.drop().await;
 }
 

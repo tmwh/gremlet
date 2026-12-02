@@ -243,6 +243,38 @@ pub enum DeviceDecision {
     Denied,
 }
 
+/// The scopes a person grants a client: each one the client asked for and the person's role
+/// holds, exactly as listed, so nothing is granted by default.
+pub(crate) fn granted(
+    role: Role,
+    requested: &[String],
+    mut scopes: Vec<String>,
+) -> Result<Vec<String>> {
+    scopes.sort();
+    scopes.dedup();
+    if scopes.is_empty() {
+        return Err(Error::invalid_input("scopes must name at least one scope"));
+    }
+    for name in &scopes {
+        let Some(scope) = credentials::scope(name) else {
+            return Err(Error::invalid_input(format!(
+                "there is no scope {name:?}; the lookup lists them"
+            )));
+        };
+        if !requested.contains(name) {
+            return Err(Error::invalid_input(format!(
+                "the client did not ask for the scope {name}, so it cannot be granted"
+            )));
+        }
+        if !scope.allowed_by_role(role) {
+            return Err(Error::forbidden(format!(
+                "your role does not hold the scope {name}, so you cannot grant it"
+            )));
+        }
+    }
+    Ok(scopes)
+}
+
 fn gone() -> Error {
     Error::conflict("the sign-in was decided or expired in the meantime; start it again in the CLI")
 }
@@ -279,26 +311,8 @@ impl Operation for DeviceRequestApprove {
                  organization to approve it in",
             ));
         }
-        let mut scopes = input.scopes;
-        scopes.sort();
-        scopes.dedup();
-        if scopes.is_empty() {
-            return Err(Error::invalid_input("scopes must name at least one scope"));
-        }
-        let role = cx.principal().role();
-        for name in &scopes {
-            let Some(scope) = credentials::scope(name) else {
-                return Err(Error::invalid_input(format!(
-                    "there is no scope {name:?}; device_request.lookup lists them"
-                )));
-            };
-            if !scope.allowed_by_role(role) {
-                return Err(Error::forbidden(format!(
-                    "your role does not hold the scope {name}, so you cannot grant it"
-                )));
-            }
-        }
         let row = pending(cx, &input.user_code).await?;
+        let scopes = granted(cx.principal().role(), &row.scopes, input.scopes)?;
         let principal = cx.principal().clone();
         let user_id = user_of(&principal)
             .ok_or_else(|| Error::forbidden("only a person approves a sign-in"))?;
@@ -367,11 +381,12 @@ impl Operation for DeviceRequestDeny {
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let row = pending(cx, &input.user_code).await?;
         let principal = cx.principal().clone();
-        let user_id = user_of(&principal)
-            .ok_or_else(|| Error::forbidden("only a person denies a sign-in"))?;
+        if user_of(&principal).is_none() {
+            return Err(Error::forbidden("only a person denies a sign-in"));
+        }
         if !cx
             .tenant()
-            .deny_device_request(row.id, user_id.uuid())
+            .deny_device_request(row.id)
             .await
             .map_err(internal)?
         {

@@ -1567,6 +1567,47 @@ async fn a_member_grants_only_scopes_their_role_holds_and_wrong_codes_are_limite
 }
 
 #[tokio::test]
+async fn a_member_grants_no_scope_the_cli_did_not_ask_for() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.33");
+    let (code, user_code) = client.start_device("read").await;
+
+    let (status, refused) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "organization_id": org,
+                "scopes": ["read", "issues"] })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "the owner's role holds issues, but the CLI did not ask for it: {refused}"
+    );
+    let (status, approved) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let (status, granted) = client.poll(&code).await;
+    assert_eq!(status, StatusCode::OK, "{granted}");
+    assert_eq!(granted["scope"], "read");
+    test.drop().await;
+}
+
+#[tokio::test]
 async fn revoking_a_sign_in_ends_its_tokens_and_members_show_what_ending_access_ends() {
     let Some(test) = TestPlatform::new().await else {
         return;
