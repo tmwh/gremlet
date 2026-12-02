@@ -24,6 +24,26 @@ export const refreshingKinds = new Set([
   "notice",
 ]);
 
+/** The issue as the platform sees it now, with the reason its team cannot start it, if it cannot. */
+export function useIssueCause(issueId: string, enabled: boolean) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "cause"),
+    enabled: Boolean(company.scope) && enabled,
+    retry: false,
+    refetchInterval: 15_000,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(
+        await client.GET("/v1/issues/{issue}", {
+          params: { header, path: { issue: issueId }, cache: "no-store" },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
 export function useIssueComments(issueId: string) {
   const company = useCompany();
   return useQuery({

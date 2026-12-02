@@ -3928,6 +3928,130 @@ acceptance(
 );
 
 acceptance(
+  "US-12.4",
+  "the issue shows why its team cannot start it, with the one action that clears the cause, for a paused team and an away worker",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    const script = resolve(scratch, "runner-script.json");
+    await writeFile(script, JSON.stringify({ lead: [], subagents: [] }));
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "codex", api_key: "e2e-not-a-real-key" },
+    });
+    const workerId = await pairWorker(platform, api, "runner");
+    const daemon = platform
+      .worker("runner")
+      .run("--stub-harness", stub.program, "--stub-script", script);
+    await expect
+      .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === workerId)?.status)
+      .toBe("online");
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Shop", key: "SHOP" },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Core team",
+        harness: "codex",
+        lead: { name: "Rivet", role_description: "Core team lead" },
+      },
+    });
+    const cause = async (issue) => (await api(`/v1/issues/${issue.id}`)).cannot_run;
+
+    const hold = await api("/v1/holds", {
+      method: "POST",
+      status: 201,
+      data: { team_id: team.id, note: "Freeze." },
+    });
+    const paused = await createIssue(api, {
+      title: "Waits while the team is paused",
+      project_id: project.id,
+      assignee_team_id: team.id,
+    });
+    await expect
+      .poll(async () => (await cause(paused))?.cause, { timeout: 30_000 })
+      .toBe("team_held");
+    const pausedCause = await cause(paused);
+    expect(pausedCause).toMatchObject({ action: "hold.release", may_act: true });
+    expect(pausedCause.text).toContain("paused");
+
+    const { token } = await api("/v1/api-tokens", {
+      method: "POST",
+      status: 201,
+      data: {
+        name: "cause check",
+        audiences: ["mcp"],
+        scopes: ["read"],
+        expires_in_days: 30,
+      },
+    });
+    const tool = await fetch(`${platform.origin}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "issue_get", arguments: { issue: paused.id } },
+      }),
+    });
+    expect(tool.status).toBe(200);
+    const answer = await tool.text();
+    expect(answer).toContain("team_held");
+    expect(answer).toContain("hold.release");
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/issues?issue=${paused.key}`);
+    const line = page.getByRole("status").filter({ hasText: "paused" });
+    await expect(line).toBeVisible({ timeout: 30_000 });
+    await expect(line).toContainText(/paused|held/i);
+    const action = page.locator('[data-cause-action="hold.release"]');
+    await expect(action).toHaveText("Resume it");
+    await expect(action).toHaveAttribute("href", new RegExp(`/teams/${team.id}`));
+
+    await api(`/v1/holds/${hold.id}/release`, { method: "POST", status: 200, data: {} });
+    await api(`/v1/teams/${team.id}/update`, {
+      method: "POST",
+      data: { target_worker_id: workerId },
+    });
+    await daemon.stop();
+    await expect
+      .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === workerId)?.status, {
+        timeout: 60_000,
+      })
+      .not.toBe("online");
+    const away = await createIssue(api, {
+      title: "Waits while its worker is away",
+      project_id: project.id,
+      assignee_team_id: team.id,
+    });
+    await expect
+      .poll(async () => (await cause(away))?.cause, { timeout: 30_000 })
+      .toBe("worker_offline");
+    const awayCause = await cause(away);
+    expect(awayCause.text).toContain("away");
+    await page.goto(`${platform.origin}/issues?issue=${away.key}`);
+    await expect(page.locator('[data-cannot-run="worker_offline"]')).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.getByRole("status").filter({ hasText: "away" })).toContainText(
+      awayCause.text,
+    );
+    await expect(page.locator("[data-cause-action]")).toHaveCount(0);
+  },
+);
+
+acceptance(
   "US-16.2",
   "a file written to the project Drive from a workspace becomes a version with the run that wrote it, the Drive is browsable, and an earlier version restores as a new one",
   async ({ page, platform, stub, scratch }) => {

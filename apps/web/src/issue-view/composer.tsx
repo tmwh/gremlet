@@ -7,10 +7,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@gremlet/ui/components/dropdown-menu";
+import type { MessageDescriptor } from "@lingui/core";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ChevronDown,
   Circle,
@@ -108,17 +109,29 @@ const toneColors = {
   idle: "text-status-idle",
 };
 
+/** Where a member takes the one action the platform names for a cause it cannot clear by itself. */
+const causeActions: Record<string, { label: MessageDescriptor; to: string }> = {
+  "hold.release": { label: msg`Resume it`, to: "/teams/$teamId" },
+  "worker_pairing.confirm": { label: msg`Open Workers`, to: "/workers" },
+  "worker_login.sign_in": { label: msg`Open Workers`, to: "/workers" },
+  "organization_key.set": { label: msg`Set the organization's key`, to: "/settings/api-keys" },
+  "budget.set": { label: msg`Raise the budget`, to: "/usage" },
+};
+
 export function StatusLine({
   status,
   issue,
   run,
   agentName,
+  cause,
   onShow,
 }: {
   status: RunStatus;
   issue: Issue;
   run?: Schemas["Run"] | null;
   agentName: (id: string | null) => string;
+  /** Why the team cannot start this issue now, and what clears it, as the platform says. */
+  cause?: Schemas["CannotRun"] | null;
   onShow?: () => void;
 }) {
   const { i18n, t } = useLingui();
@@ -235,6 +248,12 @@ export function StatusLine({
     case "none":
       break;
   }
+  const shown = cause && cause.cause !== "busy" ? cause : null;
+  if (shown && (status.kind === "none" || status.kind === "queued")) {
+    word = t`Waiting`;
+    sentence = shown.text;
+  }
+  const action = shown?.may_act ? causeActions[shown.action ?? ""] : undefined;
   const active = run && run.state !== "ended" && run.state !== "ending" && !run.stop_reason;
   return (
     <section
@@ -245,8 +264,9 @@ export function StatusLine({
         role="status"
         className="flex min-w-0 flex-1 basis-56 items-start gap-2 text-sm"
         data-status={status.kind}
+        data-cannot-run={shown?.cause}
       >
-        {status.kind === "none" ? (
+        {status.kind === "none" && !shown ? (
           <span className="text-muted-foreground">
             {issue.assignee_team_id
               ? t`Nothing is running on this issue.`
@@ -265,6 +285,19 @@ export function StatusLine({
                 <>
                   {" "}
                   <ChangeProviderLink teamId={issue.assignee_team_id} />
+                </>
+              )}
+              {action && (
+                <>
+                  {" "}
+                  <Link
+                    to={action.to}
+                    params={{ teamId: issue.assignee_team_id ?? "" }}
+                    className="font-medium text-link underline-offset-4 hover:underline"
+                    data-cause-action={shown?.action}
+                  >
+                    {i18n._(action.label)}
+                  </Link>
                 </>
               )}
             </span>

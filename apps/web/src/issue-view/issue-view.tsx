@@ -36,6 +36,7 @@ import {
   useDeliverable,
   useDeliverables,
   useIssueAttachments,
+  useIssueCause,
   useIssueChanges,
   useIssueComments,
   useIssueSession,
@@ -113,6 +114,7 @@ export function IssueView({
   const [draft, setDraft] = useState({ text: "", version: 0 });
   const [notice, setNotice] = useState<string>();
 
+  const cause = useIssueCause(issue.id, true).data?.cannot_run;
   const assignments = useIssueAssignments(issue.id, issue.updated_at).data;
   const assignmentWords = useAssignmentWords(comments.data ?? []);
   const built = useMemo(
@@ -527,6 +529,7 @@ export function IssueView({
         <StatusLine
           status={status}
           issue={issue}
+          cause={cause}
           run={run}
           agentName={(id) => names.agent(id).name}
           onShow={
