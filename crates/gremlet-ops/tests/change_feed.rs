@@ -167,7 +167,7 @@ fn id(value: &Value) -> String {
     value["id"].as_str().expect("an id").to_owned()
 }
 
-/// TMW-145: the feed applies each entity's read rule. A member without access to a private
+/// the feed applies each entity's read rule. A member without access to a private
 /// project receives none of its changes, and a grant given or taken away changes what the
 /// next read carries.
 #[tokio::test]
@@ -282,7 +282,7 @@ async fn a_member_receives_no_change_of_a_private_project_they_cannot_see() {
     test.drop().await;
 }
 
-/// TMW-145: entities only owners and admins may read, such as enrollment tokens and
+/// entities only owners and admins may read, such as enrollment tokens and
 /// invitations, reach owners and admins only.
 #[tokio::test]
 async fn admin_only_changes_reach_owners_and_admins_only() {
@@ -449,7 +449,7 @@ fn kinds_in_sources() -> Vec<String> {
     kinds
 }
 
-/// TMW-145: every kind of change reaches only who may read its entity through the API. The
+/// every kind of change reaches only who may read its entity through the API. The
 /// owner writes one of nearly every kind inside a private project and its private team, with
 /// a run, its asks, waits, and approval; a plain member without access receives only the kinds
 /// every member reads, and another member's grant and the owner's read state reach neither.
@@ -677,7 +677,7 @@ async fn every_kind_of_change_reaches_only_who_may_read_it() {
     test.drop().await;
 }
 
-/// TMW-145: a payload carries only what its reader could read through the API. An issue the
+/// a payload carries only what its reader could read through the API. An issue the
 /// member sees is related to one in a private project and commented on with a mention of
 /// someone else; the member's feed carries the issue with the relations and unread counts the
 /// member's own `issue.get` shows, and the owner's carries the related issue.
@@ -792,7 +792,7 @@ async fn removals(test: &TestPlatform, reader: &Principal, after: i64) -> Vec<(S
         .collect()
 }
 
-/// TMW-145: a reader who loses sight of a project, a team, or an issue is told so by its id
+/// a reader who loses sight of a project, a team, or an issue is told so by its id
 /// alone, and readers who still see it are not: a grant taken away, a shared project or team
 /// made private, and an issue moved into a private project.
 #[tokio::test]
