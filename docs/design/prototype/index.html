@@ -6168,10 +6168,10 @@ Actions["dv-tick"] = function (name) { var t = dvTicks(), i = t.indexOf(name); i
 Actions["dv-org"] = function (n) { state.tkS = { org: n }; };
 function DevicePage() {
   var st = state.q.st || "", code = state.q.code, orgs = dvOrgs(), at = dvAt(), many = state.q.orgs === "2", org = esc(orgs[at][0]);
-  var end = { approved: ["Signed in", "The Gremlet CLI now acts as you in " + org + ". Go back to your terminal. You can close this page."], denied: ["Denied", "Nothing was signed in. You can close this page."], expired: ["This code expired", "Run the command again for a new one. A code lasts 10 minutes."], used: ["This code was already answered", "Run the command again if the terminal is still waiting."] }[st];
+  var end = { approved: ["Signed in", "The Gremlet CLI now acts as you in " + org + ". Go back to your terminal. You can close this page."], denied: ["Denied", "Nothing was signed in. You can close this page."], gone: ["This code no longer works", "It ran out or was already answered. A code lasts 10 minutes and works once. To sign in, run the command again in your terminal and use the new code."] }[st];
   if (end) return AuthPage(end[0], end[1]);
   if (!code || st === "wrong" || st === "many") return AuthPage("Sign in the Gremlet CLI", "Type the code your terminal shows.",
-    authField("dv-code", "Code from your terminal", "text", st ? "K7Q4-MXAC" : null, st === "wrong" ? { bad: "No sign-in is waiting with this code. Check it in your terminal. A code lasts 10 minutes and works once." } : null, ' placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"' + (st === "wrong" ? ' aria-invalid="true"' : "")) +
+    authField("dv-code", "Code from your terminal", "text", st ? "K7Q4-MXAC" : null, st === "wrong" ? { bad: "No sign-in is waiting with this code. Check it in your terminal. A code lasts 10 minutes and works once. If yours ran out, run the command again for a new one." } : null, ' placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"' + (st === "wrong" ? ' aria-invalid="true"' : "")) +
     (st === "many" ? authErr("Too many wrong codes. Wait 10 minutes and try again.") : "") +
     '<a class="btn btn-primary auth-go' + (st === "many" ? " disabled" : "") + '"' + (st === "many" ? ' aria-disabled="true"' : ' href="' + href("device", { code: "K7Q4-MXAB" }) + '"') + ">Continue</a>");
   var role = orgs[at][1], member = role === "member", asked = dvAsked(), ticks = dvTicks(), reading = st === "reading";
