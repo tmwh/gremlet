@@ -1523,6 +1523,14 @@ pub(crate) struct Plan {
     closure: Vec<Resolved>,
 }
 
+/// The name a template version's root team takes when nothing overrides it: the name a hire of
+/// it is numbered from.
+pub(crate) async fn root_name(cx: &mut Cx, template: &str, version: u32) -> Result<Option<String>> {
+    Ok(stored(cx, template, version)
+        .await?
+        .map(|(_, _, content)| content.node.name))
+}
+
 /// The child entry `key` of a template version: its stored identifier and what it lists.
 pub(crate) async fn child_entry(
     cx: &mut Cx,

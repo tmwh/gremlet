@@ -3,6 +3,8 @@
 //! child entry of its template, and dismissal and keeping of teams hired on demand. Submitting a
 //! hire instantiates the child's template, so it joins once templates do (WP-24).
 
+use std::collections::BTreeSet;
+
 use gremlet_core::id::WorkerId;
 use gremlet_core::id::{
     ApprovalId, AskId, BudgetId, HireRequestId, HiringPolicyId, IssueId, MemberId, OrganizationId,
@@ -16,7 +18,7 @@ use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, ErrorCode, Result};
 use gremlet_db::{
     ApprovalRow, HireRequestRow, HiringPolicyRow, NewBudget, NewHireRequest, NewHiringPolicy,
-    PlacementRunRow, TeamRow,
+    PlacementRunRow, TeamFilter, TeamRow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -1765,7 +1767,8 @@ async fn capacity_gap(
 }
 
 /// The plan of a hired team under its managing team. The team takes the entry's key as its
-/// slug, or the key with the next free number when a team of the project already has it.
+/// slug, or the key with the next free number when a team of the project already has it, and
+/// its template's name with that number beside it.
 async fn hire_plan(
     cx: &mut Cx,
     managing: &TeamRow,
@@ -1774,6 +1777,29 @@ async fn hire_plan(
     project_id: Option<ProjectId>,
     key: &str,
 ) -> Result<super::template::Plan> {
+    let base = super::template::root_name(cx, template, version).await?;
+    let mut slugs = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    if let Some(project) = project_id {
+        for team in cx
+            .tenant()
+            .list_teams(
+                &TeamFilter {
+                    project_id: Some(project.uuid()),
+                    parent_team_id: None,
+                    include_archived: true,
+                    see_private: true,
+                },
+                None,
+                1000,
+            )
+            .await
+            .map_err(internal)?
+        {
+            slugs.insert(team.slug);
+            names.insert(team.name);
+        }
+    }
     let mut number = 1;
     loop {
         let slug = if number == 1 {
@@ -1781,31 +1807,47 @@ async fn hire_plan(
         } else {
             format!("{key}-{number}")
         };
-        let planned = super::template::plan(
-            cx,
-            &super::template::TemplateInstantiatePreviewInput {
-                template: template.to_owned(),
-                version: Some(version),
-                project_id,
-                parent_team_id: Some(TeamId::from_uuid(managing.id)),
-                reports_to_member_id: None,
-                name: None,
-                slug: Some(slug),
-                responsible_member_id: Some(MemberId::from_uuid(managing.responsible_member_id)),
-                target_worker_id: None,
-                target_pool: None,
-            },
-        )
-        .await;
-        match planned {
-            Err(error)
-                if error.code == ErrorCode::Conflict
-                    && error.message.contains("already has the slug")
-                    && number < 100 =>
-            {
-                number += 1;
+        let name = base
+            .as_ref()
+            .filter(|_| number > 1)
+            .map(|base| format!("{base} {number}"));
+        let named = name.clone().or_else(|| base.clone());
+        let named = named.is_none_or(|named| !names.contains(&named));
+        if !slugs.contains(&slug) && named {
+            let planned = super::template::plan(
+                cx,
+                &super::template::TemplateInstantiatePreviewInput {
+                    template: template.to_owned(),
+                    version: Some(version),
+                    project_id,
+                    parent_team_id: Some(TeamId::from_uuid(managing.id)),
+                    reports_to_member_id: None,
+                    name,
+                    slug: Some(slug),
+                    responsible_member_id: Some(MemberId::from_uuid(
+                        managing.responsible_member_id,
+                    )),
+                    target_worker_id: None,
+                    target_pool: None,
+                },
+            )
+            .await;
+            match planned {
+                Err(error)
+                    if error.code == ErrorCode::Conflict
+                        && error.message.contains("already has the slug")
+                        && number < 100 =>
+                {
+                    number += 1;
+                }
+                other => return other,
             }
-            other => return other,
+        } else if number < 100 {
+            number += 1;
+        } else {
+            return Err(Error::conflict(format!(
+                "the project has no free name or slug for a hire from {template}"
+            )));
         }
     }
 }

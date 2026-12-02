@@ -395,7 +395,14 @@
     "waitsFor": [],
     "needs": "a real run on the owner's Mac on each of the three pinned harnesses, signed in, with a write outside the workspace and an oh-my-pi subagent's tool call"
   },
-  { "id": "US-18.1", "tag": "stub", "waitsFor": ["WP-25"] },
+  {
+    "id": "US-18.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::staffing us_18_1_a_busy_first_team_brings_an_automatic_second_hire"
+    ]
+  },
   {
     "id": "US-18.2",
     "tag": "stub",
