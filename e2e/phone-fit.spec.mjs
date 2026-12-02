@@ -126,10 +126,10 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
       await page.goto(`${platform.origin}${route}`);
       await expect(page.locator("[data-slot='skeleton']")).toHaveCount(0);
       await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+      if (route.includes("/plan.md"))
+        await expect(page.locator("[data-markdown] table")).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       await check(`${width} px ${route}`);
-      if (route.endsWith("plan.md"))
-        await expect(page.locator("[data-markdown] table")).toBeVisible();
       if (shots) {
         const dir = resolve(shots, String(width));
         await mkdir(dir, { recursive: true });
