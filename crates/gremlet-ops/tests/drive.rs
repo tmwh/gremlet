@@ -1951,6 +1951,175 @@ async fn an_upload_after_the_write_back_is_refused() {
     w.test.drop().await;
 }
 
+/// An attempt marked finished while it is still the run's current attempt (as the
+/// reconciliation marks one lost) uploads and writes back nothing, as the release of its
+/// uploads already treats it as ended.
+#[tokio::test]
+async fn an_attempt_marked_finished_while_still_current_uploads_and_writes_back_nothing() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let hash = w.upload(platform, b"before").await;
+    sqlx::query(
+        "UPDATE run_attempt SET phase = 'lost', ended_at = now() WHERE run_id = $1 AND attempt = 1",
+    )
+    .bind(w.run.uuid())
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+    let current: i32 = sqlx::query_scalar("SELECT current_attempt FROM run WHERE id = $1")
+        .bind(w.run.uuid())
+        .fetch_one(w.test.database().pool())
+        .await
+        .unwrap();
+    assert_eq!(current, 1, "still the run's current attempt");
+    let refused = platform
+        .accept_drive_content(&w.worker, w.run, 1, hash, b"before".to_vec().into())
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+    let refused = platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![written("team", "before.md", 0, hash, 6)]),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+    w.test.drop().await;
+}
+
+/// The number of this test database's lock waits, of advisory locks or of row locks.
+async fn lock_waits(w: &World) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM pg_locks WHERE NOT granted \
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    )
+    .fetch_one(w.test.database().pool())
+    .await
+    .unwrap()
+}
+
+async fn until_lock_waits(w: &World, count: i64) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while lock_waits(w).await < count {
+        assert!(std::time::Instant::now() < deadline, "no upload waited");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// An upload waits for the run's lock and for another upload of the same content no longer
+/// than `UPLOAD_LOCK_WAIT`, and is then answered as one to try again; once the lock is free it is
+/// taken.
+#[tokio::test]
+async fn an_upload_waits_for_a_held_lock_no_longer_than_its_bound() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let bytes = b"waits".to_vec();
+    let hash = BlobHash::digest(&bytes);
+    let bound = gremlet_ops::UPLOAD_LOCK_WAIT + std::time::Duration::from_secs(5);
+
+    let mut run = w.test.database().pool().begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM run WHERE id = $1 FOR UPDATE")
+        .bind(w.run.uuid())
+        .execute(&mut *run)
+        .await
+        .unwrap();
+    let started = std::time::Instant::now();
+    let refused = platform
+        .accept_drive_content(&w.worker, w.run, 1, hash, bytes.clone().into())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.code,
+        ErrorCode::TryAgain,
+        "the run's lock: {refused}"
+    );
+    assert!(started.elapsed() < bound, "{:?}", started.elapsed());
+    drop(run);
+
+    let mut held = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    held.lock_blob_hash(hash).await.unwrap();
+    let started = std::time::Instant::now();
+    let refused = platform
+        .accept_drive_content(&w.worker, w.run, 1, hash, bytes.clone().into())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refused.code,
+        ErrorCode::TryAgain,
+        "the content's lock: {refused}"
+    );
+    assert!(started.elapsed() < bound, "{:?}", started.elapsed());
+    drop(held);
+
+    w.upload(platform, &bytes).await;
+    w.test.drop().await;
+}
+
+/// The fence is checked again after the content is stored: content an attempt uploaded while it
+/// ended is not recorded for it but handed to retention.
+#[tokio::test]
+async fn content_stored_for_an_attempt_that_ended_meanwhile_is_handed_to_retention() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = w.test.platform.clone();
+    let bytes = b"stored while it ended".to_vec();
+    let hash = BlobHash::digest(&bytes);
+    let mut held = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    held.lock_blob_hash(hash).await.unwrap();
+    let upload = tokio::spawn({
+        let worker = w.worker.clone();
+        let run = w.run;
+        let bytes = bytes.clone();
+        async move {
+            platform
+                .accept_drive_content(&worker, run, 1, hash, bytes.into())
+                .await
+        }
+    });
+    until_lock_waits(&w, 1).await;
+    sqlx::query(
+        "UPDATE run_attempt SET phase = 'lost', ended_at = now() WHERE run_id = $1 AND attempt = 1",
+    )
+    .bind(w.run.uuid())
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+    held.commit().await.unwrap();
+    let refused = upload.await.unwrap().unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict, "{refused}");
+    let pool = w.test.database().pool();
+    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM drive_upload WHERE hash = $1")
+        .bind(hash.as_bytes().as_slice())
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(recorded, 0, "not recorded for the ended attempt");
+    let released: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM drive_upload_released WHERE hash = $1")
+            .bind(hash.as_bytes().as_slice())
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(released, 1, "handed to retention");
+    w.test.drop().await;
+}
+
 /// When the attempt ends, the records of what it uploaded and no version uses are deleted; the
 /// one a version uses stays.
 #[tokio::test]

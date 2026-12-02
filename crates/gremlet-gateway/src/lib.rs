@@ -77,6 +77,9 @@ pub struct GatewayConfig {
     pub recommended_worker_version: String,
     /// Where a worker that must upgrade downloads a compatible version.
     pub upgrade_url: String,
+    /// How many uploads one worker may have in progress on this replica at once; past it an
+    /// upload is answered as busy, to try again.
+    pub max_uploads_per_worker: usize,
 }
 
 impl GatewayConfig {
@@ -101,6 +104,7 @@ impl GatewayConfig {
             min_worker_version: version.clone(),
             recommended_worker_version: version,
             upgrade_url: "https://github.com/tmwh/gremlet/releases".to_owned(),
+            max_uploads_per_worker: 4,
         }
     }
 }
@@ -125,6 +129,26 @@ struct Inner {
     /// The workspace terminals relayed through this replica, by terminal id: where a client
     /// that attaches or reattaches is handed to the terminal's relay.
     attachers: Mutex<HashMap<String, mpsc::UnboundedSender<WebSocket>>>,
+    /// How many uploads each worker has in progress on this replica.
+    uploads: Mutex<HashMap<WorkerId, usize>>,
+}
+
+/// One of a worker's uploads in progress, counted until it is dropped.
+pub(crate) struct UploadSlot {
+    gateway: Gateway,
+    worker: WorkerId,
+}
+
+impl Drop for UploadSlot {
+    fn drop(&mut self) {
+        let mut uploads = self.gateway.uploads();
+        if let Some(count) = uploads.get_mut(&self.worker) {
+            *count -= 1;
+            if *count == 0 {
+                uploads.remove(&self.worker);
+            }
+        }
+    }
 }
 
 /// A worker's connection to this replica.
@@ -182,6 +206,7 @@ impl Gateway {
                 connections: Mutex::new(HashMap::new()),
                 terminals: Mutex::new(HashMap::new()),
                 attachers: Mutex::new(HashMap::new()),
+                uploads: Mutex::new(HashMap::new()),
             }),
         }
     }
@@ -239,6 +264,28 @@ impl Gateway {
             .terminals
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn uploads(&self) -> MutexGuard<'_, HashMap<WorkerId, usize>> {
+        self.inner
+            .uploads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A slot for one more of `worker`'s uploads, or None while it has as many in progress as
+    /// [`GatewayConfig::max_uploads_per_worker`].
+    pub(crate) fn upload_slot(&self, worker: WorkerId) -> Option<UploadSlot> {
+        let mut uploads = self.uploads();
+        let count = uploads.entry(worker).or_default();
+        if *count >= self.inner.config.max_uploads_per_worker {
+            return None;
+        }
+        *count += 1;
+        Some(UploadSlot {
+            gateway: self.clone(),
+            worker,
+        })
     }
 
     fn attachers(&self) -> MutexGuard<'_, HashMap<String, mpsc::UnboundedSender<WebSocket>>> {

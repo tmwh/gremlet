@@ -10,7 +10,7 @@ use gremlet_ops::{BlobService, BlobServiceError};
 use gremlet_proto::paths;
 
 use crate::Gateway;
-use crate::http::{Failure, authenticated_worker};
+use crate::http::{Failure, TOO_MANY_UPLOADS, authenticated_worker, busy};
 
 pub(crate) fn router() -> Router<Gateway> {
     Router::new()
@@ -86,9 +86,16 @@ async fn upload(
     Worker(worker): Worker,
     Hash(hash): Hash,
     body: Bytes,
-) -> Result<StatusCode, Failure> {
-    service(&gateway)?.upload(&worker, hash, body).await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> Result<Response, Failure> {
+    let service = service(&gateway)?;
+    let Some(_slot) = gateway.upload_slot(worker.worker_id) else {
+        return Ok(busy(TOO_MANY_UPLOADS));
+    };
+    match service.upload(&worker, hash, body).await {
+        Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),
+        Err(error @ BlobServiceError::Busy) => Ok(busy(error.to_string())),
+        Err(error) => Err(error.into()),
+    }
 }
 
 async fn exists(

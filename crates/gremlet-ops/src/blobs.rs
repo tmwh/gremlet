@@ -23,6 +23,20 @@ pub enum BlobServiceError {
     Size,
     #[error("blob keys failed")]
     Keys(#[source] KeyringError),
+    #[error("busy: another upload of the same content is in progress; try again")]
+    Busy,
+}
+
+/// The longest an upload waits for another upload or deletion of the same content.
+pub const UPLOAD_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// `Busy` when `error` is a lock wait past [`UPLOAD_LOCK_WAIT`], the index failure otherwise.
+fn busy(error: gremlet_db::Error) -> BlobServiceError {
+    if gremlet_db::lock_not_available(&error) {
+        BlobServiceError::Busy
+    } else {
+        BlobServiceError::Index(error)
+    }
 }
 
 impl From<BlobError> for BlobServiceError {
@@ -238,13 +252,18 @@ impl BlobService {
             .map_err(BlobServiceError::Keys)?;
         tenant.commit().await?;
         let mut tenant = self.db.begin_tenant(org.uuid()).await?;
-        tenant.lock_blob_hash(hash).await?;
+        tenant.set_lock_timeout(UPLOAD_LOCK_WAIT).await?;
+        tenant.lock_blob_hash(hash).await.map_err(busy)?;
         let key_version = self.objects.put(org, hash, bytes, &keys).await?;
-        tenant.index_blob(hash, size, key_version).await?;
+        tenant
+            .index_blob(hash, size, key_version)
+            .await
+            .map_err(busy)?;
         if let Some(worker) = uploader {
             tenant
                 .record_blob_upload(hash, worker.worker_id.uuid())
-                .await?;
+                .await
+                .map_err(busy)?;
         }
         tenant.commit().await?;
         Ok(())

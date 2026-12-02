@@ -53,6 +53,33 @@ impl Tenant {
         Ok(())
     }
 
+    /// Bounds how long this transaction waits for any lock: past `wait`, the waiting statement
+    /// fails with a lock timeout (see [`crate::lock_not_available`]).
+    pub async fn set_lock_timeout(&mut self, wait: std::time::Duration) -> Result<(), Error> {
+        let millis = format!("{}ms", wait.as_millis());
+        sqlx::query!("SELECT set_config('lock_timeout', $1, true)", millis)
+            .fetch_one(self.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// Hands content to the retention pass, which deletes it once nothing references it.
+    pub async fn release_blob(&mut self, hash: BlobHash) -> Result<(), Error> {
+        let org = self.org_id;
+        sqlx::query!(
+            r#"
+            INSERT INTO drive_upload_released (org_id, hash)
+            SELECT org_id, hash FROM blob WHERE org_id = $1 AND hash = $2
+            ON CONFLICT DO NOTHING
+            "#,
+            org,
+            hash.as_bytes().as_slice(),
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Look up the content address within this organization.
     pub async fn blob(&mut self, hash: BlobHash) -> Result<Option<BlobRow>, Error> {
         let org = self.org_id;

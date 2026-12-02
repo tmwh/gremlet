@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO drive_upload_released (org_id, hash)\n            SELECT org_id, hash FROM blob WHERE org_id = $1 AND hash = $2\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a18332545a28cbbae32737c66f7e9cf211f3c2635f7d9b27a9f81c9b1f2aa0ef"
+}

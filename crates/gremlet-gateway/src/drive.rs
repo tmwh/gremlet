@@ -17,7 +17,7 @@ use gremlet_proto::v1;
 
 use crate::Gateway;
 use crate::blobs::Worker;
-use crate::http::{Failure, Proto, decode};
+use crate::http::{Failure, Proto, TOO_MANY_UPLOADS, busy, decode};
 
 /// A report lists at most 10,000 changes of a few hundred bytes each.
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
@@ -49,6 +49,9 @@ async fn put_drive_content(
     let (Ok(run), Ok(hash)) = (run.parse(), hash.parse::<BlobHash>()) else {
         return Failure(StatusCode::NOT_FOUND, "not found").into_response();
     };
+    let Some(_slot) = gateway.upload_slot(worker.worker_id) else {
+        return busy(TOO_MANY_UPLOADS);
+    };
     match platform
         .accept_drive_content(&worker, run, attempt, hash, body)
         .await
@@ -64,6 +67,7 @@ fn failed(error: gremlet_core::Error) -> Response {
         ErrorCode::InvalidInput => StatusCode::BAD_REQUEST,
         ErrorCode::NotFound => StatusCode::NOT_FOUND,
         ErrorCode::Conflict => StatusCode::PRECONDITION_FAILED,
+        ErrorCode::TryAgain => return busy(error.message),
         _ => {
             tracing::error!(%error, "a run's Drive request failed");
             StatusCode::INTERNAL_SERVER_ERROR

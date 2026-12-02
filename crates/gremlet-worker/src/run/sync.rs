@@ -186,6 +186,18 @@ fn unauthorized<T>(result: &Result<T, ApiError>) -> bool {
     matches!(result, Err(ApiError::Status { status: 401, .. }))
 }
 
+/// How long an upload the platform answered as busy waits before each new try.
+const BUSY_BACKOFF: [Duration; 4] = [
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+];
+
+fn busy<T>(result: &Result<T, ApiError>) -> bool {
+    matches!(result, Err(ApiError::Status { status: 429, .. }))
+}
+
 /// Calls the API with the current token, and once more with a fresh one when it was refused.
 macro_rules! authorized {
     ($self:ident, |$token:ident| $call:expr) => {{
@@ -207,6 +219,13 @@ impl SessionRemote for ApiRemote {
     }
 
     async fn put_chunk(&self, hash: BlobHash, bytes: &[u8]) -> Result<(), ApiError> {
+        for wait in BUSY_BACKOFF {
+            let result = authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await);
+            if !busy(&result) {
+                return result;
+            }
+            tokio::time::sleep(wait).await;
+        }
         authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await)
     }
 
@@ -273,6 +292,16 @@ impl SessionRemote for ApiRemote {
         hash: BlobHash,
         bytes: &[u8],
     ) -> Result<(), ApiError> {
+        for wait in BUSY_BACKOFF {
+            let result = authorized!(self, |token| self
+                .api
+                .put_drive_content(&token, run_id, attempt, hash, bytes)
+                .await);
+            if !busy(&result) {
+                return result;
+            }
+            tokio::time::sleep(wait).await;
+        }
         authorized!(self, |token| self
             .api
             .put_drive_content(&token, run_id, attempt, hash, bytes)

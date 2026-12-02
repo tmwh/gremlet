@@ -31,6 +31,15 @@ pub fn unique_violation(error: &Error) -> Option<&str> {
         .flatten()
 }
 
+/// Whether `error` is a lock wait that ran past the transaction's `lock_timeout`.
+pub fn lock_not_available(error: &Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|database| database.code())
+        .as_deref()
+        == Some("55P03")
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectRow {
     pub id: Uuid,

@@ -23,7 +23,7 @@ use super::drive::{
     DriveFile, DriveScope, FILE_MAX_BYTES, Target, add_version, check_path, hash_of, room_for,
     team_refusal,
 };
-use crate::blobs::BlobServiceError;
+use crate::blobs::{BlobServiceError, UPLOAD_LOCK_WAIT};
 use crate::operation::{Change, ChangeKind};
 use crate::platform::{Platform, internal};
 use crate::runs::{DriveEntry, DriveSnapshot};
@@ -223,7 +223,12 @@ impl Platform {
     /// that record, so it never depends on what the content store held before. An attempt
     /// uploads no more than the write-back carries, [`DRIVE_SYNC_MAX_BYTES`] in
     /// [`DRIVE_SYNC_MAX_FILES`] different contents, and nothing once its write-back is recorded;
-    /// when the attempt ends, the records no version uses are deleted.
+    /// when the attempt ends, the records no version uses are released.
+    ///
+    /// The fence and the limits are checked under the run's lock, which is released while the
+    /// content is stored and taken again to record it, with both checked again. Content stored
+    /// and then refused is handed to retention. Each lock is waited on for at most
+    /// [`UPLOAD_LOCK_WAIT`]; past it the upload is refused as one to try again.
     pub async fn accept_drive_content(
         &self,
         worker: &WorkerCredential,
@@ -239,37 +244,11 @@ impl Platform {
         let blobs = self
             .blobs()
             .ok_or_else(|| Error::internal("no content store is configured"))?;
-        let mut tenant = self.tenant(worker.organization_id.uuid()).await?;
-        let writer = writer(&mut tenant, worker, run_id, attempt).await?;
-        if tenant
-            .drive_synced(writer.issue_id, writer.run_id, attempt)
-            .await
-            .map_err(internal)?
-        {
-            return Err(Error::conflict(
-                "drive_synced: the attempt's write-back is recorded, so it takes no more uploads",
-            ));
-        }
-        let again = tenant
-            .drive_uploaded(writer.run_id, attempt, hash)
-            .await
-            .map_err(internal)?;
-        let (files, stored) = tenant
-            .drive_uploads(writer.run_id, attempt)
-            .await
-            .map_err(internal)?;
+        let org = worker.organization_id.uuid();
         let size = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
-        if !again
-            && (files >= DRIVE_SYNC_MAX_FILES as i64
-                || stored.saturating_add(size) > DRIVE_SYNC_MAX_BYTES as i64)
-        {
-            return Err(Error::conflict(format!(
-                "over_limit: one attempt uploads at most {} MiB in {} files for its write-back, \
-                 as the write-back carries",
-                DRIVE_SYNC_MAX_BYTES / 1024 / 1024,
-                DRIVE_SYNC_MAX_FILES
-            )));
-        }
+        let mut tenant = self.tenant(org).await?;
+        admit_upload(&mut tenant, worker, run_id, attempt, hash, size).await?;
+        tenant.commit().await.map_err(internal)?;
         blobs
             .upload(worker, hash, bytes)
             .await
@@ -277,10 +256,23 @@ impl Platform {
                 BlobServiceError::HashMismatch | BlobServiceError::Size => {
                     Error::invalid_input(error.to_string())
                 }
+                BlobServiceError::Busy => Error::try_again(error.to_string()),
                 error => internal(error),
             })?;
+        let mut tenant = self.tenant(org).await?;
+        let admitted = admit_upload(&mut tenant, worker, run_id, attempt, hash, size).await;
+        let run = match admitted {
+            Ok(run) => run,
+            Err(error) => {
+                drop(tenant);
+                let mut tenant = self.tenant(org).await?;
+                tenant.release_blob(hash).await.map_err(internal)?;
+                tenant.commit().await.map_err(internal)?;
+                return Err(error);
+            }
+        };
         tenant
-            .record_drive_upload(writer.run_id, attempt, hash)
+            .record_drive_upload(run, attempt, hash)
             .await
             .map_err(internal)?;
         tenant.commit().await.map_err(internal)
@@ -460,6 +452,53 @@ impl Platform {
 }
 
 /// Fences the report: the attempt must be the run's current one, held by this worker.
+/// Whether the run's current attempt, held by `worker`, may record an upload of `hash` of `size`
+/// bytes, under the run's lock: the fence, no write-back yet, and the write-back's limits.
+/// Returns the run.
+async fn admit_upload(
+    tenant: &mut Tenant,
+    worker: &WorkerCredential,
+    run_id: RunId,
+    attempt: i32,
+    hash: BlobHash,
+    size: i64,
+) -> Result<Uuid> {
+    tenant
+        .set_lock_timeout(UPLOAD_LOCK_WAIT)
+        .await
+        .map_err(internal)?;
+    let writer = writer(tenant, worker, run_id, attempt).await?;
+    if tenant
+        .drive_synced(writer.issue_id, writer.run_id, attempt)
+        .await
+        .map_err(internal)?
+    {
+        return Err(Error::conflict(
+            "drive_synced: the attempt's write-back is recorded, so it takes no more uploads",
+        ));
+    }
+    let again = tenant
+        .drive_uploaded(writer.run_id, attempt, hash)
+        .await
+        .map_err(internal)?;
+    let (files, stored) = tenant
+        .drive_uploads(writer.run_id, attempt)
+        .await
+        .map_err(internal)?;
+    if !again
+        && (files >= DRIVE_SYNC_MAX_FILES as i64
+            || stored.saturating_add(size) > DRIVE_SYNC_MAX_BYTES as i64)
+    {
+        return Err(Error::conflict(format!(
+            "over_limit: one attempt uploads at most {} MiB in {} files for its write-back, \
+             as the write-back carries",
+            DRIVE_SYNC_MAX_BYTES / 1024 / 1024,
+            DRIVE_SYNC_MAX_FILES
+        )));
+    }
+    Ok(writer.run_id)
+}
+
 async fn writer(
     tenant: &mut Tenant,
     worker: &WorkerCredential,
@@ -469,14 +508,25 @@ async fn writer(
     let run = tenant
         .lock_run(run_id.uuid())
         .await
-        .map_err(internal)?
+        .map_err(|error| {
+            if gremlet_db::lock_not_available(&error) {
+                Error::try_again("busy: the run is taking another upload; try again")
+            } else {
+                internal(error)
+            }
+        })?
         .ok_or_else(|| Error::not_found("no run has this id"))?;
     let holder = tenant
         .run_holder(run.id)
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::not_found("no run has this id"))?;
-    if !holder.held_by(worker.worker_id.uuid(), attempt) {
+    let ended = tenant
+        .current_attempt(run.id)
+        .await
+        .map_err(internal)?
+        .is_none_or(|row| row.attempt != attempt || row.ended_at.is_some() || row.finished());
+    if ended || !holder.held_by(worker.worker_id.uuid(), attempt) {
         return Err(Error::conflict(
             "this worker does not hold the run's current attempt",
         ));

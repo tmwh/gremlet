@@ -73,6 +73,20 @@ impl IntoResponse for Failure {
     }
 }
 
+/// The answer to a request to try again shortly: too many uploads in progress, or a lock that
+/// stayed taken.
+pub(crate) fn busy(message: impl Into<String>) -> Response {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        [(axum::http::header::RETRY_AFTER, "1")],
+        message.into(),
+    )
+        .into_response()
+}
+
+pub(crate) const TOO_MANY_UPLOADS: &str =
+    "busy: this worker has too many uploads in progress; try again";
+
 impl From<StoreError> for Failure {
     fn from(error: StoreError) -> Self {
         tracing::error!(%error, "worker store failed");
