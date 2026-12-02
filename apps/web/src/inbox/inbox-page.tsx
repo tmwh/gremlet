@@ -99,10 +99,10 @@ export function InboxPage() {
 const rows = (data: { pages: { items: Notification[] }[] } | undefined) =>
   data?.pages.flatMap((page) => page.items) ?? [];
 
-function NeedsYouList() {
+export function NeedsYouList() {
   const { t } = useLingui();
   const query = useNotifications("action_required");
-  const items = rows(query.data);
+  const items = useKeptSettled(rows(query.data));
   const announce = useNewCards(items, query.isSuccess);
   return (
     <section aria-labelledby="needs-you-title" className="space-y-3">
@@ -229,6 +229,30 @@ function UpdatesList({ unread }: { unread: boolean }) {
       <ShowEarlier query={query} />
     </section>
   );
+}
+
+// Needs you lists only what is not settled, so a refetch drops a card that settled while the
+// reader looked at it. Such a card keeps its place, folded, until the reader leaves the list.
+function useKeptSettled(items: Notification[]) {
+  const drawn = useRef<Notification[]>([]);
+  const listed = new Set(items.map((item) => item.id));
+  const shown = [...items];
+  drawn.current.forEach((card, index) => {
+    if (!card.resolved_at || listed.has(card.id)) return;
+    let at = 0;
+    for (let before = index - 1; before >= 0; before--) {
+      const place = shown.findIndex((item) => item.id === drawn.current[before]?.id);
+      if (place >= 0) {
+        at = place + 1;
+        break;
+      }
+    }
+    shown.splice(at, 0, card);
+  });
+  useEffect(() => {
+    drawn.current = shown;
+  });
+  return shown;
 }
 
 // How many cards arrived since the list was first drawn, for the polite live region.
