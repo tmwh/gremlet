@@ -352,7 +352,7 @@ ux.md 17.13 (rows 146 to 159) lists, for the issue filters, the team's settings,
 
 ### 2.16 The move and the project's Context tab against what is built
 
-ux.md 17.14 (rows 160 to 166) lists what is left after 6.4 was amended to the move's operations and the project's Context tab to the web client. Four rows wait on the platform: whether a moved issue's session continued (160), whom a move's ask went to (161), and sentences that name the worker and the issue and give the move under way as a field (164); who moved an issue by itself can be read from the list of its moves (162). Row 163 takes the build's answer for a computer that cannot take the work. `ProjectContext()` in `screens-projects.js` draws the tab as built, instructions and project rules, and keeps what the build still needs: each team under the sentence about memory, with a link to its Context (166).
+ux.md 17.14 (rows 160 to 166) lists what is left after 6.4 was amended to the move's operations and the project's Context tab to the web client. Three rows wait on the platform: whether a moved issue's session continued (160), whom a move's ask went to (161), and sentences that name the worker and the issue and give the move under way as a field (164); who moved an issue by itself can be read from the list of its moves (162). Row 163 takes the build's answer for a computer that cannot take the work. `ProjectContext()` in `screens-projects.js` draws the tab as built, instructions and project rules, and keeps what the build still needs: each team under the sentence about memory, with a link to its Context (166).
 
 ## 3. Build order for M1
 
