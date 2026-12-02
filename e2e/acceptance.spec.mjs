@@ -1833,6 +1833,13 @@ acceptance(
             { do: "say", text: "audited" },
           ],
         },
+        {
+          when: "Read the spec",
+          steps: [
+            gremlet("run_report", { outcome: "finished", note: "Read it end to end" }),
+            { do: "say", text: "read" },
+          ],
+        },
       ],
     );
 
@@ -1864,6 +1871,16 @@ acceptance(
     const stopped = await running();
     expect(stopped.outcome).toBe("stopped");
     filed.push({ issue: audited, outcome: "stopped", note: null });
+
+    // A run that reports a note and leaves no comment: the note alone has to carry the outcome on
+    // both surfaces, the issue's conversation and the team's finished runs.
+    const quiet = await issue("Read the spec");
+    await expect
+      .poll(async () => (await runs(quiet))[0]?.outcome ?? null, { timeout: 45_000 })
+      .toBe("finished");
+    expect((await runs(quiet))[0].note).toBe("Read it end to end");
+    expect(await comments(quiet)).toEqual([]);
+    filed.push({ issue: quiet, outcome: "finished", note: "Read it end to end" });
 
     await signIn(page, platform);
     const outcomeWords = {
