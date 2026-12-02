@@ -84,6 +84,9 @@ pub struct GatewayConfig {
     /// answered as busy. An upload holds one database connection while it stores its content, so
     /// keep this below the size of the database pool.
     pub max_uploads: usize,
+    /// How long an upload's whole body may take to arrive once it has its slot; past it the slot
+    /// is released and the upload is answered 408. Enough for the largest upload on a slow uplink.
+    pub upload_read_timeout: Duration,
 }
 
 impl GatewayConfig {
@@ -110,6 +113,7 @@ impl GatewayConfig {
             upgrade_url: "https://github.com/tmwh/gremlet/releases".to_owned(),
             max_uploads_per_worker: 4,
             max_uploads: 5,
+            upload_read_timeout: Duration::from_secs(120),
         }
     }
 }

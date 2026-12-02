@@ -84,8 +84,8 @@ impl From<BlobServiceError> for Failure {
 }
 
 /// The body of one of `worker`'s uploads of at most `limit` bytes, read only once it has an
-/// upload slot. A busy answer reads what was sent without keeping it, so a waiting upload holds
-/// no memory.
+/// upload slot and within [`crate::GatewayConfig::upload_read_timeout`]. A busy answer reads what
+/// was sent without keeping it, so a waiting upload holds no memory.
 pub(crate) async fn take_upload(
     gateway: &Gateway,
     worker: &WorkerCredential,
@@ -100,19 +100,29 @@ pub(crate) async fn take_upload(
     if declared.is_some_and(|length| length > limit) {
         return Err(too_large());
     }
+    let within = gateway.config().upload_read_timeout;
     let Some(slot) = gateway.upload_slot(worker.worker_id) else {
-        let mut stream = body.into_data_stream();
-        let mut read = 0;
-        while let Some(Ok(chunk)) = stream.next().await {
-            read += chunk.len();
-            if read > limit {
-                break;
+        let discard = async {
+            let mut stream = body.into_data_stream();
+            let mut read = 0;
+            while let Some(Ok(chunk)) = stream.next().await {
+                read += chunk.len();
+                if read > limit {
+                    break;
+                }
             }
-        }
+        };
+        let _ = tokio::time::timeout(within, discard).await;
         return Err(Failure(StatusCode::TOO_MANY_REQUESTS, TOO_MANY_UPLOADS));
     };
-    let bytes = axum::body::to_bytes(body, limit)
+    let bytes = tokio::time::timeout(within, axum::body::to_bytes(body, limit))
         .await
+        .map_err(|_| {
+            Failure(
+                StatusCode::REQUEST_TIMEOUT,
+                "the upload's body did not arrive in time",
+            )
+        })?
         .map_err(|_| too_large())?;
     Ok((slot, bytes))
 }
