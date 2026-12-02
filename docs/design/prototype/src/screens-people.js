@@ -192,16 +192,19 @@ Dialogs["make-private"] = function (arg) {
   var lose = plainMembers().filter(function (m) { return !s.grants.some(function (g) { return g[0] === m; }) && (kind === "project" || seesProject(pk, m)); });
   var kept = lose.filter(accTicked), gone = lose.filter(function (m) { return !accTicked(m); });
   var resp = state.q.resp === "1";
+  // access=roles: the platform as it is, where a private project or team is seen by owners and admins and by nobody else.
+  var roles = state.q.access === "roles";
+  if (roles) { gone = lose; kept = []; }
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="mp-h"><div class="dlg-h"><h2 id="mp-h">Make ' + name + ' private?</h2></div><div class="dlg-b col" style="gap:12px">' +
-    "<p>" + (gone.length ? gone.length + (gone.length === 1 ? " member stops" : " members stop") + " seeing it" + (kind === "project" ? ", its teams and its issues" : " and the issues given to it") + " from their next request: " + names(gone) + "." : "Nobody stops seeing it.") + " Owners and admins keep seeing it.</p>" +
-    (lose.length ? '<div class="col" style="gap:6px" role="group" aria-label="Give access to"><div class="sec-h" style="margin:0">Give access to</div>' + lose.map(function (m) { return tickRow(m, m === "wen" && resp ? "Responsible for Core team 2, and would stop seeing it" : "Sees it now"); }).join("") + "</div>" : "") +
-    (resp ? '<div class="callout warn">' + icon("alert") + "<span><b>Wen Liu is responsible for Core team 2.</b> Without access she stops seeing the team she answers for, and what it asks her.</span></div>" : "") +
-    '<p class="faint" style="font-size:12px">You can give and take access afterwards in this block. Making it open again asks nothing and keeps the list.</p>' +
+    "<p>" + (gone.length ? gone.length + (gone.length === 1 ? " member stops" : " members stop") + " seeing it" + (kind === "project" ? ", its teams and its issues" : " and the issues given to it") + " from their next request: " + names(gone) + "." : "Nobody stops seeing it.") + " Owners and admins keep seeing it." + (roles ? " Access cannot be given to one member yet, so nobody else will see it." : "") + "</p>" +
+    (lose.length && !roles ? '<div class="col" style="gap:6px" role="group" aria-label="Give access to"><div class="sec-h" style="margin:0">Give access to</div>' + lose.map(function (m) { return tickRow(m, m === "wen" && resp ? "Responsible for Core team 2, and would stop seeing it" : "Sees it now"); }).join("") + "</div>" : "") +
+    (resp ? '<div class="callout warn">' + icon("alert") + "<span><b>Wen Liu is responsible for " + (kind === "team" ? name : "Core team 2") + ".</b> " + (roles ? "She stops seeing the team she answers for. Choose another responsible member first, or leave it open." : "Without access she stops seeing the team she answers for, and what it asks her.") + "</span></div>" : "") +
+    '<p class="faint" style="font-size:12px">' + (roles ? "Making it open again asks nothing." : "You can give and take access afterwards in this block. Making it open again asks nothing and keeps the list.") + "</p>" +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("acc-private", kind + ":" + id) + ">Make private" + (kept.length ? " and give access to " + kept.length : "") + "</button></div></div>";
 };
 Actions["acc-private"] = function (arg) {
   var p = arg.split(":"), s = accState(p[0], p[1]);
-  var add = plainMembers().filter(function (m) { return accTicked(m) && !s.grants.some(function (g) { return g[0] === m; }); }).map(function (m) { return [m, viewer(), "today"]; });
+  var add = state.q.access === "roles" ? [] : plainMembers().filter(function (m) { return accTicked(m) && !s.grants.some(function (g) { return g[0] === m; }); }).map(function (m) { return [m, viewer(), "today"]; });
   accSet(p[0], p[1], { priv: true, grants: s.grants.concat(add) });
   state.dialog = null; state.accTick = null;
   toast(accName(p[0], p[1]) + " is private now." + (add.length ? " " + add.length + (add.length === 1 ? " person was" : " people were") + " given access." : ""));

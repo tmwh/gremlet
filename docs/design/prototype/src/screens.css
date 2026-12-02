@@ -890,6 +890,9 @@ a.drv-row:hover { background: var(--muted); }
 .tk-back > small, .tk-either { font-size: 12.5px; }
 .tk-either { margin: 0; }
 .tk-rowhost { font-size: 12px; overflow-wrap: anywhere; }
+.tk-lead, .tt-lead { font-size: 12.5px; }
+.tk-more { border-top: 1px solid var(--border); }
+.tt-list { padding: 0 14px 12px; }
 .tk-set { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 2px; }
 .tk-set > legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .tk-set small.bad, .auth-card fieldset > small.bad { font-size: 12.5px; color: var(--status-failed); }
@@ -901,5 +904,6 @@ a.drv-row:hover { background: var(--muted); }
 .tk-dead > .col { opacity: .6; }
 .tk-end { align-self: flex-start; margin: 2px 0 0 -8px; }
 @media (max-width: 760px) {
+  .tk-btn { height: 44px; justify-content: center; }
   .tk-go .btn { flex: 1; height: 44px; }
 }

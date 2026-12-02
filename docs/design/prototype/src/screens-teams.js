@@ -105,6 +105,39 @@ function TeamRoster(id) {
     '</div></div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Changes apply from the team\'s next run.</span><button class="btn btn-ghost">Discard</button><button class="btn btn-primary"' + act("toast", "Roster saved. It applies from the next run.") + ">Save</button></div></div></div></div></div>";
 }
 Actions["roster-sel"] = function (h) { state.rosterSel = h; };
+// The groups of Gremlet's tools a team can be given, by the names team.update takes, each with what it opens. Every team
+// holds issues and delegation, and pull_requests comes with access to the project's repositories. The last two open nothing
+// yet. A grant can carry a scope, which nothing reads yet: it is shown and kept, and the list offers no field for one.
+var TEAM_GROUPS = [
+  ["pull_requests", "Open, edit and read pull requests on the project’s repositories, with their checks, failed job logs, comments and review threads."],
+  ["projects.manage", "Create and edit projects and their repositories."],
+  ["teams.manage", "Hire teams into projects it can see, from scratch or from a template, and edit rosters and instructions."],
+  ["staffing", "Hire under itself the teams its template lists, give them issues, and dismiss the ones hired on demand."],
+  ["budgets.manage", "Set budgets of what is below it."],
+  ["workers.read", "List workers and pools."],
+  ["usage.read", "Read usage and budgets of what it can see."],
+  ["routines.manage", "Create, edit, enable, disable and fire routines.", true],
+  ["plugins.propose", "Propose a plugin, for a person to approve.", true]];
+function ttHeld(id, g) {
+  var k = id + ":" + g, on = (state.ttOn || {})[k];
+  return on != null ? on : id === "mgmt" && ["projects.manage", "teams.manage", "staffing", "budgets.manage", "workers.read", "usage.read"].indexOf(g) >= 0;
+}
+Actions["tt-tick"] = function (a) {
+  var p = a.split("|"), on = !ttHeld(p[0], p[1]);
+  state.ttOn = state.ttOn || {}; state.ttOn[p[0] + ":" + p[1]] = on;
+  toast(team(p[0]).name + (on ? " holds " : " no longer holds ") + p[1] + " from its next run.");
+};
+function TeamTools(id) {
+  var acc = access(id), can = !isMember(), repo = acc === "write" || acc === "read";
+  return '<div class="block"><div class="block-h"><h3>Which of Gremlet’s tools it holds</h3></div><p class="sx-note muted tt-lead">' + (can ? "" : "Owners and admins choose this. ") + 'Its lead gets the tools of every group that is ticked, from the team’s next run. Every team holds <code class="mono">issues</code> and <code class="mono">delegation</code>.</p><div class="tk-scopes tt-list">' +
+    TEAM_GROUPS.map(function (g) {
+      var via = g[0] === "pull_requests" && repo, on = via || ttHeld(id, g[0]), scoped = state.q.tools === "scoped" && g[0] === "staffing" && on;
+      return '<label class="check' + (via || !can ? " off" : "") + '"><input type="checkbox" id="tt-' + g[0].replace(".", "-") + '"' + (on ? " checked" : "") + (via || !can ? " disabled" : act("tt-tick", id + "|" + g[0])) + '><span class="col"><code class="mono">' + g[0] + '</code><small class="muted">' + g[1] + "</small>" +
+        (via ? '<small class="tk-elev">Comes with its repository access (' + acc + ")" + (acc === "read" ? ": the reading tools only." : ".") + "</small>" : "") +
+        (g[2] ? '<small class="tk-elev">No tool uses it yet.</small>' : "") +
+        (scoped ? '<small class="tk-elev">Has a scope, “team:core”, set through the API. It is kept as it is; nothing applies it yet.</small>' : "") + "</span></label>";
+    }).join("") + "</div></div>";
+}
 function TeamSettings(id) {
   var t = team(id), b = t.budget, w = DATA.workers[t.worker], pr = DATA.projects[t.project];
   var slug = t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -115,7 +148,7 @@ function TeamSettings(id) {
     '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div>' + CompactRow(id) + "</div>" +
     '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Usage is counted against this person unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to <b style="font-weight:600">' + esc(t.reportsTo) + '</b></span>' + (isMember() ? "<span></span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "reports-to") + ' data-arg2="' + id + '">Change</button>') + '<span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("project/" + pr.key) + '">See it in ' + esc(pr.name) + '’s tree</a></span></div></div>' +
     '<div class="block"><div class="block-h"><h3 class="grow">Budget</h3><button class="btn btn-outline btn-sm"' + act("dialog", "raise") + '>Change</button></div><div class="block-b col" style="gap:6px"><span class="row"><b class="num" style="font-size:16px">' + b.used + " of " + b.limit + " " + b.unit + '</b><span class="muted">of run time this week</span></span><span class="meter' + (b.used / b.limit >= 0.8 ? " warn" : "") + '"><i style="width:' + Math.round((b.used / b.limit) * 100) + '%"></i></span><span class="faint" style="font-size:12px">You are told at 50% and 80%. At 100% the team is paused until someone raises the limit. A team cannot raise its own budget.</span></div></div>' +
-    '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" +
+    '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" + TeamTools(id) +
     SeenByBlock("team", id) +
     '<div class="block"><div class="block-h"><h3>Template</h3></div><div class="setrow"><span>Hired from</span><span class="muted">' + esc(t.template) + ' template</span><span class="d">Hiring made a copy. Later changes to the template do not reach this team, and changes here do not reach the template.</span></div><div class="setrow"><span>Save this team as a template</span><button class="btn btn-outline btn-sm"' + act("dialog", "save-template") + ' data-arg2="' + id + '">Save as a template</button><span class="d">Lead, roster, instructions and the rules the team owns, as a new template or as the next version of the one it was hired from. Secrets and memory are left out. The template belongs to Gremlet HQ, so it can be hired into any project.</span></div><div class="setrow"><span>Export as a file</span><button class="btn btn-outline btn-sm"' + act("dialog", "export-template") + ' data-arg2="' + id + '">Export</button><span class="d">The same package as a file, for another Gremlet.</span></div></div>' +
     (isMember() ? "" : '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(t.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("dialog", "archive-team") + ' data-arg2="' + id + '">Archive…</button><span class="d">The team leaves the lists and takes no new work. Its issues, conversations and sessions are kept. It is not brought back.</span></div></div>') + "</div></div>";

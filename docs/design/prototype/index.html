@@ -1447,6 +1447,9 @@ a.drv-row:hover { background: var(--muted); }
 .tk-back > small, .tk-either { font-size: 12.5px; }
 .tk-either { margin: 0; }
 .tk-rowhost { font-size: 12px; overflow-wrap: anywhere; }
+.tk-lead, .tt-lead { font-size: 12.5px; }
+.tk-more { border-top: 1px solid var(--border); }
+.tt-list { padding: 0 14px 12px; }
 .tk-set { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 2px; }
 .tk-set > legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .tk-set small.bad, .auth-card fieldset > small.bad { font-size: 12.5px; color: var(--status-failed); }
@@ -1458,6 +1461,7 @@ a.drv-row:hover { background: var(--muted); }
 .tk-dead > .col { opacity: .6; }
 .tk-end { align-self: flex-start; margin: 2px 0 0 -8px; }
 @media (max-width: 760px) {
+  .tk-btn { height: 44px; justify-content: center; }
   .tk-go .btn { flex: 1; height: 44px; }
 }
 
@@ -3051,6 +3055,39 @@ function TeamRoster(id) {
     '</div></div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Changes apply from the team\'s next run.</span><button class="btn btn-ghost">Discard</button><button class="btn btn-primary"' + act("toast", "Roster saved. It applies from the next run.") + ">Save</button></div></div></div></div></div>";
 }
 Actions["roster-sel"] = function (h) { state.rosterSel = h; };
+// The groups of Gremlet's tools a team can be given, by the names team.update takes, each with what it opens. Every team
+// holds issues and delegation, and pull_requests comes with access to the project's repositories. The last two open nothing
+// yet. A grant can carry a scope, which nothing reads yet: it is shown and kept, and the list offers no field for one.
+var TEAM_GROUPS = [
+  ["pull_requests", "Open, edit and read pull requests on the project’s repositories, with their checks, failed job logs, comments and review threads."],
+  ["projects.manage", "Create and edit projects and their repositories."],
+  ["teams.manage", "Hire teams into projects it can see, from scratch or from a template, and edit rosters and instructions."],
+  ["staffing", "Hire under itself the teams its template lists, give them issues, and dismiss the ones hired on demand."],
+  ["budgets.manage", "Set budgets of what is below it."],
+  ["workers.read", "List workers and pools."],
+  ["usage.read", "Read usage and budgets of what it can see."],
+  ["routines.manage", "Create, edit, enable, disable and fire routines.", true],
+  ["plugins.propose", "Propose a plugin, for a person to approve.", true]];
+function ttHeld(id, g) {
+  var k = id + ":" + g, on = (state.ttOn || {})[k];
+  return on != null ? on : id === "mgmt" && ["projects.manage", "teams.manage", "staffing", "budgets.manage", "workers.read", "usage.read"].indexOf(g) >= 0;
+}
+Actions["tt-tick"] = function (a) {
+  var p = a.split("|"), on = !ttHeld(p[0], p[1]);
+  state.ttOn = state.ttOn || {}; state.ttOn[p[0] + ":" + p[1]] = on;
+  toast(team(p[0]).name + (on ? " holds " : " no longer holds ") + p[1] + " from its next run.");
+};
+function TeamTools(id) {
+  var acc = access(id), can = !isMember(), repo = acc === "write" || acc === "read";
+  return '<div class="block"><div class="block-h"><h3>Which of Gremlet’s tools it holds</h3></div><p class="sx-note muted tt-lead">' + (can ? "" : "Owners and admins choose this. ") + 'Its lead gets the tools of every group that is ticked, from the team’s next run. Every team holds <code class="mono">issues</code> and <code class="mono">delegation</code>.</p><div class="tk-scopes tt-list">' +
+    TEAM_GROUPS.map(function (g) {
+      var via = g[0] === "pull_requests" && repo, on = via || ttHeld(id, g[0]), scoped = state.q.tools === "scoped" && g[0] === "staffing" && on;
+      return '<label class="check' + (via || !can ? " off" : "") + '"><input type="checkbox" id="tt-' + g[0].replace(".", "-") + '"' + (on ? " checked" : "") + (via || !can ? " disabled" : act("tt-tick", id + "|" + g[0])) + '><span class="col"><code class="mono">' + g[0] + '</code><small class="muted">' + g[1] + "</small>" +
+        (via ? '<small class="tk-elev">Comes with its repository access (' + acc + ")" + (acc === "read" ? ": the reading tools only." : ".") + "</small>" : "") +
+        (g[2] ? '<small class="tk-elev">No tool uses it yet.</small>' : "") +
+        (scoped ? '<small class="tk-elev">Has a scope, “team:core”, set through the API. It is kept as it is; nothing applies it yet.</small>' : "") + "</span></label>";
+    }).join("") + "</div></div>";
+}
 function TeamSettings(id) {
   var t = team(id), b = t.budget, w = DATA.workers[t.worker], pr = DATA.projects[t.project];
   var slug = t.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -3061,7 +3098,7 @@ function TeamSettings(id) {
     '<div class="setrow"><span>Harness</span><span class="muted">' + esc(t.harness) + " " + t.harnessVersion + '</span><span class="d">Every agent of the team runs on it. Rules and memory do not depend on the harness; sessions do.</span></div>' + CompactRow(id) + "</div>" +
     '<div class="block"><div class="block-h"><h3>Who pays and who it answers to</h3></div><div class="setrow"><span>Responsible member</span><span class="row">' + personAv(t.responsible, 20) + esc(person(t.responsible).name) + '</span><span class="d">Usage is counted against this person unless an issue has another responsible member.</span></div><div class="setrow"><span>Reports to <b style="font-weight:600">' + esc(t.reportsTo) + '</b></span>' + (isMember() ? "<span></span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "reports-to") + ' data-arg2="' + id + '">Change</button>') + '<span class="d">Work comes down from there as issues, and what blocks this team goes back up. <a class="link" href="' + href("project/" + pr.key) + '">See it in ' + esc(pr.name) + '’s tree</a></span></div></div>' +
     '<div class="block"><div class="block-h"><h3 class="grow">Budget</h3><button class="btn btn-outline btn-sm"' + act("dialog", "raise") + '>Change</button></div><div class="block-b col" style="gap:6px"><span class="row"><b class="num" style="font-size:16px">' + b.used + " of " + b.limit + " " + b.unit + '</b><span class="muted">of run time this week</span></span><span class="meter' + (b.used / b.limit >= 0.8 ? " warn" : "") + '"><i style="width:' + Math.round((b.used / b.limit) * 100) + '%"></i></span><span class="faint" style="font-size:12px">You are told at 50% and 80%. At 100% the team is paused until someone raises the limit. A team cannot raise its own budget.</span></div></div>' +
-    '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" +
+    '<div class="block"><div class="block-h"><h3>What it may do without asking</h3></div><div class="setrow"><span>Inside its workspace</span><span class="chip">Free</span><span class="d">Files, commands, commits, branches, drafts.</span></div><div class="setrow"><span>Merge, publish, send, deploy, delete</span><span class="chip">Asks first</span><span class="d">Anything that leaves the workspace or cannot be undone.</span></div><div class="setrow"><span>Hire teams, change budgets or rules</span><span class="chip">Asks first</span><span class="d">' + (id === "mgmt" ? "Management holds the management tools." : "This team does not hold the management tools.") + "</span></div></div>" + TeamTools(id) +
     SeenByBlock("team", id) +
     '<div class="block"><div class="block-h"><h3>Template</h3></div><div class="setrow"><span>Hired from</span><span class="muted">' + esc(t.template) + ' template</span><span class="d">Hiring made a copy. Later changes to the template do not reach this team, and changes here do not reach the template.</span></div><div class="setrow"><span>Save this team as a template</span><button class="btn btn-outline btn-sm"' + act("dialog", "save-template") + ' data-arg2="' + id + '">Save as a template</button><span class="d">Lead, roster, instructions and the rules the team owns, as a new template or as the next version of the one it was hired from. Secrets and memory are left out. The template belongs to Gremlet HQ, so it can be hired into any project.</span></div><div class="setrow"><span>Export as a file</span><button class="btn btn-outline btn-sm"' + act("dialog", "export-template") + ' data-arg2="' + id + '">Export</button><span class="d">The same package as a file, for another Gremlet.</span></div></div>' +
     (isMember() ? "" : '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(t.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("dialog", "archive-team") + ' data-arg2="' + id + '">Archive…</button><span class="d">The team leaves the lists and takes no new work. Its issues, conversations and sessions are kept. It is not brought back.</span></div></div>') + "</div></div>";
@@ -5508,16 +5545,19 @@ Dialogs["make-private"] = function (arg) {
   var lose = plainMembers().filter(function (m) { return !s.grants.some(function (g) { return g[0] === m; }) && (kind === "project" || seesProject(pk, m)); });
   var kept = lose.filter(accTicked), gone = lose.filter(function (m) { return !accTicked(m); });
   var resp = state.q.resp === "1";
+  // access=roles: the platform as it is, where a private project or team is seen by owners and admins and by nobody else.
+  var roles = state.q.access === "roles";
+  if (roles) { gone = lose; kept = []; }
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="mp-h"><div class="dlg-h"><h2 id="mp-h">Make ' + name + ' private?</h2></div><div class="dlg-b col" style="gap:12px">' +
-    "<p>" + (gone.length ? gone.length + (gone.length === 1 ? " member stops" : " members stop") + " seeing it" + (kind === "project" ? ", its teams and its issues" : " and the issues given to it") + " from their next request: " + names(gone) + "." : "Nobody stops seeing it.") + " Owners and admins keep seeing it.</p>" +
-    (lose.length ? '<div class="col" style="gap:6px" role="group" aria-label="Give access to"><div class="sec-h" style="margin:0">Give access to</div>' + lose.map(function (m) { return tickRow(m, m === "wen" && resp ? "Responsible for Core team 2, and would stop seeing it" : "Sees it now"); }).join("") + "</div>" : "") +
-    (resp ? '<div class="callout warn">' + icon("alert") + "<span><b>Wen Liu is responsible for Core team 2.</b> Without access she stops seeing the team she answers for, and what it asks her.</span></div>" : "") +
-    '<p class="faint" style="font-size:12px">You can give and take access afterwards in this block. Making it open again asks nothing and keeps the list.</p>' +
+    "<p>" + (gone.length ? gone.length + (gone.length === 1 ? " member stops" : " members stop") + " seeing it" + (kind === "project" ? ", its teams and its issues" : " and the issues given to it") + " from their next request: " + names(gone) + "." : "Nobody stops seeing it.") + " Owners and admins keep seeing it." + (roles ? " Access cannot be given to one member yet, so nobody else will see it." : "") + "</p>" +
+    (lose.length && !roles ? '<div class="col" style="gap:6px" role="group" aria-label="Give access to"><div class="sec-h" style="margin:0">Give access to</div>' + lose.map(function (m) { return tickRow(m, m === "wen" && resp ? "Responsible for Core team 2, and would stop seeing it" : "Sees it now"); }).join("") + "</div>" : "") +
+    (resp ? '<div class="callout warn">' + icon("alert") + "<span><b>Wen Liu is responsible for " + (kind === "team" ? name : "Core team 2") + ".</b> " + (roles ? "She stops seeing the team she answers for. Choose another responsible member first, or leave it open." : "Without access she stops seeing the team she answers for, and what it asks her.") + "</span></div>" : "") +
+    '<p class="faint" style="font-size:12px">' + (roles ? "Making it open again asks nothing." : "You can give and take access afterwards in this block. Making it open again asks nothing and keeps the list.") + "</p>" +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("acc-private", kind + ":" + id) + ">Make private" + (kept.length ? " and give access to " + kept.length : "") + "</button></div></div>";
 };
 Actions["acc-private"] = function (arg) {
   var p = arg.split(":"), s = accState(p[0], p[1]);
-  var add = plainMembers().filter(function (m) { return accTicked(m) && !s.grants.some(function (g) { return g[0] === m; }); }).map(function (m) { return [m, viewer(), "today"]; });
+  var add = state.q.access === "roles" ? [] : plainMembers().filter(function (m) { return accTicked(m) && !s.grants.some(function (g) { return g[0] === m; }); }).map(function (m) { return [m, viewer(), "today"]; });
   accSet(p[0], p[1], { priv: true, grants: s.grants.concat(add) });
   state.dialog = null; state.accTick = null;
   toast(accName(p[0], p[1]) + " is private now." + (add.length ? " " + add.length + (add.length === 1 ? " person was" : " people were") + " given access." : ""));
@@ -6076,15 +6116,20 @@ Object.defineProperty(RUNSTATE.reseeded, "notice", { get: function () {
 } });
 
 // Personal access tokens, consent for a connected app and the device sign-in page (MCP-3, CMD-4, IAM-7).
-// Personal access tokens and the CLI's sign-in are built (api_token.*, device_request.*, oauth_authorization.*); connecting an
-// app (oauth_request.*) is proposed and not built. A token or a connected app acts as its member and never does more than
-// that member may.
+// All of it is built on the platform (api_token.*, device_request.*, oauth_request.*, oauth_authorization.*). A token or a
+// connected app acts as its member and never does more than that member may.
 
 function tkq(k) { return state.tkS && state.tkS[k] !== undefined ? state.tkS[k] : state.q[k] || ""; }
 Actions.tk = function (a) { state.tkS = state.tkS || {}; a.split("&").forEach(function (kv) { var p = kv.split("="); state.tkS[p[0]] = p[1] || ""; }); };
 Actions["tk-close"] = function () { state.dialog = null; state.tkS = null; };
 Actions["tk-made"] = function () { state.tkS = { tok: "" }; state.dialog = { name: "token-made" }; };
 Actions["tk-revoked"] = function (a) { state.dialog = null; toast(a + " revoked. It is refused at its next request."); };
+// A revoked sign-in leaves the list: the platform lists only the ones that still work. One that had ended before says so.
+Actions["tk-app-revoked"] = function (n) {
+  var a = tkApps()[+n] || tkApps()[0], ended = tkq("tok") === "ended";
+  state.tkGone = state.tkGone || {}; state.tkGone[(state.q.apps || "") + ":" + n] = true; state.dialog = null; state.tkS = null;
+  toast(ended ? "That sign-in had already ended." : (a[1] === "builtin" ? "The Gremlet CLI sign-in is" : "“" + a[0] + "” is") + " revoked. It is refused from its next request.");
+};
 Actions["tk-revoked-all"] = function (a) { state.dialog = null; toast("Tokens and connected apps of " + a + " revoked. Each is refused at its next request."); };
 
 // The scopes as the platform names and describes them, from its one table: the name, its sentence, whether only owners and
@@ -6231,26 +6276,44 @@ function tkTokens() {
     ["old laptop", "Zp41", "MCP clients · CLI and REST", "read, issues", "Created 2 Sep · expired 3 days ago", "Expired"],
     ["CI on the old runner", "Ty7w", "CLI and REST", "read", "Created 20 Oct · revoked 2 days ago by you", "Revoked"]];
 }
+// The sign-ins as oauth_authorization.list answers them, for the organization the person is in, newest first. A row here is:
+// the client's name, its kind (builtin, metadata_document, registered), its host, where its tokens may be used, the scopes,
+// when it was approved, when it was last used ("" for never) and when it ends. Sign-ins that ended or were revoked are not in
+// the answer, and nothing in it tells two sign-ins of one client apart but those three times.
+var TK_API = "CLI, REST and the change stream", TK_MCP = "MCP clients";
 function tkApps() {
-  var org = esc(DATA.org.name);
-  return [["Quill", "", org, "read, issues, usage.read", "Signed in 28 Nov · last used today 13:40", "quill.example.com"],
-    ["Gremlet CLI", "", org, "read, issues", "Signed in 1 Dec · last used 2 minutes ago", ""],
-    ["Tidepool", "Not verified", org, "read", "Signed in 19 Nov · last used 20 Nov", "tidepool-notes.example.net"]];
+  var cli = ["Gremlet CLI", "builtin", "", TK_API, "read, issues", "1 Dec, 09:12", "2 minutes ago", "1 Mar 2027"];
+  if (state.q.apps === "hard") return [
+    ["Gremlet CLI", "builtin", "", TK_API, "read, issues", "2 Dec, 08:30", "", "2 Mar 2027"],
+    cli,
+    ["Gremlet CLI", "registered", "gremlet-cli.example.net", TK_MCP, "read, issues", "30 Nov, 22:14", "30 Nov, 22:15", "28 Feb 2027"],
+    ["Notes and outlines for every project of the studio, with a weekly digest and a planning board for all", "registered", "an-unusually-long-subdomain.notes-and-outlines.example.org", TK_MCP, "read, issues, usage.read", "24 Nov, 11:20", "yesterday 18:02", "22 Feb 2027"],
+    ["https://old-tool.example.com/oauth/client.json", "registered", "old-tool.example.com", TK_MCP, "read", "9 Sep, 14:00", "10 Sep, 09:31", "8 Dec 2026"]];
+  return [cli,
+    ["Quill", "metadata_document", "quill.example.com", TK_MCP, "read, issues, usage.read", "28 Nov, 10:02", "today 13:40", "26 Feb 2027"],
+    ["Tidepool", "registered", "tidepool-notes.example.net", TK_MCP, "read", "19 Nov, 17:45", "20 Nov, 08:03", "17 Feb 2027"]];
+}
+// Only the platform's own client is named without quotation marks. Any other name is what the client calls itself.
+function tkAppName(a) { return a[1] === "builtin" ? esc(a[0]) : "“" + esc(a[0]) + "”"; }
+function tkAppRow(a, n) {
+  return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + tkAppName(a) + "</b>" + (a[1] === "builtin" ? '<span class="muted" style="font-size:12.5px">part of Gremlet</span>' : '<span class="mono muted tk-rowhost">' + esc(a[2]) + "</span>") + (a[1] === "registered" ? '<span class="chip line">' + icon("alert", "sm") + "Not verified</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[3] + " · " + a[4] + '</span><span class="faint" style="font-size:12px">Ends ' + a[7] + " · Signed in " + a[5] + " · " + (a[6] ? "Last used " + a[6] : "Not used yet") + "</span></span>" +
+    '<button class="btn btn-outline btn-sm tk-btn" aria-label="Revoke ' + tkAppName(a) + ", signed in " + a[5] + '"' + act("dialog", "app-revoke") + ' data-arg2="' + n + '">Revoke</button></div>';
 }
 function TokensSettings() {
   var st = state.q.tok || "";
-  var wait = '<p class="sx-note muted" role="status">Loading…</p>', bad = '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load this list.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>";
-  var toks = st === "loading" ? wait : st === "error" ? bad : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
+  var ap = state.q.apps || "", gone = state.tkGone || {};
+  function wait(what) { return '<p class="sx-note muted" role="status">Loading your ' + what + "…</p>"; }
+  function bad(what) { return '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load your ' + what + '.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>"; }
+  var toks = st === "loading" ? wait("tokens") : st === "error" ? bad("tokens") : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
     return '<div class="sxrow' + (t[5] ? " tk-dead" : "") + '"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + esc(t[0]) + '</b><code class="mono muted">…' + t[1] + '</code></span><span class="muted" style="font-size:12.5px">' + t[2] + " · " + t[3] + '</span><span class="faint" style="font-size:12px">' + t[4] + "</span></span>" +
-      (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
+      (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm tk-btn"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
   }).join("");
-  var apps = st === "loading" ? wait : st === "error" ? bad : state.q.apps === "none" ? '<p class="sx-note muted">Nothing is connected. An MCP client or the CLI appears here after you approve it.</p>' : tkApps().map(function (a) {
-    return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + a[0] + "</b>" + (a[5] ? '<span class="mono muted tk-rowhost">' + a[5] + "</span>" : '<span class="muted" style="font-size:12.5px">part of Gremlet</span>') + (a[1] ? '<span class="chip line">' + icon("alert", "sm") + a[1] + "</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[2] + " · " + a[3] + '</span><span class="faint" style="font-size:12px">' + a[4] + "</span></span>" +
-      '<button class="btn btn-outline btn-sm"' + act("dialog", "app-revoke") + ' data-arg2="' + a[0] + '">Revoke</button></div>';
-  }).join("");
+  var rows = tkApps().map(function (a, n) { return gone[ap + ":" + n] ? "" : tkAppRow(a, n); }).join("");
+  var apps = ap === "loading" ? wait("sign-ins") : ap === "error" ? bad("sign-ins") : ap === "none" || !rows ? '<p class="sx-note muted">Nothing is connected. An MCP client or the CLI appears here after you approve it.</p>' :
+    rows + (ap === "more" ? '<div class="sx-note tk-more"><button class="btn btn-outline btn-sm tk-btn"' + act("toast", "The next 50 are added under these") + ">Show more</button></div>" : "");
   return '<h2 class="h2">Tokens</h2><p class="lead">Ways to use Gremlet as you from outside this app. None of them can do more than you can.</p>' +
     '<div class="block"><div class="block-h"><h3>Personal access tokens</h3><span class="grow"></span><button class="btn btn-outline btn-sm"' + act("dialog", "token-new") + ">" + icon("plus", "sm") + "New token</button></div>" + toks + "</div>" +
-    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div>' + apps + "</div>";
+    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div><p class="sx-note muted tk-lead">What you let act as you in ' + esc(DATA.org.name) + ". Each ends by itself on the day its row says." + (state.q.orgs === "2" ? " What you approved for Side Yard is listed when you are in Side Yard." : "") + "</p>" + apps + "</div>";
 }
 
 Dialogs["token-new"] = function () {
@@ -6272,13 +6335,22 @@ Dialogs["token-made"] = function () {
     (st === "copied" ? '<p class="muted" role="status">Copied.</p>' : st === "copy-fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not copy the token. Select it and copy it by hand.</span></p>" : "") +
     '</div><div class="dlg-f"><button class="btn btn-outline"' + act("tk", "tok=copied") + ">" + icon("copy", "sm") + 'Copy</button><span class="grow"></span><button class="btn btn-primary"' + act("tk-close") + ">Done</button></div></div>";
 };
-function tkConfirm(id, title, say, button, name, done) {
+function tkConfirm(id, title, say, button, name, done, failed) {
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="' + id + '"><div class="dlg-h"><h2 id="' + id + '">' + title + '</h2></div><div class="dlg-b col" style="gap:10px"><p>' + say + "</p>" +
-    (tkq("tok") === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not do it. Try again.</span></p>" : "") +
+    (tkq("tok") === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>" + (failed || "Could not do it. Try again.") + "</span></p>" : "") +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("tk-close") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act(done || "tk-revoked", name) + ">" + button + "</button></div></div>";
 }
-Dialogs["token-revoke"] = function (arg) { var n = esc(arg || "build server"); return tkConfirm("tr-h", "Revoke “" + n + "”?", "Whatever uses this token is refused at its next request. It cannot be undone; make a new token instead.", "Revoke token", n); };
-Dialogs["app-revoke"] = function (arg) { var n = esc(arg || "Quill"); return tkConfirm("ar-h", "Disconnect " + n + "?", n + " is refused at its next request and has to ask you again.", "Disconnect", n); };
+Dialogs["token-revoke"] = function (arg) { var n = esc(arg || "build server"); return tkConfirm("tr-h", "Revoke “" + n + "”?", "Whatever uses this token is refused at its next request. It cannot be undone; make a new token instead.", "Revoke token", n, null, "The token could not be revoked. Try again."); };
+// One sign-in, named by its number in the list (or by the client's name). The platform's client is the CLI, and its sign-ins
+// differ only by when they were made, so the question says when. For an app it repeats the host and the mark of its row.
+Dialogs["app-revoke"] = function (arg) {
+  var list = tkApps(), n = /^[0-9]+$/.test(arg || "") ? +arg : Math.max(0, list.map(function (a) { return a[0]; }).indexOf(arg || "Quill"));
+  var a = list[n] || list[0], cli = a[1] === "builtin";
+  return tkConfirm("ar-h", cli ? "Revoke this Gremlet CLI sign-in?" : "Revoke " + tkAppName(a) + "?",
+    (cli ? "" : '<span class="mono tk-rowhost">' + esc(a[2]) + "</span>" + (a[1] === "registered" ? " · Not verified" : "") + "<br>") + "Signed in " + a[5] + (a[6] ? ", last used " + a[6] : ", not used yet") + ".</p><p>" +
+    (cli ? 'The terminal that holds it is refused from its next request. To use it again, run <code class="mono">gremlet login</code> there.' : "The app is refused from its next request and has to ask you again.") + " Your tokens and your other sign-ins stay.",
+    "Revoke", n, "tk-app-revoked", "The sign-in could not be revoked. Try again.");
+};
 // Owners and admins revoke one person's tokens, connected apps and CLI sign-ins in this organization. Browser sessions stay.
 Dialogs["end-access"] = function (arg) {
   var p = person(DATA.people[arg] ? arg : "wen"), n = esc(p.name), org = esc(DATA.org.name);

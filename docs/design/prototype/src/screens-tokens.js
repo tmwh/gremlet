@@ -1,13 +1,18 @@
 // Personal access tokens, consent for a connected app and the device sign-in page (MCP-3, CMD-4, IAM-7).
-// Personal access tokens and the CLI's sign-in are built (api_token.*, device_request.*, oauth_authorization.*); connecting an
-// app (oauth_request.*) is proposed and not built. A token or a connected app acts as its member and never does more than
-// that member may.
+// All of it is built on the platform (api_token.*, device_request.*, oauth_request.*, oauth_authorization.*). A token or a
+// connected app acts as its member and never does more than that member may.
 
 function tkq(k) { return state.tkS && state.tkS[k] !== undefined ? state.tkS[k] : state.q[k] || ""; }
 Actions.tk = function (a) { state.tkS = state.tkS || {}; a.split("&").forEach(function (kv) { var p = kv.split("="); state.tkS[p[0]] = p[1] || ""; }); };
 Actions["tk-close"] = function () { state.dialog = null; state.tkS = null; };
 Actions["tk-made"] = function () { state.tkS = { tok: "" }; state.dialog = { name: "token-made" }; };
 Actions["tk-revoked"] = function (a) { state.dialog = null; toast(a + " revoked. It is refused at its next request."); };
+// A revoked sign-in leaves the list: the platform lists only the ones that still work. One that had ended before says so.
+Actions["tk-app-revoked"] = function (n) {
+  var a = tkApps()[+n] || tkApps()[0], ended = tkq("tok") === "ended";
+  state.tkGone = state.tkGone || {}; state.tkGone[(state.q.apps || "") + ":" + n] = true; state.dialog = null; state.tkS = null;
+  toast(ended ? "That sign-in had already ended." : (a[1] === "builtin" ? "The Gremlet CLI sign-in is" : "“" + a[0] + "” is") + " revoked. It is refused from its next request.");
+};
 Actions["tk-revoked-all"] = function (a) { state.dialog = null; toast("Tokens and connected apps of " + a + " revoked. Each is refused at its next request."); };
 
 // The scopes as the platform names and describes them, from its one table: the name, its sentence, whether only owners and
@@ -154,26 +159,44 @@ function tkTokens() {
     ["old laptop", "Zp41", "MCP clients · CLI and REST", "read, issues", "Created 2 Sep · expired 3 days ago", "Expired"],
     ["CI on the old runner", "Ty7w", "CLI and REST", "read", "Created 20 Oct · revoked 2 days ago by you", "Revoked"]];
 }
+// The sign-ins as oauth_authorization.list answers them, for the organization the person is in, newest first. A row here is:
+// the client's name, its kind (builtin, metadata_document, registered), its host, where its tokens may be used, the scopes,
+// when it was approved, when it was last used ("" for never) and when it ends. Sign-ins that ended or were revoked are not in
+// the answer, and nothing in it tells two sign-ins of one client apart but those three times.
+var TK_API = "CLI, REST and the change stream", TK_MCP = "MCP clients";
 function tkApps() {
-  var org = esc(DATA.org.name);
-  return [["Quill", "", org, "read, issues, usage.read", "Signed in 28 Nov · last used today 13:40", "quill.example.com"],
-    ["Gremlet CLI", "", org, "read, issues", "Signed in 1 Dec · last used 2 minutes ago", ""],
-    ["Tidepool", "Not verified", org, "read", "Signed in 19 Nov · last used 20 Nov", "tidepool-notes.example.net"]];
+  var cli = ["Gremlet CLI", "builtin", "", TK_API, "read, issues", "1 Dec, 09:12", "2 minutes ago", "1 Mar 2027"];
+  if (state.q.apps === "hard") return [
+    ["Gremlet CLI", "builtin", "", TK_API, "read, issues", "2 Dec, 08:30", "", "2 Mar 2027"],
+    cli,
+    ["Gremlet CLI", "registered", "gremlet-cli.example.net", TK_MCP, "read, issues", "30 Nov, 22:14", "30 Nov, 22:15", "28 Feb 2027"],
+    ["Notes and outlines for every project of the studio, with a weekly digest and a planning board for all", "registered", "an-unusually-long-subdomain.notes-and-outlines.example.org", TK_MCP, "read, issues, usage.read", "24 Nov, 11:20", "yesterday 18:02", "22 Feb 2027"],
+    ["https://old-tool.example.com/oauth/client.json", "registered", "old-tool.example.com", TK_MCP, "read", "9 Sep, 14:00", "10 Sep, 09:31", "8 Dec 2026"]];
+  return [cli,
+    ["Quill", "metadata_document", "quill.example.com", TK_MCP, "read, issues, usage.read", "28 Nov, 10:02", "today 13:40", "26 Feb 2027"],
+    ["Tidepool", "registered", "tidepool-notes.example.net", TK_MCP, "read", "19 Nov, 17:45", "20 Nov, 08:03", "17 Feb 2027"]];
+}
+// Only the platform's own client is named without quotation marks. Any other name is what the client calls itself.
+function tkAppName(a) { return a[1] === "builtin" ? esc(a[0]) : "“" + esc(a[0]) + "”"; }
+function tkAppRow(a, n) {
+  return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + tkAppName(a) + "</b>" + (a[1] === "builtin" ? '<span class="muted" style="font-size:12.5px">part of Gremlet</span>' : '<span class="mono muted tk-rowhost">' + esc(a[2]) + "</span>") + (a[1] === "registered" ? '<span class="chip line">' + icon("alert", "sm") + "Not verified</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[3] + " · " + a[4] + '</span><span class="faint" style="font-size:12px">Ends ' + a[7] + " · Signed in " + a[5] + " · " + (a[6] ? "Last used " + a[6] : "Not used yet") + "</span></span>" +
+    '<button class="btn btn-outline btn-sm tk-btn" aria-label="Revoke ' + tkAppName(a) + ", signed in " + a[5] + '"' + act("dialog", "app-revoke") + ' data-arg2="' + n + '">Revoke</button></div>';
 }
 function TokensSettings() {
   var st = state.q.tok || "";
-  var wait = '<p class="sx-note muted" role="status">Loading…</p>', bad = '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load this list.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>";
-  var toks = st === "loading" ? wait : st === "error" ? bad : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
+  var ap = state.q.apps || "", gone = state.tkGone || {};
+  function wait(what) { return '<p class="sx-note muted" role="status">Loading your ' + what + "…</p>"; }
+  function bad(what) { return '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load your ' + what + '.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>"; }
+  var toks = st === "loading" ? wait("tokens") : st === "error" ? bad("tokens") : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
     return '<div class="sxrow' + (t[5] ? " tk-dead" : "") + '"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + esc(t[0]) + '</b><code class="mono muted">…' + t[1] + '</code></span><span class="muted" style="font-size:12.5px">' + t[2] + " · " + t[3] + '</span><span class="faint" style="font-size:12px">' + t[4] + "</span></span>" +
-      (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
+      (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm tk-btn"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
   }).join("");
-  var apps = st === "loading" ? wait : st === "error" ? bad : state.q.apps === "none" ? '<p class="sx-note muted">Nothing is connected. An MCP client or the CLI appears here after you approve it.</p>' : tkApps().map(function (a) {
-    return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + a[0] + "</b>" + (a[5] ? '<span class="mono muted tk-rowhost">' + a[5] + "</span>" : '<span class="muted" style="font-size:12.5px">part of Gremlet</span>') + (a[1] ? '<span class="chip line">' + icon("alert", "sm") + a[1] + "</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[2] + " · " + a[3] + '</span><span class="faint" style="font-size:12px">' + a[4] + "</span></span>" +
-      '<button class="btn btn-outline btn-sm"' + act("dialog", "app-revoke") + ' data-arg2="' + a[0] + '">Revoke</button></div>';
-  }).join("");
+  var rows = tkApps().map(function (a, n) { return gone[ap + ":" + n] ? "" : tkAppRow(a, n); }).join("");
+  var apps = ap === "loading" ? wait("sign-ins") : ap === "error" ? bad("sign-ins") : ap === "none" || !rows ? '<p class="sx-note muted">Nothing is connected. An MCP client or the CLI appears here after you approve it.</p>' :
+    rows + (ap === "more" ? '<div class="sx-note tk-more"><button class="btn btn-outline btn-sm tk-btn"' + act("toast", "The next 50 are added under these") + ">Show more</button></div>" : "");
   return '<h2 class="h2">Tokens</h2><p class="lead">Ways to use Gremlet as you from outside this app. None of them can do more than you can.</p>' +
     '<div class="block"><div class="block-h"><h3>Personal access tokens</h3><span class="grow"></span><button class="btn btn-outline btn-sm"' + act("dialog", "token-new") + ">" + icon("plus", "sm") + "New token</button></div>" + toks + "</div>" +
-    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div>' + apps + "</div>";
+    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div><p class="sx-note muted tk-lead">What you let act as you in ' + esc(DATA.org.name) + ". Each ends by itself on the day its row says." + (state.q.orgs === "2" ? " What you approved for Side Yard is listed when you are in Side Yard." : "") + "</p>" + apps + "</div>";
 }
 
 Dialogs["token-new"] = function () {
@@ -195,13 +218,22 @@ Dialogs["token-made"] = function () {
     (st === "copied" ? '<p class="muted" role="status">Copied.</p>' : st === "copy-fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not copy the token. Select it and copy it by hand.</span></p>" : "") +
     '</div><div class="dlg-f"><button class="btn btn-outline"' + act("tk", "tok=copied") + ">" + icon("copy", "sm") + 'Copy</button><span class="grow"></span><button class="btn btn-primary"' + act("tk-close") + ">Done</button></div></div>";
 };
-function tkConfirm(id, title, say, button, name, done) {
+function tkConfirm(id, title, say, button, name, done, failed) {
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="' + id + '"><div class="dlg-h"><h2 id="' + id + '">' + title + '</h2></div><div class="dlg-b col" style="gap:10px"><p>' + say + "</p>" +
-    (tkq("tok") === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not do it. Try again.</span></p>" : "") +
+    (tkq("tok") === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>" + (failed || "Could not do it. Try again.") + "</span></p>" : "") +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("tk-close") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act(done || "tk-revoked", name) + ">" + button + "</button></div></div>";
 }
-Dialogs["token-revoke"] = function (arg) { var n = esc(arg || "build server"); return tkConfirm("tr-h", "Revoke “" + n + "”?", "Whatever uses this token is refused at its next request. It cannot be undone; make a new token instead.", "Revoke token", n); };
-Dialogs["app-revoke"] = function (arg) { var n = esc(arg || "Quill"); return tkConfirm("ar-h", "Disconnect " + n + "?", n + " is refused at its next request and has to ask you again.", "Disconnect", n); };
+Dialogs["token-revoke"] = function (arg) { var n = esc(arg || "build server"); return tkConfirm("tr-h", "Revoke “" + n + "”?", "Whatever uses this token is refused at its next request. It cannot be undone; make a new token instead.", "Revoke token", n, null, "The token could not be revoked. Try again."); };
+// One sign-in, named by its number in the list (or by the client's name). The platform's client is the CLI, and its sign-ins
+// differ only by when they were made, so the question says when. For an app it repeats the host and the mark of its row.
+Dialogs["app-revoke"] = function (arg) {
+  var list = tkApps(), n = /^[0-9]+$/.test(arg || "") ? +arg : Math.max(0, list.map(function (a) { return a[0]; }).indexOf(arg || "Quill"));
+  var a = list[n] || list[0], cli = a[1] === "builtin";
+  return tkConfirm("ar-h", cli ? "Revoke this Gremlet CLI sign-in?" : "Revoke " + tkAppName(a) + "?",
+    (cli ? "" : '<span class="mono tk-rowhost">' + esc(a[2]) + "</span>" + (a[1] === "registered" ? " · Not verified" : "") + "<br>") + "Signed in " + a[5] + (a[6] ? ", last used " + a[6] : ", not used yet") + ".</p><p>" +
+    (cli ? 'The terminal that holds it is refused from its next request. To use it again, run <code class="mono">gremlet login</code> there.' : "The app is refused from its next request and has to ask you again.") + " Your tokens and your other sign-ins stay.",
+    "Revoke", n, "tk-app-revoked", "The sign-in could not be revoked. Try again.");
+};
 // Owners and admins revoke one person's tokens, connected apps and CLI sign-ins in this organization. Browser sessions stay.
 Dialogs["end-access"] = function (arg) {
   var p = person(DATA.people[arg] ? arg : "wen"), n = esc(p.name), org = esc(DATA.org.name);
