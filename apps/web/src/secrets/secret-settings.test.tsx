@@ -72,3 +72,28 @@ test("clears the field before the write finishes and discards echoed values on f
   expect(JSON.stringify(cache.getQueriesData({}))).not.toContain(canary);
   expect(cache.getMutationCache().getAll()).toEqual([]);
 });
+
+test("SEC-1 says a printed value can enter the transcript and to use scoped, revocable credentials", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ items: [] })),
+  );
+  const session: ApiSession = {
+    origin: window.location.origin,
+    organizationId: "org_test",
+    memberId: "mem_test",
+    credential: { kind: "cookie" },
+    role: "admin",
+  };
+  render(
+    <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: {} } })}>
+      <QueryClientProvider client={new QueryClient()}>
+        <ApiSessionContext.Provider value={session}>
+          <SecretSettings scope={{ kind: "project", id: "prj_test" }} />
+        </ApiSessionContext.Provider>
+      </QueryClientProvider>
+    </I18nProvider>,
+  );
+  expect(await screen.findByText(/A value a program prints can enter the transcript/)).toBeTruthy();
+  expect(screen.getByText(/Use scoped, revocable credentials/)).toBeTruthy();
+});
