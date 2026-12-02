@@ -22,7 +22,8 @@ use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    NewAsk, NewHold, PlacementRunRow, RelocationIssueRow, RelocationRow, TeamRow, Tenant,
+    NewAsk, NewHold, PlacementRunRow, RelocationIssueRow, RelocationRow, SourceCopyRow, TeamRow,
+    Tenant,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -36,7 +37,10 @@ use crate::ops::workspace::{Prefetch, WorkspaceMode, prefetch};
 use crate::ops::{PREFETCH_FEATURE, issue_view, placement_policies, policy_for_run};
 use crate::orchestration::{Placement, Source, Work, add_trigger, end_run, stop_run};
 use crate::platform::{Platform, internal};
-use crate::runs::{CheckpointWorkspaceCommand, Command, DestroyWorkspaceCommand, notice, queue};
+use crate::runs::{
+    CancelCommand, CancelReason, CheckpointWorkspaceCommand, Command, DestroyWorkspaceCommand,
+    notice, queue, wire_attempt,
+};
 
 /// How long a source keeps its copy of an issue that moved and has not run on the target since
 /// (section 6.6). The copy is a safety net only: nothing reads it after the cut-over.
@@ -612,9 +616,13 @@ pub enum SourceCopy {
     /// target has restored the issue, or 7 days after the cut-over. A copy that may hold newer
     /// work than the platform's stays the 7 days.
     Kept,
-    /// No longer this move's: the source was told to delete its copy, or a run of the issue went
-    /// back to the source after the cut-over, so what it holds belongs to a later move.
+    /// The source was told to delete its copy.
     Released,
+    /// A run of the issue went back to the source after the cut-over, so the copy there is no
+    /// longer this move's: it is the issue's ordinary workspace on that worker. Closing the
+    /// issue deletes it, unless a later move off that worker keeps it, which then deletes it in
+    /// its own time.
+    HandedOver,
 }
 
 /// One issue of a move.
@@ -692,6 +700,9 @@ impl Relocation {
                 let state: RelocationIssueState = ri.state.parse().map_err(internal)?;
                 let source_copy = match (state, ri.source_worker_id, ri.source_released_at) {
                     (_, _, Some(_)) => SourceCopy::Released,
+                    (RelocationIssueState::Moved, Some(_), None) if ri.back_on_source => {
+                        SourceCopy::HandedOver
+                    }
                     (RelocationIssueState::Moved, Some(_), None) => SourceCopy::Kept,
                     _ => SourceCopy::None,
                 };
@@ -822,9 +833,10 @@ pub(crate) async fn withdraw_ask(tenant: &mut Tenant, row: &RelocationRow) -> Re
 
 impl Platform {
     /// Advances every move under way by one step, each in a transaction of its own, and deletes
-    /// the source copies whose time has come (section 6.6). A move whose step fails keeps the
-    /// error as its detail and is tried again on the next pass; it never stops the pass or the
-    /// other moves. Returns whether any move is still under way.
+    /// the source copies whose time has come, each in a transaction of its own (section 6.6). A
+    /// move whose step fails keeps the error as its detail and is tried again on the next pass,
+    /// and a copy that cannot be released is tried again too; neither stops the pass, the other
+    /// moves or the other copies. Returns whether any move is still under way.
     pub async fn advance_relocations(&self, org: gremlet_core::id::OrganizationId) -> Result<bool> {
         let ids = self
             .tenant(org.uuid())
@@ -859,10 +871,57 @@ impl Platform {
                 }
             }
         }
-        let mut work = self.work(org.uuid()).await?;
-        release_source_copies(&mut work.tenant).await?;
-        self.commit(work).await?;
+        let due = self
+            .tenant(org.uuid())
+            .await?
+            .source_copies_due(SOURCE_COPY_KEPT.as_seconds_f64(), None, BATCH)
+            .await
+            .map_err(internal)?;
+        for copy in due {
+            if let Err(error) = self.release_source_copy(org, &copy).await {
+                tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(copy.relocation_id), %error, "cannot release a source copy");
+            }
+        }
         Ok(under_way)
+    }
+
+    /// Tells a source to delete its copy of an issue that moved, if that copy is still due, in
+    /// its own transaction (section 6.6).
+    async fn release_source_copy(
+        &self,
+        org: gremlet_core::id::OrganizationId,
+        copy: &SourceCopyRow,
+    ) -> Result<()> {
+        let mut work = self.work(org.uuid()).await?;
+        let due = work
+            .tenant
+            .source_copies_due(
+                SOURCE_COPY_KEPT.as_seconds_f64(),
+                Some((copy.relocation_id, copy.issue_id)),
+                1,
+            )
+            .await
+            .map_err(internal)?;
+        let Some(copy) = due.into_iter().next() else {
+            return Ok(());
+        };
+        queue(
+            &mut work.tenant,
+            copy.source_worker_id,
+            None,
+            None,
+            &Command::DestroyWorkspace(DestroyWorkspaceCommand {
+                workspace_id: IssueId::from_uuid(copy.issue_id).to_string(),
+            }),
+        )
+        .await?;
+        work.tenant
+            .set_source_released(copy.relocation_id, copy.issue_id)
+            .await
+            .map_err(internal)?;
+        work.changes
+            .push(relocation_change(&mut work.tenant, copy.relocation_id).await?);
+        self.commit(work).await
     }
 
     /// One step of one move, in its own transaction. Returns whether the move is still under
@@ -1096,7 +1155,28 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                     continue;
                 }
                 run_kept = source_online;
-                tenant.force_attempt_lost(run.id).await.map_err(internal)?;
+                let lost = tenant.force_attempt_lost(run.id).await.map_err(internal)?;
+                if source_online
+                    && let Some(attempt) = lost
+                    && let Some(passed) = tenant
+                        .lock_attempt(run.id, attempt)
+                        .await
+                        .map_err(internal)?
+                {
+                    queue(
+                        tenant,
+                        passed.worker_id,
+                        Some((run.id, attempt)),
+                        None,
+                        &Command::Cancel(CancelCommand {
+                            run_id: RunId::from_uuid(run.id).to_string(),
+                            attempt: wire_attempt(attempt),
+                            reason: CancelReason::Fenced,
+                            grace_ms: 0,
+                        }),
+                    )
+                    .await?;
+                }
                 let current = tenant
                     .get_run(run.id)
                     .await
@@ -1384,34 +1464,4 @@ async fn fail(
         .await
         .map_err(internal)?;
     release(work, row, issues).await
-}
-
-/// Tells each source to delete its copy of an issue that moved, once the target has restored
-/// the issue or SOURCE_COPY_KEPT has passed since the cut-over, by the database's clock. Once a
-/// run of the issue went back to the source after a move, what the source holds is no longer
-/// that move's copy: it is not deleted for it, and a later move off the source releases its own.
-async fn release_source_copies(tenant: &mut Tenant) -> Result<()> {
-    let due = tenant
-        .source_copies_due(SOURCE_COPY_KEPT.as_seconds_f64(), BATCH)
-        .await
-        .map_err(internal)?;
-    for copy in due {
-        if !copy.back_on_source {
-            queue(
-                tenant,
-                copy.source_worker_id,
-                None,
-                None,
-                &Command::DestroyWorkspace(DestroyWorkspaceCommand {
-                    workspace_id: IssueId::from_uuid(copy.issue_id).to_string(),
-                }),
-            )
-            .await?;
-        }
-        tenant
-            .set_source_released(copy.relocation_id, copy.issue_id)
-            .await
-            .map_err(internal)?;
-    }
-    Ok(())
 }

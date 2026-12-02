@@ -13925,7 +13925,12 @@
           },
           {
             "const": "released",
-            "description": "No longer this move's: the source was told to delete its copy, or a run of the issue went\nback to the source after the cut-over, so what it holds belongs to a later move.",
+            "description": "The source was told to delete its copy.",
+            "type": "string"
+          },
+          {
+            "const": "handed_over",
+            "description": "A run of the issue went back to the source after the cut-over, so the copy there is no\nlonger this move's: it is the issue's ordinary workspace on that worker. Closing the\nissue deletes it, unless a later move off that worker keeps it, which then deletes it in\nits own time.",
             "type": "string"
           }
         ]

@@ -752,7 +752,7 @@ fn attempt_number(attempt: u32) -> Option<i32> {
     i32::try_from(attempt).ok().filter(|attempt| *attempt >= 1)
 }
 
-fn wire_attempt(attempt: i32) -> u32 {
+pub(crate) fn wire_attempt(attempt: i32) -> u32 {
     u32::try_from(attempt).unwrap_or_default()
 }
 
@@ -2599,10 +2599,17 @@ async fn assignment_key(
     open_harness_key(keys, tenant, id.uuid()).await
 }
 
-/// A closed issue's workspace is released on the worker that holds it, and the checkout it
-/// leases is freed. Called once no run of the issue is live.
+/// A closed issue's workspace is released on the worker that holds it, and on each worker a
+/// move handed a copy of it to (section 6.6), and the checkout it leases is freed. Called once
+/// no run of the issue is live.
 pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Result<()> {
-    if let Some(worker_id) = tenant.release_workspace(issue_id).await.map_err(internal)? {
+    let holder = tenant.release_workspace(issue_id).await.map_err(internal)?;
+    let mut copies = tenant
+        .handed_over_copies(issue_id, holder)
+        .await
+        .map_err(internal)?;
+    copies.extend(holder);
+    for worker_id in copies {
         queue(
             tenant,
             worker_id,
@@ -2613,6 +2620,12 @@ pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Re
             }),
         )
         .await?;
+        tenant
+            .set_copies_released(issue_id, worker_id)
+            .await
+            .map_err(internal)?;
+    }
+    if holder.is_some() {
         crate::terminals::close_for_release(tenant, issue_id).await?;
     }
     tenant

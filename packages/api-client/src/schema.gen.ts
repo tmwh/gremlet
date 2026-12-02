@@ -8084,7 +8084,7 @@ export interface components {
             login: components["schemas"]["WorkerLogin"];
         };
         /** @description Where a source copy of a moved issue is. */
-        SourceCopy: "none" | "kept" | "released";
+        SourceCopy: "none" | "kept" | "released" | "handed_over";
         /** @description A resolved value and where it comes from. */
         Sourced: {
             /** @description The scope that set it. */

@@ -6,6 +6,8 @@
 -- its source worker, and the target is set. The run that next starts on the target restores
 -- the session and the workspace from the platform's copies. The source keeps its copy until the
 -- target has restored the issue, or for a fixed time after the cut-over; it is never read again.
+-- Once a run of the issue goes back to the source, the copy there is the issue's ordinary
+-- workspace on that worker, and closing the issue deletes it.
 --
 -- issue.target_worker_id and issue.target_pool: an issue's own target, set by an issue move,
 -- which placement prefers to its team's. A later move or a reassignment to another team clears
@@ -40,8 +42,11 @@ CREATE TABLE relocation (
     FOREIGN KEY (org_id, hold_id) REFERENCES hold (org_id, id)
 );
 
--- One move at a time per team, whether of the team or of one of its issues.
+-- One move at a time per team, whether of the team or of one of its issues, and one move of an
+-- issue alone at a time, whichever team asked for it.
 CREATE UNIQUE INDEX relocation_one_per_team_idx ON relocation (team_id) WHERE finished_at IS NULL;
+CREATE UNIQUE INDEX relocation_one_per_issue_idx ON relocation (issue_id)
+    WHERE finished_at IS NULL AND issue_id IS NOT NULL;
 CREATE INDEX relocation_unfinished_idx ON relocation (org_id) WHERE finished_at IS NULL;
 CREATE INDEX relocation_issue_lookup_idx ON relocation (issue_id, created_at DESC);
 CREATE INDEX relocation_team_lookup_idx ON relocation (team_id, created_at DESC);
@@ -67,6 +72,9 @@ CREATE TABLE relocation_issue (
     -- checkpoint in time, so the source may hold newer work: its copy stays for the whole
     -- retention, and a late checkpoint from it is kept as a leftover.
     source_newer boolean NOT NULL DEFAULT false,
+    -- The move has not finished. An issue is taken by at most one live move, whichever team
+    -- has it, and no team runs it until that move is done or failed.
+    live boolean NOT NULL DEFAULT true,
     PRIMARY KEY (relocation_id, issue_id),
     FOREIGN KEY (org_id, relocation_id) REFERENCES relocation (org_id, id),
     FOREIGN KEY (org_id, issue_id) REFERENCES issue (org_id, id),
@@ -75,6 +83,7 @@ CREATE TABLE relocation_issue (
 );
 
 CREATE INDEX relocation_issue_issue_idx ON relocation_issue (issue_id);
+CREATE UNIQUE INDEX relocation_issue_one_live_idx ON relocation_issue (issue_id) WHERE live;
 CREATE INDEX relocation_issue_source_kept_idx ON relocation_issue (org_id)
     WHERE state = 'moved' AND source_released_at IS NULL AND source_worker_id IS NOT NULL;
 

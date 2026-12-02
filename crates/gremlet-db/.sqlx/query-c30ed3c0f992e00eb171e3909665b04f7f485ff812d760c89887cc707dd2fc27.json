@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT ri.source_worker_id AS \"worker_id!\"\n            FROM relocation_issue ri\n            JOIN relocation r ON r.id = ri.relocation_id\n            WHERE ri.issue_id = $1 AND ri.state = 'moved' AND ri.source_released_at IS NULL\n              AND ri.source_worker_id IS NOT NULL\n              AND ri.source_worker_id IS DISTINCT FROM $2\n              AND EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id\n                          WHERE past.issue_id = ri.issue_id\n                            AND a.worker_id = ri.source_worker_id\n                            AND a.created_at > r.cut_at)\n              AND NOT EXISTS (\n                  SELECT 1 FROM relocation_issue later\n                  JOIN relocation lr ON lr.id = later.relocation_id\n                  WHERE later.issue_id = ri.issue_id\n                    AND later.source_worker_id = ri.source_worker_id\n                    AND later.state = 'moved' AND later.source_released_at IS NULL\n                    AND NOT EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id\n                                    WHERE past.issue_id = later.issue_id\n                                      AND a.worker_id = later.source_worker_id\n                                      AND a.created_at > lr.cut_at))\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "worker_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "relocation_issue",
+            "name": "source_worker_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "c30ed3c0f992e00eb171e3909665b04f7f485ff812d760c89887cc707dd2fc27"
+}

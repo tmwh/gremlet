@@ -36,6 +36,9 @@ pub struct RelocationIssueRow {
     pub restored_at: Option<OffsetDateTime>,
     pub source_released_at: Option<OffsetDateTime>,
     pub source_newer: bool,
+    /// A run of the issue went back to the source after the cut-over, so the copy there is no
+    /// longer this move's: it is the issue's ordinary workspace on that worker.
+    pub back_on_source: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -49,18 +52,13 @@ pub struct NewRelocation<'a> {
     pub state: &'a str,
 }
 
-/// A source copy whose issue moved: the worker that still holds it, and whether the target has
-/// restored the issue since.
+/// A source copy whose issue moved and whose time to be deleted has come: the worker that still
+/// holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceCopyRow {
     pub relocation_id: Uuid,
     pub issue_id: Uuid,
     pub source_worker_id: Uuid,
-    pub restored: bool,
-    /// A run of the issue went back to the source after this move's cut-over, so what the
-    /// source holds for it is no longer this move's copy to delete; a later move releases its
-    /// own.
-    pub back_on_source: bool,
 }
 
 impl Tenant {
@@ -231,7 +229,8 @@ impl Tenant {
         .await
     }
 
-    /// Sets a move's state, and its detail when given; a final state also sets finished_at.
+    /// Sets a move's state, and its detail when given; a final state also sets finished_at and
+    /// lets go of the issues the move took.
     pub async fn set_relocation_state(
         &mut self,
         id: Uuid,
@@ -240,9 +239,15 @@ impl Tenant {
     ) -> Result<(), Error> {
         sqlx::query!(
             r#"
-            UPDATE relocation SET state = $2, detail = COALESCE($3, detail),
-                finished_at = CASE WHEN $2 IN ('done', 'failed', 'cancelled') THEN now() END
-            WHERE id = $1
+            WITH moved AS (
+                UPDATE relocation SET state = $2, detail = COALESCE($3, detail),
+                    finished_at = CASE WHEN $2 IN ('done', 'failed', 'cancelled') THEN now() END
+                WHERE id = $1
+                RETURNING finished_at
+            )
+            UPDATE relocation_issue SET live = false
+            WHERE relocation_id = $1 AND live
+              AND EXISTS (SELECT 1 FROM moved WHERE finished_at IS NOT NULL)
             "#,
             id,
             state,
@@ -327,10 +332,16 @@ impl Tenant {
         sqlx::query_as!(
             RelocationIssueRow,
             r#"
-            SELECT relocation_id, issue_id, source_worker_id, run_id, command_id, checkpoint_id,
-                state, detail, restored_at, source_released_at, source_newer
-            FROM relocation_issue WHERE relocation_id = $1
-            ORDER BY issue_id
+            SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id, ri.run_id, ri.command_id,
+                ri.checkpoint_id, ri.state, ri.detail, ri.restored_at, ri.source_released_at,
+                ri.source_newer,
+                EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
+                        WHERE past.issue_id = ri.issue_id
+                          AND a.worker_id = ri.source_worker_id
+                          AND a.created_at > r.cut_at) AS "back_on_source!"
+            FROM relocation_issue ri JOIN relocation r ON r.id = ri.relocation_id
+            WHERE ri.relocation_id = $1
+            ORDER BY ri.issue_id
             "#,
             relocation_id,
         )
@@ -449,37 +460,101 @@ impl Tenant {
         Ok(())
     }
 
-    /// The source copies to delete now: the target restored an issue whose source holds nothing
-    /// newer, or the cut-over is at least `kept_seconds` old by the database's clock.
+    /// The source copies to delete now, or with `only` that one copy if it is: the target
+    /// restored an issue whose source holds nothing newer, or the cut-over is at least
+    /// `kept_seconds` old by the database's clock. A copy a run went back to after the cut-over
+    /// is the issue's ordinary workspace on that worker, and never due.
     pub async fn source_copies_due(
         &mut self,
         kept_seconds: f64,
+        only: Option<(Uuid, Uuid)>,
         limit: i64,
     ) -> Result<Vec<SourceCopyRow>, Error> {
         sqlx::query_as!(
             SourceCopyRow,
             r#"
-            SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id AS "source_worker_id!",
-                ri.restored_at IS NOT NULL AS "restored!",
-                EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
-                        WHERE past.issue_id = ri.issue_id
-                          AND a.worker_id = ri.source_worker_id
-                          AND a.created_at > r.cut_at) AS "back_on_source!"
+            SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id AS "source_worker_id!"
             FROM relocation_issue ri
             JOIN relocation r ON r.id = ri.relocation_id
             WHERE ri.state = 'moved' AND ri.source_released_at IS NULL
               AND ri.source_worker_id IS NOT NULL
+              AND ($2::uuid IS NULL OR (ri.relocation_id = $2 AND ri.issue_id = $3))
               AND ((ri.restored_at IS NOT NULL AND NOT ri.source_newer)
                 OR r.cut_at <= now() - make_interval(secs => $1))
+              AND NOT EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
+                              WHERE past.issue_id = ri.issue_id
+                                AND a.worker_id = ri.source_worker_id
+                                AND a.created_at > r.cut_at)
             ORDER BY r.cut_at, ri.issue_id
-            LIMIT $2
+            LIMIT $4
             FOR UPDATE OF ri SKIP LOCKED
             "#,
             kept_seconds,
+            only.map(|(relocation, _)| relocation),
+            only.map(|(_, issue)| issue),
             limit,
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// The workers other than `holder` that hold a copy of the issue's workspace a move handed
+    /// to the issue: a run went back to a move's source after its cut-over, and the issue left
+    /// that worker since without a move. A copy a later move keeps is that move's to delete.
+    pub async fn handed_over_copies(
+        &mut self,
+        issue_id: Uuid,
+        holder: Option<Uuid>,
+    ) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT ri.source_worker_id AS "worker_id!"
+            FROM relocation_issue ri
+            JOIN relocation r ON r.id = ri.relocation_id
+            WHERE ri.issue_id = $1 AND ri.state = 'moved' AND ri.source_released_at IS NULL
+              AND ri.source_worker_id IS NOT NULL
+              AND ri.source_worker_id IS DISTINCT FROM $2
+              AND EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
+                          WHERE past.issue_id = ri.issue_id
+                            AND a.worker_id = ri.source_worker_id
+                            AND a.created_at > r.cut_at)
+              AND NOT EXISTS (
+                  SELECT 1 FROM relocation_issue later
+                  JOIN relocation lr ON lr.id = later.relocation_id
+                  WHERE later.issue_id = ri.issue_id
+                    AND later.source_worker_id = ri.source_worker_id
+                    AND later.state = 'moved' AND later.source_released_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
+                                    WHERE past.issue_id = later.issue_id
+                                      AND a.worker_id = later.source_worker_id
+                                      AND a.created_at > lr.cut_at))
+            "#,
+            issue_id,
+            holder,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// The worker was told to delete its copy of the issue's workspace: every move that kept
+    /// or handed over that copy has released it.
+    pub async fn set_copies_released(
+        &mut self,
+        issue_id: Uuid,
+        worker_id: Uuid,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            r#"
+            UPDATE relocation_issue SET source_released_at = now()
+            WHERE issue_id = $1 AND source_worker_id = $2 AND state = 'moved'
+              AND source_released_at IS NULL
+            "#,
+            issue_id,
+            worker_id,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     pub async fn set_source_released(
@@ -643,7 +718,6 @@ impl Tenant {
         .await
     }
 
-    /// When the command was queued, and whether the worker acknowledged it.
     /// Whether the worker acknowledged the command, and whether it was queued at least
     /// `seconds` ago by the database's clock.
     pub async fn command_waited(

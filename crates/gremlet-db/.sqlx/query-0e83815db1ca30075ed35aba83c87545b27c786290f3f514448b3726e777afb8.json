@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE relocation_issue SET source_released_at = now()\n            WHERE issue_id = $1 AND source_worker_id = $2 AND state = 'moved'\n              AND source_released_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0e83815db1ca30075ed35aba83c87545b27c786290f3f514448b3726e777afb8"
+}

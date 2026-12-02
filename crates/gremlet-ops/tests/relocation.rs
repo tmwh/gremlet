@@ -11,7 +11,7 @@ use std::time::SystemTime;
 
 use gremlet_core::ErrorCode;
 use gremlet_core::blob::BlobHash;
-use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::id::{IssueId, MemberId, RunId, TeamId, UserId, WorkerId};
 use gremlet_core::model::{Harness, PresenceState, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{AccountReport, Capabilities, HarnessInstallation, WorkerStore};
@@ -285,6 +285,46 @@ impl World {
             .acknowledged(&credential, &ids)
             .await
             .unwrap();
+    }
+
+    /// The runs the worker was told to drop at once, without an end report.
+    async fn fenced(&self, worker: &Worker) -> Vec<String> {
+        let runs: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT run_id FROM worker_command WHERE worker_id = $1 \
+             AND payload->>'kind' = 'cancel' AND payload->>'reason' = 'fenced' \
+             ORDER BY created_at, id",
+        )
+        .bind(worker.id.uuid())
+        .fetch_all(self.test.database().pool())
+        .await
+        .unwrap();
+        runs.into_iter()
+            .map(|run| RunId::from_uuid(run).to_string())
+            .collect()
+    }
+
+    /// The worker that holds the issue's workspace now.
+    async fn holder(&self, issue: &str) -> Option<WorkerId> {
+        let issue: IssueId = issue.parse().unwrap();
+        sqlx::query_scalar::<_, Option<Uuid>>("SELECT worker_id FROM workspace WHERE issue_id = $1")
+            .bind(issue.uuid())
+            .fetch_optional(self.test.database().pool())
+            .await
+            .unwrap()
+            .flatten()
+            .map(WorkerId::from_uuid)
+    }
+
+    /// How many attempts the issue's runs have had.
+    async fn attempts(&self, issue: &str) -> i64 {
+        let issue: IssueId = issue.parse().unwrap();
+        sqlx::query_scalar(
+            "SELECT count(*) FROM run_attempt a JOIN run r ON r.id = a.run_id WHERE r.issue_id = $1",
+        )
+        .bind(issue.uuid())
+        .fetch_one(self.test.database().pool())
+        .await
+        .unwrap()
     }
 
     async fn relocation(&self, id: &Value) -> Value {
@@ -1053,7 +1093,7 @@ async fn an_older_moves_retention_never_deletes_the_copy_a_later_move_keeps() {
     );
     assert_eq!(
         w.relocation(&first).await["issues"][0]["source_copy"],
-        "released"
+        "handed_over"
     );
     assert_eq!(
         w.relocation(&third).await["issues"][0]["source_copy"],
@@ -1187,9 +1227,15 @@ async fn a_source_that_does_not_end_its_run_in_time_is_passed_by_the_cut_over() 
         "cutting",
         "the source is connected and the bound has not passed"
     );
+    assert!(w.fenced(&laptop).await.is_empty());
 
     age_cut(&w, &id, "11 minutes").await;
     w.pass().await;
+    assert_eq!(
+        w.fenced(&laptop).await,
+        vec![first["id"].as_str().unwrap().to_owned()],
+        "the source is told at once to drop the attempt the cut-over passed"
+    );
     let done = w.relocation(&id).await;
     assert_eq!(done["state"], "done", "{done}");
     assert!(
@@ -1313,5 +1359,253 @@ async fn an_issue_in_a_move_is_refused_by_a_second_move_after_a_reassignment() {
             .unwrap_err();
         assert_eq!(refused.code, ErrorCode::Conflict);
     }
+    w.test.drop().await;
+}
+
+/// An issue reassigned to another team while a team's cut-over holds it waits for the move,
+/// whichever team has it now: nothing starts it while the move is cutting, `issue.assign` is not
+/// refused but says why it cannot run, a run that starts afterwards always has a holder, and
+/// closing the issue deletes every copy of its workspace.
+#[tokio::test]
+async fn an_issue_reassigned_during_a_cut_over_waits_for_the_move_and_its_copies_go_on_close() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let builders = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let writers = w
+        .team("Writers", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&builders).await;
+    w.pass().await;
+    let first = w.run(&issue).await;
+    w.report(&first, RunReport::Running).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": builders, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+
+    let assigned = w
+        .ok(
+            "issue.assign",
+            json!({ "issue": issue, "team_id": writers }),
+        )
+        .await;
+    assert_eq!(
+        assigned["cannot_run"]["hold_reason"], "moving",
+        "{assigned}"
+    );
+    w.report(
+        &first,
+        RunReport::Ended {
+            failure: None,
+            note: None,
+        },
+    )
+    .await;
+    w.pass().await;
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+    assert_eq!(
+        w.attempts(&issue).await,
+        1,
+        "nothing starts it while it is cut over"
+    );
+
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    w.pass().await;
+    assert_eq!(w.attempts(&issue).await, 2);
+    assert_eq!(w.placed_on(&issue).await, Some(laptop.id));
+    let second = w.run(&issue).await;
+    assert_ne!(second["id"], first["id"]);
+    w.report(&second, RunReport::Running).await;
+    assert_eq!(
+        w.holder(&issue).await,
+        Some(laptop.id),
+        "a running run's workspace has a holder"
+    );
+    w.report(
+        &second,
+        RunReport::Ended {
+            failure: None,
+            note: None,
+        },
+    )
+    .await;
+
+    w.ok("issue.update", json!({ "issue": issue, "status": "done" }))
+        .await;
+    assert_eq!(w.unacked(&laptop, "destroy_workspace").await.len(), 1);
+    assert!(w.unacked(&server, "destroy_workspace").await.is_empty());
+    assert_eq!(w.holder(&issue).await, None);
+    assert_eq!(
+        w.relocation(&id).await["issues"][0]["source_copy"],
+        "released"
+    );
+    w.test.drop().await;
+}
+
+/// A copy a run went back to after a move is the issue's ordinary workspace on that worker: the
+/// move's retention leaves it, `relocation.get` says it was handed over, and closing the issue
+/// deletes it even after the issue left that worker without a move.
+#[tokio::test]
+async fn a_copy_a_run_went_back_to_is_the_issues_own_and_goes_when_it_closes() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let builders = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let writers = w
+        .team("Writers", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&builders).await;
+    w.ran_on(&issue, &laptop).await;
+    let first = moved_on_its_last_checkpoint(&w, &builders, &laptop, &server).await;
+
+    w.ok(
+        "issue.assign",
+        json!({ "issue": issue, "team_id": writers }),
+    )
+    .await;
+    ran_again_on(&w, &issue, &laptop).await;
+    w.ok(
+        "issue.assign",
+        json!({ "issue": issue, "team_id": builders }),
+    )
+    .await;
+    ran_again_on(&w, &issue, &server).await;
+
+    let retention = format!("{} hours", SOURCE_COPY_KEPT.whole_hours() + 1);
+    age_cut(&w, &first, &retention).await;
+    w.pass().await;
+    assert!(w.unacked(&laptop, "destroy_workspace").await.is_empty());
+    assert_eq!(
+        w.relocation(&first).await["issues"][0]["source_copy"],
+        "handed_over"
+    );
+
+    w.ok("issue.update", json!({ "issue": issue, "status": "done" }))
+        .await;
+    assert_eq!(
+        w.unacked(&laptop, "destroy_workspace").await.len(),
+        1,
+        "the copy left on the laptop goes with the issue"
+    );
+    assert_eq!(w.unacked(&server, "destroy_workspace").await.len(), 1);
+    assert_eq!(
+        w.relocation(&first).await["issues"][0]["source_copy"],
+        "released"
+    );
+    w.test.drop().await;
+}
+
+/// One live move per issue is a constraint, not only a check: a second unfinished move of the
+/// issue alone, or a second live row for an issue a cut-over took, is refused by the database.
+#[tokio::test]
+async fn the_database_refuses_a_second_live_move_of_an_issue() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let builders = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let writers = w
+        .team("Writers", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&builders).await;
+    w.ran_on(&issue, &laptop).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "issue": issue, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+
+    let pool = w.test.database().pool();
+    let member: Uuid =
+        sqlx::query_scalar("SELECT requested_by_member_id FROM relocation WHERE id = $1")
+            .bind(uuid_of(&id))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let second = Uuid::now_v7();
+    let refused = sqlx::query(
+        "INSERT INTO relocation (id, org_id, team_id, issue_id, target_worker_id, \
+         requested_by_member_id, state) VALUES ($1, $2, $3, $4, $5, $6, 'prefetching')",
+    )
+    .bind(second)
+    .bind(w.org.id.uuid())
+    .bind(writers.parse::<TeamId>().unwrap().uuid())
+    .bind(issue.parse::<IssueId>().unwrap().uuid())
+    .bind(server.id.uuid())
+    .bind(member)
+    .execute(pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        refused.as_database_error().unwrap().constraint(),
+        Some("relocation_one_per_issue_idx")
+    );
+
+    sqlx::query(
+        "INSERT INTO relocation (id, org_id, team_id, target_worker_id, \
+         requested_by_member_id, state) VALUES ($1, $2, $3, $4, $5, 'cutting')",
+    )
+    .bind(second)
+    .bind(w.org.id.uuid())
+    .bind(writers.parse::<TeamId>().unwrap().uuid())
+    .bind(server.id.uuid())
+    .bind(member)
+    .execute(pool)
+    .await
+    .unwrap();
+    let refused = sqlx::query(
+        "INSERT INTO relocation_issue (relocation_id, org_id, issue_id) VALUES ($1, $2, $3)",
+    )
+    .bind(second)
+    .bind(w.org.id.uuid())
+    .bind(issue.parse::<IssueId>().unwrap().uuid())
+    .execute(pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        refused.as_database_error().unwrap().constraint(),
+        Some("relocation_issue_one_live_idx")
+    );
+
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "done");
+    sqlx::query(
+        "INSERT INTO relocation_issue (relocation_id, org_id, issue_id) VALUES ($1, $2, $3)",
+    )
+    .bind(second)
+    .bind(w.org.id.uuid())
+    .bind(issue.parse::<IssueId>().unwrap().uuid())
+    .execute(pool)
+    .await
+    .unwrap();
     w.test.drop().await;
 }

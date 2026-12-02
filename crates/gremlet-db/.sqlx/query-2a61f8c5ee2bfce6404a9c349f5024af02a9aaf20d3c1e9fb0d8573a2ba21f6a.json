@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'issue' AND scope_id = $1)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1)))\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at\n            FROM hold\n            WHERE released_at IS NULL\n              AND ((scope_type = 'issue' AND scope_id = $1)\n                OR (scope_type = 'budget' AND EXISTS (\n                    SELECT 1 FROM budget b\n                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1))\n                OR id IN (\n                    SELECT r.hold_id FROM relocation_issue ri\n                    JOIN relocation r ON r.id = ri.relocation_id\n                    WHERE ri.issue_id = $1 AND ri.live AND r.hold_id IS NOT NULL))\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -120,5 +120,5 @@
       true
     ]
   },
-  "hash": "80de55f4352b554b8b5fe6e62f04d34e8299cb2c26e91b4483499648e18d5439"
+  "hash": "2a61f8c5ee2bfce6404a9c349f5024af02a9aaf20d3c1e9fb0d8573a2ba21f6a"
 }

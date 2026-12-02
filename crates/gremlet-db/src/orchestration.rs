@@ -269,7 +269,8 @@ impl Tenant {
     }
 
     /// A team's queue in the order it will take the issues: priority, then the age of the
-    /// oldest pending trigger (section 5.3).
+    /// oldest pending trigger (section 5.3). An issue a live move took waits for that move,
+    /// whichever team has it now (section 6.6).
     pub async fn team_queue(
         &mut self,
         team_id: Uuid,
@@ -297,6 +298,7 @@ impl Tenant {
                     AND b.scope_type = 'issue' AND b.scope_id = i.id
               )
               AND NOT EXISTS (SELECT 1 FROM run r WHERE r.issue_id = i.id AND r.state <> 'ended')
+              AND NOT EXISTS (SELECT 1 FROM relocation_issue ri WHERE ri.issue_id = i.id AND ri.live)
             ORDER BY
                 CASE i.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
                 p.oldest, i.id

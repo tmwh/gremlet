@@ -271,12 +271,12 @@ impl Operation for RelocationStart {
                 state: state.as_str(),
             })
             .await
-            .map_err(|error| {
-                if unique_violation(&error).is_some() {
-                    Error::conflict("already_moving: the team already has a move under way")
-                } else {
-                    internal(error)
-                }
+            .map_err(|error| match unique_violation(&error) {
+                Some("relocation_one_per_issue_idx") => Error::conflict(
+                    "already_moving: the issue is in another move under way, whichever team has it",
+                ),
+                Some(_) => Error::conflict("already_moving: the team already has a move under way"),
+                None => internal(error),
             })?;
         if waits {
             let text = assessment.blocking[0].text.clone();

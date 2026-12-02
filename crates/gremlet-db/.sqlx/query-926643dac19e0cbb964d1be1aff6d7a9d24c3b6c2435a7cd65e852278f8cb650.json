@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT relocation_id, issue_id, source_worker_id, run_id, command_id, checkpoint_id,\n                state, detail, restored_at, source_released_at, source_newer\n            FROM relocation_issue WHERE relocation_id = $1\n            ORDER BY issue_id\n            ",
+  "query": "\n            SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id, ri.run_id, ri.command_id,\n                ri.checkpoint_id, ri.state, ri.detail, ri.restored_at, ri.source_released_at,\n                ri.source_newer,\n                EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id\n                        WHERE past.issue_id = ri.issue_id\n                          AND a.worker_id = ri.source_worker_id\n                          AND a.created_at > r.cut_at) AS \"back_on_source!\"\n            FROM relocation_issue ri JOIN relocation r ON r.id = ri.relocation_id\n            WHERE ri.relocation_id = $1\n            ORDER BY ri.issue_id\n            ",
   "describe": {
     "columns": [
       {
@@ -123,6 +123,12 @@
             "name": "source_newer"
           }
         }
+      },
+      {
+        "ordinal": 11,
+        "name": "back_on_source!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -141,8 +147,9 @@
       true,
       true,
       true,
-      false
+      false,
+      null
     ]
   },
-  "hash": "f3ea72bd2da67687bfa1410852f275049f2606755b0b536d421c6571b7b5fca4"
+  "hash": "926643dac19e0cbb964d1be1aff6d7a9d24c3b6c2435a7cd65e852278f8cb650"
 }

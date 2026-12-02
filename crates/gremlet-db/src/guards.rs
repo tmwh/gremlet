@@ -240,7 +240,8 @@ impl Tenant {
         Ok(())
     }
 
-    /// The active holds on one issue: its own and those of an exhausted budget on it.
+    /// The active holds on one issue: its own, those of an exhausted budget on it, and the
+    /// moving hold of a live move that took it, whichever team has it now.
     pub async fn issue_holds(&mut self, issue_id: Uuid) -> Result<Vec<HoldRow>, Error> {
         sqlx::query_as!(
             HoldRow,
@@ -252,7 +253,11 @@ impl Tenant {
               AND ((scope_type = 'issue' AND scope_id = $1)
                 OR (scope_type = 'budget' AND EXISTS (
                     SELECT 1 FROM budget b
-                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1)))
+                    WHERE b.id = hold.scope_id AND b.scope_type = 'issue' AND b.scope_id = $1))
+                OR id IN (
+                    SELECT r.hold_id FROM relocation_issue ri
+                    JOIN relocation r ON r.id = ri.relocation_id
+                    WHERE ri.issue_id = $1 AND ri.live AND r.hold_id IS NOT NULL))
             ORDER BY created_at, id
             "#,
             issue_id,
