@@ -18,10 +18,13 @@ use serde::{Deserialize, Serialize};
 use super::worker::{MEMBERS_ONLY, limit};
 use crate::auth::token_hash;
 use crate::authorization::{CODE_LIFETIME, back_to_client, host_of, issuer_of};
-use crate::credentials::{self, AUTHORIZATION_CODE_PREFIX, Audience, SCOPES, Throttle};
+use crate::credentials::{
+    self, AUTHORIZATION_CODE_PREFIX, Audience as TokenAudience, SCOPES, Throttle,
+};
 use crate::oauth::{CLI_CLIENT_ID, CLI_CLIENT_NAME, user_code_hash};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -374,16 +377,14 @@ impl Operation for DeviceRequestApprove {
             decision: DeviceDecision::Approved,
             scopes,
         };
-        cx.changed(
-            Change::new(
-                "device_request",
-                row.id,
-                ChangeKind::Updated,
-                format!("{} sign-in approved", decided.client.name),
-                &decided,
-            )?
-            .for_member(principal.member_id()),
-        );
+        cx.changed(Change::new(
+            "device_request",
+            row.id,
+            ChangeKind::Updated,
+            format!("{} sign-in approved", decided.client.name),
+            &decided,
+            Audience::member(principal.member_id()),
+        )?);
         Ok(decided)
     }
 }
@@ -437,16 +438,14 @@ impl Operation for DeviceRequestDeny {
             decision: DeviceDecision::Denied,
             scopes: Vec::new(),
         };
-        cx.changed(
-            Change::new(
-                "device_request",
-                row.id,
-                ChangeKind::Updated,
-                format!("{} sign-in denied", decided.client.name),
-                &decided,
-            )?
-            .for_member(principal.member_id()),
-        );
+        cx.changed(Change::new(
+            "device_request",
+            row.id,
+            ChangeKind::Updated,
+            format!("{} sign-in denied", decided.client.name),
+            &decided,
+            Audience::member(principal.member_id()),
+        )?);
         Ok(decided)
     }
 }
@@ -674,16 +673,14 @@ impl Operation for OAuthRequestApprove {
             decision: DeviceDecision::Approved,
             scopes,
         };
-        cx.changed(
-            Change::new(
-                "authorization_request",
-                row.id,
-                ChangeKind::Updated,
-                format!("{} given access", decided.client.name),
-                &decided.recorded(),
-            )?
-            .for_member(principal.member_id()),
-        );
+        cx.changed(Change::new(
+            "authorization_request",
+            row.id,
+            ChangeKind::Updated,
+            format!("{} given access", decided.client.name),
+            &decided.recorded(),
+            Audience::member(principal.member_id()),
+        )?);
         Ok(decided)
     }
 }
@@ -743,16 +740,14 @@ impl Operation for OAuthRequestDeny {
             decision: DeviceDecision::Denied,
             scopes: Vec::new(),
         };
-        cx.changed(
-            Change::new(
-                "authorization_request",
-                row.id,
-                ChangeKind::Updated,
-                format!("{} denied access", decided.client.name),
-                &decided.recorded(),
-            )?
-            .for_member(principal.member_id()),
-        );
+        cx.changed(Change::new(
+            "authorization_request",
+            row.id,
+            ChangeKind::Updated,
+            format!("{} denied access", decided.client.name),
+            &decided.recorded(),
+            Audience::member(principal.member_id()),
+        )?);
         Ok(decided)
     }
 }
@@ -765,7 +760,7 @@ pub struct OAuthAuthorization {
     /// The client it was given to.
     pub client: OAuthClient,
     /// Where its tokens may be used.
-    pub audiences: Vec<Audience>,
+    pub audiences: Vec<TokenAudience>,
     /// What its tokens may call, within what your role allows.
     pub scopes: Vec<String>,
     /// When you approved it.
@@ -937,16 +932,14 @@ impl Operation for OAuthAuthorizationRevoke {
             id: input.id,
             revoked,
         };
-        cx.changed(
-            Change::new(
-                "oauth_authorization",
-                input.id.uuid(),
-                ChangeKind::Updated,
-                format!("{} revoked", input.id),
-                &output,
-            )?
-            .for_member(member_id),
-        );
+        cx.changed(Change::new(
+            "oauth_authorization",
+            input.id.uuid(),
+            ChangeKind::Updated,
+            format!("{} revoked", input.id),
+            &output,
+            Audience::member(member_id),
+        )?);
         Ok(output)
     }
 }

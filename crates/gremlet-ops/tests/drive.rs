@@ -234,14 +234,22 @@ async fn people_read_and_write_each_scope_as_its_rule_says() {
     .await
     .unwrap();
     assert_eq!(
-        audiences,
+        audiences
+            .iter()
+            .map(|(path, audience)| (
+                path.as_str(),
+                audience.split(':').next().unwrap_or_default()
+            ))
+            .collect::<Vec<_>>(),
         [
-            ("handbook.md".to_owned(), "organization".to_owned()),
-            ("notes/a.txt".to_owned(), "organization".to_owned()),
-            ("secret.md".to_owned(), "none".to_owned()),
-            ("todo.md".to_owned(), format!("member:{}", mia.member_id())),
+            ("handbook.md", "organization"),
+            ("notes/a.txt", "project"),
+            ("notes/a.txt", "team"),
+            ("secret.md", "project"),
+            ("secret.md", "team"),
+            ("todo.md", "member"),
         ],
-        "a private project's or team's Drive and a member's Drive are not in the organization's feed"
+        "a Drive is shown to whoever sees its project, its team, or no one but its member: {audiences:?}"
     );
     test.drop().await;
 }

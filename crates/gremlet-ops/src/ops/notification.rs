@@ -17,7 +17,8 @@ use uuid::Uuid;
 use super::worker::MEMBERS_ONLY;
 use crate::notifications::{Notification, NotificationKind, kind_names};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -35,16 +36,14 @@ async fn report(cx: &mut Cx, rows: Vec<gremlet_db::NotificationRow>) -> Result<V
     }
     let member = member(cx);
     let count = counts(cx).await?;
-    cx.changed(
-        Change::new(
-            "notification_count",
-            member.uuid(),
-            ChangeKind::Updated,
-            "Unread notifications",
-            &count,
-        )?
-        .for_member(member),
-    );
+    cx.changed(Change::new(
+        "notification_count",
+        member.uuid(),
+        ChangeKind::Updated,
+        "Unread notifications",
+        &count,
+        Audience::member(member),
+    )?);
     Ok(items)
 }
 
@@ -434,16 +433,14 @@ impl Operation for NotificationRulesUpdate {
             .await
             .map_err(internal)?;
         let rules = rules(cx).await?;
-        cx.changed(
-            Change::new(
-                "notification_rules",
-                member.uuid(),
-                ChangeKind::Updated,
-                "Push rules",
-                &rules,
-            )?
-            .for_member(member),
-        );
+        cx.changed(Change::new(
+            "notification_rules",
+            member.uuid(),
+            ChangeKind::Updated,
+            "Push rules",
+            &rules,
+            Audience::member(member),
+        )?);
         Ok(rules)
     }
 }
@@ -523,8 +520,15 @@ impl PushSubscription {
             .device
             .clone()
             .unwrap_or_else(|| "Push subscription".to_owned());
-        let change = Change::new("push_subscription", self.id.uuid(), kind, label, self)?;
-        cx.changed(change.for_member(member));
+        let change = Change::new(
+            "push_subscription",
+            self.id.uuid(),
+            kind,
+            label,
+            self,
+            Audience::member(member),
+        )?;
+        cx.changed(change);
         Ok(())
     }
 }

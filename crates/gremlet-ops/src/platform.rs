@@ -10,7 +10,7 @@ use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
     AcceptOutcome, Acceptance, Db, FirstAdministrator, Joiner, MasterKeyCheck, SessionRow,
-    SetupOutcome, UserRow,
+    SetupOutcome, Sight, UserRow,
 };
 use gremlet_integrations::client_metadata::MetadataFetcher;
 use gremlet_store::BlobStore;
@@ -770,26 +770,26 @@ impl Platform {
             .begin_tenant(principal.org_id().uuid())
             .await
             .map_err(internal)?;
-        tenant
-            .read_as(principal.member_id().uuid())
-            .await
-            .map_err(internal)?;
-        let member = match principal {
-            Principal::Member { member_id, .. } => Some(member_id.uuid()),
-            Principal::Team(_) => None,
+        match principal {
+            Principal::Member { member_id, .. } => tenant.read_as(member_id.uuid()).await,
+            Principal::Team(caller) => tenant.read_as_team(caller.team_id.uuid()).await,
+        }
+        .map_err(internal)?;
+        let (sight, member) = match principal {
+            Principal::Member { member_id, .. } => {
+                let grants = tenant.grants_of(member_id.uuid()).await.map_err(internal)?;
+                let mut sight = Sight::private(crate::ops::sees_every_private(principal.role()));
+                sight.projects.extend(grants.projects);
+                sight.teams.extend(grants.teams);
+                (sight, Some(member_id.uuid()))
+            }
+            Principal::Team(_) => (Sight::private(false), None),
         };
-        let see_all = crate::ops::sees_every_private(principal.role());
         let mut rows = tenant
-            .released_changes(position, feed::TRANSACTIONS_PER_BATCH, see_all, member)
+            .released_changes(position, feed::TRANSACTIONS_PER_BATCH, sight.all, member)
             .await
             .map_err(internal)?;
-        feed::for_reader(
-            &mut tenant,
-            &gremlet_db::Sight::private(see_all),
-            member,
-            &mut rows,
-        )
-        .await?;
+        feed::for_reader(&mut tenant, &sight, member, &mut rows).await?;
         tenant.commit().await.map_err(internal)?;
         Ok(feed::batch(rows, position))
     }

@@ -17,7 +17,8 @@ use super::organization::{Member, manager};
 use super::worker::MEMBERS_ONLY;
 use crate::credentials::{self, PASSWORD_RESET_PREFIX};
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation,
+    OperationDef,
 };
 use crate::platform::internal;
 
@@ -91,6 +92,7 @@ async fn changed(cx: &mut Cx, member_id: MemberId, label: String) -> Result<Memb
         ChangeKind::Updated,
         label,
         &public,
+        Audience::organization(),
     )?);
     let email = manager(cx) && cx.session();
     view(cx, member_id, email).await
@@ -552,16 +554,14 @@ impl Operation for MemberPasswordReset {
             member_id: input.member_id,
             expires_at: expires_at.into(),
         };
-        cx.changed(
-            Change::new(
-                "password_reset",
-                member.id,
-                ChangeKind::Created,
-                format!("password reset link for {}", input.member_id),
-                &made,
-            )?
-            .unannounced(),
-        );
+        cx.changed(Change::new(
+            "password_reset",
+            member.id,
+            ChangeKind::Created,
+            format!("password reset link for {}", input.member_id),
+            &made,
+            Audience::managers(),
+        )?);
         Ok(PasswordResetLink {
             member_id: input.member_id,
             path: format!("{PASSWORD_RESET_PATH}#{token}"),

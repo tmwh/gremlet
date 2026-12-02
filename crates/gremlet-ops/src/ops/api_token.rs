@@ -70,16 +70,14 @@ impl ApiToken {
     }
 
     fn changed(&self, cx: &mut Cx, kind: ChangeKind) -> Result<()> {
-        cx.changed(
-            Change::new(
-                "api_token",
-                self.id.uuid(),
-                kind,
-                format!("{} {}", self.id, self.name),
-                self,
-            )?
-            .for_member(self.member_id),
-        );
+        cx.changed(Change::new(
+            "api_token",
+            self.id.uuid(),
+            kind,
+            format!("{} {}", self.id, self.name),
+            self,
+            crate::operation::Audience::member(self.member_id),
+        )?);
         Ok(())
     }
 }
@@ -506,20 +504,18 @@ pub(super) async fn revoke_member_credentials(
         api_tokens,
         oauth_authorizations,
     };
-    cx.changed(
-        Change::new(
-            "member_credentials",
-            member_id.uuid(),
-            ChangeKind::Updated,
-            format!(
-                "{} {} tokens and {} sign-ins revoked",
-                member_id,
-                revoked.api_tokens.len(),
-                revoked.oauth_authorizations
-            ),
-            &revoked,
-        )?
-        .for_member(member_id),
-    );
+    cx.changed(Change::new(
+        "member_credentials",
+        member_id.uuid(),
+        ChangeKind::Updated,
+        format!(
+            "{} {} tokens and {} sign-ins revoked",
+            member_id,
+            revoked.api_tokens.len(),
+            revoked.oauth_authorizations
+        ),
+        &revoked,
+        crate::operation::Audience::member(member_id),
+    )?);
     Ok(revoked)
 }

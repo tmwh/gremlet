@@ -126,6 +126,37 @@ pub struct Grants {
 }
 
 impl Tenant {
+    /// Reads from now on as this member: their grants open private projects and teams.
+    pub async fn read_as(&mut self, member_id: Uuid) -> Result<(), Error> {
+        self.read_for(Some(member_id), None).await
+    }
+
+    /// Reads from now on as this team's run: its own team and the teams above it, with their
+    /// projects, and never the grants of a member it acts for.
+    pub async fn read_as_team(&mut self, team_id: Uuid) -> Result<(), Error> {
+        self.read_for(None, Some(team_id)).await
+    }
+
+    /// Reads from now on for no one: nothing private beyond what a role shows.
+    pub async fn read_as_nobody(&mut self) -> Result<(), Error> {
+        self.read_for(None, None).await
+    }
+
+    async fn read_for(
+        &mut self,
+        member_id: Option<Uuid>,
+        team_id: Option<Uuid>,
+    ) -> Result<(), Error> {
+        sqlx::query(
+            "SELECT set_config('gremlet.member_id', $1, true), set_config('gremlet.team_id', $2, true)",
+        )
+        .bind(member_id.map(|id| id.to_string()).unwrap_or_default())
+        .bind(team_id.map(|id| id.to_string()).unwrap_or_default())
+        .execute(self.conn())
+        .await
+        .map(drop)
+    }
+
     pub async fn create_invitation(&mut self, new: &NewInvitation<'_>) -> Result<(), Error> {
         let org_id = self.org_id;
         sqlx::query!(

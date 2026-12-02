@@ -377,6 +377,18 @@ const KINDS: &[(&str, Reach)] = &[
     ("hiring_policy", Reach::WhoSeesIt),
     ("hold", Reach::WhoSeesIt),
     ("invitation", Reach::Managers),
+    ("api_token", Reach::ItsMember),
+    ("authorization_request", Reach::ItsMember),
+    ("device_request", Reach::ItsMember),
+    ("drive_file", Reach::WhoSeesIt),
+    ("member_credentials", Reach::ItsMember),
+    ("notification", Reach::ItsMember),
+    ("notification_count", Reach::ItsMember),
+    ("notification_rules", Reach::ItsMember),
+    ("oauth_authorization", Reach::ItsMember),
+    ("password_reset", Reach::Managers),
+    ("push_subscription", Reach::ItsMember),
+    ("relocation", Reach::WhoSeesIt),
     ("issue", Reach::WhoSeesIt),
     ("issue_read_state", Reach::ItsMember),
     ("member", Reach::Everyone),
@@ -531,7 +543,7 @@ async fn every_kind_of_change_reaches_only_who_may_read_it() {
     .await;
     write(
         "secret.set",
-        json!({ "name": "CLOSED_TOKEN", "value": "v", "project_id": closed["id"] }),
+        json!({ "name": "CLOSED_TOKEN", "value": "closed-token-1", "project_id": closed["id"] }),
     )
     .await;
     write(

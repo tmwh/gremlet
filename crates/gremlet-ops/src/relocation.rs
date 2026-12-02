@@ -35,7 +35,7 @@ use uuid::Uuid;
 
 use crate::guards::place_candidate;
 use crate::isolation::Step;
-use crate::operation::{Change, ChangeKind};
+use crate::operation::{Audience, Change, ChangeKind};
 use crate::ops::workspace::{Prefetch, WorkspaceMode, prefetch};
 use crate::ops::{PREFETCH_FEATURE, issue_view, placement_policies, policy_for_run};
 use crate::orchestration::{Placement, Source, Work, add_trigger, end_run, stop_run};
@@ -875,6 +875,7 @@ impl Relocation {
             kind,
             format!("{} {}", self.id, self.state.as_str()),
             self,
+            Audience::team(self.team_id),
         )
     }
 }

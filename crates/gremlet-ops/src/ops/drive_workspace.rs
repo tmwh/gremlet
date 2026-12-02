@@ -574,7 +574,7 @@ async fn changed(
         .map_err(internal)?
         .ok_or_else(|| internal("a Drive file vanished while it was written"))?;
     let file = DriveFile::read_by(Some(writer.team_id), target, &row);
-    let change = file.change(tenant, target, kind).await?;
+    let change = file.change(target, kind).await?;
     Ok((file, change))
 }
 

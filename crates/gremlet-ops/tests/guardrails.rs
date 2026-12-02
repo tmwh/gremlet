@@ -1305,6 +1305,7 @@ impl gremlet_ops::Operation for WaitsOutsideThenCannotRecord {
             gremlet_ops::ChangeKind::Updated,
             "a change the change feed cannot store",
             &json!({ "text": "\u{0}" }),
+            gremlet_ops::Audience::organization(),
         )?);
         Ok(json!({}))
     }

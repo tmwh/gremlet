@@ -23,8 +23,8 @@ use uuid::Uuid;
 use super::attachment::storable_media_type;
 use super::structure::sight;
 use crate::operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
-    OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    Operation, OperationDef,
 };
 use crate::platform::internal;
 
@@ -584,45 +584,30 @@ impl DriveFile {
     /// the Drive: a member's Drive shows to that member, and a private project's or team's to
     /// nobody, until the feed can address the people who see them.
     async fn changed(&self, cx: &mut Cx, target: Target, kind: ChangeKind) -> Result<()> {
-        let change = self.change(cx.tenant(), target, kind).await?;
+        let change = self.change(target, kind).await?;
         cx.changed(change);
         Ok(())
     }
 
     /// The change-feed entry for this file, addressed as [`Self::changed`] says.
-    pub(super) async fn change(
-        &self,
-        tenant: &mut Tenant,
-        target: Target,
-        kind: ChangeKind,
-    ) -> Result<Change> {
-        let open = target.scope != DriveScope::Member
-            && match self.drive.id {
-                Some(drive) => tenant
-                    .drive_readable(
-                        drive.uuid(),
-                        DriveReader {
-                            member_id: Uuid::nil(),
-                            see_private: false,
-                            team_id: None,
-                        },
-                    )
-                    .await
-                    .map_err(internal)?,
-                None => false,
-            };
+    pub(super) async fn change(&self, target: Target, kind: ChangeKind) -> Result<Change> {
+        let audience = match (target.scope, target.owner) {
+            (DriveScope::Member, Some(member)) => Audience::member(MemberId::from_uuid(member)),
+            (DriveScope::Project, Some(project)) => {
+                Audience::project(ProjectId::from_uuid(project))
+            }
+            (DriveScope::Team, Some(team)) => Audience::team(TeamId::from_uuid(team)),
+            _ => Audience::organization(),
+        };
         let change = Change::new(
             "drive_file",
             self.id.uuid(),
             kind,
             format!("{} {} {}", self.id, target.scope.as_str(), self.path),
             self,
+            audience,
         )?;
-        Ok(match (target.scope, target.owner) {
-            (DriveScope::Member, Some(member)) => change.for_member(MemberId::from_uuid(member)),
-            _ if open => change,
-            _ => change.unannounced(),
-        })
+        Ok(change)
     }
 }
 

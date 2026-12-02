@@ -87,3 +87,83 @@ CREATE POLICY tenant ON access_grant USING (org_id = current_org_id());
 
 GRANT SELECT, INSERT, DELETE ON access_grant TO gremlet_app;
 
+-- Who a request reads for. A person's request sets gremlet.member_id to that member; a team's
+-- run sets gremlet.team_id to its team and never a member, so a run never reads with the grants
+-- of the member it acts for or of one who approved its call. Both are set with
+-- set_config(..., true) next to the organization; a transaction with neither sees nothing
+-- private beyond what its role shows.
+CREATE FUNCTION current_member_id() RETURNS uuid
+LANGUAGE sql STABLE
+AS $$ SELECT nullif(current_setting('gremlet.member_id', true), '')::uuid $$;
+
+CREATE FUNCTION current_team_id() RETURNS uuid
+LANGUAGE sql STABLE
+AS $$ SELECT nullif(current_setting('gremlet.team_id', true), '')::uuid $$;
+
+-- Whether a team's run also sees the teams it manages below and their projects. Off: a run sees
+-- its own team and the teams above it. This is the one place that choice is made.
+CREATE FUNCTION team_reach_below() RETURNS boolean
+LANGUAGE sql IMMUTABLE
+AS $$ SELECT false $$;
+
+-- The teams the current team's run sees: its own and those above it, to the depth cap, and the
+-- teams it manages below when team_reach_below() is on. Empty for a person.
+CREATE FUNCTION team_reach() RETURNS TABLE (id uuid)
+LANGUAGE sql STABLE
+AS $$
+    SELECT l.id FROM team_lineage(current_team_id()) l
+    UNION
+    SELECT down.id FROM (
+        WITH RECURSIVE down AS (
+            SELECT t.id, 1 AS depth FROM team t WHERE t.parent_team_id = current_team_id()
+            UNION ALL
+            SELECT t.id, down.depth + 1 FROM team t JOIN down ON t.parent_team_id = down.id
+            WHERE down.depth < 16
+        )
+        SELECT down.id FROM down
+    ) down
+    WHERE team_reach_below()
+$$;
+
+-- The one visibility rule (section 10.2), for people and teams alike. $1 is whether the reader
+-- sees every private project and team by role, which only owners and admins do; otherwise a
+-- project is visible when it is shared, the member holds a grant on it, or it is the project of
+-- a team the run sees; a team when its project is visible and the team is shared, granted, or
+-- one the run sees; and an issue when its project is visible and, when it is assigned to a
+-- team, that team is.
+CREATE FUNCTION project_visible(boolean, uuid) RETURNS boolean
+LANGUAGE sql STABLE
+AS $$
+    SELECT $1 OR EXISTS (
+        SELECT 1 FROM project p
+        WHERE p.id = $2
+          AND (p.visibility = 'organization'
+            OR EXISTS (
+                SELECT 1 FROM access_grant g
+                WHERE g.project_id = p.id AND g.member_id = current_member_id())
+            OR EXISTS (
+                SELECT 1 FROM team_reach() r JOIN team t ON t.id = r.id
+                WHERE t.project_id = p.id)))
+$$;
+
+CREATE FUNCTION team_visible(boolean, uuid) RETURNS boolean
+LANGUAGE sql STABLE
+AS $$
+    SELECT $1 OR EXISTS (
+        SELECT 1 FROM team t
+        WHERE t.id = $2
+          AND project_visible(false, t.project_id)
+          AND (t.visibility = 'organization'
+            OR EXISTS (
+                SELECT 1 FROM access_grant g
+                WHERE g.team_id = t.id AND g.member_id = current_member_id())
+            OR EXISTS (SELECT 1 FROM team_reach() r WHERE r.id = t.id)))
+$$;
+
+CREATE FUNCTION issue_visible(boolean, uuid, uuid) RETURNS boolean
+LANGUAGE sql STABLE
+AS $$ SELECT $1 OR (project_visible(false, $2) AND ($3 IS NULL OR team_visible(false, $3))) $$;
+
+GRANT EXECUTE ON FUNCTION current_member_id(), current_team_id(), team_reach_below(),
+    team_reach(), project_visible(boolean, uuid), team_visible(boolean, uuid),
+    issue_visible(boolean, uuid, uuid) TO gremlet_app;

@@ -27,7 +27,7 @@ use tokio::sync::{OnceCell, Semaphore};
 use uuid::Uuid;
 
 use crate::keys::Keyring;
-use crate::operation::{Change, ChangeKind, Cx};
+use crate::operation::{Audience, Change, ChangeKind, Cx};
 use crate::ops::deliverable::ReviewDecision;
 use crate::platform::internal;
 
@@ -541,8 +541,8 @@ impl Notification {
             kind,
             label,
             &notification,
-        )?
-        .for_member(member))
+            Audience::member(member),
+        )?)
     }
 }
 

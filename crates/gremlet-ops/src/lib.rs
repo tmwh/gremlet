@@ -53,8 +53,8 @@ pub use notifications::{
     Notification, NotificationIssue, NotificationKind, PushService, PushSettings,
 };
 pub use operation::{
-    Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,
-    Operation, OperationDef,
+    Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
+    HttpMethod, Operation, OperationDef,
 };
 pub use ops::{
     AccountLimit, OrganizationKey, SIGN_IN_TERMINAL_PATH, SignInTerminal, SignedOutLogin,

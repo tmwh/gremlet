@@ -382,8 +382,6 @@ impl Audience {
             _ => Self::managers(),
         }
     }
-        self
-    }
 }
 
 /// What an operation sees: the principal and the call's tenant transaction.
