@@ -126,8 +126,8 @@ msgid "{0} becomes a standing team. It is no longer dismissed when idle, and no 
 msgstr "{0} becomes a standing team. It is no longer dismissed when idle, and no managing team can dismiss it. Only archiving ends it."
 
 #. placeholder {0}: parts.issue
-#. placeholder {1}: parts.text
-#: src/inbox/notification-title.ts:74
+#. placeholder {1}: parts.text ?? ""
+#: src/inbox/notification-title.ts:75
 msgid "{0} cannot run, and your issue waits on it: {1}"
 msgstr "{0} cannot run, and your issue waits on it: {1}"
 
@@ -1363,6 +1363,10 @@ msgstr "An issue in the backlog is routed when it leaves it. An issue created wi
 msgid "An issue is held"
 msgstr "An issue is held"
 
+#: src/inbox/notification-title.ts:76
+msgid "An issue you cannot see cannot run, and your issue waits on it"
+msgstr "An issue you cannot see cannot run, and your issue waits on it"
+
 #: src/inbox/notifications-api.ts:45
 msgid "An issue yours waits on cannot run"
 msgstr "An issue yours waits on cannot run"
@@ -2129,7 +2133,7 @@ msgstr "Checkouts"
 msgid "Checkouts: {0}"
 msgstr "Checkouts: {0}"
 
-#: src/drive/drive-page.tsx:138
+#: src/drive/drive-page.tsx:139
 msgid "Choose a Drive to open."
 msgstr "Choose a Drive to open."
 

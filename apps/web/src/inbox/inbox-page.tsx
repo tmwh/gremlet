@@ -365,7 +365,7 @@ function NotificationRow({
   let offer: ReactNode = null;
   if (settled) {
     offer = <p className="text-sm text-muted-foreground">{settledLine}</p>;
-  } else if (notification.parts?.kind === "stuck") {
+  } else if (notification.parts?.kind === "stuck" && notification.parts.issue) {
     offer = (
       <Button
         variant="outline"

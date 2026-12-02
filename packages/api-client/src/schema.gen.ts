@@ -6288,19 +6288,25 @@ export interface components {
         } | {
             /** @description Why its team cannot run it. */
             cause: components["schemas"]["CannotRunCause"];
-            /** @description The key of the issue that cannot run. */
-            issue: string;
+            /** @description The key of the issue that cannot run; null when the member may not read it. */
+            issue?: string | null;
             /**
              * @description The card's kind, the same as the notification's.
              * @constant
              */
             kind: "stuck";
-            /** @description The statement that issue shows, in plain words. */
-            text: string;
+            /**
+             * @description The statement that issue shows, in plain words; null when the member may not read
+             *     it.
+             */
+            text?: string | null;
         };
         /** @description The thing a card is about: its kind and its identifier, such as an ask and `ask_…`. */
         NotificationReference: {
-            /** @description Its identifier, such as `ask_…` or `run_…`. */
+            /**
+             * @description Its identifier, such as `ask_…` or `run_…`. Empty on a stuck card about an issue the
+             *     member may not read.
+             */
             id: string;
             /** @description What kind of thing it is. */
             kind: components["schemas"]["ReferenceKind"];

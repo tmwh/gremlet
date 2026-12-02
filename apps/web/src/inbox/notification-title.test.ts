@@ -77,6 +77,9 @@ test("a stuck card names the issue that cannot run and why, has a word and a pus
       i18n,
     ),
   ).toBe("ATL-7 cannot run, and your issue waits on it: No worker can run its team.");
+  expect(
+    notificationTitle(card({ kind: "stuck", issue: null, cause: "no_worker", text: null }), i18n),
+  ).toBe("An issue you cannot see cannot run, and your issue waits on it");
   expect(i18n._(kindLabels.stuck)).toBe("Stuck");
   expect([...notificationKinds].sort()).toEqual(Object.keys(kindLabels).sort());
 });

@@ -8,7 +8,7 @@
 
 use std::time::SystemTime;
 
-use gremlet_core::id::{IssueId, RunId, WorkerId};
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
 use gremlet_core::model::{Harness, Role, Via, WaitKind};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
@@ -87,6 +87,31 @@ impl World {
         };
         Principal::Member {
             org_id,
+            member_id,
+            user_id,
+            role: Role::Member,
+        }
+    }
+
+    /// Another member of the organization, with a member's rights.
+    async fn colleague(&self, name: &str) -> Principal {
+        let (user_id, member_id) = (UserId::new(), MemberId::new());
+        let system = self.test.database().system();
+        system
+            .create_user(user_id.uuid(), &format!("{name}@example.com"), name, None)
+            .await
+            .unwrap();
+        system
+            .add_member(
+                member_id.uuid(),
+                self.org.id.uuid(),
+                user_id.uuid(),
+                "member",
+            )
+            .await
+            .unwrap();
+        Principal::Member {
+            org_id: self.org.id,
             member_id,
             user_id,
             role: Role::Member,
@@ -840,4 +865,116 @@ async fn us_25_3_an_issue_waiting_on_a_paused_team_s_sub_issue_shows_that_cause(
     let cards = w.cards("stuck").await;
     assert_eq!(cards.len(), 2, "the same cause again raises a new card");
     assert!(cards[1]["resolved_at"].is_null());
+}
+
+/// US-25.3: a stuck card names the issue the cause is on, and that issue's statement, only to a
+/// member who may read it. The member responsible for a waiting issue whose sub-issue is in a
+/// private project gets the cause alone, as an issue they cannot see; the owner's card for the
+/// same cause names it. When the waiting issue gets another responsible member, the card is
+/// settled for the one who had it.
+#[tokio::test]
+async fn us_25_3_a_stuck_card_names_the_issue_only_to_a_member_who_may_read_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let mia = w.colleague("mia").await;
+    let vault = w
+        .call(
+            "project.create",
+            json!({ "name": "Vault", "key": "VAULT", "visibility": "private" }),
+        )
+        .await["id"]
+        .clone();
+    let leads = w.team("Leads").await;
+    let builders = w
+        .call(
+            "team.create",
+            json!({ "project_id": vault, "name": "Builders", "harness": "codex",
+                "repo_access": "write", "lead": { "name": "Lead" } }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    w.worker("builder").await;
+    let hidden = id(&w.issue(&leads).await);
+    w.call(
+        "issue.update",
+        json!({ "issue": hidden, "responsible_member_id": mia.member_id() }),
+    )
+    .await;
+    let seen = id(&w.issue(&leads).await);
+    let sub = w
+        .call(
+            "issue.create",
+            json!({ "title": "Inside", "assignee_team_id": builders, "project_id": vault }),
+        )
+        .await;
+    for issue in [&hidden, &seen] {
+        w.platform()
+            .add_wait(
+                w.org.id,
+                WaitSpec {
+                    issue_id: issue.parse::<IssueId>().unwrap(),
+                    kind: WaitKind::Issue,
+                    created_by_run_id: None,
+                    waited_issue_id: Some(id(&sub).parse::<IssueId>().unwrap()),
+                    reference: None,
+                    note: None,
+                    due_at: None,
+                    max_age: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    w.call("hold.place", json!({ "team_id": builders })).await;
+    w.pass().await;
+
+    let mias = |items: Value| -> Vec<Value> {
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|card| card["kind"] == "stuck")
+            .cloned()
+            .collect()
+    };
+    let cards = mias(w.call_as(mia.clone(), "notification.list", json!({})).await);
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    let card = &cards[0];
+    assert_eq!(card["parts"]["cause"], "team_held");
+    assert!(card["parts"]["issue"].is_null(), "{card}");
+    assert!(card["parts"]["text"].is_null(), "{card}");
+    assert_eq!(
+        card["title"],
+        "An issue you cannot see cannot run, and your issue waits on it"
+    );
+    assert_eq!(card["reference"]["kind"], "issue");
+    assert_eq!(card["reference"]["id"], "", "{card}");
+    assert!(
+        !card.to_string().contains(sub["key"].as_str().unwrap()),
+        "{card}"
+    );
+
+    let owners = w.cards("stuck").await;
+    assert_eq!(owners.len(), 1, "{owners:?}");
+    assert_eq!(owners[0]["parts"]["issue"], sub["key"]);
+    assert!(owners[0]["parts"]["text"].is_string());
+    assert_eq!(owners[0]["reference"]["id"], id(&sub));
+
+    w.call(
+        "issue.update",
+        json!({ "issue": hidden, "responsible_member_id": w.org.principal.member_id() }),
+    )
+    .await;
+    let cards = mias(
+        w.call_as(mia.clone(), "notification.list", json!({ "filter": "all" }))
+            .await,
+    );
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert!(
+        cards[0]["resolved_at"].is_string(),
+        "settled for the member who is no longer responsible: {cards:?}"
+    );
 }

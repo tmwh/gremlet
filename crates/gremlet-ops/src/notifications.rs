@@ -89,7 +89,9 @@ impl NotificationKind {
     ];
 
     /// What goes to an issue's responsible member, and moves to the next one when it changes.
-    pub const RESPONSIBLE: [Self; 8] = [
+    /// A stuck card is not moved but settled, and raised again for the next member as what
+    /// that member may see (`responsible_changed`).
+    pub const RESPONSIBLE: [Self; 7] = [
         Self::Ask,
         Self::Approval,
         Self::ReviewRequested,
@@ -97,7 +99,6 @@ impl NotificationKind {
         Self::RunNeedsYou,
         Self::AssignmentRefused,
         Self::Hold,
-        Self::Stuck,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -191,7 +192,8 @@ pub enum ReferenceKind {
 pub struct NotificationReference {
     /// What kind of thing it is.
     pub kind: ReferenceKind,
-    /// Its identifier, such as `ask_…` or `run_…`.
+    /// Its identifier, such as `ask_…` or `run_…`. Empty on a stuck card about an issue the
+    /// member may not read.
     pub id: String,
 }
 
@@ -342,14 +344,16 @@ pub enum NotificationParts {
         /// Why the issue is held.
         reason: HoldReason,
     },
-    /// "<issue> cannot run, and your issue waits on it: <text>".
+    /// "<issue> cannot run, and your issue waits on it: <text>", or "An issue you cannot see
+    /// cannot run, and your issue waits on it" when the member may not read that issue.
     Stuck {
-        /// The key of the issue that cannot run.
-        issue: String,
+        /// The key of the issue that cannot run; null when the member may not read it.
+        issue: Option<String>,
         /// Why its team cannot run it.
         cause: CannotRunCause,
-        /// The statement that issue shows, in plain words.
-        text: String,
+        /// The statement that issue shows, in plain words; null when the member may not read
+        /// it.
+        text: Option<String>,
     },
 }
 
@@ -432,8 +436,13 @@ impl NotificationParts {
                 budget.limit_name()
             ),
             Self::Hold { .. } => "The issue is held: release the hold to resume it".to_owned(),
-            Self::Stuck { issue, text, .. } => {
-                format!("{issue} cannot run, and your issue waits on it: {text}")
+            Self::Stuck {
+                issue: Some(issue),
+                text: Some(text),
+                ..
+            } => format!("{issue} cannot run, and your issue waits on it: {text}"),
+            Self::Stuck { .. } => {
+                "An issue you cannot see cannot run, and your issue waits on it".to_owned()
             }
         }
     }
@@ -491,19 +500,24 @@ impl Notification {
             _ => None,
         };
         let kind: NotificationKind = row.kind.parse()?;
+        let parts: Option<NotificationParts> = row
+            .parts
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(internal)?;
+        let mut reference = NotificationReference::parse(&row.reference)?;
+        if matches!(parts, Some(NotificationParts::Stuck { issue: None, .. })) {
+            reference.id.clear();
+        }
         Ok(Self {
             id: NotificationId::from_uuid(row.id),
             kind,
             url: kind.url(issue.as_ref().map(|issue| issue.key.as_str())),
             issue,
-            reference: NotificationReference::parse(&row.reference)?,
+            reference,
             team_id: row.team_id.map(TeamId::from_uuid),
             title: row.title,
-            parts: row
-                .parts
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(internal)?,
+            parts,
             excerpt: row.excerpt,
             action_required: row.action_required,
             created_at: row.created_at.into(),
@@ -731,13 +745,21 @@ pub(crate) async fn issue_stuck(
     {
         return Ok(());
     }
-    let key = tenant
-        .issue_keys(&[source], true)
+    let key = if tenant
+        .member_reads_issue(member, source)
         .await
         .map_err(internal)?
-        .pop()
-        .map(|(_, key)| key)
-        .unwrap_or_default();
+    {
+        tenant
+            .issue_keys(&[source], true)
+            .await
+            .map_err(internal)?
+            .pop()
+            .map(|(_, key)| key)
+    } else {
+        None
+    };
+    let text = key.as_ref().map(|_| headline(&cause.text));
     raise(
         tenant,
         changes,
@@ -745,7 +767,7 @@ pub(crate) async fn issue_stuck(
             parts: NotificationParts::Stuck {
                 issue: key,
                 cause: cause.cause,
-                text: headline(&cause.text),
+                text,
             },
             member,
             issue: Some(issue),
@@ -946,7 +968,8 @@ pub(crate) async fn resolve(
 
 /// Moves the open cards that go to an issue's responsible member to `to`, who `by` made
 /// responsible: settled for whoever had them, raised for `to`, pushing as `to`'s rules say
-/// unless `to` made the change. Runs in the transaction of the change.
+/// unless `to` made the change. The issue's stuck cards are settled instead: the next pass
+/// raises them for `to` as what `to` may see. Runs in the transaction of the change.
 pub(crate) async fn responsible_changed(
     tenant: &mut Tenant,
     changes: &mut Vec<Change>,
@@ -969,6 +992,13 @@ pub(crate) async fn responsible_changed(
     }
     for row in raised {
         changes.push(Notification::change(row, ChangeKind::Created)?);
+    }
+    for row in tenant
+        .resolve_issue_notifications(issue, &kind_names(&[NotificationKind::Stuck]))
+        .await
+        .map_err(internal)?
+    {
+        changes.push(Notification::change(row, ChangeKind::Updated)?);
     }
     Ok(())
 }

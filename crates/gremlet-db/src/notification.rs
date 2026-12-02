@@ -472,6 +472,21 @@ impl Tenant {
         Ok((moved, raised))
     }
 
+    /// Whether the member may read the issue, by the rule every notification read uses.
+    pub async fn member_reads_issue(
+        &mut self,
+        member_id: Uuid,
+        issue_id: Uuid,
+    ) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"SELECT member_reads_issue($1, $2) AS "reads!""#,
+            member_id,
+            issue_id,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
     /// Resolves the open action cards of these kinds on an issue.
     pub async fn resolve_issue_notifications(
         &mut self,

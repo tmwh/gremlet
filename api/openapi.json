@@ -9100,15 +9100,18 @@
             "type": "object"
           },
           {
-            "description": "\"<issue> cannot run, and your issue waits on it: <text>\".",
+            "description": "\"<issue> cannot run, and your issue waits on it: <text>\", or \"An issue you cannot see\ncannot run, and your issue waits on it\" when the member may not read that issue.",
             "properties": {
               "cause": {
                 "$ref": "#/components/schemas/CannotRunCause",
                 "description": "Why its team cannot run it."
               },
               "issue": {
-                "description": "The key of the issue that cannot run.",
-                "type": "string"
+                "description": "The key of the issue that cannot run; null when the member may not read it.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "kind": {
                 "const": "stuck",
@@ -9116,15 +9119,16 @@
                 "type": "string"
               },
               "text": {
-                "description": "The statement that issue shows, in plain words.",
-                "type": "string"
+                "description": "The statement that issue shows, in plain words; null when the member may not read\nit.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             },
             "required": [
               "kind",
-              "issue",
-              "cause",
-              "text"
+              "cause"
             ],
             "type": "object"
           }
@@ -9134,7 +9138,7 @@
         "description": "The thing a card is about: its kind and its identifier, such as an ask and `ask_…`.",
         "properties": {
           "id": {
-            "description": "Its identifier, such as `ask_…` or `run_…`.",
+            "description": "Its identifier, such as `ask_…` or `run_…`. Empty on a stuck card about an issue the\nmember may not read.",
             "type": "string"
           },
           "kind": {
