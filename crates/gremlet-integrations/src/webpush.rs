@@ -293,14 +293,23 @@ pub struct WebPush {
 /// not reach (`gremlet_core::address`). The client connects only to the addresses it returns,
 /// for whatever form of the name it asks about, so a name that rebinds to a private address
 /// between registration and a push is refused at the push.
-struct CheckedResolver;
+pub(crate) struct CheckedResolver {
+    /// Reach loopback addresses, and only those of the forbidden ones. Tests only.
+    pub(crate) allow_loopback: bool,
+}
+
+/// Why an address may not be reached, if it may not; a loopback one may be with
+/// `allow_loopback`.
+pub(crate) fn refused(ip: std::net::IpAddr, allow_loopback: bool) -> Option<&'static str> {
+    forbidden(ip).filter(|_| !(allow_loopback && ip.to_canonical().is_loopback()))
+}
 
 /// An HTTP client for addresses someone outside the instance chose: it follows no redirect,
-/// uses no proxy, gives up after `timeout`, and reaches loopback, private, link-local, and
-/// reserved addresses only with `allow_private`, which only a test sets.
+/// uses no proxy, gives up after `timeout`, and resolves names through `resolver` when one is
+/// given, so it reaches no address inside the instance's network.
 pub(crate) fn checked_client(
     timeout: Duration,
-    allow_private: bool,
+    resolver: Option<CheckedResolver>,
 ) -> Result<reqwest::Client, String> {
     use rustls_platform_verifier::BuilderVerifierExt as _;
     let failed = |error: rustls::Error| error.to_string();
@@ -317,8 +326,8 @@ pub(crate) fn checked_client(
         .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy();
-    if !allow_private {
-        http = http.dns_resolver(Arc::new(CheckedResolver));
+    if let Some(resolver) = resolver {
+        http = http.dns_resolver(Arc::new(resolver));
     }
     http.build().map_err(|error| error.to_string())
 }
@@ -326,10 +335,14 @@ pub(crate) fn checked_client(
 impl reqwest::dns::Resolve for CheckedResolver {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         let host = name.as_str().to_owned();
+        let allow_loopback = self.allow_loopback;
         Box::pin(async move {
             let addrs: Vec<SocketAddr> =
                 tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
-            if let Some(kind) = addrs.iter().find_map(|addr| forbidden(addr.ip())) {
+            if let Some(kind) = addrs
+                .iter()
+                .find_map(|addr| refused(addr.ip(), allow_loopback))
+            {
                 return Err(format!(
                     "{host} resolves to {kind}, which the instance does not reach"
                 )
@@ -353,7 +366,10 @@ impl WebPush {
         timeout: Duration,
         allow_private: bool,
     ) -> Result<Self, WebPushError> {
-        let http = checked_client(timeout, allow_private).map_err(WebPushError::Client)?;
+        let resolver = (!allow_private).then_some(CheckedResolver {
+            allow_loopback: false,
+        });
+        let http = checked_client(timeout, resolver).map_err(WebPushError::Client)?;
         Ok(Self {
             http,
             vapid,

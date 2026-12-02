@@ -369,6 +369,29 @@ async fn an_mcp_client_signs_in_with_consent_and_calls_only_what_it_was_granted(
         "a token for MCP is not one for the REST API"
     );
 
+    let other_client = client.registered_client().await;
+    for (replay, by) in [
+        (
+            client.exchange(&client_id, &code, &"y".repeat(43)).await,
+            "another verifier",
+        ),
+        (
+            client.exchange(&other_client, &code, VERIFIER).await,
+            "another client",
+        ),
+    ] {
+        assert_eq!(
+            replay.body["error"], "invalid_grant",
+            "{by}: {}",
+            replay.body
+        );
+        let alive = client.mcp(Some(&access), "tools/list", json!({})).await;
+        assert_eq!(
+            alive.status,
+            StatusCode::OK,
+            "a code presented again with {by} leaves the sign-in alive"
+        );
+    }
     let again = client.exchange(&client_id, &code, VERIFIER).await;
     assert_eq!(again.body["error"], "invalid_grant", "{}", again.body);
     let ended = client.mcp(Some(&access), "tools/list", json!({})).await;
@@ -578,5 +601,109 @@ async fn a_client_named_by_its_metadata_document_is_read_from_that_address() {
         other.starts_with(&format!("{BASE}/oauth/consent?error=unknown_client")),
         "a document that names another client id is refused: {other}"
     );
+    test.drop().await;
+}
+
+/// The one sentence a person is shown for every client metadata document that could not be
+/// read or used.
+const UNREADABLE: &str =
+    "the platform could not read a client metadata document it accepts at this client's address";
+
+#[tokio::test]
+async fn a_document_that_cannot_be_read_gets_one_answer_whatever_went_wrong() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let unreachable = format!(
+        "http://{}/client.json",
+        closed.local_addr().expect("an address")
+    );
+    drop(closed);
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let silent_address = format!(
+        "http://{}/client.json",
+        silent.local_addr().expect("an address")
+    );
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = silent.accept().await {
+            held.push(socket);
+        }
+    });
+    let reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let documents_address = format!("http://{}", listener.local_addr().expect("an address"));
+    let own = format!("{documents_address}/client.json");
+    let documents = Router::new()
+        .route(
+            "/client.json",
+            axum::routing::get({
+                let own = own.clone();
+                move || async move {
+                    axum::Json(json!({ "client_id": own, "redirect_uris": [REDIRECT] }))
+                }
+            }),
+        )
+        .fallback({
+            let reads = reads.clone();
+            move || async move {
+                reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                (StatusCode::INTERNAL_SERVER_ERROR, "broken")
+            }
+        });
+    tokio::spawn(async move { axum::serve(listener, documents).await });
+    let client = Client::new(test.platform.clone(), "198.51.100.64");
+    let refusal = async |client: &Client, client_id: &str| {
+        let location = client
+            .location(&authorize_uri(client_id, REDIRECT, "read", Some(CHALLENGE)))
+            .await;
+        let query = Client::query(&location);
+        assert_eq!(query["error"], "unknown_client", "{client_id}: {location}");
+        query["error_description"].clone()
+    };
+
+    for client_id in [
+        "https://10.0.0.5:6379/",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[fe80::1]/client.json",
+        unreachable.as_str(),
+        silent_address.as_str(),
+    ] {
+        assert_eq!(
+            refusal(&client, client_id).await,
+            UNREADABLE,
+            "refused, unreachable, and timed out read the same: {client_id}"
+        );
+    }
+
+    let broken = format!("{documents_address}/broken.json");
+    assert_eq!(refusal(&client, &broken).await, UNREADABLE);
+    assert_eq!(refusal(&client, &broken).await, UNREADABLE);
+    assert_eq!(
+        reads.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "a document that could not be used is not read again at once"
+    );
+
+    let busy = Client::new(test.platform.clone(), "198.51.100.65");
+    for n in 0..10 {
+        let address = format!("{documents_address}/n{n}.json");
+        assert_eq!(refusal(&busy, &address).await, UNREADABLE);
+    }
+    assert_eq!(
+        refusal(&busy, &own).await,
+        UNREADABLE,
+        "an address that had ten documents read this minute gets no more"
+    );
+    assert_eq!(reads.load(std::sync::atomic::Ordering::SeqCst), 11);
+    let request = client.authorize(&own, "read").await;
+    assert!(request.starts_with("oar_"), "{request}");
     test.drop().await;
 }

@@ -55,6 +55,14 @@ const REGISTRATIONS_PER_HOUR: i64 = 10;
 const METADATA_LIFETIME: Duration = Duration::days(1);
 /// How long reading a client's metadata document may take.
 pub(crate) const METADATA_TIMEOUT: StdDuration = StdDuration::from_secs(5);
+/// How long an address whose document could not be used is not read again.
+pub(crate) const FAILED_METADATA_LIFETIME: StdDuration = StdDuration::from_secs(60);
+/// How many metadata documents one address may have the platform read in a minute.
+pub(crate) const METADATA_FETCHES_PER_MINUTE: usize = 10;
+/// What a person is shown whenever a client's metadata document could not be read or used,
+/// whatever the reason, so the answer says nothing about what lies behind an address.
+pub(crate) const UNREADABLE_DOCUMENT: &str =
+    "the platform could not read a client metadata document it accepts at this client's address";
 /// The longest name a client may give itself.
 const MAX_CLIENT_NAME: usize = 100;
 
@@ -209,8 +217,14 @@ fn valid_verifier(verifier: &str) -> bool {
 
 impl Platform {
     /// The client with this id, read from its metadata document when the id is an address, or
-    /// from its registration. A refusal is a sentence for the person.
-    async fn known_client(&self, client_id: &str) -> std::result::Result<OAuthClientRow, String> {
+    /// from its registration. A refusal is a sentence for the person. A document is read at
+    /// most [METADATA_FETCHES_PER_MINUTE] times a minute for one requesting `address`, and one
+    /// that could not be used is not read again for [FAILED_METADATA_LIFETIME].
+    async fn known_client(
+        &self,
+        client_id: &str,
+        address: &str,
+    ) -> std::result::Result<OAuthClientRow, String> {
         if client_id == CLI_CLIENT_ID {
             return Err("the Gremlet CLI signs in with a device code, not here".to_owned());
         }
@@ -219,10 +233,10 @@ impl Platform {
             .oauth_client(client_id)
             .await
             .map_err(|_| "the platform could not read its clients; try again".to_owned())?;
-        let address = Url::parse(client_id)
+        let document_url = Url::parse(client_id)
             .ok()
             .filter(|url| matches!(url.scheme(), "https" | "http"));
-        let Some(address) = address else {
+        let Some(document_url) = document_url else {
             return stored
                 .filter(|row| row.kind == "registered")
                 .ok_or_else(|| "no client is registered with this id".to_owned());
@@ -236,12 +250,26 @@ impl Platform {
         let fetcher = self
             .client_documents()
             .ok_or_else(|| "this server cannot read client metadata documents".to_owned())?;
-        let document = fetcher.fetch(&address).await?;
+        if self.failed_documents.check(client_id).is_err()
+            || self.metadata_fetches.check(address).is_err()
+        {
+            return Err(UNREADABLE_DOCUMENT.to_owned());
+        }
+        self.metadata_fetches.failed(address);
+        let document = match fetcher.fetch(&document_url).await {
+            Ok(document) => document,
+            Err(error) => {
+                tracing::info!(client_id, %error, "a client metadata document could not be used");
+                self.failed_documents.failed(client_id);
+                return Err(UNREADABLE_DOCUMENT.to_owned());
+            }
+        };
         if let Some(uri) = document
             .redirect_uris
             .iter()
             .find(|uri| !valid_redirect_uri(uri))
         {
+            self.failed_documents.failed(client_id);
             return Err(format!(
                 "the client's metadata document lists {uri}, which is neither https nor http on \
                  the machine itself"
@@ -272,7 +300,7 @@ impl Platform {
     pub async fn authorize(&self, request: AuthorizeRequest, address: &str, base: &str) -> String {
         let base = base.trim_end_matches('/');
         let client_id = request.client_id.as_deref().unwrap_or_default();
-        let client = match self.known_client(client_id).await {
+        let client = match self.known_client(client_id, address).await {
             Ok(client) => client,
             Err(reason) => {
                 return consent_error(base, "unknown_client", &reason, &[("client", client_id)]);
@@ -474,7 +502,8 @@ impl Platform {
 
     /// The authorization code grant (RFC 6749 section 4.1.3, RFC 7636 section 4.6): a code a
     /// person approved, exchanged once with its PKCE verifier for tokens for /mcp. A code
-    /// presented again ends the sign-in it started.
+    /// presented again by its client, with its verifier, ends the sign-in it started; one
+    /// presented by anyone else is only refused.
     pub(crate) async fn authorization_code_grant(
         &self,
         request: &TokenRequest,
@@ -512,6 +541,19 @@ impl Platform {
             .map_err(internal)?
             .ok_or_else(unknown)?;
         let org_id = row.org_id.ok_or_else(unknown)?;
+        if row.client_id != client_id {
+            return Err(invalid("this code was given to another client"));
+        }
+        if row.redirect_uri != redirect_uri {
+            return Err(invalid(
+                "redirect_uri is not the one the authorization sent the person back to",
+            ));
+        }
+        if URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())) != row.code_challenge {
+            return Err(invalid(
+                "code_verifier does not match the code challenge the authorization started with",
+            ));
+        }
         let mut tenant = self.tenant(org_id).await?;
         if row.state == "consumed" {
             if let Some(family) = row.family_id {
@@ -530,14 +572,6 @@ impl Platform {
         if row.state != "approved" || row.expired {
             return Err(expired());
         }
-        if row.client_id != client_id {
-            return Err(invalid("this code was given to another client"));
-        }
-        if row.redirect_uri != redirect_uri {
-            return Err(invalid(
-                "redirect_uri is not the one the authorization sent the person back to",
-            ));
-        }
         if request
             .resource
             .as_deref()
@@ -546,11 +580,6 @@ impl Platform {
             return Err(OAuthError::new(
                 "invalid_target",
                 format!("this code gives tokens for {} only", row.resource),
-            ));
-        }
-        if URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())) != row.code_challenge {
-            return Err(invalid(
-                "code_verifier does not match the code challenge the authorization started with",
             ));
         }
         let family = OAuthAuthorizationId::new();

@@ -124,6 +124,10 @@ pub struct Platform {
     /// Reads the metadata documents of MCP clients named by an address; None when no HTTP
     /// client could be built, and then such clients are refused.
     client_documents: Option<MetadataFetcher>,
+    /// Client metadata documents that could not be used, per client id, kept for a minute.
+    pub(crate) failed_documents: Throttle,
+    /// Client metadata documents read, per requesting address.
+    pub(crate) metadata_fetches: Throttle,
     changes: watch::Sender<u64>,
     pub(crate) failing: crate::isolation::Failing,
 }
@@ -166,6 +170,16 @@ impl Platform {
             device_lookups: std::sync::Arc::new(crate::ops::device_lookups()),
             client_documents: MetadataFetcher::new(crate::authorization::METADATA_TIMEOUT, false)
                 .ok(),
+            failed_documents: Throttle::new(
+                1,
+                crate::authorization::FAILED_METADATA_LIFETIME,
+                crate::authorization::UNREADABLE_DOCUMENT,
+            ),
+            metadata_fetches: Throttle::new(
+                crate::authorization::METADATA_FETCHES_PER_MINUTE,
+                std::time::Duration::from_secs(60),
+                crate::authorization::UNREADABLE_DOCUMENT,
+            ),
             changes,
             failing: crate::isolation::Failing::default(),
         }
@@ -196,10 +210,11 @@ impl Platform {
         Ok(self)
     }
 
-    /// Read MCP clients' metadata documents from loopback and private addresses and over plain
-    /// http. Tests only: a test serves its documents on its own machine.
+    /// Read MCP clients' metadata documents from loopback addresses, and over plain http.
+    /// Tests only: a test serves its documents on its own machine. Every other address inside
+    /// the instance's network is still refused.
     #[cfg(feature = "testing")]
-    pub fn with_private_client_documents(mut self) -> Self {
+    pub fn with_loopback_client_documents(mut self) -> Self {
         self.client_documents =
             MetadataFetcher::new(crate::authorization::METADATA_TIMEOUT, true).ok();
         self

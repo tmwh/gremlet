@@ -79,7 +79,7 @@ impl TestPlatform {
         )
         .with_blob_store(objects)
         .with_push(settings)
-        .with_private_client_documents();
+        .with_loopback_client_documents();
         let platform = Arc::new(platform);
         platform.serve_toolset();
         Some(Self {
@@ -192,7 +192,7 @@ impl TestPlatform {
         let objects = BlobStore::local(blobs.path()).expect("a local content store");
         let mut platform = Platform::new(database.db.clone(), registry, Keyring::new(master_key()))
             .with_blob_store(objects)
-            .with_private_client_documents();
+            .with_loopback_client_documents();
         if let Some(settings) = github {
             platform = platform
                 .with_github(settings)
