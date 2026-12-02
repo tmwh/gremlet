@@ -1587,6 +1587,10 @@ msgstr "API keys"
 msgid "API keys by harness"
 msgstr "API keys by harness"
 
+#: src/device/device-page.tsx:350
+msgid "App"
+msgstr "App"
+
 #. placeholder {0}: app.data.app.name
 #. placeholder {1}: app.data.app.owner_login
 #: src/github/github-settings.tsx:217
@@ -1627,10 +1631,15 @@ msgstr "Approval decided"
 msgid "Approvals"
 msgstr "Approvals"
 
+#: src/device/device-page.tsx:488
 #: src/issue-view/deliverables-view.tsx:63
 #: src/issue-view/request-cards.tsx:609
 msgid "Approve"
 msgstr "Approve"
+
+#: src/device/device-page.tsx:324
+msgid "Approve only a sign-in you started yourself, just now, on a machine in front of you. Anyone can start one and send you a link with its code, and approving that signs them in as you."
+msgstr "Approve only a sign-in you started yourself, just now, on a machine in front of you. Anyone can start one and send you a link with its code, and approving that signs them in as you."
 
 #. placeholder {0}: briefly(parts.summary)
 #: src/inbox/notification-title.ts:62
@@ -1975,7 +1984,7 @@ msgstr "Brings one back"
 msgid "Browse projects"
 msgstr "Browse projects"
 
-#: src/routes/sign-in.tsx:16
+#: src/routes/sign-in.tsx:15
 msgid "Browser sign-in is not available inside the desktop app."
 msgstr "Browser sign-in is not available inside the desktop app."
 
@@ -2242,6 +2251,11 @@ msgstr "Check these details, then confirm. This computer becomes your personal w
 msgid "Checking {targetName}…"
 msgstr "Checking {targetName}…"
 
+#. placeholder {0}: view.organizationName
+#: src/device/device-page.tsx:242
+msgid "Checking the code in {0}…"
+msgstr "Checking the code in {0}…"
+
 #: src/inbox/push-settings.tsx:21
 msgid "Checking this browser…"
 msgstr "Checking this browser…"
@@ -2399,6 +2413,14 @@ msgstr "Closed"
 #: src/issue-view/changes-view.tsx:403
 msgid "Closed without merging."
 msgstr "Closed without merging."
+
+#: src/device/device-page.tsx:334
+msgid "Code"
+msgstr "Code"
+
+#: src/device/device-page.tsx:217
+msgid "Code from your terminal"
+msgstr "Code from your terminal"
 
 #: src/company/projects/project-team-tree.tsx:12
 msgid "Codex"
@@ -2566,6 +2588,7 @@ msgid "Context views"
 msgstr "Context views"
 
 #: src/company/teams/hire-dialog.tsx:274
+#: src/device/device-page.tsx:232
 #: src/routes/desktop.instance.tsx:48
 msgid "Continue"
 msgstr "Continue"
@@ -2648,6 +2671,10 @@ msgstr "Could not acknowledge the notice. Check whether it has changed and try a
 msgid "Could not add the templates. Nothing was added."
 msgstr "Could not add the templates. Nothing was added."
 
+#: src/device/device-page.tsx:175
+msgid "Could not approve it. Try again."
+msgstr "Could not approve it. Try again."
+
 #. placeholder {0}: team.name
 #: src/company/teams/team-line-dialogs.tsx:186
 msgid "Could not archive {0}. Try again."
@@ -2687,6 +2714,16 @@ msgstr "Could not change who {0} reports to. Try again."
 msgid "Could not check enrollment. Retrying…"
 msgstr "Could not check enrollment. Retrying…"
 
+#. placeholder {0}: nameOf(organizationId)
+#. placeholder {1}: keep.request.organization.name
+#: src/device/device-page.tsx:117
+msgid "Could not check the code in {0}, so this is still for {1}. Choose it again to try once more."
+msgstr "Could not check the code in {0}, so this is still for {1}. Choose it again to try once more."
+
+#: src/device/device-page.tsx:260
+msgid "Could not check the code. Nothing was signed in."
+msgstr "Could not check the code. Nothing was signed in."
+
 #: src/company/workspace/policy-editor.tsx:347
 msgid "Could not clear the workspace policy. Try again."
 msgstr "Could not clear the workspace policy. Try again."
@@ -2719,6 +2756,10 @@ msgstr "Could not delete it."
 #: src/secrets/secret-settings.tsx:164
 msgid "Could not delete the secret."
 msgstr "Could not delete the secret."
+
+#: src/device/device-page.tsx:175
+msgid "Could not deny it. Try again."
+msgstr "Could not deny it. Try again."
 
 #. placeholder {0}: team.name
 #: src/company/staffing/staffing-dialogs.tsx:189
@@ -3362,9 +3403,11 @@ msgid "denied"
 msgstr "denied"
 
 #: src/company/staffing/hire-card.tsx:267
+#: src/device/device-page.tsx:282
 msgid "Denied"
 msgstr "Denied"
 
+#: src/device/device-page.tsx:480
 #: src/issue-view/request-cards.tsx:603
 msgid "Deny"
 msgstr "Deny"
@@ -3607,13 +3650,17 @@ msgstr "Effort"
 msgid "Effort of {agent}"
 msgstr "Effort of {agent}"
 
+#: src/device/device-page.tsx:425
+msgid "Elevated: only for a terminal you would trust with this."
+msgstr "Elevated: only for a terminal you would trust with this."
+
 #: src/tokens/tokens-settings.tsx:437
 msgid "Elevated: only for a token you would trust with this."
 msgstr "Elevated: only for a token you would trust with this."
 
 #: src/routes/desktop.sign-in.tsx:76
 #: src/routes/setup.tsx:87
-#: src/routes/sign-in.tsx:43
+#: src/sign-in-form.tsx:24
 msgid "Email"
 msgstr "Email"
 
@@ -3648,6 +3695,10 @@ msgstr "Enter a whole number of tokens."
 #: src/workers/organization-keys.tsx:326
 msgid "Enter an API key between 1 byte and 64 KiB with no null characters."
 msgstr "Enter an API key between 1 byte and 64 KiB with no null characters."
+
+#: src/device/device-page.tsx:193
+msgid "Enter another code"
+msgstr "Enter another code"
 
 #: src/company/teams/team-roster.tsx:186
 msgid "Enter at most 200 tool names, each up to 200 characters."
@@ -3995,7 +4046,7 @@ msgid "Go to"
 msgstr "Go to"
 
 #: src/routes/__root.tsx:59
-#: src/routes/sign-in.tsx:19
+#: src/routes/sign-in.tsx:18
 msgid "Go to inbox"
 msgstr "Go to inbox"
 
@@ -4311,6 +4362,12 @@ msgstr "Imported"
 #: src/company/templates/template-hire.tsx:181
 msgid "in {0}"
 msgstr "in {0}"
+
+#. placeholder {0}: request.organization.name
+#. placeholder {1}: request.organization.role
+#: src/device/device-page.tsx:387
+msgid "In {0}, where you are {1}."
+msgstr "In {0}, where you are {1}."
 
 #: src/tokens/tokens-settings.tsx:465
 msgid "In {count} days"
@@ -4628,6 +4685,11 @@ msgstr "It was approved, and the hire failed: {0}. Nothing was hired. {managingN
 #: src/company/staffing/on-demand-banner.tsx:98
 msgid "It was hired {when} by the team it reports to."
 msgstr "It was hired {when} by the team it reports to."
+
+#. placeholder {0}: grantedElevated.map((scope) => scope.name).join(", ")
+#: src/device/device-page.tsx:457
+msgid "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the sign-in can use them as you."
+msgstr "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the sign-in can use them as you."
 
 #. placeholder {0}: elevated.join(", ")
 #: src/tokens/tokens-settings.tsx:311
@@ -5719,6 +5781,10 @@ msgstr "No shared worker runs attempts in containers. Pair your own computer as 
 msgid "No shared worker runs containers · pair a personal worker"
 msgstr "No shared worker runs containers · pair a personal worker"
 
+#: src/device/device-page.tsx:253
+msgid "No sign-in is waiting with this code. Check it in your terminal, or run the command again for a new one. A code lasts 10 minutes and works once."
+msgstr "No sign-in is waiting with this code. Check it in your terminal, or run the command again for a new one. A code lasts 10 minutes and works once."
+
 #: src/company/orchestration/controls.tsx:68
 msgid "No signed-in account"
 msgstr "No signed-in account"
@@ -6086,6 +6152,10 @@ msgstr "Nothing was hired."
 msgid "Nothing was saved. One value is looser than a broader scope allows."
 msgstr "Nothing was saved. One value is looser than a broader scope allows."
 
+#: src/device/device-page.tsx:291
+msgid "Nothing was signed in. You can close this page."
+msgstr "Nothing was signed in. You can close this page."
+
 #: src/issue-view/terminal-panel.tsx:294
 msgid "Nothing was typed for {minutes} minutes, so it ended by itself. The workspace is as you left it."
 msgstr "Nothing was typed for {minutes} minutes, so it ended by itself. The workspace is as you left it."
@@ -6360,6 +6430,10 @@ msgstr "Open the roster"
 msgid "Open the template"
 msgstr "Open the template"
 
+#: src/device/device-page.tsx:51
+msgid "Open this page in a browser, where you are signed in."
+msgstr "Open this page in a browser, where you are signed in."
+
 #: src/company/teams/team-queue.tsx:228
 msgid "Open waits of the team’s issues, and holds on its {recentLimit} most recent visible issues, outside Now and Up next."
 msgstr "Open waits of the team’s issues, and holds on its {recentLimit} most recent visible issues, outside Now and Up next."
@@ -6425,6 +6499,7 @@ msgstr "Or upload a file"
 #: src/company/teams/team-context.tsx:103
 #: src/company/teams/team-queue.tsx:67
 #: src/company/teams/team-settings.tsx:285
+#: src/device/device-page.tsx:361
 #: src/drive/drive-page.tsx:22
 #: src/drive/drive-page.tsx:23
 #: src/routes/setup.tsx:112
@@ -6570,7 +6645,7 @@ msgstr "Parent team"
 
 #: src/routes/desktop.sign-in.tsx:88
 #: src/routes/setup.tsx:93
-#: src/routes/sign-in.tsx:49
+#: src/sign-in-form.tsx:30
 msgid "Password"
 msgstr "Password"
 
@@ -8021,18 +8096,29 @@ msgstr "Sign a worker in"
 #: src/issue-list-page.tsx:62
 #: src/routes/desktop.sign-in.tsx:49
 #: src/routes/desktop.sign-in.tsx:104
-#: src/routes/sign-in.tsx:15
-#: src/routes/sign-in.tsx:31
-#: src/routes/sign-in.tsx:33
+#: src/routes/sign-in.tsx:14
+#: src/routes/sign-in.tsx:30
+#: src/sign-in-form.tsx:12
 #: src/workers/worker-logins.tsx:372
 #: src/workers/worker-logins.tsx:425
 #: src/workspace.tsx:171
 msgid "Sign in"
 msgstr "Sign in"
 
+#: src/device/device-page.tsx:70
+msgid "Sign in here first. Then this page asks about the CLI's code."
+msgstr "Sign in here first. Then this page asks about the CLI's code."
+
 #: src/relocation/move-dialog.tsx:72
 msgid "Sign in on that worker"
 msgstr "Sign in on that worker"
+
+#: src/device/device-page.tsx:50
+#: src/device/device-page.tsx:61
+#: src/device/device-page.tsx:69
+#: src/device/device-page.tsx:182
+msgid "Sign in the Gremlet CLI"
+msgstr "Sign in the Gremlet CLI"
 
 #. placeholder {0}: harnessNames[action.harness]
 #: src/workers/worker-logins.tsx:537
@@ -8088,6 +8174,7 @@ msgstr "Sign-in state unknown"
 msgid "Sign-in terminal"
 msgstr "Sign-in terminal"
 
+#: src/device/device-page.tsx:282
 #: src/workers/worker-logins.tsx:145
 msgid "Signed in"
 msgstr "Signed in"
@@ -8195,9 +8282,21 @@ msgstr "Start with a capital letter, like OPS."
 msgid "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generate one."
 
+#. placeholder {0}: i18n.date(new Date(request.requested_at), { timeStyle: "short" })
+#. placeholder {1}: request.requested_from
+#: src/device/device-page.tsx:318
+msgid "Started {minutes, plural, one {# minute} other {# minutes}} ago, at {0}, from {1}."
+msgstr "Started {minutes, plural, one {# minute} other {# minutes}} ago, at {0}, from {1}."
+
 #: src/issue-view/conversation.tsx:220
 msgid "started by {source}"
 msgstr "started by {source}"
+
+#. placeholder {0}: i18n.date(new Date(request.requested_at), { timeStyle: "short" })
+#. placeholder {1}: request.requested_from
+#: src/device/device-page.tsx:312
+msgid "Started just now, at {0}, from {1}."
+msgstr "Started just now, at {0}, from {1}."
 
 #: src/relocation/move-dialog.tsx:391
 msgid "Starts a new session."
@@ -8596,6 +8695,15 @@ msgstr "The checkout has an unfinished git operation."
 msgid "The checkout has uncommitted changes."
 msgstr "The checkout has uncommitted changes."
 
+#. placeholder {0}: request.organization.name
+#: src/device/device-page.tsx:465
+msgid "The CLI will act as you in {0}, within what is ticked and never beyond your role there, until you revoke it in Settings → Tokens. It signs in again after 90 days."
+msgstr "The CLI will act as you in {0}, within what is ticked and never beyond your role there, until you revoke it in Settings → Tokens. It signs in again after 90 days."
+
+#: src/device/device-page.tsx:378
+msgid "The CLI will work in the one you choose and in no other. What it may do is listed for that one."
+msgstr "The CLI will work in the one you choose and in no other. What it may do is listed for that one."
+
 #. placeholder {0}: preview.code
 #. placeholder {1}: pairing.hostname
 #. placeholder {2}: pairing.os
@@ -8693,6 +8801,11 @@ msgstr "The GitHub App could not be started."
 #: src/github/github-settings.tsx:140
 msgid "The GitHub App was created. Install it on the repositories your teams work on."
 msgstr "The GitHub App was created. Install it on the repositories your teams work on."
+
+#. placeholder {0}: view.organizationName
+#: src/device/device-page.tsx:286
+msgid "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You can close this page."
+msgstr "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You can close this page."
 
 #: src/tokens/tokens-settings.tsx:30
 msgid "The Gremlet tools at /mcp"
@@ -9029,6 +9142,10 @@ msgstr "The shell exited."
 msgid "The sign-in terminal did not complete. Check that the worker is online and try again."
 msgstr "The sign-in terminal did not complete. Check that the worker is online and try again."
 
+#: src/device/device-page.tsx:171
+msgid "The sign-in was shown for another organization. Check what it shows now, then approve."
+msgstr "The sign-in was shown for another organization. Check what it shows now, then approve."
+
 #: src/company/workspace/policy-editor.tsx:321
 msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 msgstr "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
@@ -9250,6 +9367,10 @@ msgstr "This instance has no GitHub App yet. Create it, then install it."
 msgid "This instance is not configured for GitHub."
 msgstr "This instance is not configured for GitHub."
 
+#: src/device/device-page.tsx:62
+msgid "This instance is not set up yet."
+msgstr "This instance is not set up yet."
+
 #: src/company/templates/import-dialog.tsx:91
 msgid "This is not a template file. Nothing was added."
 msgstr "This is not a template file. Nothing was added."
@@ -9399,6 +9520,10 @@ msgstr "Thought"
 msgid "Tick at least one thing it may do."
 msgstr "Tick at least one thing it may do."
 
+#: src/device/device-page.tsx:447
+msgid "Tick at least one."
+msgstr "Tick at least one."
+
 #: src/company/teams/team-queue.tsx:60
 #: src/company/teams/team-queue.tsx:83
 msgid "Timer"
@@ -9471,6 +9596,10 @@ msgstr "Too late: {leadName} has already read this. Your text is still in the bo
 msgid "Too many attempts. Wait before trying again."
 msgstr "Too many attempts. Wait before trying again."
 
+#: src/device/device-page.tsx:258
+msgid "Too many wrong codes. Wait 10 minutes and try again."
+msgstr "Too many wrong codes. Wait 10 minutes and try again."
+
 #: src/issue-view/request-cards.tsx:530
 msgid "Tool"
 msgstr "Tool"
@@ -9536,6 +9665,7 @@ msgstr "Trigger"
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
+#: src/device/device-page.tsx:270
 #: src/drive/drive-file.tsx:332
 #: src/drive/drive-folder.tsx:113
 #: src/inbox/inbox-page.tsx:307
@@ -9586,6 +9716,10 @@ msgstr "Type {0} exactly to accept the risk."
 #: src/issue-view/document-view.tsx:268
 msgid "type changed"
 msgstr "type changed"
+
+#: src/device/device-page.tsx:207
+msgid "Type the code your terminal shows."
+msgstr "Type the code your terminal shows."
 
 #: src/issues/list-rows.tsx:193
 #: src/issues/new-issue-dialog.tsx:200
@@ -10018,6 +10152,7 @@ msgstr "What it is for"
 
 #: src/company/templates/template-hire.tsx:312
 #: src/company/templates/templates-page.tsx:309
+#: src/device/device-page.tsx:394
 #: src/tokens/tokens-settings.tsx:398
 msgid "What it may do"
 msgstr "What it may do"
@@ -10025,6 +10160,10 @@ msgstr "What it may do"
 #: src/issues/new-issue-dialog.tsx:145
 msgid "What needs doing?"
 msgstr "What needs doing?"
+
+#: src/device/device-page.tsx:397
+msgid "What the CLI asked for. Only what is ticked is granted."
+msgstr "What the CLI asked for. Only what is ticked is granted."
 
 #: src/company/teams/hire-dialog.tsx:294
 msgid "What the team is for"
@@ -10350,6 +10489,10 @@ msgstr "You"
 msgid "You answer this: you are responsible for this issue."
 msgstr "You answer this: you are responsible for this issue."
 
+#: src/device/device-page.tsx:201
+msgid "You are not a member of an organization here."
+msgstr "You are not a member of an organization here."
+
 #: src/surfaces.ts:85
 msgid "You can already change your appearance from the theme menu in the header."
 msgstr "You can already change your appearance from the theme menu in the header."
@@ -10425,9 +10568,16 @@ msgstr "Your personal worker"
 msgid "Your personal worker. Your teams run on it, as your user."
 msgstr "Your personal worker. Your teams run on it, as your user."
 
+#: src/device/device-page.tsx:430
 #: src/tokens/tokens-settings.tsx:443
 msgid "Your role does not allow this."
 msgstr "Your role does not allow this."
+
+#. placeholder {0}: request.organization.name
+#. placeholder {1}: request.client.name
+#: src/device/device-page.tsx:439
+msgid "Your role in {0} allows nothing of what the {1} asks for."
+msgstr "Your role in {0} allows nothing of what the {1} asks for."
 
 #: src/issue-view/issue-view.tsx:355
 msgid "Your session has ended. Sign in again to follow this issue live."
@@ -10440,6 +10590,11 @@ msgstr "Your team is working. You will hear from it when it needs a decision."
 #: src/surfaces.ts:37
 msgid "Your team leads and their rosters will appear here once teams are set up."
 msgstr "Your team leads and their rosters will appear here once teams are set up."
+
+#. placeholder {0}: i18n.date(new Date(request.expires_at), { timeStyle: "short" })
+#: src/device/device-page.tsx:341
+msgid "Your terminal must show this code. It works until {0}."
+msgstr "Your terminal must show this code. It works until {0}."
 
 #: src/company/templates/template-parts.tsx:24
 msgid "Yours"
