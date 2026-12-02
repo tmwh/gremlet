@@ -41,6 +41,9 @@ fn app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
     let host = DesktopHost::new(Paths::isolated(home), RunOptions::default()).expect("host");
     tauri::test::mock_builder()
         .manage(host)
+        .manage(std::sync::Mutex::new(attention::Attention::default()))
+        .manage(std::sync::Mutex::new(awake::Awake::new(awake::caffeinate)))
+        .manage(tray::Shown::default())
         .invoke_handler(tauri::generate_handler![
             get_instance_url,
             set_instance_url,
@@ -50,6 +53,7 @@ fn app(home: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
             api_token,
             store_api_token,
             clear_api_token,
+            report_attention,
         ])
         .build(context())
         .expect("app")
@@ -174,6 +178,65 @@ fn pairing_without_an_instance_fails_with_a_message() {
     assert!(error.as_str().is_some_and(|text| text.contains("instance")));
 }
 
+#[test]
+fn the_attention_report_is_checked_before_it_is_used() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let app = app(home.path());
+    let window = WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .expect("window");
+    let ask = |id: &str, key: &str, title: &str| json!({ "id": id, "key": key, "title": title });
+    let report = |asks: Vec<Value>| json!({ "report": { "asks": asks, "count": 2, "working": 1 } });
+
+    assert_eq!(
+        call(
+            &window,
+            "report_attention",
+            report(vec![ask("n1", "WEB-1", "Deploy?")])
+        ),
+        Ok(Value::Null)
+    );
+    assert!(
+        call(
+            &window,
+            "report_attention",
+            report(vec![ask("n1", "web 1", "x")])
+        )
+        .is_err()
+    );
+    assert!(
+        call(
+            &window,
+            "report_attention",
+            report(vec![ask("n1", "WEB-1", "x"); 6])
+        )
+        .is_err()
+    );
+    assert!(
+        call(
+            &window,
+            "report_attention",
+            json!({ "report": { "asks": [], "count": -1, "working": 0 } })
+        )
+        .is_err()
+    );
+    assert!(
+        call(
+            &window,
+            "report_attention",
+            json!({ "report": { "asks": "x" } })
+        )
+        .is_err()
+    );
+    let last = app.state::<std::sync::Mutex<attention::Attention>>();
+    let last = last.lock().expect("state");
+    assert_eq!(
+        last.report().asks.len(),
+        1,
+        "a refused report changed nothing"
+    );
+}
+
 fn read(path: &str) -> Value {
     let full = format!("{}/{path}", env!("CARGO_MANIFEST_DIR"));
     serde_json::from_str(&std::fs::read_to_string(full).expect("file")).expect("json")
@@ -198,7 +261,11 @@ fn the_capability_is_scoped_to_the_main_window_and_the_allowlist() {
             "allow-cancel-pairing",
             "allow-api-token",
             "allow-store-api-token",
-            "allow-clear-api-token"
+            "allow-clear-api-token",
+            "allow-report-attention",
+            "allow-quit-app",
+            "core:event:allow-listen",
+            "core:event:allow-unlisten"
         ])
     );
 }

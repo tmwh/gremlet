@@ -5,7 +5,9 @@
 use std::sync::Arc;
 
 use gremlet_desktop_host::{DesktopHost, PairingInfo, WorkerView};
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
+
+use crate::attention::Report;
 
 type Host<'a> = State<'a, Arc<DesktopHost>>;
 
@@ -61,4 +63,19 @@ pub fn clear_api_token(host: Host<'_>) -> Result<(), String> {
 #[tauri::command]
 pub fn cancel_pairing(host: Host<'_>) {
     host.cancel_pairing();
+}
+
+/// What the webview read of the member's inbox: the newest open asks, how many
+/// need them, and how many issues are being worked on. Notifications, the tray
+/// and keeping the computer awake follow from it.
+#[tauri::command]
+pub fn report_attention<R: Runtime>(app: AppHandle<R>, report: Report) -> Result<(), String> {
+    crate::attend(&app, report.checked()?);
+    Ok(())
+}
+
+/// Quit after the member answered the question the web app drew.
+#[tauri::command]
+pub fn quit_app<R: Runtime>(app: AppHandle<R>) {
+    crate::quit(&app);
 }

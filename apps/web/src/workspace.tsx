@@ -47,6 +47,7 @@ import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "r
 import { ApiSessionContext } from "./api-session";
 import { result, type Team, useCompany, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
+import { DesktopAttention } from "./desktop/attention";
 import { hostBridge } from "./host-bridge";
 import { NeedsCount } from "./inbox/needs-count";
 import { useNotificationCount } from "./inbox/notifications-api";
@@ -392,6 +393,7 @@ export function Workspace() {
         <Outlet />
       </SidebarInset>
       <BottomBar />
+      {session && hostBridge.isDesktop() && <DesktopAttention />}
       {session && dialog === "palette" && (
         <CommandPalette
           onClose={closeDialog}

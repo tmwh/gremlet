@@ -802,7 +802,7 @@ msgstr "a member"
 #: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:538
 #: src/issue-view/issue-view.tsx:148
-#: src/workspace.tsx:483
+#: src/workspace.tsx:485
 msgid "A member"
 msgstr "A member"
 
@@ -1236,7 +1236,7 @@ msgstr "Agent repository access"
 msgid "Agent saved."
 msgstr "Agent saved."
 
-#: src/workspace.tsx:102
+#: src/workspace.tsx:103
 msgid "Agent workspace"
 msgstr "Agent workspace"
 
@@ -1274,7 +1274,7 @@ msgstr "all teams"
 msgid "All teams"
 msgstr "All teams"
 
-#: src/workspace.tsx:493
+#: src/workspace.tsx:495
 msgid "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 msgstr "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 
@@ -1760,7 +1760,7 @@ msgstr "Avatars and skeleton"
 #: src/company/teams/hire-dialog.tsx:379
 #: src/company/templates/template-hire.tsx:107
 #: src/company/templates/template-hire.tsx:141
-#: src/workspace.tsx:433
+#: src/workspace.tsx:435
 msgid "Back"
 msgstr "Back"
 
@@ -2244,7 +2244,7 @@ msgstr "Codex CLI"
 msgid "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 
-#: src/workspace.tsx:229
+#: src/workspace.tsx:230
 msgid "Collapse teams in {name}"
 msgstr "Collapse teams in {name}"
 
@@ -2257,8 +2257,8 @@ msgid "Command finished"
 msgstr "Command finished"
 
 #: src/issues/command-palette.tsx:269
-#: src/workspace.tsx:368
-#: src/workspace.tsx:370
+#: src/workspace.tsx:369
+#: src/workspace.tsx:371
 msgid "Command palette"
 msgstr "Command palette"
 
@@ -2818,7 +2818,7 @@ msgstr "Could not resolve workspace policy."
 msgid "Could not restore it."
 msgstr "Could not restore it."
 
-#: src/workspace.tsx:510
+#: src/workspace.tsx:512
 msgid "Could not resume the teams. Try again."
 msgstr "Could not resume the teams. Try again."
 
@@ -2860,7 +2860,7 @@ msgid "Could not save the workspace policy. Try again."
 msgstr "Could not save the workspace policy. Try again."
 
 #: src/phone/more-page.tsx:209
-#: src/workspace.tsx:543
+#: src/workspace.tsx:545
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
@@ -3158,11 +3158,11 @@ msgid "Description"
 msgstr "Description"
 
 #: src/phone/more-page.tsx:72
-#: src/workspace.tsx:153
+#: src/workspace.tsx:154
 msgid "Design system"
 msgstr "Design system"
 
-#: src/workspace.tsx:73
+#: src/workspace.tsx:74
 msgid "Desktop"
 msgstr "Desktop"
 
@@ -3527,7 +3527,7 @@ msgstr "Everything this creates"
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/workspace.tsx:229
+#: src/workspace.tsx:230
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
@@ -3670,7 +3670,7 @@ msgstr "From the repository"
 msgid "Full name"
 msgstr "Full name"
 
-#: src/workspace.tsx:62
+#: src/workspace.tsx:63
 msgid "Get started"
 msgstr "Get started"
 
@@ -4440,6 +4440,10 @@ msgstr "Keep the last workspaces warm"
 msgid "Keep this team"
 msgstr "Keep this team"
 
+#: src/desktop/attention.tsx:79
+msgid "Keep working"
+msgstr "Keep working"
+
 #: src/company/teams/context-editors.tsx:143
 #: src/company/teams/context-editors.tsx:513
 #: src/issues/list-rows.tsx:50
@@ -4805,7 +4809,7 @@ msgstr "M0 · Foundations"
 msgid "Machine"
 msgstr "Machine"
 
-#: src/workspace.tsx:69
+#: src/workspace.tsx:70
 msgid "Manage"
 msgstr "Manage"
 
@@ -5078,7 +5082,7 @@ msgstr "New file"
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:135
 #: src/welcome/welcome-page.tsx:42
-#: src/workspace.tsx:383
+#: src/workspace.tsx:384
 msgid "New issue"
 msgstr "New issue"
 
@@ -6461,6 +6465,14 @@ msgstr "Queued"
 msgid "Queued · read when this run ends"
 msgstr "Queued · read when this run ends"
 
+#: src/desktop/attention.tsx:82
+msgid "Quit"
+msgstr "Quit"
+
+#: src/desktop/attention.tsx:69
+msgid "Quit Gremlet?"
+msgstr "Quit Gremlet?"
+
 #: src/usage/budgets-block.tsx:52
 msgid "Raise"
 msgstr "Raise"
@@ -6828,7 +6840,7 @@ msgid "Resume"
 msgstr "Resume"
 
 #: src/company/orchestration/controls.tsx:44
-#: src/workspace.tsx:505
+#: src/workspace.tsx:507
 msgid "Resume all teams"
 msgstr "Resume all teams"
 
@@ -7524,7 +7536,7 @@ msgstr "Sign a worker in"
 #: src/routes/sign-in.tsx:33
 #: src/workers/worker-logins.tsx:361
 #: src/workers/worker-logins.tsx:414
-#: src/workspace.tsx:167
+#: src/workspace.tsx:168
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -7551,7 +7563,7 @@ msgstr "Sign in to view issues for your organization."
 
 #: src/desktop/this-computer.tsx:212
 #: src/phone/more-page.tsx:205
-#: src/workspace.tsx:539
+#: src/workspace.tsx:541
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -7605,7 +7617,7 @@ msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
 #: src/phone/more-page.tsx:205
-#: src/workspace.tsx:539
+#: src/workspace.tsx:541
 msgid "Signing out…"
 msgstr "Signing out…"
 
@@ -7631,7 +7643,7 @@ msgid "Some results could not be loaded."
 msgstr "Some results could not be loaded."
 
 #: src/issue-view/issue-view.tsx:146
-#: src/workspace.tsx:480
+#: src/workspace.tsx:482
 msgid "Someone"
 msgstr "Someone"
 
@@ -7942,6 +7954,10 @@ msgstr "Teams already hired keep the version they were hired from. Trees deeper 
 #: src/welcome/welcome-page.tsx:35
 msgid "Teams are hired into a project: a lead and a roster that run on your worker."
 msgstr "Teams are hired into a project: a lead and a roster that run on your worker."
+
+#: src/desktop/attention.tsx:72
+msgid "Teams are working. Quitting stops this computer's worker, so any run on it stops too."
+msgstr "Teams are working. Quitting stops this computer's worker, so any run on it stops too."
 
 #: src/company/staffing/hire-card.tsx:162
 msgid "Teams hired on demand under {managing}"
@@ -8611,7 +8627,7 @@ msgstr "This cannot be undone. Press the action again to approve it."
 
 #: src/routes/_workspace.this-computer.tsx:12
 #: src/workers/add-worker-dialog.tsx:59
-#: src/workspace.tsx:74
+#: src/workspace.tsx:75
 msgid "This computer"
 msgstr "This computer"
 
@@ -9511,7 +9527,7 @@ msgstr "Within a line any value matches; every line that is filled in must match
 msgid "Within budget"
 msgstr "Within budget"
 
-#: src/workspace.tsx:66
+#: src/workspace.tsx:67
 msgid "Work"
 msgstr "Work"
 
@@ -9605,7 +9621,7 @@ msgstr "Working"
 #: src/design-reference.tsx:355
 #: src/phone/more-page.tsx:54
 #: src/surface-page.tsx:45
-#: src/workspace.tsx:358
+#: src/workspace.tsx:359
 msgid "Workspace"
 msgstr "Workspace"
 
@@ -9623,7 +9639,7 @@ msgstr "Workspace limit: {0}"
 msgid "Workspace limits aren’t reported. Drain and rename aren’t available here."
 msgstr "Workspace limits aren’t reported. Drain and rename aren’t available here."
 
-#: src/workspace.tsx:108
+#: src/workspace.tsx:109
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
@@ -9705,7 +9721,7 @@ msgstr "you"
 #: src/drive/drive-people.tsx:18
 #: src/inbox/inbox-page.tsx:537
 #: src/issue-view/issue-view.tsx:147
-#: src/workspace.tsx:482
+#: src/workspace.tsx:484
 msgid "You"
 msgstr "You"
 

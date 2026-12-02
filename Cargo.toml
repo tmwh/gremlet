@@ -65,6 +65,8 @@ sysinfo = { version = "0.40", default-features = false, features = ["disk", "sys
 tempfile = "3"
 thiserror = "2"
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing", "serde"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-tungstenite = { version = "0.29", features = ["rustls-tls-native-roots"] }
 tokio-util = "0.7"

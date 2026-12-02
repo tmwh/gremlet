@@ -11,6 +11,10 @@
     "allow-cancel-pairing",
     "allow-api-token",
     "allow-store-api-token",
-    "allow-clear-api-token"
+    "allow-clear-api-token",
+    "allow-report-attention",
+    "allow-quit-app",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }
