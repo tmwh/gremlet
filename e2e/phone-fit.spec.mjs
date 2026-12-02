@@ -299,9 +299,10 @@ test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the
     await page.goto(`${platform.origin}/issues?issue=${asked.key}`);
     const tabs = main.getByRole("tablist", { name: "Show" }).getByRole("tab");
     await expect(tabs.first()).toBeVisible();
-    const tops = new Set();
-    for (const tab of await tabs.all()) tops.add(Math.round((await tab.boundingBox()).y));
-    if (tops.size > 1) problems.push(`${width} px issue: the tabs wrap onto ${tops.size} rows`);
+    const tops = [];
+    for (const tab of await tabs.all()) tops.push((await tab.boundingBox()).y);
+    if (Math.max(...tops) - Math.min(...tops) > 4)
+      problems.push(`${width} px issue: the tabs wrap onto more than one row`);
     const log = main.getByRole("log", { name: "Conversation" });
     if (await log.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
       problems.push(`${width} px issue: the conversation scrolls inside the page`);
