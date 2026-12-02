@@ -2916,6 +2916,26 @@ acceptance(
     await expect(versions.locator('[data-version="1"]')).toContainText("the lead");
     const first = await api(`/v1/memory/ci-notes?team_id=${team.id}&version=1`);
     expect(first.version.body).toBe("Rerun once.");
+
+    // CTX-12: an entry deleted from the team page itself comes back from the same page, and the
+    // next run reads it live again.
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    await entry.getByRole("button").click();
+    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(entries.locator('li[data-memory="ci-notes"]')).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Deleted (1)" }).click();
+    const gone = page.getByRole("region", { name: "Deleted entries" });
+    const dead = gone.locator('li[data-memory="ci-notes"]');
+    await expect(dead).toContainText("How CI behaves");
+    await dead.getByRole("button", { name: "Restore" }).click();
+    await expect(entries.locator('li[data-memory="ci-notes"]')).toBeVisible();
+
+    const again = await issue("Read the CI notes");
+    await expect.poll(async () => (await runs(again))[0]?.state, { timeout: 30_000 }).toBe("ended");
+    expect((await toolResults(again)).join("\n")).toContain("Rerun once, then investigate.");
   },
 );
 
