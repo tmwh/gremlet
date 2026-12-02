@@ -95,6 +95,19 @@ published tag. Keyless signing records the repository and workflow identity
 in Sigstore's public transparency log, even if the repository or image is
 private.
 
+## Known limits of the first release
+
+These are the things a release note must not claim, because no run has shown
+them.
+
+- **Compaction on Codex has not been seen with a real model.** S14 (section
+  19 of the architecture) records why: the cheapest model refuses to quote its
+  instructions or write long output, Codex gives the model only about 130
+  tokens of a long command output, and its on-demand compaction ends the
+  running turn as interrupted. The nightly case for US-20.7 records that
+  absence rather than proving it, so the release says compaction is proven on
+  Claude Code and oh-my-pi and unproven on Codex.
+
 ## Verify a release
 
 Download the archive, its `.sigstore.json` bundle, and `SHA256SUMS` from the

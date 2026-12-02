@@ -1,6 +1,10 @@
 // US-20.7: on each of the three pinned harnesses, a compaction is reported as an event, or its
 // absence is shown as the spike recorded it, and the standing context is in force on the next turn.
 //
+// Codex is expected to record the absence rather than prove the row: the spike found that
+// its cheapest model will not grow a session past a threshold above its opening context, so
+// the release notes carry that as a known limit (docs/release.md).
+//
 // The nightly runner selects one harness; this case runs the `compaction` scenario of
 // e2e/real-run.mjs. The team carries a threshold the harness honours, an issue fills the session
 // with long command output, and the turn after the compaction is asked for the codeword that only
