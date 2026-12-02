@@ -6603,8 +6603,8 @@ export interface components {
              */
             unread_mentions: number;
             /**
-             * @description Why nothing will start on this ready, unassigned issue: its project has routing rules, none
-             *     matches, and it has no intake team. Null otherwise.
+             * @description Why nothing will start on this ready, unassigned issue: no routing rule matches it and its
+             *     project has no intake team, whether the project has rules or none at all. Null otherwise.
              */
             unrouted?: string | null;
             /**
