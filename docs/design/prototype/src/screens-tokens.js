@@ -187,7 +187,7 @@ function TokensSettings() {
   var st = state.q.tok || "";
   var ap = state.q.apps || "", gone = state.tkGone || {};
   function wait(what) { return '<p class="sx-note muted" role="status">Loading your ' + what + "…</p>"; }
-  function bad(what) { return '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load your ' + what + '.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>"; }
+  function bad(what) { return '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>' + (what === "sign-ins" ? "Could not load this list." : "Could not load your " + what + ".") + '</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>"; }
   var toks = st === "loading" ? wait("tokens") : st === "error" ? bad("tokens") : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
     return '<div class="sxrow' + (t[5] ? " tk-dead" : "") + '"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + esc(t[0]) + '</b><code class="mono muted">…' + t[1] + '</code></span><span class="muted" style="font-size:12.5px">' + t[2] + " · " + t[3] + '</span><span class="faint" style="font-size:12px">' + t[4] + "</span></span>" +
       (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm tk-btn"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
@@ -197,7 +197,7 @@ function TokensSettings() {
     rows + (ap === "more" ? '<div class="sx-note tk-more"><button class="btn btn-outline btn-sm tk-btn"' + act("toast", "The next 50 are added under these") + ">Show more</button></div>" : "");
   return '<h2 class="h2">Tokens</h2><p class="lead">Ways to use Gremlet as you from outside this app. None of them can do more than you can.</p>' +
     '<div class="block"><div class="block-h"><h3>Personal access tokens</h3><span class="grow"></span><button class="btn btn-outline btn-sm"' + act("dialog", "token-new") + ">" + icon("plus", "sm") + "New token</button></div>" + toks + "</div>" +
-    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div><p class="sx-note muted tk-lead">What you let act as you in ' + esc(DATA.org.name) + ". Each ends by itself on the day its row says." + (state.q.orgs === "2" ? " What you approved for Side Yard is listed when you are in Side Yard." : "") + "</p>" + apps + "</div>";
+    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div><p class="sx-note muted tk-lead">What you allowed to act as you in ' + esc(DATA.org.name) + ". Revoke one and it is refused at its next request." + (state.q.orgs === "2" ? " What you approved for Side Yard is listed when you are in Side Yard." : "") + "</p>" + apps + "</div>";
 }
 
 Dialogs["token-new"] = function () {

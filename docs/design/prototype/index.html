@@ -2990,6 +2990,14 @@ function TeamCard(id) {
 
 var TEAM_TABS = [["chat", "Chat"], ["issues", "Queue"], ["roster", "Roster"], ["context", "Context"], ["settings", "Settings"]];
 // What the team spent of what it holds, and what its runs use, on every tab (US-13.5).
+
+// Usage and the credential, in a block under the header (US-13.5; the build's team-status block).
+function TeamStatusBlock(id) {
+  var t = team(id), b = t.budget, pct = b.limit ? Math.round((b.used / b.limit) * 100) : 0;
+  var use = state.q.use === "none" ? '<span class="muted">' + hrs(b.used) + ' h this week</span>'
+    : '<span class="col" style="gap:2px"><span class="chip line' + (state.q.use === "out" || b.used >= b.limit ? ' bad' : pct >= 80 ? ' warn' : '') + '">' + (state.q.use === "out" || b.used >= b.limit ? 'Budget used up' : hrs(b.used) + ' of ' + b.limit + ' h this week') + "</span></span>";
+  return '<div class="block"><div class="block-b row" style="flex-wrap:wrap;gap:18px"><span class="col" style="gap:2px"><span class="faint" style="font-size:12px">Worker</span><span class="row">' + icon(DATA.workers[t.worker].kind === "Server" ? "server" : "laptop", "sm") + esc(t.worker) + '</span></span>' + use + '<span class=\"col\" style=\"gap:2px\" title=\"The credential its last placed run used. The next run\u2019s limit is not readable here.\"><span class=\"faint\" style=\"font-size:12px\">Last placed run</span>' + CredChip(id) + "</span></div></div>";
+}
 function TeamChips(id) {
   var t = team(id), b = t.budget, pct = b.limit ? Math.round((b.used / b.limit) * 100) : 0;
   var use = state.q.use === "none" ? '<span class="chip line"><span class="num">' + hrs(b.used) + ' h this week</span></span>'
@@ -3004,6 +3012,16 @@ function CredChip(id) {
   if (q === "limited" || (l && l.state === "limited")) return '<a class="chip line warn"' + to + icon("clock", "sm") + (l ? esc(l.label) : "Claude Max") + " · limited until " + (l && l.resets ? l.resets : "16:40") + "</a>";
   if (!l) return '<a class="chip line bad"' + to + icon("alert", "sm") + "No credential</a>";
   return '<a class="chip line"' + to + icon("key", "sm") + esc(l.label) + "</a>";
+}
+// The team's issues by status, the most recent it may see (US-13.5).
+function IssuesByStatus(id) {
+  var all = teamIssues(id), order = [["working", "Working"], ["needs", "Needs you"], ["queued", "Up next"], ["waiting", "Waiting"], ["review", "In review"], ["failed", "Failed"], ["paused", "Paused"], ["done", "Done"]];
+  var rows = order.map(function (o) {
+    var list = all.filter(function (i) { return i.status === o[0]; });
+    if (!list.length) return "";
+    return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto"><span>' + statusIcon(o[0]) + '</span><span class="col"><span style="font-weight:500">' + o[1] + '</span><span class="muted" style="font-size:12px">' + list.map(function (i) { return i.key; }).join(" · ") + "</span></span><span class=\"faint num\">" + list.length + "</span></div>";
+  }).join("");
+  return '<section><div class="sec-h">Issues by status<span class="faint" style="font-weight:400">the team\'s most recent visible issues</span></div>' + (rows ? '<div class="block">' + rows + "</div>" : '<p class="muted">The team has no issues yet.</p>') + "</section>";
 }
 // The team's ended runs, newest first, as run.list answers them (US-12.5).
 var FINISHED = [
@@ -3036,7 +3054,7 @@ Screens.team = {
     var body = { chat: TeamChat, issues: TeamQueue, roster: TeamRoster, context: TeamContext, settings: TeamSettings }[tab](id);
     return ScenarioBanner() + (paused && !state.stopAll ? '<div class="banner">' + icon("st-paused") + '<span class="grow"><b>' + esc(t.name) + " is paused.</b> You paused it at 14:06. Its run was stopped with the session saved. Nothing starts until you resume.</span><button class=\"btn btn-outline btn-sm\"" + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button></div>" : "") +
       (t.onDemand ? '<div class="banner">' + icon("bolt") + '<span class="grow"><b>Hired on demand.</b> ' + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired this team " + t.onDemand.ago + " for " + t.onDemand.forIssue + ", inside its staffing range. " + MadeBy(id) + "It is dismissed after a day with no open issue.</span>" + (isMember() ? "" : '<button class="btn btn-outline btn-sm"' + act("dialog", "keep-team") + ' data-arg2="' + id + '">Keep this team</button><button class="btn btn-ghost btn-sm"' + act("dialog", "dismiss-team") + ' data-arg2="' + id + '">Dismiss</button>') + "</div>" : "") +
-      '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + PrivateMark("team", id) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span>" + TeamChips(id) + "</span></div>" +
+      '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + PrivateMark("team", id) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span></span></div>" + TeamStatusBlock(id) +
       '<div class="acts">' + (paused ? '<button class="btn btn-outline"' + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button>" : '<button class="btn btn-outline"' + act("dialog", "pause") + ' data-arg2="' + id + '">' + icon("pause", "sm") + "Pause</button>") +
       MoveHeadBtn(id) + "</div></div>" +
       '<div class="subtabs tabs" role="tablist">' + TEAM_TABS.map(function (x) { return '<a class="tab" role="tab" aria-selected="' + (tab === x[0]) + '" href="' + href("team/" + id + "/" + x[0]) + '">' + x[1] + "</a>"; }).join("") + "</div>" + body;
@@ -3099,7 +3117,7 @@ function TeamQueue(id) {
     }).join("") + "</div>" : '<p class="muted">Nothing is queued.</p>') + "</section>" +
     '<section><div class="sec-h">Not holding the team<span class="count">' + waiting.length + '</span><span class="faint" style="font-weight:400">each rejoins the queue when what it waits on arrives</span></div><div class="block">' + waiting.map(function (i) {
       return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto" href="' + href("issue/" + i.key) + '">' + statusIcon(i.status) + '<span class="col"><span style="font-weight:500">' + esc(i.title) + '</span><span class="muted" style="font-size:12px">' + i.key + " · " + esc(i.run) + "</span></span><span></span></a>";
-    }).join("") + "</div></section>" + FinishedRuns(id) + "</div></div>";
+    }).join("") + "</div></section>" + FinishedRuns(id) + IssuesByStatus(id) + "</div></div>";
 }
 
 // Model and effort come from what the credential the team runs with offers (US-10.2).
@@ -6499,7 +6517,7 @@ function TokensSettings() {
   var st = state.q.tok || "";
   var ap = state.q.apps || "", gone = state.tkGone || {};
   function wait(what) { return '<p class="sx-note muted" role="status">Loading your ' + what + "…</p>"; }
-  function bad(what) { return '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>Could not load your ' + what + '.</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>"; }
+  function bad(what) { return '<div class="sx-note row" role="alert" style="gap:10px;flex-wrap:wrap"><span>' + (what === "sign-ins" ? "Could not load this list." : "Could not load your " + what + ".") + '</span><button class="btn btn-outline btn-sm"' + act("toast", "Loaded") + ">Try again</button></div>"; }
   var toks = st === "loading" ? wait("tokens") : st === "error" ? bad("tokens") : st === "none" ? '<p class="sx-note muted">No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one.</p>' : tkTokens().map(function (t) {
     return '<div class="sxrow' + (t[5] ? " tk-dead" : "") + '"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + esc(t[0]) + '</b><code class="mono muted">…' + t[1] + '</code></span><span class="muted" style="font-size:12.5px">' + t[2] + " · " + t[3] + '</span><span class="faint" style="font-size:12px">' + t[4] + "</span></span>" +
       (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm tk-btn"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
@@ -6509,7 +6527,7 @@ function TokensSettings() {
     rows + (ap === "more" ? '<div class="sx-note tk-more"><button class="btn btn-outline btn-sm tk-btn"' + act("toast", "The next 50 are added under these") + ">Show more</button></div>" : "");
   return '<h2 class="h2">Tokens</h2><p class="lead">Ways to use Gremlet as you from outside this app. None of them can do more than you can.</p>' +
     '<div class="block"><div class="block-h"><h3>Personal access tokens</h3><span class="grow"></span><button class="btn btn-outline btn-sm"' + act("dialog", "token-new") + ">" + icon("plus", "sm") + "New token</button></div>" + toks + "</div>" +
-    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div><p class="sx-note muted tk-lead">What you let act as you in ' + esc(DATA.org.name) + ". Each ends by itself on the day its row says." + (state.q.orgs === "2" ? " What you approved for Side Yard is listed when you are in Side Yard." : "") + "</p>" + apps + "</div>";
+    '<div class="block"><div class="block-h"><h3>Connected apps and CLI sign-ins</h3></div><p class="sx-note muted tk-lead">What you allowed to act as you in ' + esc(DATA.org.name) + ". Revoke one and it is refused at its next request." + (state.q.orgs === "2" ? " What you approved for Side Yard is listed when you are in Side Yard." : "") + "</p>" + apps + "</div>";
 }
 
 Dialogs["token-new"] = function () {
@@ -6952,8 +6970,8 @@ function CompactEvent() {
   if (!compactSeen()) return '<div class="notice">' + icon("eye") + "<span>oh-my-pi does not report when it compacts a session, so none is shown here. Gremlet cannot tell whether one happened in this run, or check the standing context after it.</span></div>";
   var open = !!state.open.compsum, v = compactV();
   if (v === "failed") return '<div class="notice">' + icon("alert") + "<span><b>A compaction failed</b> at step 24 of run 1. The session went on with its context as it was. It is not counted.</span></div>";
-  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>Context compacted' + (v === "manual" ? " on request" : "") + '</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
-    '<dl class="facts">' + (v === "nosize" ? "<dt>Size</dt><dd>" + esc(team("core").harness) + " does not say how large the context was.</dd>" : '<dt>Before</dt><dd class="num">182k tokens</dd><dt>After</dt><dd class="num">41k tokens</dd>') +
+  return '<div class="compact" id="compaction-1"><div class="compact-h">' + icon("history") + '<b>The conversation was compacted ' + (v === "manual" ? "on request" : "automatically") + '</b><span class="faint num">Mon 17:23 · step 24 of run 1</span></div>' +
+    '<dl class="facts">' + (v === "nosize" ? "<dt>Size</dt><dd>" + esc(team("core").harness) + " does not say how large the context was.</dd>" : '<dt>Sizes</dt><dd class="num">182,000 → 41,000 tokens</dd>') +
     "<dt>Summary</dt><dd>" + (open ? "“Pairing by code: request, confirm and identity are implemented and tested. Open: expiry and single use. Fizz owns the server change, Snag the tests. The pull request is gremlet#31.” " : "oh-my-pi wrote one in place of the earlier turns. ") + '<button class="link"' + act("toggle", "compsum") + ">" + (open ? "Hide it" : "Show it") + "</button></dd>" +
     "<dt>Standing context</dt><dd>" + (v === "unchecked" ? "Not checked yet." : 'Checked by the hash of its bundle, <span class="mono">7be0…d315</span>: ' + (v === "inforce" ? "still in force. Nothing was sent again." : "no longer in force after the compaction. Delivered again at 17:23, with a pointer to the plan of this issue and to Core team’s memory." + (v === "steer" ? " It reached Rivet with its next request." : ""))) + "</dd></dl></div>";
 }

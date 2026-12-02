@@ -15,6 +15,14 @@ function TeamCard(id) {
 
 var TEAM_TABS = [["chat", "Chat"], ["issues", "Queue"], ["roster", "Roster"], ["context", "Context"], ["settings", "Settings"]];
 // What the team spent of what it holds, and what its runs use, on every tab (US-13.5).
+
+// Usage and the credential, in a block under the header (US-13.5; the build's team-status block).
+function TeamStatusBlock(id) {
+  var t = team(id), b = t.budget, pct = b.limit ? Math.round((b.used / b.limit) * 100) : 0;
+  var use = state.q.use === "none" ? '<span class="muted">' + hrs(b.used) + ' h this week</span>'
+    : '<span class="col" style="gap:2px"><span class="chip line' + (state.q.use === "out" || b.used >= b.limit ? ' bad' : pct >= 80 ? ' warn' : '') + '">' + (state.q.use === "out" || b.used >= b.limit ? 'Budget used up' : hrs(b.used) + ' of ' + b.limit + ' h this week') + "</span></span>";
+  return '<div class="block"><div class="block-b row" style="flex-wrap:wrap;gap:18px"><span class="col" style="gap:2px"><span class="faint" style="font-size:12px">Worker</span><span class="row">' + icon(DATA.workers[t.worker].kind === "Server" ? "server" : "laptop", "sm") + esc(t.worker) + '</span></span>' + use + '<span class=\"col\" style=\"gap:2px\" title=\"The credential its last placed run used. The next run\u2019s limit is not readable here.\"><span class=\"faint\" style=\"font-size:12px\">Last placed run</span>' + CredChip(id) + "</span></div></div>";
+}
 function TeamChips(id) {
   var t = team(id), b = t.budget, pct = b.limit ? Math.round((b.used / b.limit) * 100) : 0;
   var use = state.q.use === "none" ? '<span class="chip line"><span class="num">' + hrs(b.used) + ' h this week</span></span>'
@@ -29,6 +37,16 @@ function CredChip(id) {
   if (q === "limited" || (l && l.state === "limited")) return '<a class="chip line warn"' + to + icon("clock", "sm") + (l ? esc(l.label) : "Claude Max") + " · limited until " + (l && l.resets ? l.resets : "16:40") + "</a>";
   if (!l) return '<a class="chip line bad"' + to + icon("alert", "sm") + "No credential</a>";
   return '<a class="chip line"' + to + icon("key", "sm") + esc(l.label) + "</a>";
+}
+// The team's issues by status, the most recent it may see (US-13.5).
+function IssuesByStatus(id) {
+  var all = teamIssues(id), order = [["working", "Working"], ["needs", "Needs you"], ["queued", "Up next"], ["waiting", "Waiting"], ["review", "In review"], ["failed", "Failed"], ["paused", "Paused"], ["done", "Done"]];
+  var rows = order.map(function (o) {
+    var list = all.filter(function (i) { return i.status === o[0]; });
+    if (!list.length) return "";
+    return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto"><span>' + statusIcon(o[0]) + '</span><span class="col"><span style="font-weight:500">' + o[1] + '</span><span class="muted" style="font-size:12px">' + list.map(function (i) { return i.key; }).join(" · ") + "</span></span><span class=\"faint num\">" + list.length + "</span></div>";
+  }).join("");
+  return '<section><div class="sec-h">Issues by status<span class="faint" style="font-weight:400">the team\'s most recent visible issues</span></div>' + (rows ? '<div class="block">' + rows + "</div>" : '<p class="muted">The team has no issues yet.</p>') + "</section>";
 }
 // The team's ended runs, newest first, as run.list answers them (US-12.5).
 var FINISHED = [
@@ -61,7 +79,7 @@ Screens.team = {
     var body = { chat: TeamChat, issues: TeamQueue, roster: TeamRoster, context: TeamContext, settings: TeamSettings }[tab](id);
     return ScenarioBanner() + (paused && !state.stopAll ? '<div class="banner">' + icon("st-paused") + '<span class="grow"><b>' + esc(t.name) + " is paused.</b> You paused it at 14:06. Its run was stopped with the session saved. Nothing starts until you resume.</span><button class=\"btn btn-outline btn-sm\"" + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button></div>" : "") +
       (t.onDemand ? '<div class="banner">' + icon("bolt") + '<span class="grow"><b>Hired on demand.</b> ' + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired this team " + t.onDemand.ago + " for " + t.onDemand.forIssue + ", inside its staffing range. " + MadeBy(id) + "It is dismissed after a day with no open issue.</span>" + (isMember() ? "" : '<button class="btn btn-outline btn-sm"' + act("dialog", "keep-team") + ' data-arg2="' + id + '">Keep this team</button><button class="btn btn-ghost btn-sm"' + act("dialog", "dismiss-team") + ' data-arg2="' + id + '">Dismiss</button>') + "</div>" : "") +
-      '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + PrivateMark("team", id) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span>" + TeamChips(id) + "</span></div>" +
+      '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + PrivateMark("team", id) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span></span></div>" + TeamStatusBlock(id) +
       '<div class="acts">' + (paused ? '<button class="btn btn-outline"' + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button>" : '<button class="btn btn-outline"' + act("dialog", "pause") + ' data-arg2="' + id + '">' + icon("pause", "sm") + "Pause</button>") +
       MoveHeadBtn(id) + "</div></div>" +
       '<div class="subtabs tabs" role="tablist">' + TEAM_TABS.map(function (x) { return '<a class="tab" role="tab" aria-selected="' + (tab === x[0]) + '" href="' + href("team/" + id + "/" + x[0]) + '">' + x[1] + "</a>"; }).join("") + "</div>" + body;
@@ -124,7 +142,7 @@ function TeamQueue(id) {
     }).join("") + "</div>" : '<p class="muted">Nothing is queued.</p>') + "</section>" +
     '<section><div class="sec-h">Not holding the team<span class="count">' + waiting.length + '</span><span class="faint" style="font-weight:400">each rejoins the queue when what it waits on arrives</span></div><div class="block">' + waiting.map(function (i) {
       return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto" href="' + href("issue/" + i.key) + '">' + statusIcon(i.status) + '<span class="col"><span style="font-weight:500">' + esc(i.title) + '</span><span class="muted" style="font-size:12px">' + i.key + " · " + esc(i.run) + "</span></span><span></span></a>";
-    }).join("") + "</div></section>" + FinishedRuns(id) + "</div></div>";
+    }).join("") + "</div></section>" + FinishedRuns(id) + IssuesByStatus(id) + "</div></div>";
 }
 
 // Model and effort come from what the credential the team runs with offers (US-10.2).
