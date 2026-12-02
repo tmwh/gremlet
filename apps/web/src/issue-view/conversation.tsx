@@ -236,7 +236,10 @@ function RunDivider({ run }: { run: RunEntry }) {
     </>
   );
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
+    <div
+      data-run={number}
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground"
+    >
       <span className="font-semibold text-foreground">
         <Trans>Run {number}</Trans>
       </span>

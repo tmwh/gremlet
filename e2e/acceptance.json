@@ -229,7 +229,7 @@
   { "id": "US-12.10", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-13.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-13.3", "tag": "stub", "waitsFor": ["WP-35"] },
+  { "id": "US-13.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.4", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-13.5",
@@ -268,7 +268,7 @@
   },
   { "id": "US-14.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-14.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-14.3", "tag": "stub", "waitsFor": ["WP-29"] },
+  { "id": "US-14.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-14.4", "tag": "stub", "waitsFor": [] },
   { "id": "US-14.5", "tag": "real", "waitsFor": [] },
   {
@@ -317,7 +317,7 @@
   },
   { "id": "US-15.7", "tag": "real", "waitsFor": [] },
   { "id": "US-15.8", "tag": "real", "waitsFor": [] },
-  { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },
+  { "id": "US-16.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
   {
     "id": "US-16.3",
@@ -452,7 +452,7 @@
     "tag": "stub",
     "waitsFor": ["WP-35", "WP-37", "WP-38", "WP-39", "WP-41"]
   },
-  { "id": "US-22.1", "tag": "stub", "waitsFor": ["WP-14", "WP-37"] },
+  { "id": "US-22.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-22.2", "tag": "stub", "waitsFor": ["WP-14"] },
   { "id": "US-22.3", "tag": "real", "waitsFor": ["WP-14", "WP-37"] },
   {

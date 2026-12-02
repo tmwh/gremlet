@@ -6,53 +6,6 @@ const pixel = Buffer.from(
   "base64",
 );
 
-test("smoke/US-14.3 shows an attached image in place and each person's comment with its author", async ({
-  browser,
-  page,
-  platform,
-}) => {
-  const api = await platform.setup();
-  const organization = await api("/v1/organization");
-  const member = await platform.addMember(organization.id);
-  const project = await api("/v1/projects", {
-    method: "POST",
-    status: 201,
-    data: { name: "Shop", key: "SHOP" },
-  });
-  const issue = await createIssue(api, { title: "Layout bug", project_id: project.id });
-  await signIn(page, platform);
-  await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
-  await page
-    .getByLabel("Attach files")
-    .setInputFiles({ name: "screen.png", mimeType: "image/png", buffer: pixel });
-  await expect(page.getByRole("list", { name: "Files to attach" })).toContainText("screen.png");
-  await page.getByRole("textbox", { name: "Message" }).fill("The header overlaps here.");
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  const log = page.getByRole("log", { name: "Conversation" });
-  const image = log.getByRole("img", { name: "screen.png" });
-  await expect(image).toBeVisible();
-  expect(await image.evaluate((img) => img.naturalWidth)).toBe(1);
-  const [comment] = (await api(`/v1/issues/${issue.id}/comments`)).items;
-  const { items } = await api(`/v1/issues/${issue.id}/attachments`);
-  expect(items).toMatchObject([
-    { comment_id: comment.id, filename: "screen.png", media_type: "image/png" },
-  ]);
-
-  const context = await browser.newContext();
-  const other = await context.newPage();
-  await signIn(other, platform, member);
-  await other.goto(`${platform.origin}/issues?issue=${issue.key}`);
-  await other.getByRole("textbox", { name: "Message" }).fill("I see it too.");
-  await other.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(other.getByRole("log").getByRole("img", { name: "screen.png" })).toBeVisible();
-  const memberLabel = "Acceptance Member";
-  await expect(log.getByRole("article", { name: memberLabel })).toContainText("I see it too.");
-  await expect(log.getByRole("article", { name: "You" })).toContainText(
-    "The header overlaps here.",
-  );
-  await context.close();
-});
-
 test("smoke/US-14.4 a retried or double-clicked send adds the comment once", async ({
   page,
   platform,

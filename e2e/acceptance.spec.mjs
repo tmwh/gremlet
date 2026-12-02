@@ -1728,11 +1728,11 @@ const gremlet = (name, input) => ({ do: "tool", server: "gremlet", name, input }
 
 // A team on the given harness whose lead plays `lead` on a CLI worker started with the stub
 // harness, which stands in for every harness, and the organization's key the stub accepts.
-async function stubTeam(platform, scratch, stub, harness, lead) {
+async function stubTeam(platform, scratch, stub, harness, lead, subagents = []) {
   const api = await platform.setup();
   const create = (path, data) => api(path, { method: "POST", status: 201, data });
   const script = resolve(scratch, "team-script.json");
-  await writeFile(script, JSON.stringify({ lead, subagents: [] }));
+  await writeFile(script, JSON.stringify({ lead, subagents }));
   await stubWorker(platform, api, "team-stub", "linux", stub, { script });
   const project = await create("/v1/projects", {
     name: "Core",
@@ -3284,6 +3284,388 @@ acceptance(
   "US-28.2",
   "the pinned 1.0 worker pairs, finishes work and checkpoints on the 1.1 platform",
   checkPreviousWorker,
+);
+
+acceptance(
+  "US-13.3",
+  "the issue shows the full session of the lead and every subagent across all runs, with each run's trigger, duration, usage and outcome",
+  async ({ page, platform, scratch, stub }) => {
+    test.setTimeout(180_000);
+    const { api, team, issue, runs } = await stubTeam(
+      platform,
+      scratch,
+      stub,
+      "claude_code",
+      [
+        {
+          when: "Review the cache",
+          steps: [
+            { do: "say", text: "lead-first-run-mark" },
+            { do: "subagent", handle: "qa", task: "Probe the cache" },
+            { do: "say", text: "lead-first-run-done" },
+          ],
+        },
+        {
+          when: "Second look",
+          steps: [
+            { do: "subagent", handle: "qa", task: "Probe it again" },
+            { do: "say", text: "lead-second-run-done" },
+          ],
+        },
+      ],
+      [{ when: "Probe", steps: [{ do: "say", text: "qa-found-it-mark" }] }],
+    );
+    await api(`/v1/teams/${team.id}/agents`, {
+      method: "POST",
+      status: 201,
+      data: { name: "Gasket", handle: "qa", role_description: "Tries to break it" },
+    });
+    const review = await issue("Review the cache");
+    await expect
+      .poll(async () => (await runs(review))[0]?.outcome ?? null, { timeout: 60_000 })
+      .toBe("finished");
+    await api(`/v1/issues/${review.id}/comments`, {
+      method: "POST",
+      status: 201,
+      data: { body: "Second look please.", delivery: "trigger" },
+    });
+    await expect
+      .poll(async () => (await runs(review)).map(({ outcome }) => outcome ?? null), {
+        timeout: 60_000,
+      })
+      .toEqual(["finished", "finished"]);
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/issues?issue=${review.key}`);
+    await page.reload();
+    const log = page.getByRole("log", { name: "Conversation" });
+    await expect(log.getByText("lead-second-run-done", { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    const first = log.locator('[data-run="1"]');
+    const second = log.locator('[data-run="2"]');
+    await expect(first).toContainText("started by assignment");
+    await expect(second).toContainText("started by a comment");
+    for (const header of [first, second]) {
+      await expect(header).toContainText("Finished");
+      await expect(header).toContainText(/\d+s|\d+m/);
+      await expect(header).toContainText(/[\d,]+ tokens/);
+    }
+    await expect(log.getByText("lead-first-run-mark", { exact: true })).toBeVisible();
+    await expect(log.getByText("qa-found-it-mark")).toHaveCount(2);
+    await expect(log.getByText("Gasket").first()).toBeVisible();
+    await expect(log.getByText("Dot").first()).toBeVisible();
+  },
+);
+
+const pixel = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+acceptance(
+  "US-14.3",
+  "both people's comments show their authors, a mention of a member notifies them, and an image attached to a comment shows in place",
+  async ({ browser, page, platform }) => {
+    test.setTimeout(150_000);
+    const api = await platform.setup();
+    const organization = await api("/v1/organization");
+    const member = await platform.addMember(organization.id);
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Shop", key: "SHOP" },
+    });
+    const issue = await createIssue(api, { title: "Layout bug", project_id: project.id });
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+    await page
+      .getByLabel("Attach files")
+      .setInputFiles({ name: "screen.png", mimeType: "image/png", buffer: pixel });
+    await expect(page.getByRole("list", { name: "Files to attach" })).toContainText("screen.png");
+    await page.getByRole("textbox", { name: "Message" }).fill("The header overlaps here.");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const log = page.getByRole("log", { name: "Conversation" });
+    const image = log.getByRole("img", { name: "screen.png" });
+    await expect(image).toBeVisible();
+    expect(await image.evaluate((img) => img.naturalWidth)).toBe(1);
+    const [comment] = (await api(`/v1/issues/${issue.id}/comments`)).items;
+    const { items } = await api(`/v1/issues/${issue.id}/attachments`);
+    expect(items).toMatchObject([
+      { comment_id: comment.id, filename: "screen.png", media_type: "image/png" },
+    ]);
+
+    const context = await browser.newContext();
+    const other = await context.newPage();
+    await signIn(other, platform, member);
+    await other.goto(`${platform.origin}/issues?issue=${issue.key}`);
+    await other.getByRole("textbox", { name: "Message" }).fill("I see it too.");
+    await other.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(other.getByRole("log").getByRole("img", { name: "screen.png" })).toBeVisible();
+    await expect(log.getByRole("article", { name: "Acceptance Member" })).toContainText(
+      "I see it too.",
+    );
+    await expect(log.getByRole("article", { name: "You" })).toContainText(
+      "The header overlaps here.",
+    );
+
+    await api(`/v1/issues/${issue.id}/comments`, {
+      method: "POST",
+      status: 201,
+      data: {
+        body: "Can you look at the eviction numbers?",
+        delivery: "queue",
+        mentions: [member.memberId],
+      },
+    });
+    await other.goto(`${platform.origin}/inbox?tab=updates`);
+    const mention = other
+      .getByRole("list", { name: "Updates" })
+      .locator('[data-notification="mention"]');
+    await expect(mention).toContainText("Mentioned: Can you look at the eviction numbers?");
+    await expect(mention).toContainText(issue.key);
+    await mention.getByRole("link").first().click();
+    await expect(other).toHaveURL(new RegExp(issue.key));
+    await expect(other.getByRole("log")).toContainText("Can you look at the eviction numbers?");
+    await context.close();
+  },
+);
+
+acceptance(
+  "US-22.1",
+  "the move's preflight names a target without a credential for the team's harness and blocks until the organization's key is set",
+  async ({ page, platform, scratch, stub }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    const script = resolve(scratch, "script.json");
+    await writeFile(script, JSON.stringify({ lead: [], subagents: [] }));
+    const ids = [];
+    for (const name of ["here", "there"]) {
+      ids.push(await pairWorker(platform, api, name));
+      platform.worker(name).run("--stub-harness", stub.program, "--stub-script", script);
+    }
+    await expect
+      .poll(
+        async () => (await api("/v1/workers")).items.filter((w) => w.status === "online").length,
+      )
+      .toBe(2);
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Shop", key: "SHOP" },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Core team",
+        harness: "claude_code",
+        lead: { name: "Rivet", role_description: "Core team lead" },
+      },
+    });
+    const issue = await createIssue(api, {
+      title: "Waits for a login",
+      project_id: project.id,
+      assignee_team_id: team.id,
+    });
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/teams/${team.id}?tab=settings`);
+    await page.locator("[data-move-open]").click();
+    const dialog = page.locator("[data-move-dialog]");
+    await dialog.getByLabel("Move to").selectOption(`worker:${ids[1]}`);
+    const target = (await api("/v1/workers")).items.find((worker) => worker.id === ids[1]);
+    const blocker = dialog.locator('[data-cause="credential_missing"]');
+    await expect(blocker).toBeVisible();
+    await expect(blocker).toContainText("claude_code");
+    await dialog.getByRole("button", { name: "Move once this is cleared" }).click();
+    await expect(dialog.locator('[data-move-state="waiting_credential"]')).toBeVisible();
+    await expect(dialog.locator("[data-move-state]")).toContainText(
+      `A credential on ${target.name}`,
+    );
+    await expect
+      .poll(async () => (await api(`/v1/relocations?team_id=${team.id}`)).items[0]?.state)
+      .toBe("waiting_credential");
+    await expect(dialog.locator("[data-ask-link]")).toHaveText(issue.key);
+
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "claude_code", api_key: "e2e-not-a-real-key" },
+    });
+    await expect
+      .poll(async () => (await api(`/v1/relocations?team_id=${team.id}`)).items[0]?.state, {
+        timeout: 60_000,
+      })
+      .not.toBe("waiting_credential");
+    await expect(dialog.locator('[data-move-state="done"]')).toBeVisible({ timeout: 90_000 });
+    await expect(dialog.locator(`[data-move-issue="${issue.id}"]`)).toContainText(/Restored|Moved/);
+  },
+);
+
+const plan = "# Plan\n\nShip on Friday after review.\n";
+// The plan already lives on main, so the run's edit is a changed line and not a new file.
+const withPlan = withGitHub.extend({
+  githubSeed: async ({ browserName: _browserName }, use) => {
+    await use({
+      repositories: [
+        {
+          owner: "acme",
+          name: "shop",
+          branches: [{ name: "main", files: { "docs/plan.md": plan } }],
+        },
+      ],
+    });
+  },
+});
+
+acceptance(
+  "US-16.1",
+  "a Markdown deliverable in the repository has a rendered preview and a rendered diff and follows the pull request flow",
+  async ({ page, platform, stub, scratch, githubFake }) => {
+    test.setTimeout(240_000);
+    const api = await platform.setup();
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/settings/github`);
+    const section = page.getByRole("region", { name: "GitHub", exact: true });
+    await section.getByRole("button", { name: "Create the GitHub App" }).click();
+    await expect(page).toHaveURL(/\/settings\/github\?github=created/);
+    await section.getByRole("button", { name: "Install on GitHub" }).click();
+    await expect(page).toHaveURL(/\/settings\/github\?github=installed/);
+
+    const script = [
+      {
+        when: "Revise the plan",
+        steps: [
+          {
+            do: "tool",
+            name: "shell",
+            input: {
+              command: `printf '%s\\n' '# Plan' '' 'Ship on Monday after review.' > docs/plan.md && git add docs/plan.md && git -c user.name=Rivet -c user.email=rivet@example.invalid commit --quiet -m 'Revise the plan' && git push --quiet origin HEAD:refs/heads/plan`,
+            },
+          },
+          {
+            do: "tool",
+            server: "gremlet",
+            name: "pull_request_create",
+            input: { head: "plan", title: "Revise the plan", body: "Takes the plan to Monday." },
+          },
+          { do: "say", text: "pull-request-submitted-mark" },
+        ],
+      },
+    ];
+    const scriptFile = resolve(scratch, "pull-request-script.json");
+    await writeFile(scriptFile, JSON.stringify({ lead: script, subagents: [] }));
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "codex", api_key: "e2e-not-a-real-key" },
+    });
+    const workerId = await pairWorker(platform, api, "writer");
+    platform.worker("writer").run("--stub-harness", stub.program, "--stub-script", scriptFile);
+    await expect
+      .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === workerId)?.status)
+      .toBe("online");
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: {
+        name: "Shop",
+        key: "SHOP",
+        repository: {
+          provider: "github",
+          remote_url: `${githubFake.url}acme/shop.git`,
+          default_branch: "main",
+        },
+      },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Core team",
+        harness: "codex",
+        repo_access: "write",
+        lead: { name: "Rivet", role_description: "Core team lead" },
+      },
+    });
+    const issue = await createIssue(api, {
+      title: "Revise the plan",
+      project_id: project.id,
+      assignee_team_id: team.id,
+    });
+
+    await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+    await expect
+      .poll(async () => (await api(`/v1/runs?issue=${issue.id}`)).items[0]?.state, {
+        timeout: 120_000,
+      })
+      .toBe("ended");
+    await expect(
+      page
+        .getByRole("log", { name: "Conversation" })
+        .getByText("pull-request-submitted-mark", { exact: true }),
+    ).toBeVisible({ timeout: 120_000 });
+    const recorded = () =>
+      api(`/v1/issues/${issue.id}/deliverables`).then(
+        (deliverables) =>
+          deliverables.items.find((item) => item.pull_request)?.pull_request ?? null,
+      );
+    await expect
+      .poll(async () => (await recorded())?.number ?? null, { timeout: 30_000 })
+      .not.toBeNull();
+    const pull = await recorded();
+    expect(pull.url).toContain("/acme/shop/pull/");
+    await expect
+      .poll(async () => (await api(`/v1/issues/${issue.id}`)).status, { timeout: 30_000 })
+      .toBe("in_review");
+    await expect
+      .poll(
+        async () =>
+          (await api(`/v1/issues/${issue.id}/changes`)).repositories[0]?.committed.find(
+            (file) => file.path === "docs/plan.md",
+          )?.document?.after ?? null,
+        { timeout: 30_000 },
+      )
+      .not.toBeNull();
+
+    await page.reload();
+    await expect(page.getByText("In review", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: /^Changes/ }).click();
+    const line = page.locator(`[data-pull-request="${pull.number}"]`);
+    await expect(line).toContainText(`Pull request #${pull.number}`);
+    await expect(line.locator("[data-pull-request-state=open]")).toBeVisible();
+    await expect(line).toContainText(pull.head_sha.slice(0, 7));
+    await expect(line.locator("[data-pull-request-review]")).toHaveText("Waiting for review");
+
+    await page
+      .locator('[data-changed-file="docs/plan.md"]')
+      .getByRole("button", { name: "Read rendered" })
+      .click();
+    const view = page.locator("[data-changed-document]");
+    await expect(view.locator("h1")).toHaveText("Plan");
+    await expect(view).toContainText("Ship on Monday after review.");
+    await view.getByRole("tab", { name: "What changed" }).click();
+    await expect(view.locator("del[data-md-removed]")).toHaveText("Friday");
+    await expect(view.locator("ins[data-md-added]")).toHaveText("Monday");
+    await view.getByRole("tab", { name: "Source" }).click();
+    await expect(view.locator("[data-diff-line=add] [data-diff-text]").first()).toContainText(
+      "Monday",
+    );
+    await view.getByRole("button", { name: "Back to the changes" }).click();
+    await expect(line).toBeVisible();
+
+    await page.getByRole("tab", { name: /^Deliverables/ }).click();
+    const card = page.locator("[data-deliverable]", { hasText: "Revise the plan" }).first();
+    await expect(card).toHaveAttribute("data-deliverable-state", "submitted");
+    await expect(card).toContainText("Pull request");
+    await expect(card).toContainText(`#${pull.number}`);
+    await card.getByRole("textbox").fill("Add the rollout steps");
+    await card.getByRole("button", { name: "Request changes" }).click();
+    await expect(card).toHaveAttribute("data-deliverable-state", "changes_requested");
+    await expect(card.locator("[data-latest-review]")).toContainText("Add the rollout steps");
+  },
+  withPlan,
 );
 
 assert.deepEqual(

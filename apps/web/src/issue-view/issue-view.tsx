@@ -134,16 +134,25 @@ export function IssueView({
       .flatMap((entry) => entry.agents)
       .map((agent) => [agent.id, agent]),
   );
+  const startedHandles = new Map(
+    feed.events
+      .filter((event) => event.kind === "subagent.started")
+      .map((event) => {
+        const payload = (event.payload ?? {}) as { native_ref?: string; handle?: string };
+        return [payload.native_ref ?? "", payload.handle ?? ""];
+      }),
+  );
   const names: Names = {
     agent(id) {
       const known = id ? sessionAgents.get(id) : undefined;
       const isLead = !id || id === "lead" || known?.kind === "lead";
+      const handle = startedHandles.get((known?.native_ref ?? id ?? "").replace(/^subagent:/, ""));
       const member = known?.agent_id
         ? roster.find((agent) => agent.id === known.agent_id)
         : isLead
           ? lead
-          : roster.find((agent) => `subagent:${agent.handle}` === id);
-      const named = known || id?.startsWith("subagent:");
+          : roster.find((agent) => agent.handle === handle || `subagent:${agent.handle}` === id);
+      const named = known || Boolean(handle) || id?.startsWith("subagent:");
       const fallback = isLead
         ? t`Team lead`
         : named
