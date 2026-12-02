@@ -2356,7 +2356,7 @@ function PaneOverview() {
     '<dt>Project</dt><dd><button class="prop-btn">' + icon("branch", "sm") + "Gremlet</button></dd>" +
     '<dt>Labels</dt><dd><span class="chip">feature</span><span class="chip">worker</span></dd>' +
     '<dt>Parent</dt><dd><a class="prop-btn" href="' + href("issue/GRM-120") + '"><span class="mono muted">GRM-120</span><span class="trunc">Pair laptops and a server</span></a></dd>' +
-    '<dt>Responsible</dt><dd>' + (state.run === "deactivated" ? '<button class="prop-btn" title="Choose who is responsible for this issue">' + personAv("tomas", 18) + '<span class="trunc">Tomás Herrera</span><span class="chip line">Deactivated</span></button>' : '<button class="prop-btn" title="Usage on this issue is counted against this person">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button>') + "</dd>" +
+    '<dt>Responsible</dt><dd>' + (state.run === "deactivated" || state.run === "deactivating" ? '<button class="prop-btn" title="Choose who is responsible for this issue">' + personAv("tomas", 18) + '<span class="trunc">Tomás Herrera</span><span class="chip line">Deactivated</span></button>' : '<button class="prop-btn" title="Usage on this issue is counted against this person">' + personAv("mira", 18) + '<span class="trunc">Mira Kovač</span></button>') + "</dd>" +
     "</dl></div>" +
     '<div class="sec"><div class="sec-h">Deliverables<span class="count">2</span></div>' +
     '<div class="lrow" style="grid-template-columns:auto minmax(0,1fr) auto">' + icon("pr") + '<span class="col"><span class="trunc" style="font-weight:500">Pair workers by short-lived code</span><span class="t2 trunc"><span class="mono">gremlet#31</span> · Open · ' + dlvWord("pr") + ' · <span style="color:var(--diff-add)">+412</span> <span style="color:var(--diff-del)">−38</span></span></span>' + icon("external", "sm") + "</div>" +
@@ -3073,7 +3073,7 @@ function TeamRoster(id) {
 Actions["roster-sel"] = function (h) { state.rosterSel = h; };
 // The groups of Gremlet's tools a team can be given, by the names team.update takes, each with what it opens. Every team
 // holds issues and delegation, and pull_requests comes with access to the project's repositories. The last two open nothing
-// yet. A grant can carry a scope, which nothing reads yet: it is shown and kept, and the list offers no field for one.
+// yet. A grant is written without a scope. One that was stored with a scope is shown as not limited by it.
 var TEAM_GROUPS = [
   ["pull_requests", "Open, edit and read pull requests on the project’s repositories, with their checks, failed job logs, comments and review threads."],
   ["projects.manage", "Create and edit projects and their repositories."],
@@ -3101,7 +3101,7 @@ function TeamTools(id) {
       return '<label class="check' + (via || !can ? " off" : "") + '"><input type="checkbox" id="tt-' + g[0].replace(".", "-") + '"' + (on ? " checked" : "") + (via || !can ? " disabled" : act("tt-tick", id + "|" + g[0])) + '><span class="col"><code class="mono">' + g[0] + '</code><small class="muted">' + g[1] + "</small>" +
         (via ? '<small class="tk-elev">Comes with its repository access (' + acc + ")" + (acc === "read" ? ": the reading tools only." : ".") + "</small>" : "") +
         (g[2] ? '<small class="tk-elev">No tool uses it yet.</small>' : "") +
-        (scoped ? '<small class="tk-elev">Has a scope, “team:core”, set through the API. It is kept as it is; nothing applies it yet.</small>' : "") + "</span></label>";
+        (scoped ? '<small class="tk-elev">Stored with a scope, “team:core”. The scope limits nothing: the team holds the whole group.</small>' : "") + "</span></label>";
     }).join("") + "</div></div>";
 }
 function TeamSettings(id) {
@@ -4794,6 +4794,8 @@ RUNSTATE.capped = { st: "waiting", label: "Holding triggers", what: "12 runs sta
   notice: "GRM-142 started 12 runs in the last hour, the most one issue may start. The 3 CI results that arrived since are kept and delivered together at 14:31, in one run. Your own message is never held: send one and a run starts now.", hint: "Starts a run now. A person’s message is never held by the cap." };
 RUNSTATE.noprogress = { st: "paused", label: "Held: no progress", head: ["paused", "Held: no progress"], what: "5 runs in a row changed nothing. Nothing runs until you decide.", btn: null,
   notice: "Run 3 finished at 14:06. Since then 5 more runs started on this issue and none of them changed anything, so the issue is held.", hint: "Sent now. Rivet reads it when the issue is resumed." };
+RUNSTATE.deactivating = { st: "working", label: "Working", what: "Fizz is running cargo nextest", btn: null,
+  notice: "Tomás Herrera is responsible for this issue and was deactivated at 14:06. Run 3 finishes. After it nothing runs on the issue until it has another responsible member.", hint: "Rivet reads this after the current step." };
 RUNSTATE.deactivated = { st: "paused", label: "Held: no responsible member", head: ["paused", "Held: no responsible member"], what: "Tomás Herrera, who is responsible for this issue, is deactivated. Nothing runs until someone else is responsible.", btn: null,
   notice: "Tomás Herrera is responsible for this issue and was deactivated at 14:06. Nothing runs on it until it has another responsible member. Choose one under Responsible in the issue’s Overview.", hint: "Sent now. Rivet reads it when the issue has a responsible member." };
 RUNSTATE.recovery = { st: "failed", label: "Needs recovery", head: ["failed", "Needs recovery"], what: "Run 3 has been ending for 14 minutes. mira-mbp does not answer.", btn: ["End the run now", "end-run"],
@@ -5503,11 +5505,11 @@ function memErr(k, text) { return state.q.dx === k ? '<p class="auth-err" role="
 Dialogs["member-deactivate"] = function (arg) {
   var id = pp(arg) ? arg : viewer() === "tomas" ? "wen" : "tomas", n = mName(id), org = esc(DATA.org.name), dx = state.q.dx || "";
   if (isGone(id) || dx === "done") return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="md-h"><div class="dlg-h"><h2 id="md-h">' + n + ' is deactivated</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can no longer use " + org + ", and the tokens, connected apps and CLI sign-ins of " + n + " are revoked.</p>" +
-    (dutyList(id) ? '<div class="sec-h" style="margin:0">Left to hand over</div>' + dutyList(id) + '<p class="faint" style="font-size:12px">An issue ' + n + " is responsible for is held until someone else is. This list stays on the row under Deactivated.</p>" : "<p>" + n + " was responsible for nothing, so there is nothing to hand over.</p>") +
+    (dutyList(id) ? '<div class="sec-h" style="margin:0">Left to hand over</div>' + dutyList(id) + '<p class="faint" style="font-size:12px">A run that is going finishes. An issue ' + n + " is responsible for is held until someone else is. This list stays on the row under Deactivated.</p>" : "<p>" + n + " was responsible for nothing, so there is nothing to hand over.</p>") +
     '</div><div class="dlg-f"><span class="grow"></span><button class="btn btn-primary"' + act("close-dialog", "force") + ">Done</button></div></div>";
   return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="md-h"><div class="dlg-h"><h2 id="md-h">Deactivate ' + n + '?</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can no longer sign in to " + org + " or act in it, from the next request. The personal access tokens, connected apps and CLI sign-ins of " + n + " are revoked, and reactivating does not bring them back. Nothing is deleted.</p>" +
     '<div class="sec-h" style="margin:0">What ' + n + " is responsible for</div>" +
-    (dx === "loading" ? '<p class="muted" role="status">Reading what ' + n + " is responsible for…</p>" : dx === "readfail" ? '<p class="muted" role="alert">Could not read it. You get the list after deactivating.</p>' : dutyList(id) ? dutyList(id) + "<p>Deactivating hands none of it over. An issue " + n + " is responsible for is held, and says why, until someone else is responsible for it. You get this list again afterwards.</p>" : "<p>Nothing: no team, no open issue, no run, no worker and no approvals.</p>") +
+    (dx === "loading" ? '<p class="muted" role="status">Reading what ' + n + " is responsible for…</p>" : dx === "readfail" ? '<p class="muted" role="alert">Could not read it. You get the list after deactivating.</p>' : dutyList(id) ? dutyList(id) + "<p>Deactivating hands none of it over. A run that is going finishes. An issue " + n + " is responsible for is then held, and says why, until someone else is responsible for it. You get this list again afterwards.</p>" : "<p>Nothing: no team, no open issue, no run, no worker and no approvals.</p>") +
     memErr("fail", "Could not deactivate " + n + ". Try again.") + memErr("last", org + " would be left without an owner. Make someone else an owner first.") +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act("mem-deact", id) + ">Deactivate " + n + "</button></div></div>";
 };
@@ -5519,7 +5521,7 @@ Dialogs["member-duties"] = function (arg) {
 };
 Dialogs["member-reactivate"] = function (arg) {
   var id = GONE_PEOPLE[arg] || pp(arg) ? arg : "noor", p = pp(id) || GONE_PEOPLE[id], n = esc(p.name), org = esc(DATA.org.name);
-  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="mr-h"><div class="dlg-h"><h2 id="mr-h">Reactivate ' + n + '?</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can sign in to " + org + " again, as " + (p.role === "Member" ? "a member" : p.role === "Admin" ? "an admin" : "an owner") + ". The tokens, connected apps and CLI sign-ins that were revoked stay revoked: " + n + " signs in again and makes new ones.</p>" +
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="mr-h"><div class="dlg-h"><h2 id="mr-h">Reactivate ' + n + '?</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can sign in to " + org + " again, as " + (p.role === "Member" ? "a member" : p.role === "Admin" ? "an admin" : "an owner") + ". The tokens, connected apps and CLI sign-ins that were revoked stay revoked: " + n + " signs in again and makes new ones.</p><p>The issues that are held because " + n + " was deactivated start again where " + n + " is still the responsible member. An issue that was given to someone else stays as it is.</p>" +
     memErr("fail", "Could not reactivate " + n + ". Try again.") +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("mem-react", id) + ">Reactivate</button></div></div>";
 };
@@ -6880,7 +6882,7 @@ function CompactUsage() {
 
 // The demo bar: jump to a screen, and put the screen in a state.
 var JUMP = [["issue/GRM-142", "Issue with a live run"], ["inbox", "Inbox"], ["issues", "Issues"], ["team/core", "Team: chat"], ["team/core/issues", "Team: queue"], ["team/core/roster", "Team: roster"], ["team/core/context", "Team: context"], ["team/mgmt", "Team: free, chat-first"], ["org", "Organization: chart"], ["projects", "Organization: by project"], ["project/GRM", "Project: teams"], ["project/GRM/issues", "Project: issues"], ["project/GRM/context", "Project: context"], ["project/GRM/workspace", "Project: workspace"], ["project/GRM/settings", "Project: settings"], ["issue/GRM-120", "Issue: hire request, refused write"], ["issue/GRM-140", "Issue: routed, sent back, routed again"], ["settings/hiring", "Hiring policy"], ["settings/guards", "Run guards"], ["team/launch", "Team: needs you"], ["team/mgmt/settings", "Team: staffing"], ["team/core2", "Team: hired on demand"], ["settings/templates", "Team templates"], ["workers", "Workers"], ["worker/atlas", "Worker: shared"], ["worker/mira-mbp", "Worker: personal"], ["settings/api-keys", "API keys"], ["usage", "Usage and budgets"], ["settings/notifications", "Settings"], ["welcome", "Empty instance"], ["desktop", "Desktop tray"]];
-var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"], ["checkout", "Waiting for the checkout"], ["disk", "Held: disk full"], ["container", "No key in a container"], ["provider", "Provider is not the login"], ["capped", "Holding triggers"], ["noprogress", "Held: no progress"], ["deactivated", "Held: no responsible member"], ["recovery", "Needs recovery"], ["ended", "Ended without its worker"]];
+var RUNS = [["live", "Live run"], ["needs", "Needs you"], ["stopped", "Stopped"], ["worker-offline", "Worker offline"], ["limit", "Waiting on a limit"], ["budget", "Paused by budget"], ["reseeded", "Session re-seeded"], ["checkout", "Waiting for the checkout"], ["disk", "Held: disk full"], ["container", "No key in a container"], ["provider", "Provider is not the login"], ["capped", "Holding triggers"], ["noprogress", "Held: no progress"], ["deactivating", "Responsible member deactivated, run finishing"], ["deactivated", "Held: no responsible member"], ["recovery", "Needs recovery"], ["ended", "Ended without its worker"]];
 var SCEN = [["normal", "Loaded"], ["loading", "Loading"], ["empty", "Empty"], ["error", "Error"], ["offline", "You are offline"]];
 function demoControls() {
   var cur = [state.route.name].concat(state.route.args).join("/");

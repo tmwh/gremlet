@@ -107,7 +107,7 @@ function TeamRoster(id) {
 Actions["roster-sel"] = function (h) { state.rosterSel = h; };
 // The groups of Gremlet's tools a team can be given, by the names team.update takes, each with what it opens. Every team
 // holds issues and delegation, and pull_requests comes with access to the project's repositories. The last two open nothing
-// yet. A grant can carry a scope, which nothing reads yet: it is shown and kept, and the list offers no field for one.
+// yet. A grant is written without a scope. One that was stored with a scope is shown as not limited by it.
 var TEAM_GROUPS = [
   ["pull_requests", "Open, edit and read pull requests on the project’s repositories, with their checks, failed job logs, comments and review threads."],
   ["projects.manage", "Create and edit projects and their repositories."],
@@ -135,7 +135,7 @@ function TeamTools(id) {
       return '<label class="check' + (via || !can ? " off" : "") + '"><input type="checkbox" id="tt-' + g[0].replace(".", "-") + '"' + (on ? " checked" : "") + (via || !can ? " disabled" : act("tt-tick", id + "|" + g[0])) + '><span class="col"><code class="mono">' + g[0] + '</code><small class="muted">' + g[1] + "</small>" +
         (via ? '<small class="tk-elev">Comes with its repository access (' + acc + ")" + (acc === "read" ? ": the reading tools only." : ".") + "</small>" : "") +
         (g[2] ? '<small class="tk-elev">No tool uses it yet.</small>' : "") +
-        (scoped ? '<small class="tk-elev">Has a scope, “team:core”, set through the API. It is kept as it is; nothing applies it yet.</small>' : "") + "</span></label>";
+        (scoped ? '<small class="tk-elev">Stored with a scope, “team:core”. The scope limits nothing: the team holds the whole group.</small>' : "") + "</span></label>";
     }).join("") + "</div></div>";
 }
 function TeamSettings(id) {

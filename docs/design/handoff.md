@@ -389,10 +389,10 @@ The list of connected apps and CLI sign-ins is the second block of Settings → 
 
 The block of a team's tools, in the team's settings:
 
-- `team.get` gives `grants`, each a `capability` and a `scope`, and `repo_access`. `team.update` takes `grants` as the whole list and replaces what was there, so send every grant the team keeps, each with the scope it had. Owners and admins only.
+- `team.get` gives `grants`, each a `capability` and a `scope`, and `repo_access`. `team.update` takes `grants` as the whole list and replaces what was there, so send every grant the team keeps, each without a scope: one written with a scope is refused. Owners and admins only.
 - The platform does not send the nine names or their sentences; the web client keeps them. A name it does not grant is refused with the list of the ones it does.
 - `pull_requests` is held without a grant when `repo_access` is `write` or `read`: show it ticked, with the line that says so, and as no control.
-- Nothing reads a grant's `scope` (row 192). Offer no field for it.
+- A grant's `scope` limits nothing (row 192). Offer no field for it, and show a grant that comes with one as not limited: "Stored with a scope, “…”. The scope limits nothing: the team holds the whole group."
 
 The question before a team becomes private:
 
@@ -408,10 +408,10 @@ ux.md 6.13 specifies them, inventory rows 68 and 81 list their states and routes
 | `MembersSettings` | `MembersSettings()`, `MemberActs()` and `GoneBlock()` in `screens-people.js` | `member.list`, asking for deactivated people too when the reader is an owner or admin | `email` stands before the teams when the item has it. An item with `deactivated_at` goes to Deactivated. The three actions stand on every other person's row, and on an owner's only for an owner. |
 | Deactivate | `Dialogs["member-deactivate"]` | `member.responsibilities` when it opens; `member.deactivate`, whose answer is the list under Left to hand over | One line for each kind that is not empty, with a link to where it is changed. The button stays when the read fails. Sentences use the name and no pronoun. |
 | Left to hand over | `Dialogs["member-duties"]` | `member.responsibilities` | Opened from a deactivated person's row, while the list is not empty. |
-| Reactivate | `Dialogs["member-reactivate"]` | `member.reactivate` | Revoked tokens and sign-ins stay revoked, and the dialog says so. |
+| Reactivate | `Dialogs["member-reactivate"]` | `member.reactivate` | Revoked tokens and sign-ins stay revoked, and the dialog says so. It also says that the holds the deactivation placed are lifted where the person is still the responsible member. |
 | A reset-password link | `Dialogs["reset-link"]` | The operation that makes the link | The link lives only in the dialog that shows it: in no store, no log and no address. The refusal for another organization has its own sentence and turns the button off. |
 | The page behind the link, at `/reset` | `Screens.reset` | The two public addresses: one says whether the link works, one sets the password | One state for a link that is unknown, used or run out. An answer that limits the rate gets "Too many attempts. Wait before trying again." |
-| The hold on an issue | `RUNSTATE.deactivated` in `screens-guards.js`; the Responsible row of `PaneOverview()` | The issue's hold and its reason | The status line, the sentence in the conversation, and Deactivated beside the name. |
+| The hold on an issue | `RUNSTATE.deactivating` and `RUNSTATE.deactivated` in `screens-guards.js`; the Responsible row of `PaneOverview()` | The issue's hold and its reason | A run that is in an attempt finishes first, with its sentence in the conversation. Then the status line, the sentence of the hold, and Deactivated beside the name. |
 | Where a member is chosen | Not drawn | Every picker of a member | Leave out an item with `deactivated_at`. `member_deactivated` (422) from a page that was open says "… is deactivated. Choose someone else." |
 
 ## 3. Build order for M1
