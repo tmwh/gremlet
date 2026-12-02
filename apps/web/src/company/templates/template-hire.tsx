@@ -3,20 +3,19 @@ import { DialogFooter } from "@gremlet/ui/components/dialog";
 import { Input } from "@gremlet/ui/components/input";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useId, useState } from "react";
-import { useMembers } from "../../issue-view/queries";
-import { sentence } from "../../issue-view/terminal-access";
-import type { Team } from "../queries";
-import { accessLabels, Field, harnessLabels } from "../teams/fields";
+import { useMembers, useWorkers } from "../../issue-view/queries";
+import { useBudgets } from "../../usage/usage-queries";
+import { type Team, useTeams } from "../queries";
+import { Field } from "../teams/fields";
 import {
-  type AppliedDefault,
   type InstantiatePreview,
-  type PreviewAgent,
-  type PreviewTeam,
   TemplateRefusal,
   useTemplate,
   useTemplateActions,
+  useTemplates,
 } from "./template-api";
 import { reason } from "./template-parts";
+import { type PreviewEntry, TemplatePreview } from "./template-preview";
 
 // The template path of hiring: its setup, then the platform's preview of everything it creates,
 // and the hire itself against that preview's hash.
@@ -148,181 +147,121 @@ export function TemplateHire({
   );
 }
 
+// The hire's resolved preview in the lists the import shows: each team with the pool it runs in,
+// who it reports to and who pays, its range, and the budgets of the project and organization.
 export function PreviewTree({ preview }: { preview: InstantiatePreview }) {
-  const { i18n } = useLingui();
-  const depth = (path: string) => path.split("/").length - 1;
-  const newProjects = preview.teams
-    .map((team) => team.project)
-    .filter(
-      (project, index, all) => project.new && all.findIndex((p) => p.key === project.key) === index,
-    );
-  return (
-    <section className="space-y-3">
-      <h3 className="font-medium">
-        <Trans>Everything this creates</Trans>
-      </h3>
-      <ul className="space-y-2">
-        {preview.teams.map((team) => (
-          <li
-            key={team.path}
-            className="rounded-lg border px-3 py-2 text-sm"
-            style={{ marginInlineStart: `${depth(team.path) * 1.25}rem` }}
-            data-preview-team={team.name}
-          >
-            <p className="font-medium">
-              {team.name}{" "}
-              <span className="font-mono text-xs text-muted-foreground">{team.key}</span>
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {i18n._(harnessLabels[team.harness])} · {i18n._(accessLabels[team.repo_access])} ·{" "}
-              {team.project.new ? (
-                <Trans>in a new project, {team.project.name}</Trans>
-              ) : (
-                <Trans>in {team.project.name}</Trans>
-              )}
-            </p>
-            <TeamTerms team={team} preview={preview} />
-            <ul className="mt-1 space-y-0.5 text-xs">
-              {team.agents.map((agent) => (
-                <PreviewAgentLine key={agent.handle ?? agent.name} agent={agent} />
-              ))}
-            </ul>
-            {team.rules.length > 0 && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                <Trans>Rules: {team.rules.join(", ")}</Trans>
-              </p>
-            )}
-          </li>
-        ))}
-      </ul>
-      {newProjects.length > 0 && (
-        <p className="text-sm">
-          <Trans>
-            New projects:{" "}
-            {newProjects.map((project) => `${project.name} (${project.key})`).join(", ")}
-          </Trans>
-        </p>
-      )}
-      {preview.defaults.length > 0 && (
-        <div className="space-y-1 text-sm" data-preview-defaults>
-          <p className="font-medium">
-            <Trans>What Gremlet fills in where the template says nothing</Trans>
-          </p>
-          <ul className="space-y-0.5 text-xs text-muted-foreground">
-            {preview.defaults.map((entry) => (
-              <DefaultLine
-                key={`${entry.path}-${entry.field}`}
-                entry={entry}
-                team={preview.teams.find((team) => team.path === entry.path)?.name ?? entry.path}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-// What the preview says a team may do and where it runs: its range under the team that hires it,
-// its pool, and its grants.
-function TeamTerms({ team, preview }: { team: PreviewTeam; preview: InstantiatePreview }) {
   const { t } = useLingui();
-  const entry = preview.teams
-    .find((parent) => parent.path === team.parent_path)
-    ?.children.find((child) => child.key === team.child_key);
-  const parts = [
-    entry && t`${entry.min_standing} at the start · up to ${entry.max_total}`,
-    team.target_pool ? t`runs in the pool ${team.target_pool}` : undefined,
-    team.grants.length
-      ? t`may: ${team.grants.map((grant) => grant.capability).join(", ")}`
-      : t`no grants beyond the defaults`,
-  ].filter(Boolean);
-  return (
-    <p className="text-xs text-muted-foreground" data-preview-terms>
-      {parts.join(" · ")}
-    </p>
-  );
-}
-
-function PreviewAgentLine({ agent }: { agent: PreviewAgent }) {
-  const { t } = useLingui();
-  const parts = [
-    agent.role_description || (agent.kind === "lead" ? t`Team lead` : t`Subagent`),
-    agent.model || t`the harness's model`,
-    agent.effort,
-  ].filter(Boolean);
-  return (
-    <li data-agent={agent.name}>
-      <span className="font-medium">{agent.name}</span>
-      <span className="text-muted-foreground"> · {parts.join(" · ")}</span>
-    </li>
-  );
-}
-
-// One default the platform fills in, as a line a person reads: the team by name, what the
-// setting is, its value in words, and why.
-export function DefaultLine({ entry, team }: { entry: AppliedDefault; team: string }) {
-  const { t, i18n } = useLingui();
   const members = useMembers().data ?? [];
-  const value = entry.value;
-  const [agent, setting] = entry.field.startsWith("lead.")
-    ? [t`the lead`, entry.field.slice(5)]
-    : entry.field.startsWith("roster.")
-      ? [entry.field.split(".")[1] ?? "", entry.field.split(".").slice(2).join(".")]
-      : [undefined, entry.field];
-  const own = t`the harness's own`;
-  const words = (): [string, string] => {
-    if (agent !== undefined) {
-      const said = value == null ? own : Array.isArray(value) ? value.join(", ") : String(value);
-      if (setting === "model") return [t`Model of ${agent}`, said];
-      if (setting === "effort") return [t`Effort of ${agent}`, said];
-      if (setting === "tools") return [t`Tools of ${agent}`, said];
-      return [`${agent} · ${setting}`, said];
-    }
-    switch (entry.field) {
-      case "responsible_member_id":
-        return [
-          t`Who pays`,
-          members.find((member) => member.id === value)?.name ?? t`the member who hires it`,
-        ];
-      case "target_pool":
-        return [
-          t`Where it runs`,
-          value == null ? t`the project's default pool` : t`pool ${String(value)}`,
-        ];
-      case "visibility":
-        return [
-          t`Who sees the team`,
-          value === "organization" ? t`the whole organization` : String(value),
-        ];
-      case "project.visibility":
-        return [
-          t`Who sees the project`,
-          value === "organization" ? t`the whole organization` : String(value),
-        ];
-      case "repo_access":
-        return [
-          t`Repository access`,
-          value === "write" || value === "read" || value === "none"
-            ? i18n._(accessLabels[value])
-            : String(value),
-        ];
-      case "grants":
-        return [
-          t`What it may do`,
-          Array.isArray(value) && value.length
-            ? value.map(String).join(", ")
-            : t`what every team may do`,
-        ];
-      default:
-        return [entry.field.replaceAll("_", " "), value == null ? own : String(value)];
-    }
-  };
-  const [label, said] = words();
+  const workers = useWorkers().data ?? [];
+  const known = useTeams().data ?? [];
+  const templates = useTemplates(true).data ?? [];
+  const budgets = useBudgets();
+  const memberName = (id?: string | null) =>
+    members.find((member) => member.id === id)?.name ?? t`a member`;
+  const projects = new Map(
+    preview.teams.flatMap((team) =>
+      team.project.id ? [[team.project.id, team.project.name]] : [],
+    ),
+  );
+  const ancestorIds = new Map<string, string>();
+  let parentId = preview.teams[0]?.parent_team_id;
+  while (parentId && !ancestorIds.has(parentId)) {
+    const parent = known.find((team) => team.id === parentId);
+    if (!parent) break;
+    ancestorIds.set(parent.id, parent.name);
+    parentId = parent.parent_team_id;
+  }
+  const teams: PreviewEntry[] = preview.teams.map((team) => {
+    const entry = preview.teams
+      .find((parent) => parent.path === team.parent_path)
+      ?.children.find((child) => child.key === team.child_key);
+    const pool = preview.defaults.find(
+      (item) => item.path === team.path && item.field === "target_pool",
+    )?.value;
+    return {
+      path: team.path,
+      parentPath: team.parent_path,
+      name: team.name,
+      teamKey: team.key,
+      harness: team.harness,
+      project: team.project.new
+        ? t`in a new project, ${team.project.name}`
+        : t`in ${team.project.name}`,
+      range: entry && { min: entry.min_standing, max: entry.max_total },
+      pool: team.target_worker_id
+        ? t`runs on ${workers.find((worker) => worker.id === team.target_worker_id)?.name ?? t`a named worker`}`
+        : team.target_pool
+          ? t`runs in the pool ${team.target_pool}`
+          : typeof pool === "string"
+            ? t`runs in the pool ${pool}, the project's default`
+            : team.project.new
+              ? t`runs in the new project's default pool`
+              : t`runs on any worker, the project's default`,
+      reportsTo: team.parent_team_id
+        ? (known.find((other) => other.id === team.parent_team_id)?.name ?? t`a team`)
+        : team.reports_to_member_id
+          ? memberName(team.reports_to_member_id)
+          : undefined,
+      pays: memberName(team.responsible_member_id),
+      repoAccess: team.repo_access,
+      grants: team.grants,
+      agents: team.agents,
+      rules: team.rules,
+    };
+  });
+  const versions = preview.teams
+    .filter(
+      (team, index, all) =>
+        all.findIndex(
+          (other) => other.template === team.template && other.version === team.version,
+        ) === index,
+    )
+    .map((team) => ({
+      template: team.template,
+      name: templates.find((template) => template.slug === team.template)?.name ?? team.template,
+      version: team.version,
+      state: "hire" as const,
+    }));
+  const ranges = preview.teams.flatMap((parent) =>
+    parent.children.map((entry) => ({
+      key: `${parent.path}/${entry.key}`,
+      team:
+        preview.teams.find(
+          (team) => team.parent_path === parent.path && team.child_key === entry.key,
+        )?.name ??
+        templates.find((template) => template.slug === entry.template)?.name ??
+        entry.template,
+      parent: parent.name,
+      min: entry.min_standing,
+      max: entry.max_total,
+    })),
+  );
+  const around = budgets.data
+    ?.filter(
+      (budget) =>
+        !budget.archived_at &&
+        (budget.scope === "organization" ||
+          (budget.scope === "project" && projects.has(budget.scope_id)) ||
+          (budget.scope === "subtree" && ancestorIds.has(budget.scope_id))),
+    )
+    .map((budget) => ({
+      scope:
+        budget.scope === "organization"
+          ? t`The organization`
+          : budget.scope === "subtree"
+            ? t`${ancestorIds.get(budget.scope_id)} and the teams below`
+            : (projects.get(budget.scope_id) ?? budget.scope_id),
+      budget,
+    }));
   return (
-    <li data-default={entry.field}>
-      <span className="font-medium text-foreground">{team}</span> · {label}: {said}
-      {entry.reason && <span className="block">{sentence(entry.reason)}</span>}
-    </li>
+    <TemplatePreview
+      title={<Trans>Everything this creates</Trans>}
+      teams={teams}
+      versions={versions}
+      ranges={ranges}
+      budgets={around ?? (budgets.isError ? "unavailable" : "loading")}
+      defaults={preview.defaults}
+      hiring
+    />
   );
 }

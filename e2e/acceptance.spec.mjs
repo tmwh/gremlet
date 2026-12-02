@@ -350,6 +350,297 @@ acceptance(
 );
 
 acceptance(
+  "US-09.1",
+  "hiring the built-in template previews the tree, pool, reporting person, limits, budgets and every default, then creates both teams with their reporting line",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: {
+        name: "Atlas",
+        key: "ATL",
+        default_pool: "mac",
+        repository: { provider: "git", remote_url: "https://git.example.test/acme/atlas.git" },
+      },
+    });
+    await api("/v1/budgets", {
+      method: "POST",
+      data: { project_id: project.id, metric: "run_seconds", period: "week", limit: 40 * 3600 },
+    });
+    const expected = await api("/v1/templates/gremlet/instantiate-preview", {
+      method: "POST",
+      data: { project_id: project.id },
+    });
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/projects/${project.id}`);
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: "Hire a team", exact: true }).click();
+    const hire = page.getByRole("dialog", { name: "Hire into Atlas", exact: true });
+    await expect(hire.getByRole("radio", { name: /^Blank team/ })).toBeChecked();
+    await hire.getByRole("radio", { name: /^Management over development/ }).check();
+    await hire.getByRole("button", { name: "Continue", exact: true }).click();
+    await hire.getByRole("button", { name: "Review", exact: true }).click();
+
+    await expect(hire.getByRole("heading", { name: "Everything this creates" })).toBeVisible();
+    await expect(hire.locator('[data-preview-team="Management"]')).toContainText("ATL/management");
+    await expect(hire.locator('[data-preview-team="Management"]')).toContainText(
+      "Claude Code · in Atlas",
+    );
+    await expect(hire.locator('[data-preview-team="Development"]')).toContainText(
+      "oh-my-pi · in Atlas · 1 at the start · up to 3",
+    );
+    await expect(hire.locator('[data-preview-version="gremlet"]')).toContainText("version 1");
+    await expect(hire.locator('[data-preview-version="development-oh-my-pi"]')).toContainText(
+      "version 1",
+    );
+    await expect(hire.locator('[data-agent="Gaffer"]')).toContainText("Management");
+    await expect(hire.locator('[data-agent="Gaffer"]')).toContainText("Claude Code · haiku");
+    await expect(hire.locator('[data-agent="Tock"]')).toContainText("Development");
+    await expect(hire.locator('[data-agent="Tock"]')).toContainText(
+      "oh-my-pi · openai-codex/gpt-6-luna · low",
+    );
+    await expect(hire.locator('[data-preview-runs="Management"]')).toHaveText(
+      `Management · runs in the pool mac, the project's default · reports to ${admin.name} · ${admin.name} pays for its runs`,
+    );
+    await expect(hire.locator('[data-preview-runs="Development"]')).toHaveText(
+      `Development · runs in the pool mac, the project's default · reports to Management · ${admin.name} pays for its runs`,
+    );
+    await expect(hire.locator('[data-preview-may="Management"]')).toContainText(
+      "hires the teams its template lists · repository: No checkout",
+    );
+    await expect(hire.locator('[data-preview-may="Development"]')).toContainText(
+      "does not hire · repository: Write",
+    );
+    await expect(hire.locator('[data-preview-range="Development"]')).toHaveText(
+      "Development under Management: 1 at the start, up to 3",
+    );
+    await expect(hire.locator('[data-preview-budget="project"]')).toHaveText(
+      "Atlas: 40 h of run time a week",
+    );
+    await expect(hire.locator('[data-preview-budget="own"]')).toBeVisible();
+    const defaults = hire.locator("[data-preview-defaults]");
+    await expect(defaults.locator("[data-default]")).toHaveCount(expected.defaults.length);
+    for (const entry of expected.defaults) {
+      const team = expected.teams.find((each) => each.path === entry.path).name;
+      await expect(
+        defaults.locator(`[data-default="${entry.field}"]`).filter({ hasText: `${team} · ` }),
+      ).toHaveCount(1);
+    }
+    await expect(defaults.locator('[data-default="responsible_member_id"]')).toContainText(
+      `Management · Who pays: ${admin.name}`,
+    );
+    await expect(
+      defaults.locator('[data-default="target_pool"]').filter({ hasText: "Development · " }),
+    ).toContainText("Where it runs: pool mac");
+    await expect(defaults).not.toContainText("mem_");
+    await expect(defaults).not.toContainText("responsible_member_id");
+    expect((await api(`/v1/teams?project_id=${project.id}`)).items).toHaveLength(0);
+
+    await hire.getByRole("button", { name: "Hire Management", exact: true }).click();
+    await expect(hire).toBeHidden();
+    const branch = main
+      .locator("[data-team-tree] li")
+      .filter({ has: page.locator('[data-team-node="Management"]') })
+      .last();
+    await expect(branch.locator('[data-team-node="Development"]')).toBeVisible();
+    const teams = (await api(`/v1/teams?project_id=${project.id}`)).items;
+    const management = teams.find((team) => team.name === "Management");
+    expect(teams).toHaveLength(2);
+    expect(management).toMatchObject({
+      harness: "claude_code",
+      repo_access: "none",
+      parent_team_id: null,
+      reports_to_member_id: expected.teams[0].reports_to_member_id,
+      template: { template: "gremlet", version: 1 },
+    });
+    expect(teams.find((team) => team.name === "Development")).toMatchObject({
+      harness: "oh_my_pi",
+      repo_access: "write",
+      parent_team_id: management.id,
+      template: { template: "development-oh-my-pi", version: 1, child_key: "development" },
+    });
+  },
+);
+
+// A template file as Export writes it: a docs office over two to four writing teams whose lead
+// states no model, effort or tools.
+function docsFile({ model, cycle = false, office = "docs-office" } = {}) {
+  const lead = { name: "Quill", role_description: "Writes the docs." };
+  if (model) Object.assign(lead, { model, effort: "low", tools: ["read", "edit"] });
+  const docs = { version: 1, node: { name: "Docs", harness: "codex", lead } };
+  if (cycle) {
+    docs.node.grants = [{ capability: "staffing" }];
+    docs.children = [
+      { key: "office", template: office, version: 1, min_standing: 0, max_total: 1 },
+    ];
+  }
+  return {
+    format: 1,
+    root: { template: office, version: 1 },
+    templates: [
+      {
+        slug: office,
+        name: "Docs office",
+        versions: [
+          {
+            version: 1,
+            node: {
+              name: "Docs office",
+              harness: "claude_code",
+              repo_access: "read",
+              target_pool: "writing",
+              grants: [{ capability: "staffing" }],
+              lead: { name: "Ink", model: "haiku", effort: "low", tools: ["read"] },
+              rules: [
+                {
+                  key: "tone",
+                  description: "How the docs sound",
+                  load_mode: "always",
+                  body: "Plain words.",
+                },
+              ],
+            },
+            children: [
+              { key: "writers", template: "docs", version: 1, min_standing: 2, max_total: 4 },
+            ],
+          },
+        ],
+      },
+      { slug: "docs", name: "Docs", versions: [docs] },
+    ],
+  };
+}
+
+acceptance(
+  "US-09.4",
+  "importing a template file shows the hire's preview with every default, adds it, and refuses conflicting versions and a cycle without writing anything",
+  async ({ page, platform }, testInfo) => {
+    const api = await platform.setup();
+    const files = {};
+    for (const [name, file] of Object.entries({
+      docs: docsFile(),
+      conflict: docsFile({ model: "gpt-6-luna", office: "another-office" }),
+      cycle: docsFile({ cycle: true }),
+    })) {
+      files[name] = testInfo.outputPath(`${name}.gremlet-template.json`);
+      await writeFile(files[name], JSON.stringify(file));
+    }
+    const expected = await api("/v1/template-imports/preview", {
+      method: "POST",
+      data: { file: docsFile() },
+    });
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/settings/templates`);
+    const main = page.getByRole("main");
+    const dialog = page.getByRole("dialog", { name: "Import a template file", exact: true });
+    const open = async () => {
+      await main.getByRole("button", { name: "Import a template file", exact: true }).click();
+      await expect(dialog).toBeVisible();
+    };
+
+    await open();
+    await dialog.getByLabel("Template file").setInputFiles(files.docs);
+    const preview = dialog.locator("[data-preview]");
+    await expect(
+      preview.getByRole("heading", { name: "docs.gremlet-template.json" }),
+    ).toBeVisible();
+    await expect(preview.locator('[data-preview-team="Docs office"]')).toContainText(
+      "Claude Code · in the project it is hired into",
+    );
+    await expect(preview.locator('[data-preview-team="Docs"]')).toContainText(
+      "Codex CLI · in its parent's project · 2 at the start · up to 4",
+    );
+    await expect(preview.locator('[data-preview-version="docs-office"]')).toHaveText(
+      "Docs office version 1, new here",
+    );
+    await expect(preview.locator('[data-preview-version="docs"]')).toHaveText(
+      "Docs version 1, new here",
+    );
+    await expect(preview.locator('[data-agent="Quill"]')).toHaveText(
+      "Quill · Docs · Writes the docs. · Codex CLI · model not stated · effort not stated",
+    );
+    await expect(preview.locator('[data-preview-runs="Docs"]')).toHaveText(
+      "Docs · pool not stated: the project's default pool · reports to Docs office · who pays is chosen when you hire",
+    );
+    await expect(preview.locator('[data-preview-runs="Docs office"]')).toHaveText(
+      "Docs office · runs in the pool writing · who it reports to and who pays are chosen when you hire",
+    );
+    await expect(preview.locator('[data-preview-may="Docs office"]')).toContainText(
+      "hires the teams its template lists · repository: Read only",
+    );
+    await expect(preview.locator('[data-preview-may="Docs"]')).toContainText(
+      "does not hire · repository access not stated",
+    );
+    await expect(preview.locator('[data-preview-range="Docs"]')).toHaveText(
+      "Docs under Docs office: 2 at the start, up to 4",
+    );
+    await expect(preview.locator('[data-preview-budget="own"]')).toBeVisible();
+    const defaults = preview.locator("[data-preview-defaults]");
+    await expect(defaults.locator("[data-default]")).toHaveCount(expected.defaults.length);
+    for (const entry of expected.defaults) {
+      const team = expected.tree.find((node) => node.path === entry.path).name;
+      await expect(
+        defaults.locator(`[data-default="${entry.field}"]`).filter({ hasText: `${team} · ` }),
+      ).toHaveCount(1);
+    }
+    await expect(defaults.locator('[data-default="lead.model"]')).toHaveText(
+      /^Docs · Model of the lead: the harness's own/,
+    );
+    expect((await api("/v1/templates")).items.map((template) => template.slug)).not.toContain(
+      "docs-office",
+    );
+
+    const teams = await api("/v1/teams");
+    await dialog.getByRole("button", { name: "Add 2 templates", exact: true }).click();
+    await expect(dialog.locator("[data-import-result]")).toContainText("Added");
+    await expect(dialog.locator("[data-import-result]")).toContainText("Docs office version 1");
+    expect(await api("/v1/templates/docs")).toMatchObject({
+      source: "imported",
+      current_version: 1,
+    });
+    expect(await api("/v1/templates/docs-office")).toMatchObject({
+      source: "imported",
+      current_version: 1,
+    });
+    expect(await api("/v1/teams")).toEqual(teams);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const stored = await api("/v1/templates?include_archived=true");
+    const docs = await api("/v1/templates/docs");
+
+    await open();
+    await dialog.getByLabel("Template file").setInputFiles(files.conflict);
+    const refusal = dialog.locator("[data-import-conflicts]");
+    await expect(refusal).toContainText("This file cannot be imported");
+    await expect(refusal).toContainText(
+      "Docs 1: this organization already has this version with different content",
+    );
+    await expect(refusal).toContainText("Fix the file where it was exported and import it again.");
+    await expect(dialog.locator('[data-preview-version="another-office"]')).toHaveText(
+      "Docs office version 1, new here",
+    );
+    await expect(
+      dialog.getByRole("button", { name: "Add 1 template", exact: true }),
+    ).toBeDisabled();
+
+    await dialog.getByLabel("Template file").setInputFiles(files.cycle);
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Docs-office version 1 contains itself through docs version 1: a template tree has no cycles.",
+    );
+    await expect(dialog.getByRole("alert")).toContainText("Nothing was added.");
+    await expect(dialog.locator("[data-preview]")).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: /^Add / })).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).toBeHidden();
+
+    expect(await api("/v1/templates?include_archived=true")).toEqual(stored);
+    expect(await api("/v1/templates/docs")).toEqual(docs);
+    expect((await api("/v1/templates/docs")).version.node.lead.model ?? null).toBeNull();
+  },
+);
+
+acceptance(
   "US-14.4",
   "returns the first comment marked as a duplicate for a repeated client key",
   async ({ platform }) => {

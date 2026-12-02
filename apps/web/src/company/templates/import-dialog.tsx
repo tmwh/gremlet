@@ -10,7 +10,6 @@ import {
 } from "@gremlet/ui/components/dialog";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useId, useState } from "react";
-import { accessLabels, harnessLabels } from "../teams/fields";
 import {
   type ImportPreview,
   type Template,
@@ -18,8 +17,8 @@ import {
   TemplateRefusal,
   useTemplateActions,
 } from "./template-api";
-import { DefaultLine } from "./template-hire";
 import { reason } from "./template-parts";
+import { type PreviewEntry, TemplatePreview } from "./template-preview";
 
 type Read = { name: string; file: TemplateFile };
 
@@ -52,7 +51,7 @@ export function ImportDialog({
   onOpenChange: (open: boolean) => void;
   onOpen: (slug: string) => void;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const id = useId();
   const actions = useTemplateActions();
   const [read, setRead] = useState<Read>();
@@ -71,7 +70,12 @@ export function ImportDialog({
       setPreview(await actions.previewImport(next.file));
     } catch (refusal) {
       setPreview(undefined);
-      setError(reason(refusal) || t`Could not read what this file adds. Try again.`);
+      const why = reason(refusal);
+      setError(
+        why
+          ? `${why} ${t`Nothing was added. Fix the file where it was exported and import it again.`}`
+          : t`Could not read what this file adds. Try again.`,
+      );
     } finally {
       setPending(false);
     }
@@ -119,6 +123,32 @@ export function ImportDialog({
   const nameOf = (slug: string) =>
     read?.file.templates.find((entry) => entry.slug === slug)?.name ?? slug;
   const rootSlug = preview?.root.template ?? read?.file.root.template ?? "";
+  const teams: PreviewEntry[] = (preview?.tree ?? []).map((node) => ({
+    path: node.path,
+    parentPath: node.parent_path,
+    name: node.name,
+    harness: node.harness,
+    project: node.project
+      ? t`in its own project, ${node.project.name}`
+      : node.parent_path
+        ? t`in its parent's project`
+        : t`in the project it is hired into`,
+    range:
+      node.max_total != null ? { min: node.min_standing ?? 0, max: node.max_total } : undefined,
+    pool: node.target_pool
+      ? t`runs in the pool ${node.target_pool}`
+      : t`pool not stated: the project's default pool`,
+    repoAccess: node.repo_access ?? null,
+    grants: node.grants,
+    agents: node.agents,
+    rules: node.rules,
+  }));
+  const versions = (preview?.versions ?? []).map((entry) => ({
+    template: entry.template,
+    name: nameOf(entry.template),
+    version: entry.version,
+    state: entry.action,
+  }));
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
@@ -161,116 +191,45 @@ export function ImportDialog({
           </div>
         )}
         {preview && !added && (
-          <div className="grid gap-5 md:grid-cols-2" data-import-preview>
-            <section className="space-y-2">
-              <h3 className="font-medium">{read?.name}</h3>
-              <ul className="space-y-1.5 text-sm">
-                {preview.tree.map((node) => (
-                  <li
-                    key={node.path}
-                    className="rounded-lg border px-3 py-2"
-                    style={{ marginInlineStart: `${(node.path.split("/").length - 1) * 1.25}rem` }}
-                    data-import-node={node.name}
-                  >
-                    <p className="font-medium">{node.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {nameOf(node.template)} {node.version} · {i18n._(harnessLabels[node.harness])}
-                      {node.max_total != null && (
-                        <>
-                          {" · "}
-                          <Trans>
-                            {node.min_standing ?? 0} at the start · up to {node.max_total}
-                          </Trans>
-                        </>
-                      )}
-                      {node.project && (
-                        <>
-                          {" · "}
-                          <Trans>in its own project, {node.project.name}</Trans>
-                        </>
-                      )}
-                    </p>
-                    <p className="text-xs">
-                      {node.agents
-                        .map((agent) => [agent.name, agent.model].filter(Boolean).join(" · "))
-                        .join(", ")}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className="space-y-4 text-sm">
-              <div>
-                <h3 className="font-medium">
-                  <Trans>Templates it brings</Trans>
+          <div className="space-y-4" data-import-preview>
+            <TemplatePreview
+              title={read?.name}
+              teams={teams}
+              versions={versions}
+              ranges={teams.flatMap(({ path, name, parentPath, range }) =>
+                range && parentPath
+                  ? [
+                      {
+                        key: path,
+                        team: name,
+                        parent: teams.find((team) => team.path === parentPath)?.name ?? parentPath,
+                        ...range,
+                      },
+                    ]
+                  : [],
+              )}
+              defaults={preview.defaults}
+              hiring={false}
+            />
+            {preview.conflicts.length > 0 && (
+              <div role="alert" data-import-conflicts>
+                <h3 className="font-medium text-destructive">
+                  <Trans>This file cannot be imported</Trans>
                 </h3>
-                <ul className="text-muted-foreground">
-                  {adding.map((entry) => (
-                    <li key={`${entry.template}-${entry.version}`} data-import-add={entry.template}>
-                      <Trans>
-                        {nameOf(entry.template)} version {entry.version}, new here
-                      </Trans>
-                    </li>
-                  ))}
-                  {kept.map((entry) => (
+                <ul>
+                  {preview.conflicts.map((entry) => (
                     <li key={`${entry.template}-${entry.version}`}>
-                      <Trans>
-                        {nameOf(entry.template)} version {entry.version}, already here and unchanged
-                      </Trans>
+                      {nameOf(entry.template)} {entry.version}: {entry.reason}
                     </li>
                   ))}
                 </ul>
+                <p>
+                  <Trans>
+                    Nothing is added. Fix the file where it was exported and import it again.
+                  </Trans>
+                </p>
               </div>
-              <div>
-                <h3 className="font-medium">
-                  <Trans>What the teams may do</Trans>
-                </h3>
-                <ul className="text-muted-foreground">
-                  {preview.tree.map((node) => (
-                    <li key={node.path}>
-                      {node.name}:{" "}
-                      {node.repo_access
-                        ? i18n._(accessLabels[node.repo_access])
-                        : t`repository access not stated`}
-                      {node.grants.length > 0 &&
-                        `; ${node.grants.map((grant) => grant.capability).join(", ")}`}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {preview.defaults.length > 0 && (
-                <div>
-                  <h3 className="font-medium">
-                    <Trans>What Gremlet fills in where the file says nothing</Trans>
-                  </h3>
-                  <ul className="text-xs text-muted-foreground">
-                    {preview.defaults.map((entry) => (
-                      <DefaultLine
-                        key={`${entry.path}-${entry.field}`}
-                        entry={entry}
-                        team={
-                          preview.tree.find((node) => node.path === entry.path)?.name ?? entry.path
-                        }
-                      />
-                    ))}
-                  </ul>
-                </div>
-              )}
-              {preview.conflicts.length > 0 && (
-                <div role="alert" data-import-conflicts>
-                  <h3 className="font-medium text-destructive">
-                    <Trans>This file cannot be imported</Trans>
-                  </h3>
-                  <ul>
-                    {preview.conflicts.map((entry) => (
-                      <li key={`${entry.template}-${entry.version}`}>
-                        {nameOf(entry.template)} {entry.version}: {entry.reason}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
+            )}
           </div>
         )}
         {added && (

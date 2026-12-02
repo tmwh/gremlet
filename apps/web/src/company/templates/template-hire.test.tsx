@@ -48,11 +48,12 @@ const preview = (hash: string) => ({
       project: { id: "prj_shop", key: "SHOP", name: "Shop", new: false },
       harness: "codex",
       repo_access: "write",
-      responsible_member_id: "mem_test",
+      responsible_member_id: "mem_mira",
+      reports_to_member_id: "mem_mira",
       grants: [],
       agents: [{ kind: "lead", name: "Lead", model: "gpt-6-luna", effort: "low" }],
       rules: [],
-      children: [],
+      children: [{ key: "review", template: "review", version: 1, min_standing: 0, max_total: 2 }],
     },
   ],
 });
@@ -68,6 +69,22 @@ function setup() {
       if (path === "/v1/workers" || path === "/v1/workers/logins")
         return Response.json({ items: [] });
       if (path === "/v1/teams") return Response.json({ items: [] });
+      if (path === "/v1/budgets")
+        return Response.json({
+          items: [
+            {
+              id: "bud_shop",
+              scope: "project",
+              scope_id: "prj_shop",
+              metric: "run_seconds",
+              period: "week",
+              limit: 144000,
+              used: 0,
+              held: false,
+              thresholds: [50, 80],
+            },
+          ],
+        });
       if (path === "/v1/members")
         return Response.json({ items: [{ id: "mem_mira", name: "Mira" }] });
       if (path === "/v1/templates") return Response.json({ items: [template] });
@@ -139,8 +156,17 @@ test("hires from a template against its preview, and previews again when somethi
   expect(await screen.findByText("Everything this creates")).toBeTruthy();
   expect(previews).toHaveBeenCalledWith({ project_id: "prj_shop" });
   expect(screen.getByText(/gpt-6-luna/)).toBeTruthy();
-  const defaults = screen.getByText("What Gremlet fills in where the template says nothing")
-    .parentElement as HTMLElement;
+  const runs = document.querySelector('[data-preview-list="runs"]') as HTMLElement;
+  await waitFor(() =>
+    expect(runs.textContent).toContain(
+      "Builders · runs on any worker, the project's default · reports to Mira · Mira pays for its runs",
+    ),
+  );
+  const limits = document.querySelector('[data-preview-list="limits"]') as HTMLElement;
+  expect(limits.textContent).toContain("review under Builders: 0 at the start, up to 2");
+  await waitFor(() => expect(limits.textContent).toContain("Shop: 40 h of run time a week"));
+  const defaults = document.querySelector("[data-preview-defaults]") as HTMLElement;
+  expect(defaults.textContent).toContain("Defaults Gremlet applies");
   await waitFor(() => expect(defaults.textContent).toContain("Builders · Who pays: Mira"));
   expect(defaults.textContent).toContain("Builders · Where it runs: the project's default pool");
   expect(defaults.textContent).toContain("Builders · Tools of the lead: the harness's own");
