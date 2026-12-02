@@ -605,7 +605,12 @@ test("smoke/TMW-124 shows a project's teams as a tree under the member they repo
   await api(`/v1/teams/${development.id}/agents`, {
     method: "POST",
     status: 201,
-    data: { name: "Bolt", role_description: "Writes the tests.", model: "anthropic/haiku", effort: "low" },
+    data: {
+      name: "Bolt",
+      role_description: "Writes the tests.",
+      model: "anthropic/haiku",
+      effort: "low",
+    },
   });
   const issue = await api("/v1/issues", {
     method: "POST",
