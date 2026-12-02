@@ -41,6 +41,7 @@ export function toneOf(status: RunStatus): Tone {
     case "refused":
       return "failed";
     case "held":
+      return status.hold.reason === "moving" ? "waiting" : "paused";
     case "stopped":
     case "offline":
       return "paused";

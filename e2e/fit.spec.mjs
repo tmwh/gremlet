@@ -232,6 +232,29 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
       },
     ],
     [
+      `/teams/${team.id}?tab=settings`,
+      "move",
+      (page) => page.getByRole("button", { name: "Move", exact: true }).click(),
+    ],
+    [
+      `/teams/${team.id}?tab=settings`,
+      "move-checked",
+      async (page) => {
+        await page.getByRole("button", { name: "Move", exact: true }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("Move to").selectOption({ index: 1 });
+        await expect(dialog.getByText(/^Checking /)).toHaveCount(0);
+        await expect(
+          dialog.locator("[data-move-issue], [data-move-blocking]").first(),
+        ).toBeVisible();
+      },
+    ],
+    [
+      `/issues?issue=${issue.key}`,
+      "move-issue",
+      (page) => page.getByRole("button", { name: "Move", exact: true }).click(),
+    ],
+    [
       `/workers/${worker.id}`,
       "remove",
       (page) => page.getByRole("button", { name: "Remove worker" }).click(),

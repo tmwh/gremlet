@@ -1,4 +1,7 @@
+import { writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
+import { createIssue, pairWorker, runs, startRunWorker } from "./runs.mjs";
 
 const repository = { provider: "git", remote_url: "https://git.example.test/acme/atlas.git" };
 
@@ -58,4 +61,47 @@ test("smoke/US-22.1 asks the platform what a team move would do before it starts
     await expect(dialog.locator(`[data-cause="${blocker.cause}"]`).first()).toContainText(
       blocker.text,
     );
+});
+
+test("smoke/US-22.1 moves a team to a second worker from its settings and follows the move to done", async ({
+  page,
+  platform,
+  stub,
+  scratch,
+}) => {
+  test.setTimeout(240_000);
+  const api = await platform.setup();
+  const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+    { when: "Move check", steps: [{ do: "say", text: "Done here." }] },
+  ]);
+  const script = resolve(scratch, "second-script.json");
+  await writeFile(script, JSON.stringify({ lead: [], subagents: [] }));
+  const secondId = await pairWorker(platform, api, "second");
+  platform.worker("second").run("--stub-harness", stub.program, "--stub-script", script);
+  await expect
+    .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === secondId)?.status)
+    .toBe("online");
+  const issue = await createIssue(api, {
+    title: "Move check",
+    project_id: team.project_id,
+    assignee_team_id: team.id,
+  });
+  await expect
+    .poll(async () => (await runs(api, issue))[0]?.outcome, { timeout: 30_000 })
+    .toBeTruthy();
+  const second = (await api("/v1/workers")).items.find((w) => w.id === secondId);
+
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/teams/${team.id}?tab=settings`);
+  await page.locator("[data-move-open]").click();
+  const dialog = page.locator("[data-move-dialog]");
+  await dialog.getByLabel("Move to").selectOption(`worker:${second.id}`);
+  const start = dialog.getByRole("button", { name: /^Move Core team/ });
+  await expect(start).toBeEnabled();
+  await start.click();
+  await expect(dialog.locator("[data-move-state]")).toBeVisible();
+  await expect(dialog.locator('[data-move-state="done"]')).toBeVisible({ timeout: 90_000 });
+  await expect(dialog.locator(`[data-move-issue="${issue.id}"]`)).toContainText(/Restored|Moved/);
+  await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
+  await expect(page.locator("[data-last-move]")).toContainText(second.name);
 });

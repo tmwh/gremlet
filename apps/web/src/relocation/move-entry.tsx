@@ -61,8 +61,31 @@ export function MoveBanner({ team, issue }: { team: Team; issue?: Issue }) {
   );
 }
 
+/** The status line's sentence while the cut-over holds an issue: it clears by itself, so it offers no action. */
+export function MovingSentence({ issue }: { issue: Issue }) {
+  const moves = useRelocations({ issue: issue.id });
+  const targetName = useTargetName();
+  const live = moves.data?.find(isLive);
+  const target = live
+    ? targetName({ worker: live.target_worker_id, pool: live.target_pool })
+    : undefined;
+  return target ? (
+    <Trans>Moving to {target}. The run stops at the end of its step and continues there.</Trans>
+  ) : (
+    <Trans>Moving to another worker. The run continues there.</Trans>
+  );
+}
+
 /** Who moved an issue and when, from the newest move already loaded for the page. */
-export function LastMove({ issueId, teamId }: { issueId?: string; teamId?: string }) {
+export function LastMove({
+  issueId,
+  teamId,
+  className = "text-sm text-muted-foreground",
+}: {
+  issueId?: string;
+  teamId?: string;
+  className?: string;
+}) {
   const moves = useRelocations(issueId ? { issue: issueId } : { teamId });
   const members = useMembers().data ?? [];
   const targetName = useTargetName();
@@ -72,7 +95,7 @@ export function LastMove({ issueId, teamId }: { issueId?: string; teamId?: strin
   const target = targetName({ worker: done.target_worker_id, pool: done.target_pool });
   const when = new Date(done.finished_at).toLocaleString();
   return (
-    <p className="text-sm text-muted-foreground" data-last-move>
+    <p className={className} data-last-move>
       {who ? (
         <Trans>
           Last move: to {target} by {who}, {when}.

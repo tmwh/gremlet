@@ -225,7 +225,7 @@ export function PauseControls({
     [],
   );
 
-  const resumable = holds.data?.find(({ reason }) => reason !== "budget");
+  const resumable = holds.data?.find(({ reason }) => reason !== "budget" && reason !== "moving");
   const labels = scopeLabels[kind];
   const stop = dialog?.type === "stop";
   const everything = kind === "organization";

@@ -29,10 +29,10 @@ import {
   useTeamOpenIssues,
 } from "./relocation-api";
 
-const dialogClass = "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl";
+const dialogClass = "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl [&>*]:min-w-0";
 const phoneButton = "max-[760px]:min-h-11";
 const selectClass =
-  "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-[760px]:min-h-11 md:text-sm";
+  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-[760px]:min-h-11 md:text-sm";
 
 type WorkerList = NonNullable<ReturnType<typeof useWorkers>["data"]>;
 
@@ -193,14 +193,14 @@ function Choose({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{label}</DialogTitle>
+        <DialogTitle className="wrap-anywhere">{label}</DialogTitle>
         {sources.length > 0 && (
           <DialogDescription>
             <Trans>Now on {sources.map(sourceName).join(", ")}</Trans>
           </DialogDescription>
         )}
       </DialogHeader>
-      <div className="grid gap-4 text-sm">
+      <div className="grid gap-4 text-sm [&>*]:min-w-0">
         <div className="grid gap-1.5">
           <label htmlFor="move-target" className="font-medium">
             <Trans>Move to</Trans>
@@ -285,7 +285,7 @@ function Choose({
           <Trans>Cancel</Trans>
         </DialogClose>
         <Button
-          className={phoneButton}
+          className={`${phoneButton} h-auto min-h-8 whitespace-normal`}
           disabled={!input || !canStart || start.isPending}
           onClick={() => input && start.mutate(input, { onSuccess: onStarted })}
         >
@@ -509,7 +509,7 @@ function Progress({
     return (
       <>
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="wrap-anywhere">
             <Trans>Moving {subject}</Trans>
           </DialogTitle>
         </DialogHeader>
@@ -530,7 +530,7 @@ function Progress({
     return (
       <>
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="wrap-anywhere">
             <Trans>Moving {subject}</Trans>
           </DialogTitle>
         </DialogHeader>
@@ -552,13 +552,13 @@ function Progress({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
+        <DialogTitle className="wrap-anywhere">
           <Trans>
             Moving {subject} to {target}
           </Trans>
         </DialogTitle>
       </DialogHeader>
-      <div className="grid gap-4 text-sm" data-move-state={data.state}>
+      <div className="grid gap-4 text-sm [&>*]:min-w-0" data-move-state={data.state}>
         <ol className="grid gap-1.5">
           {steps.map((step, index) => (
             <li

@@ -31,6 +31,7 @@ import { useId, useRef, useState } from "react";
 import { PauseControls } from "../company/orchestration/controls";
 import { type Team, useCompany } from "../company/queries";
 import { harnessLabels } from "../company/teams/fields";
+import { MovingSentence } from "../relocation/move-entry";
 import type { Issue } from "../use-issue-list";
 import { ChangeProviderLink } from "../workers/change-provider-link";
 import { deliveryLabels, LiveClock, Time } from "./conversation";
@@ -191,14 +192,17 @@ export function StatusLine({
       break;
     }
     case "held":
-      word = i18n._(holdWords[status.hold.reason]);
-      sentence = (
-        <>
-          {i18n._(holdScopes[status.hold.scope_type])}{" "}
-          <Trans>Nothing runs until someone resumes it.</Trans>
-          {status.hold.note && <> · {status.hold.note}</>}
-        </>
-      );
+      word = status.hold.reason === "moving" ? t`Moving` : i18n._(holdWords[status.hold.reason]);
+      sentence =
+        status.hold.reason === "moving" ? (
+          <MovingSentence issue={issue} />
+        ) : (
+          <>
+            {i18n._(holdScopes[status.hold.scope_type])}{" "}
+            <Trans>Nothing runs until someone resumes it.</Trans>
+            {status.hold.note && <> · {status.hold.note}</>}
+          </>
+        );
       break;
     case "stopped":
       word = t`Run stopped`;
