@@ -7,6 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMembers } from "../../issue-view/queries";
 import { LastMove, MoveBanner, MoveButton } from "../../relocation/move-entry";
+import { AccessBlock } from "../access/access-block";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
 import { TeamStaffing } from "../staffing/team-staffing";
 import { SaveTeamAsTemplate } from "../templates/save-team";
@@ -69,6 +70,11 @@ export function TeamSettings(props: TeamSettingsProps) {
         </CardContent>
       </Card>
       <TeamSettingsForm {...props} />
+      <AccessBlock
+        target={{ kind: "team", id: props.team.id }}
+        visibility={props.team.visibility}
+        what="team"
+      />
       <CompactionBlock team={props.team} />
       <SaveBlock team={props.team} />
       <ArchiveBlock team={props.team} />

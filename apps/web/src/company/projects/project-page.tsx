@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { SecretSettings } from "../../secrets/secret-settings";
+import { AccessBlock } from "../access/access-block";
 import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
 import { ProjectHiring } from "../staffing/hiring-policy";
@@ -133,6 +134,11 @@ export function ProjectPage({
               <ProjectWorkspace project={project.data} />
             </TabsContent>
             <TabsContent value="settings" className="grid gap-5">
+              <AccessBlock
+                target={{ kind: "project", id: project.data.id }}
+                visibility={project.data.visibility}
+                what="project"
+              />
               <ProjectIntake projectId={project.data.id} />
               <ProjectHiring project={project.data} />
               <SecretSettings scope={{ kind: "project", id: project.data.id }} />

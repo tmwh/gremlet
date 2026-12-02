@@ -2001,6 +2001,84 @@ test("smoke/US-13.5 the team page shows its issues by status, the worker it ran 
   }
 });
 
+// US-03.3, IAM-4: who sees a private project. The panel is the way in — a grant to a team opens
+// what it names to that team's runs, never to a member on their own — and the team's own page is
+// where its work shows, while a sibling team's page carries none of it.
+test("smoke/US-03.3 the access panel gives a private project to a team, and that team's work shows where a sibling team's does not", async ({
+  page,
+  platform,
+  scratch,
+  stub,
+}) => {
+  test.setTimeout(180_000);
+  const api = await platform.setup();
+  const create = (path, data) => api(path, { method: "POST", status: 201, data });
+  const script = resolve(scratch, "access-script.json");
+  await writeFile(
+    script,
+    JSON.stringify({
+      lead: [{ when: "Read the plan", steps: [{ do: "say", text: "read" }] }],
+      subagents: [],
+    }),
+  );
+  const workerId = await stubWorker(platform, api, "atlas", "linux", stub, { script });
+  await codexLogin(platform, api, workerId);
+  const project = await create("/v1/projects", {
+    name: "Field Guide",
+    key: "FG",
+    default_pool: "linux",
+    visibility: "private",
+  });
+  const editors = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Editors",
+    harness: "codex",
+    lead: { name: "Ink" },
+  });
+  const cartographers = await create("/v1/teams", {
+    project_id: project.id,
+    name: "Cartographers",
+    harness: "codex",
+    lead: { name: "Pen" },
+    parent_team_id: editors.id,
+  });
+  const plan = await create("/v1/issues", {
+    title: "Read the plan",
+    project_id: project.id,
+    assignee_team_id: editors.id,
+  });
+  await expect
+    .poll(async () => (await api(`/v1/runs?issue=${plan.id}`)).items.map((run) => run.state), {
+      timeout: 30_000,
+    })
+    .toEqual(["ended"]);
+
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/projects/${project.id}?tab=settings`);
+  const panel = page.getByRole("region", { name: "Who has access" });
+  await expect(panel).toContainText("Nobody else has access.", { timeout: 30_000 });
+  await panel.getByRole("button", { name: "Give access" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: "Editors" }).check();
+  await dialog.getByRole("button", { name: "Give access" }).click();
+  await expect(panel.getByText("Editors")).toBeVisible();
+  await expect(panel).not.toContainText("Nobody else has access.");
+
+  await page.goto(`${platform.origin}/teams/${editors.id}?tab=queue`);
+  const editorsIssues = page.getByRole("region", { name: "Issues by status" });
+  await expect(editorsIssues).toBeVisible({ timeout: 30_000 });
+  await expect(editorsIssues.getByRole("link").filter({ hasText: "Read the plan" })).toBeVisible();
+  await page.goto(`${platform.origin}/teams/${cartographers.id}?tab=queue`);
+  await expect(page.getByRole("region", { name: "Issues by status" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("Read the plan")).toHaveCount(0);
+
+  await page.goto(`${platform.origin}/projects/${project.id}?tab=settings`);
+  await panel.getByRole("button", { name: "Remove access" }).click();
+  await expect(panel).toContainText("Nobody else has access.");
+});
+
 acceptance(
   "US-15.5",
   "a timer and a background command each wake the issue while the team takes other work",
