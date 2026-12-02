@@ -36,45 +36,64 @@ function tkScopes(ids, idp, o) {
     return '<label class="check' + (ok ? "" : " off") + '"><input type="checkbox" id="' + idp + "-" + s[0].replace(".", "-") + '"' + (on ? " checked" : "") + (ok ? "" : " disabled") + (ok && o.act ? act(o.act, s[0]) : "") + '><span class="col"><code class="mono">' + s[0] + '</code><small class="muted">' + (ok ? s[1] : "Your role does not allow this.") + "</small>" + (ok && s[3] && o.elev ? '<small class="tk-elev">Elevated: ' + o.elev + "</small>" : "") + "</span></label>";
   }).join("") + "</div>";
 }
-// Where a connected app will act: a line with one organization, a choice with several, the one the person is in chosen beforehand.
-function tkOrgs(idp) {
-  var org = esc(DATA.org.name);
-  if (state.q.orgs !== "2") return '<p>In <b>' + org + "</b>, where you are " + tkRole() + ".</p>";
-  return '<fieldset class="tk-orgs"><legend>Organization</legend>' + [[org, tkRole().replace(/^an? /, "")], ["Side Yard", "member"]].map(function (o, n) {
-    return '<label class="check"><input type="radio" name="' + idp + '-org" id="' + idp + "-org-" + n + '"' + (n === 0 ? " checked" : "") + "><span>" + o[0] + ' <span class="muted">· ' + o[1] + "</span></span></label>";
-  }).join("") + "</fieldset>";
-}
 
-// ---- consent for a connected app: /oauth/consent?request=… ----
+// ---- consent for a connected app: /oauth/consent?request=…, or ?error=… when the app cannot be trusted ----
+// The platform's answer has the client (what it calls itself, how the platform knows it, the host it is published at or
+// returns to), the address the person is sent back to, the organization the call is made in with the role there, and every
+// scope marked as asked for, allowed by that role, and elevated. Anyone can register a client under any name with any https
+// return address, so the host the person is sent to leads the card and the name is only ever quoted.
+function ocApp() {
+  var kind = state.q.kind || "verified";
+  if (kind === "local") return { kind: kind, name: "Quill", back: "127.0.0.1:33418" };
+  if (kind === "unverified") return state.q.name === "own" ? { kind: kind, name: "Gremlet Desktop", back: "gremlet-desktop.example.net" } : { kind: kind, name: "Quill", back: "app.quill.example.net" };
+  return { kind: kind, name: "Quill", host: "quill.example.com", back: state.q.back === "other" ? "signin.quill-apps.example.net" : "quill.example.com" };
+}
+function ocOrgs() { return [[DATA.org.name, person(viewer()).role.toLowerCase()], ["Side Yard", "member"]]; }
+function ocAt() { return state.q.orgs === "2" ? +tkq("ocorg") || 0 : 0; }
 function ocAsked() { return state.q.st === "none" ? ["projects.manage", "budgets.manage"] : state.q.req === "wide" ? ["read", "issues", "teams.manage", "budgets.manage"] : ["read", "issues", "usage.read"]; }
 // Ticked from the start: what the app asked for and the role holds, except an elevated scope, which waits for the person.
 function ocTicks() {
-  var t = tkq("octicks"), asked = ocAsked(), st = state.q.st;
+  var t = tkq("octicks"), asked = ocAsked(), st = state.q.st, member = ocOrgs()[ocAt()][1] === "member";
   if (t) return t === "-" ? [] : t.split(",");
   if (st === "empty") return [];
-  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s) && (!s[3] || st === "elev"); }).map(function (s) { return s[0]; });
+  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member) && (!s[3] || st === "elev"); }).map(function (s) { return s[0]; });
 }
 Actions["oc-tick"] = function (name) { var t = ocTicks(), i = t.indexOf(name); if (i < 0) t.push(name); else t.splice(i, 1); state.tkS = state.tkS || {}; state.tkS.octicks = t.join(",") || "-"; };
+Actions["oc-org"] = function (n) { state.tkS = { ocorg: n }; };
 function ConsentPage() {
-  var st = state.q.st || "", kind = state.q.kind || "verified", C = "Quill", org = esc(DATA.org.name);
+  var st = state.q.st || "", err = state.q.error, app = ocApp(), back = '<span class="mono">' + esc(app.back) + "</span>";
+  // The two pages for an app that cannot be trusted. Neither sends the person anywhere, links to the app, or shows what the
+  // address says about the error; the host is shown only when it is a host name, as text.
+  if (err === "redirect_mismatch") return AuthPage("This app asked to send you somewhere it did not register", "Nothing was allowed, and you are not sent there.",
+    '<p>An app may send people back only to an address it registered. If you did not start this yourself, someone may be using the app’s name: close this page.</p><p class="muted">It asked to send you to <b class="mono">signin.quill-apps.example.net</b>.</p>');
+  if (err) return AuthPage("Gremlet does not know this app", "Nothing was allowed, and you are not sent back to it.",
+    "<p>The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app’s maker has to fix it.</p>");
   if (st === "loading") return AuthPage("Gremlet", "", authWait("Checking the request"));
   if (st === "gone") return AuthPage("This request is no longer valid", "Go back to the app and start again.");
-  if (st === "client") return AuthPage("Gremlet could not check this app", "Nothing was allowed, and you are not sent back to it. The address the app gave does not match what it registered, or Gremlet could not read what the app publishes about itself.");
-  if (st === "allowed" || st === "denied") return AuthPage("Sending you back to " + C + "…", st === "allowed" ? "You allowed it." : "You denied it. Nothing was allowed.", authWait("One moment"));
-  var who = kind === "verified" ? '<div class="tk-who">' + statusIcon("done") + '<span class="col"><span><b>' + C + '</b> <span class="muted">· quill.example.com</span></span><small class="muted">Verified: the app is published at quill.example.com.</small></span></div>' :
-    '<div class="callout warn">' + icon("alert") + "<span><b>" + C + " · not verified.</b> This app chose its own name, and nothing proves who made it. Allow it only if you started this yourself, just now.</span></div>";
-  var back = '<p class="muted">After you answer, you go back to ' + (kind === "local" ? "a program on this computer (127.0.0.1:33418)." : kind === "verified" ? "quill.example.com." : "app.quill.example.net.") + "</p>";
+  if (st === "allowed" || st === "denied") return AuthPage("Sending you to " + back + "…", st === "allowed" ? "You allowed it." : "You denied it. Nothing was allowed.", authWait("One moment"));
+  var orgs = ocOrgs(), at = ocAt(), many = state.q.orgs === "2", org = esc(orgs[at][0]), role = orgs[at][1], member = role === "member";
   var asked = ocAsked(), ticks = ocTicks();
-  var nothing = !TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s); }).length, off = nothing || !ticks.length;
+  var nothing = !TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member); }).length, off = nothing || !ticks.length;
   var elev = TK_SCOPES.filter(function (s) { return s[3] && ticks.indexOf(s[0]) >= 0; }).map(function (s) { return s[0]; });
-  return AuthPage("Connect " + C + " to Gremlet?", C + " asks to use Gremlet’s tools as you.",
-    who + back + tkOrgs("oc") +
-    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", { on: ticks, act: "oc-tick", elev: "only for an app you would trust with this." }) +
-    (nothing ? authErr("Your role in " + org + " allows nothing of what " + C + " asks for.") : !ticks.length ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
-    (elev.length ? '<div class="callout warn">' + icon("alert") + "<span><b>" + C + " will hold these elevated scopes, which change what teams may do or where they run: " + elev.join(", ") + ".</b> It can use them as you.</span></div>" : "") +
-    '<div class="callout">' + icon("shield") + "<span><b>" + C + " will act as you in " + org + ", within the scopes you choose.</b> It reaches Gremlet’s tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days.</span></div>" +
+  var calls = "It calls itself “" + esc(app.name) + "”.";
+  var to = '<div class="tk-back"><span class="muted">After you answer, you are sent to</span><b class="tk-host mono">' + esc(app.back) + "</b>" + (app.kind === "local" ? '<small class="muted">A program on this computer.</small>' : "") + "</div>";
+  var who = app.kind === "verified" ? '<div class="tk-who">' + statusIcon("done") + '<span class="col"><span>' + calls + '</span><small class="muted">Verified: the app is published at ' + app.host + ".</small>" + (app.back !== app.host ? "<small><b>It sends you to another host than the one it is published at.</b></small>" : "") + "</span></div>" :
+    '<div class="callout warn">' + icon("alert") + "<span><b>Not verified.</b> " + calls + " The app chose that name itself, and nothing proves who made it, whatever it is called. Allow it only if you started this yourself, just now" + (app.kind === "local" ? "." : ", and " + back + " is where you expect to go.") + "</span></div>";
+  var where = !many ? '<p>In <b>' + org + "</b>, where you are " + (member ? "a " : "an ") + role + ".</p>" :
+    '<fieldset class="tk-orgs"><legend>Organization</legend>' + orgs.map(function (o, n) {
+      return '<label class="check"><input type="radio" name="oc-org" id="oc-org-' + n + '"' + (n === at ? " checked" : "") + act("oc-org", n) + "><span>" + esc(o[0]) + ' <span class="muted">· ' + o[1] + "</span></span></label>";
+    }).join("") + '<small class="muted">The app will work in the one you choose and in no other. What it may do is listed for that one.</small></fieldset>';
+  var keep = { kind: app.kind };
+  ["name", "back", "orgs"].forEach(function (k) { if (state.q[k]) keep[k] = state.q[k]; });
+  return AuthPage("Connect an app to Gremlet?", "It asks to use Gremlet’s tools as you.",
+    to + who + where +
+    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", { member: member, on: ticks, act: "oc-tick", elev: "only for an app you would trust with this." }) +
+    (nothing ? authErr("Your role in " + org + " allows nothing of what the app asks for.") : !ticks.length ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
+    (elev.length ? '<div class="callout warn">' + icon("alert") + "<span><b>The app will hold these elevated scopes, which change what teams may do or where they run: " + elev.join(", ") + ".</b> It can use them as you.</span></div>" : "") +
+    '<div class="callout">' + icon("shield") + "<span><b>The app will act as you in " + org + ", within the scopes you choose.</b> It reaches Gremlet’s tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days.</span></div>" +
     (st === "fail" ? authErr("Could not allow it. Try again.") : "") +
-    '<div class="row tk-go"><a class="btn btn-outline" href="' + href("oauth/consent", { st: "denied" }) + '">Deny</a><a class="btn btn-primary' + (off ? " disabled" : "") + '"' + (off ? ' aria-disabled="true"' : ' href="' + href("oauth/consent", { st: "allowed" }) + '"') + ">Allow</a></div>");
+    '<div class="row tk-go"><a class="btn btn-outline" href="' + href("oauth/consent", Object.assign({ st: "denied" }, keep)) + '">Deny</a><a class="btn btn-primary' + (off ? " disabled" : "") + '"' + (off ? ' aria-disabled="true"' : ' href="' + href("oauth/consent", Object.assign({ st: "allowed" }, keep)) + '"') + ">Allow</a></div>" +
+    '<p class="faint tk-either">Either answer sends you to ' + back + ". To go nowhere, close this page.</p>");
 }
 Screens.oauth = { title: "Connect an app", bare: true, render: function () { return ConsentPage(); } };
 
@@ -137,9 +156,9 @@ function tkTokens() {
 }
 function tkApps() {
   var org = esc(DATA.org.name);
-  return [["Quill", "", org, "read, issues, usage.read", "Signed in 28 Nov · last used today 13:40"],
-    ["Gremlet CLI", "", org, "read, issues", "Signed in 1 Dec · last used 2 minutes ago"],
-    ["Tidepool", "Not verified", org, "read", "Signed in 19 Nov · last used 20 Nov"]];
+  return [["Quill", "", org, "read, issues, usage.read", "Signed in 28 Nov · last used today 13:40", "quill.example.com"],
+    ["Gremlet CLI", "", org, "read, issues", "Signed in 1 Dec · last used 2 minutes ago", ""],
+    ["Tidepool", "Not verified", org, "read", "Signed in 19 Nov · last used 20 Nov", "tidepool-notes.example.net"]];
 }
 function TokensSettings() {
   var st = state.q.tok || "";
@@ -149,7 +168,7 @@ function TokensSettings() {
       (t[5] ? '<span class="muted" style="font-size:12.5px">' + t[5] + "</span>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "token-revoke") + ' data-arg2="' + esc(t[0]) + '">Revoke</button>') + "</div>";
   }).join("");
   var apps = st === "loading" ? wait : st === "error" ? bad : state.q.apps === "none" ? '<p class="sx-note muted">Nothing is connected. An MCP client or the CLI appears here after you approve it.</p>' : tkApps().map(function (a) {
-    return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + a[0] + "</b>" + (a[1] ? '<span class="chip line">' + icon("alert", "sm") + a[1] + "</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[2] + " · " + a[3] + '</span><span class="faint" style="font-size:12px">' + a[4] + "</span></span>" +
+    return '<div class="sxrow"><span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b class="sx-name">' + a[0] + "</b>" + (a[5] ? '<span class="mono muted tk-rowhost">' + a[5] + "</span>" : '<span class="muted" style="font-size:12.5px">part of Gremlet</span>') + (a[1] ? '<span class="chip line">' + icon("alert", "sm") + a[1] + "</span>" : "") + '</span><span class="muted" style="font-size:12.5px">' + a[2] + " · " + a[3] + '</span><span class="faint" style="font-size:12px">' + a[4] + "</span></span>" +
       '<button class="btn btn-outline btn-sm"' + act("dialog", "app-revoke") + ' data-arg2="' + a[0] + '">Revoke</button></div>';
   }).join("");
   return '<h2 class="h2">Tokens</h2><p class="lead">Ways to use Gremlet as you from outside this app. None of them can do more than you can.</p>' +

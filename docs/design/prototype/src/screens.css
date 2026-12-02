@@ -884,6 +884,12 @@ a.drv-row:hover { background: var(--muted); }
 .tk-ask { display: block; margin-bottom: 4px; font-size: 12.5px; }
 .tk-orgs > small { display: block; margin-top: 4px; font-size: 12.5px; }
 .tk-orgs .check { align-items: center; }
+.tk-back { display: grid; gap: 2px; }
+.tk-back > span { font-size: 12.5px; }
+.tk-host { font-size: 22px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.tk-back > small, .tk-either { font-size: 12.5px; }
+.tk-either { margin: 0; }
+.tk-rowhost { font-size: 12px; overflow-wrap: anywhere; }
 .tk-set { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 2px; }
 .tk-set > legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .tk-set small.bad, .auth-card fieldset > small.bad { font-size: 12.5px; color: var(--status-failed); }
