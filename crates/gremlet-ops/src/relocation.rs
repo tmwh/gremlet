@@ -866,8 +866,16 @@ impl Platform {
                             )
                             .await
                             .map_err(internal)?;
-                        if let Ok(change) = relocation_change(&mut work.tenant, id).await {
-                            work.changes.push(change);
+                        let item = work.tenant.begin_item().await.map_err(internal)?;
+                        match relocation_change(&mut work.tenant, id).await {
+                            Ok(change) => {
+                                work.tenant.keep_item(item).await.map_err(internal)?;
+                                work.changes.push(change);
+                            }
+                            Err(error) => {
+                                work.tenant.rollback_item(item).await.map_err(internal)?;
+                                tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(id), %error, "cannot publish why a move did not advance");
+                            }
                         }
                         Ok(())
                     });

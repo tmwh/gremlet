@@ -1384,6 +1384,75 @@ async fn a_move_that_fails_its_step_leaves_dispatch_running() {
     w.test.drop().await;
 }
 
+/// A move whose step fails keeps its note even when reading the move back for the change feed
+/// fails in the database.
+#[tokio::test]
+async fn a_move_that_fails_its_step_keeps_its_note_when_its_change_cannot_be_read() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let builders = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": builders, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    let pool = w.test.database().pool();
+    sqlx::query("ALTER TABLE relocation DROP CONSTRAINT relocation_state_check")
+        .execute(pool)
+        .await
+        .unwrap();
+    w.sql(
+        "UPDATE relocation SET state = 'unknown' WHERE id = $1",
+        uuid_of(&id),
+    )
+    .await;
+    for sql in [
+        "CREATE FUNCTION break_reads() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             IF NEW.detail LIKE '%tried again on the next pass%' THEN
+                 PERFORM set_config('test.broken', 'on', true);
+             END IF;
+             RETURN NEW;
+         END $$",
+        "CREATE TRIGGER break_reads AFTER UPDATE ON relocation
+         FOR EACH ROW EXECUTE FUNCTION break_reads()",
+        "CREATE POLICY broken ON relocation AS RESTRICTIVE FOR SELECT USING (
+            CASE WHEN current_setting('test.broken', true) = 'on'
+                THEN 1 / (length(id::text) - 36) = 1
+                ELSE true END)",
+    ] {
+        sqlx::query(sql).execute(pool).await.unwrap();
+    }
+
+    let under_way = w.test.platform.advance_relocations(w.org.id).await;
+    for sql in [
+        "DROP POLICY broken ON relocation",
+        "DROP TRIGGER break_reads ON relocation",
+        "DROP FUNCTION break_reads",
+    ] {
+        sqlx::query(sql).execute(pool).await.unwrap();
+    }
+    assert!(under_way.unwrap(), "the move is still under way");
+    let detail: Option<String> = sqlx::query_scalar("SELECT detail FROM relocation WHERE id = $1")
+        .bind(uuid_of(&id))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert!(
+        detail.is_some_and(|detail| detail.contains("tried again on the next pass")),
+        "the move says its step failed"
+    );
+    w.test.drop().await;
+}
+
 /// One live move per issue: once a team's cut-over has taken an issue, a second move of it is
 /// refused, whichever team has it now.
 #[tokio::test]
