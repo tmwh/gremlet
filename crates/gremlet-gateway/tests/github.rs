@@ -341,6 +341,147 @@ async fn us_04_2_a_contained_run_clones_and_pushes_through_the_brokered_token() 
     clones_and_pushes(test, Some(config), "write", false).await;
 }
 
+/// US-15.1 through the real worker against the recorded GitHub: the project chose co-authored
+/// commits, so the commit the lead pushes is by the lead with the run's responsible member as
+/// co-author, and the pull request the lead opens on that branch carries it. The issue moves to
+/// In review and the pull request is its deliverable.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_15_1_the_pull_request_carries_the_commit_authorship_the_project_chose() {
+    let Some(test) = TestPlatform::with_fake_github().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    test.github_fixtures(&org, None).await;
+    let fake = test.fake_github();
+    let bare = fake.create_repository("acme", "app");
+    let url = fake.clone_url("acme", "app");
+    let platform = test.platform.clone();
+    let project = call(
+        &platform,
+        &org,
+        "project.create",
+        json!({ "name": "App", "key": "APP", "settings": { "commit_authorship": "co_authored" },
+            "repository": { "provider": "github", "remote_url": url, "default_branch": "main" } }),
+    )
+    .await;
+    call(
+        &platform,
+        &org,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let team = call(
+        &platform,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Builders", "harness": "codex",
+            "repo_access": "write", "lead": { "name": "Pip", "model": "stub-lead" } }),
+    )
+    .await;
+    let issue = call(
+        &platform,
+        &org,
+        "issue.create",
+        json!({ "title": "Say hello", "project_id": project["id"] }),
+    )
+    .await;
+    let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    let script = json!({
+        "lead": [{ "when": "Say hello", "steps": [
+            { "do": "tool", "name": "shell", "input": { "command":
+                "echo hello > hello.txt && git add hello.txt && git commit -q -m 'Say hello' && git push -q origin HEAD:refs/heads/say-hello && echo pushed-ok" } },
+            { "do": "tool", "server": "gremlet", "name": "pull_request_create", "input": {
+                "head": "say-hello", "title": "Say hello", "body": "Adds a greeting." } },
+            { "do": "say", "text": "done" },
+        ] }],
+        "subagents": [],
+    })
+    .to_string();
+
+    let (addr, gateway, task) = serve(&platform).await;
+    let worker = real_worker(&platform, &org, &format!("http://{addr}"), &script, None).await;
+    online(&test, &org, worker.id).await;
+    call(
+        &platform,
+        &org,
+        "issue.assign",
+        json!({ "issue": issue_id.to_string(), "team_id": team["id"] }),
+    )
+    .await;
+    platform
+        .orchestrate(org.id, &AnyOnlineWorker, platform.runs())
+        .await
+        .unwrap();
+    let run = eventually("the run to end", || async {
+        let runs = runs(&platform, &org, issue_id).await;
+        runs.first().filter(|run| run["state"] == "ended").cloned()
+    })
+    .await;
+    let transcript = call(
+        &platform,
+        &org,
+        "issue.transcript",
+        json!({ "issue": issue_id.to_string(), "limit": 1000 }),
+    )
+    .await
+    .to_string();
+    assert_eq!(run["outcome"], "finished", "{run} {transcript}");
+    assert!(transcript.contains("pushed-ok"), "{transcript}");
+
+    let pulls = fake.pulls();
+    assert_eq!(pulls.len(), 1, "{transcript}");
+    assert_eq!(pulls[0].head, "say-hello");
+    assert_eq!(pulls[0].base, "main");
+    let commit = std::process::Command::new("git")
+        .args(["log", "-1", "--format=%an|%ae|%B", &pulls[0].head])
+        .current_dir(&bare)
+        .output()
+        .unwrap();
+    let commit = String::from_utf8_lossy(&commit.stdout).trim().to_owned();
+    let mut fields = commit.splitn(3, '|');
+    assert_eq!(fields.next(), Some("Pip"), "{commit}");
+    assert!(
+        fields
+            .next()
+            .is_some_and(|email| email.ends_with("@agents.noreply.gremlet.example.test")),
+        "{commit}"
+    );
+    let message = fields.next().unwrap_or_default();
+    assert!(message.starts_with("Say hello"), "{commit}");
+    assert!(
+        message
+            .lines()
+            .any(|line| line == "Co-authored-by: alpha <owner@alpha.example>"),
+        "the responsible member is the co-author: {commit}"
+    );
+
+    let read = call(
+        &platform,
+        &org,
+        "issue.get",
+        json!({ "issue": issue_id.to_string() }),
+    )
+    .await;
+    assert_eq!(read["status"], "in_review", "{read}");
+    let deliverables = call(
+        &platform,
+        &org,
+        "deliverable.list",
+        json!({ "issue": issue_id.to_string() }),
+    )
+    .await;
+    let items = deliverables["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{deliverables}");
+    assert_eq!(items[0]["kind"], "pull_request");
+    assert_eq!(items[0]["pull_request"]["number"], pulls[0].number);
+
+    drop(worker);
+    drop(gateway);
+    task.abort();
+    test.drop().await;
+}
+
 /// US-15.3 on the worker: a reading team's run, in its reader copy, gets only a read token, so
 /// its push is refused and nothing reaches the repository.
 #[tokio::test(flavor = "multi_thread")]

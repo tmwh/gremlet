@@ -247,7 +247,16 @@
     "waitsFor": [],
     "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
   },
-  { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21"] },
+  {
+    "id": "US-15.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::github us_15_1_the_pull_request_carries_the_commit_authorship_the_project_chose",
+      "gremlet-ops::pull_requests us_15_1_the_lead_opens_a_pull_request_and_the_issue_owns_it_in_review",
+      "gremlet-ops::pull_requests us_15_1_the_pull_request_is_a_deliverable_on_the_issue"
+    ]
+  },
   {
     "id": "US-15.2",
     "tag": "stub",
