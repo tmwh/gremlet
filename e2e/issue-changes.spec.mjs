@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { misfits } from "./fit-check.mjs";
 import { expect, test } from "./fixtures.mjs";
 import { createIssue, pairWorker, signIn } from "./runs.mjs";
 
@@ -121,4 +122,12 @@ test("smoke/issue changes shows a run's commit and its uncommitted file after th
     " ",
     "Next step.",
   ]);
+
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const tab of [/^Committed/, /^Not committed/]) {
+      await page.getByRole("tab", { name: tab }).click();
+      expect(await page.evaluate(misfits), `${width} px ${tab}`).toEqual([]);
+    }
+  }
 });

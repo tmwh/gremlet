@@ -221,13 +221,13 @@ function Repository({
       className="flex flex-col gap-3 px-3 py-4 sm:px-5"
     >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h3 className="font-mono text-sm font-medium break-all">
+        <h3 className="min-w-0 font-mono text-sm font-medium wrap-anywhere">
           {repositoryName(repository.remote_url)}
           {repository.path && (
             <span className="text-muted-foreground">{" / " + repository.path}</span>
           )}
         </h3>
-        <span className="text-xs text-muted-foreground">
+        <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">
           {repository.branch ? (
             <Trans>
               <code className="font-mono">{repository.branch}</code> from{" "}

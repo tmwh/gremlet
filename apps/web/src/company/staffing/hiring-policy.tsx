@@ -314,7 +314,7 @@ function PolicyTable({
         value={draft[key]}
         placeholder={placeholder}
         onChange={(event) => change({ [key]: event.target.value })}
-        className={`${controlClass} h-8 w-24 min-w-0`}
+        className={`${controlClass} h-8 w-24 min-w-0 max-[760px]:w-full`}
       />
     );
     switch (row) {
@@ -326,7 +326,7 @@ function PolicyTable({
             aria-label={label}
             value={draft.mode}
             onChange={(event) => change({ mode: event.target.value })}
-            className={`${controlClass} h-8`}
+            className={`${controlClass} h-8 max-[760px]:w-full`}
           >
             <option value="">{placeholder}</option>
             {(["off", "propose", "automatic"] as const).map((mode) => (
@@ -342,14 +342,14 @@ function PolicyTable({
         return number("max_depth", label, { min: 1, max: 16 });
       case "max_hires_per_period":
         return (
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="flex flex-wrap items-center gap-1.5 max-[760px]:grid max-[760px]:grid-cols-2">
             {number("hires", label)}
             <select
               {...common}
               aria-label={t`Period`}
               value={draft.period}
               onChange={(event) => change({ period: event.target.value as Period })}
-              className={`${controlClass} h-8 w-auto`}
+              className={`${controlClass} h-8 w-auto max-[760px]:w-full`}
             >
               {(["day", "week", "month"] as const).map((period) => (
                 <option key={period} value={period}>
@@ -390,7 +390,7 @@ function PolicyTable({
             aria-label={label}
             value={draft.approver}
             onChange={(event) => change({ approver: event.target.value })}
-            className={`${controlClass} h-8`}
+            className={`${controlClass} h-8 max-[760px]:w-full`}
           >
             <option value="">{placeholder}</option>
             {members.map((member) => (
@@ -420,8 +420,8 @@ function PolicyTable({
   return (
     <form onSubmit={save} className="grid gap-3" data-hiring-policy>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-0 border-collapse text-sm">
-          <thead>
+        <table className="w-full min-w-0 border-collapse text-sm max-[760px]:block">
+          <thead className="max-[760px]:hidden">
             <tr className="border-b text-left text-xs text-muted-foreground">
               <th scope="col" className="py-2 pe-3 font-medium">
                 <Trans>Limit</Trans>
@@ -440,12 +440,19 @@ function PolicyTable({
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-[760px]:block">
             {rows.map((row) => {
               const force = inForce(row);
               return (
-                <tr key={row} className="border-b align-top last:border-0" data-policy-row={row}>
-                  <th scope="row" className="py-2.5 pe-3 text-left font-normal">
+                <tr
+                  key={row}
+                  className="border-b align-top last:border-0 max-[760px]:grid max-[760px]:gap-1.5 max-[760px]:py-3"
+                  data-policy-row={row}
+                >
+                  <th
+                    scope="row"
+                    className="py-2.5 pe-3 text-left font-normal max-[760px]:block max-[760px]:p-0 max-[760px]:font-medium"
+                  >
                     {i18n._(rowLabels[row])}
                   </th>
                   {columns.map((column) => {
@@ -453,7 +460,7 @@ function PolicyTable({
                     return (
                       <td
                         key={column.scope}
-                        className={`py-2 pe-3${column === editable ? "" : " max-[760px]:hidden"}`}
+                        className={`py-2 pe-3 max-[760px]:block max-[760px]:p-0${column === editable ? "" : " max-[760px]:hidden"}`}
                       >
                         {!allowed ? (
                           <span className="text-muted-foreground">—</span>
@@ -486,7 +493,13 @@ function PolicyTable({
                       </td>
                     );
                   })}
-                  <td className="py-2.5" data-in-force>
+                  <td
+                    className="py-2.5 max-[760px]:block max-[760px]:p-0 max-[760px]:text-xs"
+                    data-in-force
+                  >
+                    <span className="text-muted-foreground min-[761px]:hidden">
+                      <Trans>In force:</Trans>{" "}
+                    </span>
                     <span className="font-medium">{force.value ?? defaultText(row)}</span>
                     {force.count != null && (
                       <span className="text-muted-foreground">

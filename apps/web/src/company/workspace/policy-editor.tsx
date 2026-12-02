@@ -150,7 +150,7 @@ function FetchAndPaths({
   return (
     <>
       <div className="grid min-w-0 gap-2">
-        <Label htmlFor={`${id}-fetch`}>
+        <Label htmlFor={`${id}-fetch`} className="wrap-anywhere">
           {repository ? t`What is fetched for ${repository}` : t`What is fetched`}
         </Label>
         <select
@@ -186,7 +186,9 @@ function FetchAndPaths({
         </p>
       </div>
       <div className="grid min-w-0 gap-2">
-        <Label htmlFor={`${id}-paths`}>{repository ? t`Paths for ${repository}` : t`Paths`}</Label>
+        <Label htmlFor={`${id}-paths`} className="wrap-anywhere">
+          {repository ? t`Paths for ${repository}` : t`Paths`}
+        </Label>
         <textarea
           id={`${id}-paths`}
           className={controlClass}

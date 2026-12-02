@@ -242,7 +242,7 @@ msgid "{0} MB"
 msgstr "{0} MB"
 
 #. placeholder {0}: i18n.number(force.count)
-#: src/company/staffing/hiring-policy.tsx:494
+#: src/company/staffing/hiring-policy.tsx:507
 msgid "{0} now"
 msgstr "{0} now"
 
@@ -506,7 +506,7 @@ msgstr "{name} is not this provider's official client."
 msgid "{name} keeps a login per provider on this computer, each with its own notice. Gremlet uses the chosen one and never changes the choice by itself: a team whose models are another provider's runs on the organization's key for that provider, or waits when there is none."
 msgstr "{name} keeps a login per provider on this computer, each with its own notice. Gremlet uses the chosen one and never changes the choice by itself: a team whose models are another provider's runs on the organization's key for that provider, or waits when there is none."
 
-#: src/company/workspace/policy-editor.tsx:311
+#: src/company/workspace/policy-editor.tsx:313
 msgid "{name} must be a whole number between {min} and {max}."
 msgstr "{name} must be a whole number between {min} and {max}."
 
@@ -859,7 +859,7 @@ msgstr "A person can end any run."
 msgid "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 msgstr "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 
-#: src/company/staffing/hiring-policy.tsx:653
+#: src/company/staffing/hiring-policy.tsx:666
 #: src/usage/budgets-block.tsx:147
 msgid "A project"
 msgstr "A project"
@@ -939,12 +939,12 @@ msgid "a team"
 msgstr "a team"
 
 #: src/company/staffing/hire-card.tsx:101
-#: src/company/staffing/hiring-policy.tsx:653
+#: src/company/staffing/hiring-policy.tsx:666
 #: src/usage/budgets-block.tsx:148
 msgid "A team"
 msgstr "A team"
 
-#: src/company/staffing/hiring-policy.tsx:614
+#: src/company/staffing/hiring-policy.tsx:627
 msgid "A team cannot change any of this. A managing team can ask for one hire beyond a limit, and a person answers that one request. Raising a limit is done here, by a person."
 msgstr "A team cannot change any of this. A managing team can ask for one hire beyond a limit, and a person answers that one request. Raising a limit is done here, by a person."
 
@@ -1493,7 +1493,7 @@ msgstr "Applies from the next run of each agent."
 msgid "Applies to"
 msgstr "Applies to"
 
-#: src/company/workspace/policy-editor.tsx:414
+#: src/company/workspace/policy-editor.tsx:416
 msgid "Applies to workspaces made from now on. Existing ones stay as they are until their issue closes."
 msgstr "Applies to workspaces made from now on. Existing ones stay as they are until their issue closes."
 
@@ -1613,7 +1613,7 @@ msgid "Arguments"
 msgstr "Arguments"
 
 #: src/company/staffing/hiring-policy.tsx:303
-#: src/company/staffing/hiring-policy.tsx:482
+#: src/company/staffing/hiring-policy.tsx:489
 msgid "as above"
 msgstr "as above"
 
@@ -1968,7 +1968,7 @@ msgstr "Cached input (optional)"
 #: src/company/templates/import-dialog.tsx:316
 #: src/company/templates/templates-page.tsx:513
 #: src/company/templates/templates-page.tsx:578
-#: src/company/workspace/policy-editor.tsx:571
+#: src/company/workspace/policy-editor.tsx:573
 #: src/design-reference.tsx:240
 #: src/drive/drive-write.tsx:152
 #: src/issue-view/request-cards.tsx:590
@@ -2136,7 +2136,7 @@ msgstr "Checkout has an unfinished git operation"
 msgid "Checkout has uncommitted changes"
 msgstr "Checkout has uncommitted changes"
 
-#: src/company/workspace/policy-editor.tsx:367
+#: src/company/workspace/policy-editor.tsx:369
 #: src/company/workspace/policy-values.tsx:75
 msgid "Checkouts"
 msgstr "Checkouts"
@@ -2209,7 +2209,7 @@ msgstr "Claude Code supports enforcing native tool limits per subagent."
 msgid "Clean"
 msgstr "Clean"
 
-#: src/company/workspace/policy-editor.tsx:558
+#: src/company/workspace/policy-editor.tsx:560
 msgid "Clear every setting saved here? The inherited or default policy will apply."
 msgstr "Clear every setting saved here? The inherited or default policy will apply."
 
@@ -2217,11 +2217,11 @@ msgstr "Clear every setting saved here? The inherited or default policy will app
 msgid "Clear filters"
 msgstr "Clear filters"
 
-#: src/company/workspace/policy-editor.tsx:587
+#: src/company/workspace/policy-editor.tsx:589
 msgid "Clear override"
 msgstr "Clear override"
 
-#: src/company/workspace/policy-editor.tsx:539
+#: src/company/workspace/policy-editor.tsx:541
 msgid "Clear stored disk budget"
 msgstr "Clear stored disk budget"
 
@@ -2340,7 +2340,7 @@ msgstr "Computer"
 msgid "Confirm"
 msgstr "Confirm"
 
-#: src/company/workspace/policy-editor.tsx:563
+#: src/company/workspace/policy-editor.tsx:565
 msgid "Confirm clear"
 msgstr "Confirm clear"
 
@@ -2445,7 +2445,7 @@ msgstr "copied"
 msgid "Copied."
 msgstr "Copied."
 
-#: src/company/workspace/policy-editor.tsx:549
+#: src/company/workspace/policy-editor.tsx:551
 msgid "Copies for teams that only read are unavailable."
 msgstr "Copies for teams that only read are unavailable."
 
@@ -2510,7 +2510,7 @@ msgstr "Could not archive it. Try again."
 msgid "Could not bring it back. Try again."
 msgstr "Could not bring it back. Try again."
 
-#: src/company/staffing/hiring-policy.tsx:720
+#: src/company/staffing/hiring-policy.tsx:733
 msgid "Could not change hiring here. Try again."
 msgstr "Could not change hiring here. Try again."
 
@@ -2536,7 +2536,7 @@ msgstr "Could not change who {0} reports to. Try again."
 msgid "Could not check enrollment. Retrying…"
 msgstr "Could not check enrollment. Retrying…"
 
-#: src/company/workspace/policy-editor.tsx:345
+#: src/company/workspace/policy-editor.tsx:347
 msgid "Could not clear the workspace policy. Try again."
 msgstr "Could not clear the workspace policy. Try again."
 
@@ -2661,7 +2661,7 @@ msgstr "Could not load the effective policy on this worker."
 msgid "Could not load the hire requests."
 msgstr "Could not load the hire requests."
 
-#: src/company/staffing/hiring-policy.tsx:557
+#: src/company/staffing/hiring-policy.tsx:570
 msgid "Could not load the hiring policy."
 msgstr "Could not load the hiring policy."
 
@@ -2904,7 +2904,7 @@ msgstr "Could not save the setup of {0}. Try again."
 msgid "Could not save the template. Try again."
 msgstr "Could not save the template. Try again."
 
-#: src/company/workspace/policy-editor.tsx:331
+#: src/company/workspace/policy-editor.tsx:333
 msgid "Could not save the workspace policy. Try again."
 msgstr "Could not save the workspace policy. Try again."
 
@@ -3112,7 +3112,7 @@ msgstr "Decided {0}"
 msgid "Decline"
 msgstr "Decline"
 
-#: src/company/workspace/policy-editor.tsx:384
+#: src/company/workspace/policy-editor.tsx:386
 #: src/company/workspace/policy-values.tsx:32
 msgid "Default"
 msgstr "Default"
@@ -3422,7 +3422,7 @@ msgstr "Effective context"
 msgid "Effective policy on this worker"
 msgstr "Effective policy on this worker"
 
-#: src/company/workspace/policy-editor.tsx:409
+#: src/company/workspace/policy-editor.tsx:411
 msgid "Effective setting:"
 msgstr "Effective setting:"
 
@@ -3465,7 +3465,7 @@ msgstr "Engineering"
 msgid "Enter a JSON object of at most 16 KiB for additional settings."
 msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 
-#: src/company/workspace/policy-editor.tsx:310
+#: src/company/workspace/policy-editor.tsx:312
 msgid "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 msgstr "Enter a positive disk budget of up to 9007199.254740991 GB with at most nine decimal places."
 
@@ -3497,8 +3497,8 @@ msgstr "Enter tool names separated by commas or new lines. Leave blank for the h
 msgid "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 
-#: src/company/workspace/policy-editor.tsx:273
-#: src/company/workspace/policy-editor.tsx:291
+#: src/company/workspace/policy-editor.tsx:275
+#: src/company/workspace/policy-editor.tsx:293
 msgid "Enter up to 200 directories inside the repository, one per line."
 msgstr "Enter up to 200 directories inside the repository, one per line."
 
@@ -4045,7 +4045,7 @@ msgid "Hires inside the limits"
 msgstr "Hires inside the limits"
 
 #. placeholder {0}: project.name
-#: src/company/staffing/hiring-policy.tsx:729
+#: src/company/staffing/hiring-policy.tsx:742
 msgid "Hiring into {0}"
 msgstr "Hiring into {0}"
 
@@ -4057,12 +4057,12 @@ msgstr "Hiring it hires the team at the top and, under it, the number of each te
 msgid "Hiring mode"
 msgstr "Hiring mode"
 
-#: src/company/staffing/hiring-policy.tsx:588
+#: src/company/staffing/hiring-policy.tsx:601
 #: src/routes/_workspace.settings.tsx:63
 msgid "Hiring policy"
 msgstr "Hiring policy"
 
-#: src/company/staffing/hiring-policy.tsx:802
+#: src/company/staffing/hiring-policy.tsx:815
 msgid "Hiring policy in force"
 msgstr "Hiring policy in force"
 
@@ -4161,6 +4161,10 @@ msgstr "in a new project, {0}"
 msgid "In force"
 msgstr "In force"
 
+#: src/company/staffing/hiring-policy.tsx:501
+msgid "In force:"
+msgstr "In force:"
+
 #: src/company/templates/templates-page.tsx:277
 msgid "In it"
 msgstr "In it"
@@ -4223,12 +4227,12 @@ msgid "Index"
 msgstr "Index"
 
 #: src/company/workspace/policy-editor.tsx:168
-#: src/company/workspace/policy-editor.tsx:502
-#: src/company/workspace/policy-editor.tsx:517
+#: src/company/workspace/policy-editor.tsx:504
+#: src/company/workspace/policy-editor.tsx:519
 msgid "Inherit"
 msgstr "Inherit"
 
-#: src/company/workspace/policy-editor.tsx:401
+#: src/company/workspace/policy-editor.tsx:403
 msgid "Inherit checkout mode"
 msgstr "Inherit checkout mode"
 
@@ -4236,7 +4240,7 @@ msgstr "Inherit checkout mode"
 msgid "Inherit team access"
 msgstr "Inherit team access"
 
-#: src/company/workspace/policy-editor.tsx:405
+#: src/company/workspace/policy-editor.tsx:407
 msgid "Inherits checkout mode"
 msgstr "Inherits checkout mode"
 
@@ -4695,7 +4699,7 @@ msgstr "Limited until {0}"
 msgid "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
 msgstr "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
 
-#: src/company/workspace/policy-editor.tsx:464
+#: src/company/workspace/policy-editor.tsx:466
 msgid "Limits on each worker"
 msgstr "Limits on each worker"
 
@@ -4816,7 +4820,7 @@ msgstr "Loading the diff…"
 msgid "Loading the document…"
 msgstr "Loading the document…"
 
-#: src/company/staffing/hiring-policy.tsx:565
+#: src/company/staffing/hiring-policy.tsx:578
 msgid "Loading the hiring policy…"
 msgstr "Loading the hiring policy…"
 
@@ -4952,7 +4956,7 @@ msgstr "Manage the teams that take on work in this workspace."
 msgid "Manage your preferences and workspace configuration."
 msgstr "Manage your preferences and workspace configuration."
 
-#: src/company/staffing/hiring-policy.tsx:748
+#: src/company/staffing/hiring-policy.tsx:761
 msgid "Managing teams may hire into this project"
 msgstr "Managing teams may hire into this project"
 
@@ -5161,7 +5165,7 @@ msgstr "Name"
 msgid "Name of this device"
 msgstr "Name of this device"
 
-#: src/company/workspace/policy-editor.tsx:200
+#: src/company/workspace/policy-editor.tsx:202
 msgid "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 msgstr "Name one directory per line. These paths add to inherited paths. With no paths at any scope, the whole tree is checked out."
 
@@ -5169,7 +5173,7 @@ msgstr "Name one directory per line. These paths add to inherited paths. With no
 msgid "Narrower for a team"
 msgstr "Narrower for a team"
 
-#: src/company/staffing/hiring-policy.tsx:635
+#: src/company/staffing/hiring-policy.tsx:648
 msgid "Narrower in"
 msgstr "Narrower in"
 
@@ -5417,7 +5421,7 @@ msgstr "No priority"
 msgid "No progress"
 msgstr "No progress"
 
-#: src/company/staffing/hiring-policy.tsx:639
+#: src/company/staffing/hiring-policy.tsx:652
 msgid "No project or managing team narrows anything."
 msgstr "No project or managing team narrows anything."
 
@@ -5822,7 +5826,7 @@ msgstr "Nothing waits for a decision."
 msgid "Nothing was hired."
 msgstr "Nothing was hired."
 
-#: src/company/staffing/hiring-policy.tsx:522
+#: src/company/staffing/hiring-policy.tsx:535
 msgid "Nothing was saved. One value is looser than a broader scope allows."
 msgstr "Nothing was saved. One value is looser than a broader scope allows."
 
@@ -5857,7 +5861,7 @@ msgstr "Now"
 msgid "of run time"
 msgstr "of run time"
 
-#: src/company/staffing/hiring-policy.tsx:751
+#: src/company/staffing/hiring-policy.tsx:764
 msgid "Off: only people hire here. A managing team that tries is refused and told why."
 msgstr "Off: only people hire here. A managing team that tries is refused and told why."
 
@@ -6149,9 +6153,9 @@ msgid "Or upload a file"
 msgstr "Or upload a file"
 
 #: src/company/staffing/hiring-policy.tsx:90
-#: src/company/staffing/hiring-policy.tsx:580
-#: src/company/staffing/hiring-policy.tsx:707
-#: src/company/staffing/hiring-policy.tsx:788
+#: src/company/staffing/hiring-policy.tsx:593
+#: src/company/staffing/hiring-policy.tsx:720
+#: src/company/staffing/hiring-policy.tsx:801
 #: src/company/teams/team-context.tsx:103
 #: src/company/teams/team-queue.tsx:67
 #: src/company/teams/team-settings.tsx:261
@@ -6214,7 +6218,7 @@ msgstr "Output, $ per million tokens"
 msgid "Overlays"
 msgstr "Overlays"
 
-#: src/company/workspace/policy-editor.tsx:442
+#: src/company/workspace/policy-editor.tsx:444
 msgid "Override the fetch or add paths for this repository only."
 msgstr "Override the fetch or add paths for this repository only."
 
@@ -6243,7 +6247,7 @@ msgstr "Owner"
 msgid "Owners and admins manage this worker's logins."
 msgstr "Owners and admins manage this worker's logins."
 
-#: src/company/staffing/hiring-policy.tsx:607
+#: src/company/staffing/hiring-policy.tsx:620
 msgid "Owners and admins set the hiring policy."
 msgstr "Owners and admins set the hiring policy."
 
@@ -6312,12 +6316,12 @@ msgstr "past the limit"
 msgid "Path"
 msgstr "Path"
 
-#: src/company/workspace/policy-editor.tsx:189
+#: src/company/workspace/policy-editor.tsx:190
 #: src/company/workspace/policy-values.tsx:119
 msgid "Paths"
 msgstr "Paths"
 
-#: src/company/workspace/policy-editor.tsx:189
+#: src/company/workspace/policy-editor.tsx:190
 msgid "Paths for {repository}"
 msgstr "Paths for {repository}"
 
@@ -6453,7 +6457,7 @@ msgid "Private"
 msgstr "Private"
 
 #: src/company/staffing/hiring-policy.tsx:91
-#: src/company/staffing/hiring-policy.tsx:793
+#: src/company/staffing/hiring-policy.tsx:806
 #: src/company/teams/hire-dialog.tsx:196
 #: src/company/teams/team-context.tsx:105
 #: src/company/teams/team-queue.tsx:68
@@ -6949,7 +6953,7 @@ msgstr "Research"
 msgid "Reset"
 msgstr "Reset"
 
-#: src/company/workspace/policy-editor.tsx:589
+#: src/company/workspace/policy-editor.tsx:591
 msgid "Reset project policy"
 msgstr "Reset project policy"
 
@@ -7354,7 +7358,7 @@ msgstr "Save secret"
 msgid "Save settings"
 msgstr "Save settings"
 
-#: src/company/staffing/hiring-policy.tsx:513
+#: src/company/staffing/hiring-policy.tsx:526
 msgid "Save the hiring policy"
 msgstr "Save the hiring policy"
 
@@ -7375,7 +7379,7 @@ msgstr "Save title"
 msgid "Save version {0}"
 msgstr "Save version {0}"
 
-#: src/company/workspace/policy-editor.tsx:577
+#: src/company/workspace/policy-editor.tsx:579
 msgid "Save workspace policy"
 msgstr "Save workspace policy"
 
@@ -7390,7 +7394,7 @@ msgstr "Saved as {0}, version {1}."
 msgid "Saved as version {0}."
 msgstr "Saved as version {0}."
 
-#: src/company/staffing/hiring-policy.tsx:517
+#: src/company/staffing/hiring-policy.tsx:530
 msgid "Saved. It applies from the next hire."
 msgstr "Saved. It applies from the next hire."
 
@@ -7403,7 +7407,7 @@ msgid "Saves the team's setup, its lead and roster, and the rules it owns, so th
 msgstr "Saves the team's setup, its lead and roster, and the rules it owns, so the same team can be hired again. Its worker, members, avatars and memory are not saved."
 
 #: src/company/projects/project-setup-step.tsx:174
-#: src/company/staffing/hiring-policy.tsx:513
+#: src/company/staffing/hiring-policy.tsx:526
 #: src/company/templates/save-team.tsx:153
 msgid "Saving…"
 msgstr "Saving…"
@@ -7555,7 +7559,7 @@ msgstr "Set by you"
 msgid "Set for this team: {0} tokens."
 msgstr "Set for this team: {0} tokens."
 
-#: src/company/workspace/policy-editor.tsx:361
+#: src/company/workspace/policy-editor.tsx:363
 msgid "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
 msgstr "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
 
@@ -8068,7 +8072,7 @@ msgstr "Tabs"
 msgid "Take over this issue"
 msgstr "Take over this issue"
 
-#: src/company/staffing/hiring-policy.tsx:650
+#: src/company/staffing/hiring-policy.tsx:663
 msgid "Takes no hires by managing teams"
 msgstr "Takes no hires by managing teams"
 
@@ -8618,7 +8622,7 @@ msgstr "The pull request is at {0}. This report is at {1}: the newer commits are
 msgid "The pull request is at {0}. This report is at {1}: the pull request has newer commits than this report."
 msgstr "The pull request is at {0}. This report is at {1}: the pull request has newer commits than this report."
 
-#: src/company/workspace/policy-editor.tsx:422
+#: src/company/workspace/policy-editor.tsx:424
 msgid "The repository"
 msgstr "The repository"
 
@@ -8656,7 +8660,7 @@ msgstr "The run started from version {started}. Version {replaced} was written w
 msgid "The same cap for everything a team works on. A person's message is never held by it."
 msgstr "The same cap for everything a team works on. A person's message is never held by it."
 
-#: src/company/workspace/policy-editor.tsx:528
+#: src/company/workspace/policy-editor.tsx:530
 msgid "The saved budget is too large to display exactly. Replace it or clear it to inherit."
 msgstr "The saved budget is too large to display exactly. Replace it or clear it to inherit."
 
@@ -8672,7 +8676,7 @@ msgstr "The shell exited."
 msgid "The sign-in terminal did not complete. Check that the worker is online and try again."
 msgstr "The sign-in terminal did not complete. Check that the worker is online and try again."
 
-#: src/company/workspace/policy-editor.tsx:319
+#: src/company/workspace/policy-editor.tsx:321
 msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 msgstr "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 
@@ -9167,7 +9171,7 @@ msgstr "Trigger"
 #: src/company/projects/projects-page.tsx:79
 #: src/company/projects/projects-page.tsx:97
 #: src/company/projects/team-tree.tsx:63
-#: src/company/staffing/hiring-policy.tsx:560
+#: src/company/staffing/hiring-policy.tsx:573
 #: src/company/teams/team-chat.tsx:54
 #: src/company/teams/team-context.tsx:145
 #: src/company/teams/team-queue.tsx:322
@@ -9242,11 +9246,11 @@ msgstr "Unassigned"
 msgid "Unassigned by {0}"
 msgstr "Unassigned by {0}"
 
-#: src/company/workspace/policy-editor.tsx:384
+#: src/company/workspace/policy-editor.tsx:386
 msgid "Unavailable"
 msgstr "Unavailable"
 
-#: src/company/workspace/policy-editor.tsx:217
+#: src/company/workspace/policy-editor.tsx:219
 msgid "Unavailable checkout modes"
 msgstr "Unavailable checkout modes"
 
@@ -9594,7 +9598,7 @@ msgstr "What {name} is told"
 msgid "What {name} is told before a run, and why."
 msgstr "What {name} is told before a run, and why."
 
-#: src/company/staffing/hiring-policy.tsx:591
+#: src/company/staffing/hiring-policy.tsx:604
 msgid "What a managing team may hire by itself. A project and a managing team can only be narrower than this, and every hire must pass all three. The check is in the one place a hire is made, so the interface, the API and a team's own tools meet the same limits."
 msgstr "What a managing team may hire by itself. A project and a managing team can only be narrower than this, and every hire must pass all three. The check is in the one place a hire is made, so the interface, the API and a team's own tools meet the same limits."
 
@@ -9697,7 +9701,7 @@ msgstr "Whatever uses it is refused at its next request. This cannot be undone."
 msgid "When a team needs your input or finishes work for you to review, it will appear here."
 msgstr "When a team needs your input or finishes work for you to review, it will appear here."
 
-#: src/company/workspace/policy-editor.tsx:489
+#: src/company/workspace/policy-editor.tsx:491
 #: src/company/workspace/policy-values.tsx:86
 msgid "When an issue closes"
 msgstr "When an issue closes"
@@ -9903,12 +9907,12 @@ msgstr "Workspace navigation"
 msgid "Workspace navigation on mobile."
 msgstr "Workspace navigation on mobile."
 
-#: src/company/workspace/policy-editor.tsx:358
+#: src/company/workspace/policy-editor.tsx:360
 #: src/company/workspace/team-policy.tsx:25
 msgid "Workspace policy"
 msgstr "Workspace policy"
 
-#: src/company/workspace/policy-editor.tsx:603
+#: src/company/workspace/policy-editor.tsx:605
 msgid "Workspace policy updated."
 msgstr "Workspace policy updated."
 

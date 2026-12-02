@@ -160,3 +160,76 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
   }
   expect(problems).toEqual([]);
 });
+
+// Runs in the page: a policy field squeezed until its value is cut.
+function squeezedFields() {
+  return [...document.querySelectorAll("[data-hiring-policy] input, [data-hiring-policy] select")]
+    .filter((el) => el.getBoundingClientRect().width > 1 && el.getBoundingClientRect().width < 96)
+    .map(
+      (el) =>
+        `the field "${el.getAttribute("aria-label")}" is ${Math.round(el.getBoundingClientRect().width)} px wide`,
+    );
+}
+
+test("smoke/US-21.2 the hiring policy, the workspace policy with a repository open, and the workers pages fit a phone", async ({
+  page,
+  platform,
+}) => {
+  test.setTimeout(300_000);
+  const api = await platform.setup();
+  const project = await api("/v1/projects", {
+    method: "POST",
+    status: 201,
+    data: {
+      name: "Atlas",
+      key: "ATL",
+      repository: { provider: "git", remote_url: "file:///srv/git/acme/atlas.git" },
+    },
+  });
+  const team = await api("/v1/teams", {
+    method: "POST",
+    status: 201,
+    data: { project_id: project.id, name: "Core team", harness: "codex", lead: { name: "Rivet" } },
+  });
+  await signIn(page, platform);
+
+  const problems = [];
+  const check = async (where) => {
+    for (const problem of [
+      ...(await page.evaluate(misfits)),
+      ...(await page.evaluate(squeezedFields)),
+    ])
+      problems.push(`${where}: ${problem}`);
+  };
+  const settle = async () => {
+    await expect(page.locator("[data-slot='skeleton']")).toHaveCount(0);
+    await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
+  };
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const route of [
+      "/settings/hiring",
+      `/projects/${project.id}?tab=settings`,
+      "/workers",
+      "/workers/pair",
+    ]) {
+      await page.goto(`${platform.origin}${route}`);
+      await settle();
+      await check(`${width} px ${route}`);
+    }
+    for (const route of [
+      `/projects/${project.id}?tab=workspace`,
+      `/teams/${team.id}?tab=settings`,
+    ]) {
+      await page.goto(`${platform.origin}${route}`);
+      await settle();
+      const repository = page.locator("summary", { hasText: "acme/atlas.git" });
+      await repository.click();
+      await expect(page.getByText("What is fetched for acme/atlas.git")).toBeVisible();
+      await expect(page.getByText(/rep_[0-9a-f]{8}/)).toHaveCount(0);
+      await check(`${width} px ${route} with the repository open`);
+    }
+  }
+  expect(problems).toEqual([]);
+});
