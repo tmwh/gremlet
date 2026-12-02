@@ -42,6 +42,7 @@ import { Route as WorkspaceSettingsNotificationsRouteImport } from "./routes/_wo
 import { Route as WorkspaceSettingsRulesRouteImport } from "./routes/_workspace.settings.rules";
 import { Route as WorkspaceSettingsSecurityRouteImport } from "./routes/_workspace.settings.security";
 import { Route as WorkspaceSettingsTemplatesRouteImport } from "./routes/_workspace.settings.templates";
+import { Route as WorkspaceSettingsTokensRouteImport } from "./routes/_workspace.settings.tokens";
 import { Route as WorkspaceTeamsIndexRouteImport } from "./routes/_workspace.teams.index";
 import { Route as WorkspaceTeamsTeamIdRouteImport } from "./routes/_workspace.teams.$teamId";
 import { Route as WorkspaceWorkersIndexRouteImport } from "./routes/_workspace.workers.index";
@@ -208,6 +209,11 @@ const WorkspaceSettingsTemplatesRoute =
     path: "/templates",
     getParentRoute: () => WorkspaceSettingsRoute,
   } as any);
+const WorkspaceSettingsTokensRoute = WorkspaceSettingsTokensRouteImport.update({
+  id: "/tokens",
+  path: "/tokens",
+  getParentRoute: () => WorkspaceSettingsRoute,
+} as any);
 const WorkspaceTeamsIndexRoute = WorkspaceTeamsIndexRouteImport.update({
   id: "/",
   path: "/",
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   "/settings/rules": typeof WorkspaceSettingsRulesRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
+  "/settings/tokens": typeof WorkspaceSettingsTokensRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
@@ -296,6 +303,7 @@ export interface FileRoutesByTo {
   "/settings/rules": typeof WorkspaceSettingsRulesRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
+  "/settings/tokens": typeof WorkspaceSettingsTokensRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
@@ -335,6 +343,7 @@ export interface FileRoutesById {
   "/_workspace/settings/rules": typeof WorkspaceSettingsRulesRoute;
   "/_workspace/settings/security": typeof WorkspaceSettingsSecurityRoute;
   "/_workspace/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
+  "/_workspace/settings/tokens": typeof WorkspaceSettingsTokensRoute;
   "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/_workspace/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/_workspace/workers/pair": typeof WorkspaceWorkersPairRoute;
@@ -374,6 +383,7 @@ export interface FileRouteTypes {
     | "/settings/rules"
     | "/settings/security"
     | "/settings/templates"
+    | "/settings/tokens"
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
@@ -407,6 +417,7 @@ export interface FileRouteTypes {
     | "/settings/rules"
     | "/settings/security"
     | "/settings/templates"
+    | "/settings/tokens"
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
@@ -445,6 +456,7 @@ export interface FileRouteTypes {
     | "/_workspace/settings/rules"
     | "/_workspace/settings/security"
     | "/_workspace/settings/templates"
+    | "/_workspace/settings/tokens"
     | "/_workspace/teams/$teamId"
     | "/_workspace/workers/$workerId"
     | "/_workspace/workers/pair"
@@ -683,6 +695,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceSettingsTemplatesRouteImport;
       parentRoute: typeof WorkspaceSettingsRoute;
     };
+    "/_workspace/settings/tokens": {
+      id: "/_workspace/settings/tokens";
+      path: "/tokens";
+      fullPath: "/settings/tokens";
+      preLoaderRoute: typeof WorkspaceSettingsTokensRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
     "/_workspace/teams/": {
       id: "/_workspace/teams/";
       path: "/";
@@ -744,6 +763,7 @@ interface WorkspaceSettingsRouteChildren {
   WorkspaceSettingsRulesRoute: typeof WorkspaceSettingsRulesRoute;
   WorkspaceSettingsSecurityRoute: typeof WorkspaceSettingsSecurityRoute;
   WorkspaceSettingsTemplatesRoute: typeof WorkspaceSettingsTemplatesRoute;
+  WorkspaceSettingsTokensRoute: typeof WorkspaceSettingsTokensRoute;
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute;
 }
 
@@ -757,6 +777,7 @@ const WorkspaceSettingsRouteChildren: WorkspaceSettingsRouteChildren = {
   WorkspaceSettingsRulesRoute: WorkspaceSettingsRulesRoute,
   WorkspaceSettingsSecurityRoute: WorkspaceSettingsSecurityRoute,
   WorkspaceSettingsTemplatesRoute: WorkspaceSettingsTemplatesRoute,
+  WorkspaceSettingsTokensRoute: WorkspaceSettingsTokensRoute,
   WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
 };
 
