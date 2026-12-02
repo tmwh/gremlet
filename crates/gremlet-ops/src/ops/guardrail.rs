@@ -14,7 +14,8 @@ use gremlet_core::model::{
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewAsk, NewGatePolicy, SecretScope,
+    ApprovalFilter, ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewAsk, NewGatePolicy,
+    SecretScope,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,8 +26,11 @@ use uuid::Uuid;
 use super::issue::find_row;
 use super::orchestration::Wait;
 use super::secret::{SecretValueInput, check_name, store};
-use super::structure::{managers_only, optional, required, sees_private};
+use super::structure::{
+    decode_cursor, encode_cursor, managers_only, optional, required, sees_private,
+};
 use super::toolset::{caller, note, team_only};
+use super::worker::limit;
 use crate::notifications;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
@@ -1063,13 +1067,41 @@ pub struct ApprovalListInput {
     pub issue: Option<String>,
     /// Only approvals in this state, such as pending.
     pub state: Option<ApprovalState>,
+    /// Only approvals requested by this team.
+    pub team_id: Option<TeamId>,
+    /// Exact handle of the agent that requested the approval.
+    pub requester: Option<String>,
+    /// Page size, 1 to 200 (default 50).
+    #[schemars(range(min = 1, max = 200))]
+    pub limit: Option<u32>,
+    /// The cursor returned with the previous page, using the same filters.
+    pub cursor: Option<String>,
 }
 
-/// Approvals, newest first.
+/// A page of approvals, pending first and newest within each group.
+/// The listing is live: an approval can move between groups and reappear after a decision.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ApprovalListing {
     /// The approvals.
     pub items: Vec<Approval>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+fn approval_cursor(cursor: &str) -> Result<(bool, OffsetDateTime, Uuid)> {
+    let key = decode_cursor::<String>(cursor)?;
+    let parse = || {
+        let (pending, rest) = key.split_once(':')?;
+        let pending = match pending {
+            "1" => true,
+            "0" => false,
+            _ => return None,
+        };
+        let (nanos, id) = rest.split_once(':')?;
+        let time = OffsetDateTime::from_unix_timestamp_nanos(nanos.parse().ok()?).ok()?;
+        Some((pending, time, id.parse::<ApprovalId>().ok()?.uuid()))
+    };
+    parse().ok_or_else(|| Error::invalid_input("cursor is not one this API returned"))
 }
 
 pub struct ApprovalList;
@@ -1081,9 +1113,9 @@ impl Operation for ApprovalList {
     const DEF: OperationDef = OperationDef {
         name: "approval.list",
         summary: "List approvals",
-        description: "Lists the approvals of one issue, or of every issue you can see, newest \
-            first, at most 200: each stored call with its exact arguments, who may decide, and \
-            what it returned once it ran.",
+        description: "Lists the approvals of one issue, or of every issue you can see, pending \
+            first and newest within each group. Filter by state, requesting team, or requester \
+            handle, and follow next_cursor to see more.",
         http: HttpBinding::get("/v1/approvals"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -1096,21 +1128,44 @@ impl Operation for ApprovalList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let size = limit(input.limit)?;
+        let before = input.cursor.as_deref().map(approval_cursor).transpose()?;
         let issue = match &input.issue {
             Some(reference) => Some(find_row(cx, reference).await?.id),
             None => None,
         };
-        let rows = cx
+        let see_private = sees_private(cx);
+        let mut rows = cx
             .tenant()
-            .list_approvals(GuardFilter {
-                issue_id: issue,
-                state: input.state.map(ApprovalState::as_str),
-            })
+            .list_approvals(
+                ApprovalFilter {
+                    issue_id: issue,
+                    state: input.state.map(ApprovalState::as_str),
+                    team_id: input.team_id.map(TeamId::uuid),
+                    requester: input.requester.as_deref(),
+                    see_private,
+                },
+                before,
+                i64::from(size) + 1,
+            )
             .await
             .map_err(internal)?;
-        let rows = visible(cx, rows, |row| row.issue_id).await?;
+        let next_cursor = if rows.len() > size as usize {
+            rows.pop();
+            rows.last().map(|row| {
+                encode_cursor(format!(
+                    "{}:{}:{}",
+                    u8::from(row.state == "pending"),
+                    row.created_at.unix_timestamp_nanos(),
+                    ApprovalId::from_uuid(row.id),
+                ))
+            })
+        } else {
+            None
+        };
         let viewer = viewer(cx);
         Ok(ApprovalListing {
+            next_cursor,
             items: rows
                 .into_iter()
                 .map(|row| Approval::from_row(row, viewer))

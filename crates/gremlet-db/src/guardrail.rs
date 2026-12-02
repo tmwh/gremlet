@@ -117,11 +117,20 @@ pub struct NewGatePolicy<'a> {
     pub member_id: Uuid,
 }
 
-/// Which asks or approvals to list.
+/// Which asks to list.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GuardFilter<'a> {
     pub issue_id: Option<Uuid>,
     pub state: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ApprovalFilter<'a> {
+    pub issue_id: Option<Uuid>,
+    pub state: Option<&'a str>,
+    pub team_id: Option<Uuid>,
+    pub requester: Option<&'a str>,
+    pub see_private: bool,
 }
 
 impl Tenant {
@@ -306,10 +315,12 @@ impl Tenant {
         self.get_approval(id).await
     }
 
-    /// Approvals, newest first, at most 200.
+    /// Visible approvals, pending first and newest within each group.
     pub async fn list_approvals(
         &mut self,
-        filter: GuardFilter<'_>,
+        filter: ApprovalFilter<'_>,
+        before: Option<(bool, OffsetDateTime, Uuid)>,
+        limit: i64,
     ) -> Result<Vec<ApprovalRow>, Error> {
         sqlx::query_as!(
             ApprovalRow,
@@ -320,13 +331,25 @@ impl Tenant {
                 a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,
                 a.approver_member_id, i.responsible_member_id
             FROM approval a JOIN issue i ON i.id = a.issue_id
+            JOIN project p ON p.id = i.project_id
             WHERE ($1::uuid IS NULL OR a.issue_id = $1)
               AND ($2::text IS NULL OR a.state = $2)
-            ORDER BY a.created_at DESC, a.id DESC
-            LIMIT 200
+              AND ($3::uuid IS NULL OR a.requested_by_team_id = $3)
+              AND ($4::text IS NULL OR a.requested_by_agent = $4)
+              AND ($5 OR p.visibility = 'organization')
+              AND ($8::uuid IS NULL OR (a.state = 'pending', a.created_at, a.id) < ($6, $7, $8))
+            ORDER BY (a.state = 'pending') DESC, a.created_at DESC, a.id DESC
+            LIMIT $9
             "#,
             filter.issue_id,
             filter.state,
+            filter.team_id,
+            filter.requester,
+            filter.see_private,
+            before.map(|key| key.0),
+            before.map(|key| key.1),
+            before.map(|key| key.2),
+            limit,
         )
         .fetch_all(self.conn())
         .await

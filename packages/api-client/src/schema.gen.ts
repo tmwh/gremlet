@@ -137,7 +137,7 @@ export interface paths {
         };
         /**
          * List approvals
-         * @description Lists the approvals of one issue, or of every issue you can see, newest first, at most 200: each stored call with its exact arguments, who may decide, and what it returned once it ran.
+         * @description Lists the approvals of one issue, or of every issue you can see, pending first and newest within each group. Filter by state, requesting team, or requester handle, and follow next_cursor to see more.
          */
         get: operations["approval_list"];
         put?: never;
@@ -3542,15 +3542,31 @@ export interface components {
         ApprovalId: string;
         /** @description Which approvals to list. */
         ApprovalListInput: {
+            /** @description The cursor returned with the previous page, using the same filters. */
+            cursor?: string | null;
             /** @description One issue: an id or a key. Leave out for every issue you can see. */
             issue?: string | null;
+            /**
+             * Format: uint32
+             * @description Page size, 1 to 200 (default 50).
+             */
+            limit?: number | null;
+            /** @description Exact handle of the agent that requested the approval. */
+            requester?: string | null;
             /** @description Only approvals in this state, such as pending. */
             state?: components["schemas"]["ApprovalState"] | null;
+            /** @description Only approvals requested by this team. */
+            team_id?: components["schemas"]["TeamId"] | null;
         };
-        /** @description Approvals, newest first. */
+        /**
+         * @description A page of approvals, pending first and newest within each group.
+         *     The listing is live: an approval can move between groups and reappear after a decision.
+         */
         ApprovalListing: {
             /** @description The approvals. */
             items: components["schemas"]["Approval"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
         };
         /** @description Where an approval is. */
         ApprovalState: "pending" | "approved" | "rejected" | "expired" | "executed" | "failed";
@@ -10365,13 +10381,21 @@ export interface operations {
     approval_list: {
         parameters: {
             query?: {
+                /** @description The cursor returned with the previous page, using the same filters. */
+                cursor?: string | null;
                 /** @description One issue: an id or a key. Leave out for every issue you can see. */
                 issue?: string | null;
+                /** @description Page size, 1 to 200 (default 50). */
+                limit?: number | null;
+                /** @description Exact handle of the agent that requested the approval. */
+                requester?: string | null;
                 /**
                  * @description Only approvals in this state, such as pending.
                  * @example pending
                  */
                 state?: components["schemas"]["ApprovalState"] | null;
+                /** @description Only approvals requested by this team. */
+                team_id?: components["schemas"]["TeamId"] | null;
             };
             header: {
                 /** @description The organization the request is made in, as its identifier. */

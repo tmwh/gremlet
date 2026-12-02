@@ -2,7 +2,7 @@
 import { setupI18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { type ApiSession, ApiSessionContext } from "../../api-session";
@@ -45,16 +45,20 @@ const approval = (id: string, state: string, extra = {}) => ({
   ...extra,
 });
 
-function show(items: unknown[]) {
+function show(
+  items: unknown[] | ((params: URLSearchParams) => { items: unknown[]; next_cursor?: string }),
+) {
   const reads: string[] = [];
   vi.stubGlobal("fetch", async (input: Request) => {
     const url = new URL(input.url);
     reads.push(url.pathname + url.search);
+    if (url.pathname === "/v1/teams") {
+      return Response.json({
+        items: [{ id: "team_1", name: "Engineering", key: "GRM/engineering" }],
+      });
+    }
     if (url.pathname !== "/v1/approvals") return Response.json({ items: [] });
-    const state = url.searchParams.get("state");
-    return Response.json({
-      items: items.filter((item) => !state || (item as { state: string }).state === state),
-    });
+    return Response.json(typeof items === "function" ? items(url.searchParams) : { items });
   });
   render(
     <I18nProvider i18n={setupI18n({ locale: "en", messages: { en: {} } })}>
@@ -93,8 +97,7 @@ test("shows what waits for a decision as cards, and what is decided as rows with
     "Nobody answered in time. The call never ran.",
   );
   expect(document.querySelector("[data-approval=apr_3]")).toBeNull();
-  expect(reads).toContain("/v1/approvals?state=pending");
-  expect(document.querySelector("[data-approvals-capped]")).toBeNull();
+  expect(reads.filter((url) => url.startsWith("/v1/approvals"))).toEqual(["/v1/approvals"]);
 });
 
 test("says so when nothing waits or was decided", async () => {
@@ -103,7 +106,36 @@ test("says so when nothing waits or was decided", async () => {
   expect(screen.getByText("Nothing has been decided yet.")).toBeTruthy();
 });
 
-test("says the list is the newest 200 when the platform returns that many", async () => {
-  show(Array.from({ length: 200 }, (_, index) => approval(`apr_${index}`, "executed")));
-  expect(await screen.findByText("Only the newest 200 approvals are listed.")).toBeTruthy();
+test("appends the next page and starts over when team and requester filters change", async () => {
+  const reads = show((query) => {
+    if (query.has("team_id")) {
+      return { items: [approval("filtered", "rejected")], next_cursor: "filtered-next" };
+    }
+    if (query.has("cursor")) return { items: [approval("older", "executed")] };
+    return { items: [approval("first", "pending")], next_cursor: "unfiltered-next" };
+  });
+  expect(await screen.findByText("Call first")).toBeTruthy();
+  expect(screen.queryByText("Nothing has been decided yet.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+  expect(await screen.findByText("Call older")).toBeTruthy();
+  expect(screen.getByText("Call first")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+
+  await screen.findByRole("option", { name: "Engineering (GRM/engineering)" });
+  expect(reads).toContain("/v1/teams?include_archived=true");
+  fireEvent.change(screen.getByRole("combobox", { name: "Requesting team" }), {
+    target: { value: "team_1" },
+  });
+  fireEvent.change(screen.getByRole("textbox", { name: "Requester handle" }), {
+    target: { value: " lead " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+  expect(await screen.findByText("Call filtered")).toBeTruthy();
+  expect(screen.queryByText("Call older")).toBeNull();
+  expect(screen.queryByText("Call first")).toBeNull();
+  expect(reads.filter((url) => url.startsWith("/v1/approvals"))).toEqual([
+    "/v1/approvals",
+    "/v1/approvals?cursor=unfiltered-next",
+    "/v1/approvals?team_id=team_1&requester=lead",
+  ]);
 });

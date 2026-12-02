@@ -1,36 +1,47 @@
+import type { components } from "@gremlet/api-client";
 import { Badge } from "@gremlet/ui/components/badge";
+import { Button } from "@gremlet/ui/components/button";
+import { Input } from "@gremlet/ui/components/input";
 import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useContext } from "react";
+import { useContext, useId, useState } from "react";
 import { ApiSessionContext } from "../../api-session";
 import { InboxItem } from "../../inbox/inbox-page";
 import { useMembers } from "../../issue-view/queries";
-import { myRequestsKey } from "../../issue-view/requests";
+import { type Approval, myRequestsKey } from "../../issue-view/requests";
 import { useIssue } from "../../use-issue-list";
-import { result, useCompany } from "../queries";
+import { result, useCompany, useTeams } from "../queries";
 
-const shown = 200;
-
-function useApprovals(state?: "pending") {
+function useApprovals(teamId: string, requester: string) {
   const company = useCompany();
-  return useQuery({
-    queryKey: [...myRequestsKey(company), "approvals", state ?? "all"],
+  return useInfiniteQuery({
+    queryKey: [...myRequestsKey(company), "approvals", teamId, requester],
     enabled: Boolean(company.scope),
     retry: false,
-    queryFn: async ({ signal }) => {
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }): Promise<components["schemas"]["ApprovalListing"]> => {
       const { client, header } = company.request();
       return result(
-        await client.GET("/v1/approvals", { params: { header, query: { state } }, signal }),
-      ).items;
+        await client.GET("/v1/approvals", {
+          params: {
+            header,
+            query: {
+              team_id: teamId || undefined,
+              requester: requester || undefined,
+              cursor: pageParam,
+            },
+          },
+          signal,
+        }),
+      );
     },
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
   });
 }
 
-type Decided = NonNullable<ReturnType<typeof useApprovals>["data"]>[number];
-
-function DecidedRow({ approval }: { approval: Decided }) {
+function DecidedRow({ approval }: { approval: Approval }) {
   const { t, i18n } = useLingui();
   const session = useContext(ApiSessionContext);
   const members = useMembers().data ?? [];
@@ -83,57 +94,118 @@ function DecidedRow({ approval }: { approval: Decided }) {
 /** Settings → Approvals: the calls that wait for a person, and the ones already decided. */
 export function ApprovalsPage() {
   const { t } = useLingui();
-  const pending = useApprovals("pending");
-  const all = useApprovals();
-  if (pending.isError || all.isError)
-    return (
-      <p role="alert" className="py-10 text-center text-sm text-muted-foreground">
-        <Trans>Could not load the approvals.</Trans>
-      </p>
-    );
-  if (!pending.data || !all.data) return <Skeleton className="h-24 w-full" />;
-  const decided = all.data.filter((approval) => approval.state !== "pending");
+  const requesterId = useId();
+  const [{ teamId, requester }, setFilters] = useState({ teamId: "", requester: "" });
+  const teams = useTeams(undefined, true);
+  const query = useApprovals(teamId, requester);
+  const approvals = new Map<string, Approval>();
+  for (const page of query.data?.pages ?? []) {
+    for (const approval of page.items) {
+      approvals.delete(approval.id);
+      approvals.set(approval.id, approval);
+    }
+  }
+  const pending = [...approvals.values()].filter((approval) => approval.state === "pending");
+  const decided = [...approvals.values()].filter((approval) => approval.state !== "pending");
   return (
     <div className="grid gap-6" data-approvals>
-      <section aria-label={t`Waiting for a decision`} className="grid gap-3">
-        <h2 className="text-lg font-semibold">
-          <Trans>Waiting for a decision</Trans>
-        </h2>
-        {pending.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground" data-approvals-none>
-            <Trans>Nothing waits for a decision.</Trans>
-          </p>
-        ) : (
-          <ul className="grid gap-3">
-            {pending.data.map((approval) => (
-              <li key={approval.id}>
-                <InboxItem request={{ type: "approval", approval }} />
-              </li>
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          setFilters({
+            teamId: String(values.get("team") ?? ""),
+            requester: String(values.get("requester") ?? "").trim(),
+          });
+        }}
+      >
+        <label className="grid gap-1 text-sm">
+          <Trans>Requesting team</Trans>
+          <select
+            className="h-9 max-w-64 rounded-md border border-input bg-background px-3"
+            name="team"
+            disabled={teams.isPending || teams.isError}
+          >
+            <option value="">{t`All teams`}</option>
+            {teams.data?.map((team) => (
+              <option key={team.id} value={team.id}>
+                {team.name} ({team.key})
+              </option>
             ))}
-          </ul>
-        )}
-      </section>
-      <section aria-label={t`Decided`} className="grid gap-3">
-        <h2 className="text-lg font-semibold">
-          <Trans>Decided</Trans>
-        </h2>
-        {decided.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            <Trans>Nothing has been decided yet.</Trans>
-          </p>
-        ) : (
-          <ul className="divide-y rounded-lg border">
-            {decided.map((approval) => (
-              <DecidedRow key={approval.id} approval={approval} />
-            ))}
-          </ul>
-        )}
-        {all.data.length >= shown && (
-          <p className="text-xs text-muted-foreground" data-approvals-capped>
-            <Trans>Only the newest {shown} approvals are listed.</Trans>
-          </p>
-        )}
-      </section>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm" htmlFor={requesterId}>
+          <Trans>Requester handle</Trans>
+          <Input id={requesterId} name="requester" placeholder={t`Any requester`} />
+        </label>
+        <Button type="submit" variant="outline">
+          <Trans>Apply filters</Trans>
+        </Button>
+      </form>
+      {teams.isError && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          <Trans>Could not load the teams.</Trans>
+        </p>
+      )}
+      {query.isError && (
+        <p role="alert" className="text-sm text-muted-foreground">
+          {query.isFetchNextPageError
+            ? t`Could not load more approvals.`
+            : t`Could not load the approvals.`}
+        </p>
+      )}
+      {query.isPending && <Skeleton className="h-24 w-full" />}
+      {query.data && (
+        <>
+          <section aria-label={t`Waiting for a decision`} className="grid gap-3">
+            <h2 className="text-lg font-semibold">
+              <Trans>Waiting for a decision</Trans>
+            </h2>
+            {pending.length === 0 ? (
+              <p className="text-sm text-muted-foreground" data-approvals-none>
+                <Trans>Nothing waits for a decision.</Trans>
+              </p>
+            ) : (
+              <ul className="grid gap-3">
+                {pending.map((approval) => (
+                  <li key={approval.id}>
+                    <InboxItem request={{ type: "approval", approval }} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          {(decided.length > 0 || !query.hasNextPage) && (
+            <section aria-label={t`Decided`} className="grid gap-3">
+              <h2 className="text-lg font-semibold">
+                <Trans>Decided</Trans>
+              </h2>
+              {decided.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  <Trans>Nothing has been decided yet.</Trans>
+                </p>
+              ) : (
+                <ul className="divide-y rounded-lg border">
+                  {decided.map((approval) => (
+                    <DecidedRow key={approval.id} approval={approval} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          {query.hasNextPage && (
+            <Button
+              className="justify-self-start"
+              variant="outline"
+              disabled={query.isFetching}
+              onClick={() => void query.fetchNextPage()}
+            >
+              <Trans>Load more</Trans>
+            </Button>
+          )}
+        </>
+      )}
     </div>
   );
 }

@@ -82,10 +82,12 @@ export function useProjects() {
   });
 }
 
-export function useTeams(projectId?: string) {
+export function useTeams(projectId?: string, includeArchived = false) {
   const company = useCompany();
   return useQuery({
-    queryKey: company.key("teams", projectId ?? null),
+    queryKey: includeArchived
+      ? company.key("teams", projectId ?? null, "include-archived")
+      : company.key("teams", projectId ?? null),
     enabled: Boolean(company.scope),
     retry: false,
     queryFn: ({ signal }) => {
@@ -93,7 +95,14 @@ export function useTeams(projectId?: string) {
       return allPages(async (cursor) =>
         result(
           await client.GET("/v1/teams", {
-            params: { header, query: { cursor, project_id: projectId } },
+            params: {
+              header,
+              query: {
+                cursor,
+                project_id: projectId,
+                include_archived: includeArchived || undefined,
+              },
+            },
             signal,
           }),
         ),

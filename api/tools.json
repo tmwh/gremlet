@@ -511,13 +511,37 @@
       "summary": "Read an approval"
     },
     {
-      "description": "Lists the approvals of one issue, or of every issue you can see, newest first, at most 200: each stored call with its exact arguments, who may decide, and what it returned once it ran.",
+      "description": "Lists the approvals of one issue, or of every issue you can see, pending first and newest within each group. Filter by state, requesting team, or requester handle, and follow next_cursor to see more.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Which approvals to list.",
         "properties": {
+          "cursor": {
+            "description": "The cursor returned with the previous page, using the same filters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "Page size, 1 to 200 (default 50).",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requester": {
+            "description": "Exact handle of the agent that requested the approval.",
             "type": [
               "string",
               "null"
@@ -565,6 +589,17 @@
               }
             ],
             "description": "Only approvals in this state, such as pending."
+          },
+          "team_id": {
+            "description": "Only approvals requested by this team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
@@ -12666,13 +12701,37 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Lists the approvals of one issue, or of every issue you can see, newest first, at most 200: each stored call with its exact arguments, who may decide, and what it returned once it ran.",
+      "description": "Lists the approvals of one issue, or of every issue you can see, pending first and newest within each group. Filter by state, requesting team, or requester handle, and follow next_cursor to see more.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "Which approvals to list.",
         "properties": {
+          "cursor": {
+            "description": "The cursor returned with the previous page, using the same filters.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "description": "One issue: an id or a key. Leave out for every issue you can see.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "Page size, 1 to 200 (default 50).",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "requester": {
+            "description": "Exact handle of the agent that requested the approval.",
             "type": [
               "string",
               "null"
@@ -12720,13 +12779,24 @@
               }
             ],
             "description": "Only approvals in this state, such as pending."
+          },
+          "team_id": {
+            "description": "Only approvals requested by this team.",
+            "examples": [
+              "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
       },
       "name": "approval_list",
       "outputSchema": {
-        "description": "Approvals, newest first.",
+        "description": "A page of approvals, pending first and newest within each group.\nThe listing is live: an approval can move between groups and reappear after a decision.",
         "properties": {
           "items": {
             "description": "The approvals.",
@@ -12965,6 +13035,13 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [

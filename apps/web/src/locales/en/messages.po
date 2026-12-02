@@ -618,7 +618,7 @@ msgid "{used} used"
 msgstr "{used} used"
 
 #. placeholder {0}: i18n.date(new Date(approval.decided_at), { dateStyle: "medium", timeStyle: "short" })
-#: src/company/approvals/approvals-page.tsx:67
+#: src/company/approvals/approvals-page.tsx:78
 msgid "{who} decided on {0}"
 msgstr "{who} decided on {0}"
 
@@ -791,7 +791,7 @@ msgstr "A managing team with teams under it, from a template: it hires the teams
 msgid "a member"
 msgstr "a member"
 
-#: src/company/approvals/approvals-page.tsx:48
+#: src/company/approvals/approvals-page.tsx:59
 #: src/company/projects/team-tree.tsx:168
 #: src/company/rules/organization-rules.tsx:41
 #: src/company/staffing/hire-card.tsx:224
@@ -1273,6 +1273,7 @@ msgstr "All statuses"
 msgid "all teams"
 msgstr "all teams"
 
+#: src/company/approvals/approvals-page.tsx:130
 #: src/issues/list-filters.tsx:75
 #: src/phone/more-page.tsx:75
 msgid "All teams"
@@ -1441,6 +1442,10 @@ msgstr "Answers"
 msgid "Any member"
 msgstr "Any member"
 
+#: src/company/approvals/approvals-page.tsx:140
+msgid "Any requester"
+msgstr "Any requester"
+
 #: src/company/workspace/project-workspace.tsx:419
 msgid "Any team"
 msgstr "Any team"
@@ -1449,7 +1454,7 @@ msgstr "Any team"
 msgid "Any worker"
 msgstr "Any worker"
 
-#: src/company/projects/project-page.tsx:60
+#: src/company/projects/project-page.tsx:69
 msgid "Any worker pool"
 msgstr "Any worker pool"
 
@@ -1492,6 +1497,7 @@ msgstr "Applies to"
 msgid "Applies to workspaces made from now on. Existing ones stay as they are until their issue closes."
 msgstr "Applies to workspaces made from now on. Existing ones stay as they are until their issue closes."
 
+#: src/company/approvals/approvals-page.tsx:143
 #: src/issues/list-filters.tsx:229
 msgid "Apply filters"
 msgstr "Apply filters"
@@ -1526,11 +1532,11 @@ msgstr "Approve or deny: {0}"
 msgid "Approved"
 msgstr "Approved"
 
-#: src/company/approvals/approvals-page.tsx:42
+#: src/company/approvals/approvals-page.tsx:53
 msgid "Approved, and the call ran."
 msgstr "Approved, and the call ran."
 
-#: src/company/approvals/approvals-page.tsx:43
+#: src/company/approvals/approvals-page.tsx:54
 msgid "Approved, but the call failed when it ran."
 msgstr "Approved, but the call failed when it ran."
 
@@ -1539,7 +1545,7 @@ msgstr "Approved, but the call failed when it ran."
 msgid "Approved: {0}"
 msgstr "Approved: {0}"
 
-#: src/company/approvals/approvals-page.tsx:39
+#: src/company/approvals/approvals-page.tsx:50
 msgid "Approved. The call is about to run."
 msgstr "Approved. The call is about to run."
 
@@ -1625,7 +1631,7 @@ msgid "Asked for changes"
 msgstr "Asked for changes"
 
 #. placeholder {0}: i18n.date(new Date(approval.created_at), { dateStyle: "medium", timeStyle: "short" })
-#: src/company/approvals/approvals-page.tsx:72
+#: src/company/approvals/approvals-page.tsx:83
 msgid "Asked on {0}"
 msgstr "Asked on {0}"
 
@@ -2369,7 +2375,7 @@ msgstr "Connect to an organization to view its projects."
 msgid "Connect to an organization to view its workers."
 msgstr "Connect to an organization to view its workers."
 
-#: src/company/projects/project-page.tsx:155
+#: src/company/projects/project-page.tsx:153
 msgid "Connect to an organization to view this project."
 msgstr "Connect to an organization to view this project."
 
@@ -2403,7 +2409,7 @@ msgstr "Connecting"
 msgid "Connecting to the same shell again…"
 msgstr "Connecting to the same shell again…"
 
-#: src/company/projects/project-page.tsx:95
+#: src/company/projects/project-page.tsx:99
 #: src/company/teams/teams-page.tsx:222
 msgid "Context"
 msgstr "Context"
@@ -2603,6 +2609,10 @@ msgstr "Could not load holds."
 msgid "Could not load issues."
 msgstr "Could not load issues."
 
+#: src/company/approvals/approvals-page.tsx:154
+msgid "Could not load more approvals."
+msgstr "Could not load more approvals."
+
 #: src/issue-list-page.tsx:303
 msgid "Could not load more issues."
 msgstr "Could not load more issues."
@@ -2631,7 +2641,7 @@ msgstr "Could not load some project or team names."
 msgid "Could not load teams."
 msgstr "Could not load teams."
 
-#: src/company/approvals/approvals-page.tsx:91
+#: src/company/approvals/approvals-page.tsx:155
 msgid "Could not load the approvals."
 msgstr "Could not load the approvals."
 
@@ -2687,6 +2697,10 @@ msgstr "Could not load the run guards."
 msgid "Could not load the settings for this override."
 msgstr "Could not load the settings for this override."
 
+#: src/company/approvals/approvals-page.tsx:148
+msgid "Could not load the teams."
+msgstr "Could not load the teams."
+
 #: src/company/templates/templates-page.tsx:54
 msgid "Could not load the templates."
 msgstr "Could not load the templates."
@@ -2704,7 +2718,7 @@ msgstr "Could not load this document."
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
-#: src/company/projects/project-page.tsx:147
+#: src/company/projects/project-page.tsx:145
 msgid "Could not load this project."
 msgstr "Could not load this project."
 
@@ -3084,8 +3098,8 @@ msgstr "Data and states"
 msgid "Day"
 msgstr "Day"
 
-#: src/company/approvals/approvals-page.tsx:116
-#: src/company/approvals/approvals-page.tsx:118
+#: src/company/approvals/approvals-page.tsx:180
+#: src/company/approvals/approvals-page.tsx:182
 msgid "Decided"
 msgstr "Decided"
 
@@ -3108,7 +3122,7 @@ msgid "Default branch"
 msgstr "Default branch"
 
 #: src/company/projects/add-project-dialog.tsx:195
-#: src/company/projects/project-page.tsx:57
+#: src/company/projects/project-page.tsx:66
 msgid "Default worker pool"
 msgstr "Default worker pool"
 
@@ -4358,7 +4372,7 @@ msgstr "Issue title"
 msgid "Issue views"
 msgstr "Issue views"
 
-#: src/company/projects/project-page.tsx:89
+#: src/company/projects/project-page.tsx:96
 #: src/design-reference.tsx:365
 #: src/issues/command-palette.tsx:155
 #: src/surfaces.ts:25
@@ -4697,6 +4711,7 @@ msgstr "Live"
 msgid "Load"
 msgstr "Load"
 
+#: src/company/approvals/approvals-page.tsx:204
 #: src/company/projects/project-issues.tsx:58
 #: src/issue-list-page.tsx:311
 msgid "Load more"
@@ -4748,7 +4763,7 @@ msgstr "Loading organization policy…"
 msgid "Loading override settings…"
 msgstr "Loading override settings…"
 
-#: src/company/projects/project-page.tsx:159
+#: src/company/projects/project-page.tsx:157
 #: src/company/workspace/team-policy.tsx:50
 msgid "Loading project…"
 msgstr "Loading project…"
@@ -5578,7 +5593,7 @@ msgstr "Nobody above it: it reports to a person"
 msgid "Nobody above it: it reports to you"
 msgstr "Nobody above it: it reports to you"
 
-#: src/company/approvals/approvals-page.tsx:41
+#: src/company/approvals/approvals-page.tsx:52
 msgid "Nobody answered in time. The call never ran."
 msgstr "Nobody answered in time. The call never ran."
 
@@ -5751,7 +5766,7 @@ msgstr "Nothing can run this team yet. The ask that says what is missing is in t
 msgid "Nothing could run this team."
 msgstr "Nothing could run this team."
 
-#: src/company/approvals/approvals-page.tsx:122
+#: src/company/approvals/approvals-page.tsx:186
 msgid "Nothing has been decided yet."
 msgstr "Nothing has been decided yet."
 
@@ -5799,7 +5814,7 @@ msgstr "Nothing runs until someone resumes it."
 msgid "Nothing unread."
 msgstr "Nothing unread."
 
-#: src/company/approvals/approvals-page.tsx:104
+#: src/company/approvals/approvals-page.tsx:167
 msgid "Nothing waits for a decision."
 msgstr "Nothing waits for a decision."
 
@@ -5998,10 +6013,6 @@ msgstr "Only owners and admins see the organization's keys."
 #: src/company/staffing/hiring-policy.tsx:75
 msgid "Only people hire"
 msgstr "Only people hire"
-
-#: src/company/approvals/approvals-page.tsx:133
-msgid "Only the newest {shown} approvals are listed."
-msgstr "Only the newest {shown} approvals are listed."
 
 #: src/workers/worker-page.tsx:69
 msgid "Only the owner’s runs are placed on this worker. Agents run as the owner’s operating system user and aren’t confined to their workspaces."
@@ -6475,7 +6486,7 @@ msgstr "Project rules"
 msgid "Project secrets"
 msgstr "Project secrets"
 
-#: src/company/projects/project-page.tsx:76
+#: src/company/projects/project-page.tsx:89
 msgid "Project sections"
 msgstr "Project sections"
 
@@ -6487,7 +6498,7 @@ msgstr "Project Workspace"
 msgid "Project:"
 msgstr "Project:"
 
-#: src/company/projects/project-page.tsx:40
+#: src/company/projects/project-page.tsx:49
 #: src/company/projects/projects-page.tsx:31
 #: src/issues/command-palette.tsx:171
 #: src/phone/more-page.tsx:55
@@ -6740,7 +6751,7 @@ msgstr "Refused"
 msgid "Registered. Start the worker with <0>gremlet worker run</0>."
 msgstr "Registered. Start the worker with <0>gremlet worker run</0>."
 
-#: src/company/approvals/approvals-page.tsx:40
+#: src/company/approvals/approvals-page.tsx:51
 msgid "Rejected. The call never ran."
 msgstr "Rejected. The call never ran."
 
@@ -6917,6 +6928,14 @@ msgstr "Request changes"
 #: src/design-reference.tsx:227
 msgid "Request review"
 msgstr "Request review"
+
+#: src/company/approvals/approvals-page.tsx:139
+msgid "Requester handle"
+msgstr "Requester handle"
+
+#: src/company/approvals/approvals-page.tsx:124
+msgid "Requesting team"
+msgstr "Requesting team"
 
 #: src/surfaces.ts:19
 msgid "Requests, approvals, and updates that need your attention."
@@ -7564,7 +7583,7 @@ msgstr "Set up Gremlet"
 msgid "Set values"
 msgstr "Set values"
 
-#: src/company/projects/project-page.tsx:107
+#: src/company/projects/project-page.tsx:105
 #: src/company/teams/teams-page.tsx:228
 #: src/phone/more-page.tsx:71
 #: src/surfaces.ts:81
@@ -8110,8 +8129,8 @@ msgstr "Team templates"
 msgid "Team:"
 msgstr "Team:"
 
-#: src/company/projects/project-page.tsx:83
-#: src/company/projects/project-page.tsx:115
+#: src/company/projects/project-page.tsx:93
+#: src/company/projects/project-page.tsx:113
 #: src/company/teams/teams-page.tsx:30
 #: src/design-reference.tsx:375
 #: src/issues/command-palette.tsx:187
@@ -9144,7 +9163,7 @@ msgstr "Trigger"
 #: src/company/orchestration/controls.tsx:120
 #: src/company/orchestration/controls.tsx:268
 #: src/company/projects/project-issues.tsx:28
-#: src/company/projects/project-page.tsx:150
+#: src/company/projects/project-page.tsx:148
 #: src/company/projects/projects-page.tsx:79
 #: src/company/projects/projects-page.tsx:97
 #: src/company/projects/team-tree.tsx:63
@@ -9486,8 +9505,8 @@ msgstr "Wait for a worker with the repository: {wait}"
 msgid "Waiting"
 msgstr "Waiting"
 
-#: src/company/approvals/approvals-page.tsx:98
-#: src/company/approvals/approvals-page.tsx:100
+#: src/company/approvals/approvals-page.tsx:161
+#: src/company/approvals/approvals-page.tsx:163
 msgid "Waiting for a decision"
 msgstr "Waiting for a decision"
 
@@ -9704,7 +9723,7 @@ msgstr "Where it runs"
 msgid "Who answers a hire request"
 msgstr "Who answers a hire request"
 
-#: src/company/projects/project-page.tsx:118
+#: src/company/projects/project-page.tsx:116
 msgid "Who answers to whom. Work comes down the lines as issues, and what blocks a team goes back up."
 msgstr "Who answers to whom. Work comes down the lines as issues, and what blocks a team goes back up."
 
@@ -9854,7 +9873,7 @@ msgstr "Workers report the size of their repository copies. This doesn’t inclu
 msgid "Working"
 msgstr "Working"
 
-#: src/company/projects/project-page.tsx:101
+#: src/company/projects/project-page.tsx:102
 #: src/design-reference.tsx:355
 #: src/phone/more-page.tsx:54
 #: src/surface-page.tsx:45
@@ -9952,7 +9971,7 @@ msgstr "Written by another team"
 msgid "you"
 msgstr "you"
 
-#: src/company/approvals/approvals-page.tsx:47
+#: src/company/approvals/approvals-page.tsx:58
 #: src/company/rules/organization-rules.tsx:40
 #: src/company/teams/team-context.tsx:452
 #: src/drive/drive-people.tsx:18

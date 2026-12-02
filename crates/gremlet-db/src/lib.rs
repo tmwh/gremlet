@@ -70,7 +70,8 @@ pub use github::{
     InstanceSecretRow, NewGitCredentialGrant, NewGitHubApp, NewGitHubInstallation, SetupStateRow,
 };
 pub use guardrail::{
-    ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk, NewGatePolicy,
+    ApprovalFilter, ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk,
+    NewGatePolicy,
 };
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use intake::{AssignmentRow, IntakeRow, NewAssignment, RoutingRuleRow};

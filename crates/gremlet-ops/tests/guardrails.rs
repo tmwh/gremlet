@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
+use gremlet_core::id::{ApprovalId, IssueId, MemberId, RunId, TeamId, UserId};
 use gremlet_core::model::{Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
@@ -214,6 +214,138 @@ impl World {
 fn refused(result: gremlet_core::Result<Value>) -> (ErrorCode, String) {
     let error = result.expect_err("the call is refused");
     (error.code, error.message)
+}
+
+#[tokio::test]
+async fn approval_list_pages_visible_requests_pending_first_and_filters_before_the_limit() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let member = w.member("viewer", Role::Member).await;
+    let private_project = w
+        .ok(
+            "project.create",
+            json!({ "name": "Private", "key": "PRV", "visibility": "private" }),
+        )
+        .await;
+    let public = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Public", "project_id": w.project }),
+        )
+        .await;
+    let private = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Private", "project_id": id(&private_project) }),
+        )
+        .await;
+    let management = w.management.parse::<TeamId>().unwrap().uuid();
+    let development = w.development.parse::<TeamId>().unwrap().uuid();
+    let public_issue = id(&public).parse::<IssueId>().unwrap().uuid();
+    let private_issue = id(&private).parse::<IssueId>().unwrap().uuid();
+    let pool = w.test.database().pool();
+
+    let mut approvals: Vec<_> = (0..206).map(|_| ApprovalId::new()).collect();
+    approvals.sort_unstable_by_key(|id| id.uuid());
+    let ids: Vec<_> = approvals.iter().map(|id| id.uuid()).collect();
+    sqlx::query(
+        "INSERT INTO approval (id, org_id, issue_id, requested_by_team_id, requested_by_agent,
+             operation, arguments, arguments_hash, definition_hash, summary, state, expires_at,
+             created_at)
+         SELECT id, $1, CASE WHEN n = 206 THEN $3 ELSE $2 END,
+             CASE WHEN n IN (203, 204) THEN $5 ELSE $4 END,
+             CASE WHEN n BETWEEN 204 AND 205 THEN 'builder' ELSE 'lead' END,
+             'issue.update', '{}', lpad(n::text, 64, '0'), repeat('a', 64), n::text,
+             CASE WHEN n > 202 THEN 'pending' ELSE 'expired' END, now() + interval '1 day',
+             CASE WHEN n BETWEEN 203 AND 205 THEN now() - interval '1 day' ELSE now() END
+         FROM unnest($6::uuid[]) WITH ORDINALITY AS seed(id, n)",
+    )
+    .bind(w.org.id.uuid())
+    .bind(public_issue)
+    .bind(private_issue)
+    .bind(management)
+    .bind(development)
+    .bind(&ids)
+    .execute(pool)
+    .await
+    .unwrap();
+
+    let owner = w.ok("approval.list", json!({ "limit": 1 })).await;
+    assert_eq!(owner["items"][0]["id"], approvals[205].to_string());
+    let first = w
+        .call(&member, "approval.list", json!({ "limit": 2 }))
+        .await
+        .unwrap();
+    assert_eq!(first["items"][0]["id"], approvals[204].to_string());
+    assert_eq!(first["items"][1]["id"], approvals[203].to_string());
+
+    let mut seen = vec![id(&first["items"][0]), id(&first["items"][1])];
+    let mut page = first.clone();
+    while let Some(cursor) = page["next_cursor"].as_str() {
+        page = w
+            .call(
+                &member,
+                "approval.list",
+                json!({ "limit": 50, "cursor": cursor }),
+            )
+            .await
+            .unwrap();
+        seen.extend(page["items"].as_array().unwrap().iter().map(id));
+        assert!(seen.len() <= 205, "the cursor must advance");
+    }
+    assert_eq!(
+        seen,
+        approvals[..205]
+            .iter()
+            .rev()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+    );
+
+    let filtered = w
+        .call(
+            &member,
+            "approval.list",
+            json!({ "limit": 1, "state": "pending", "team_id": w.development,
+                "requester": "builder", "issue": public["id"] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(filtered["items"][0]["id"], approvals[203].to_string());
+    assert_eq!(filtered.get("next_cursor"), Some(&Value::Null));
+    let expired = w.ok("approval.list", json!({ "state": "expired" })).await;
+    assert_eq!(expired["items"].as_array().unwrap().len(), 50);
+    assert_eq!(expired["items"][0]["id"], approvals[201].to_string());
+    let hidden = w
+        .call(&member, "approval.list", json!({ "issue": private["id"] }))
+        .await;
+    assert_eq!(refused(hidden).0, ErrorCode::NotFound);
+
+    sqlx::query("UPDATE approval SET state = 'expired' WHERE id = $1")
+        .bind(ids[203])
+        .execute(pool)
+        .await
+        .unwrap();
+    let continued = w
+        .call(
+            &member,
+            "approval.list",
+            json!({ "limit": 2, "cursor": first["next_cursor"] }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(continued["items"][0]["id"], approvals[202].to_string());
+    assert_eq!(continued["items"][1]["id"], approvals[201].to_string());
+
+    for input in [
+        json!({ "limit": 0 }),
+        json!({ "limit": 201 }),
+        json!({ "cursor": "YWJj" }),
+    ] {
+        let result = w.call(&member, "approval.list", input).await;
+        assert_eq!(refused(result).0, ErrorCode::InvalidInput);
+    }
 }
 
 /// US-17.1, platform side: each kind of ask ends the run needing a person and moves the issue
