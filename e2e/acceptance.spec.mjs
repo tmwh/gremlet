@@ -3981,9 +3981,7 @@ acceptance(
       assignee_team_id: team.id,
     });
     const history = () =>
-      api(
-        "/v1/drive/file/history?scope=project&scope_id=" + project.id + "&path=reports/plan.md",
-      );
+      api("/v1/drive/file/history?scope=project&scope_id=" + project.id + "&path=reports/plan.md");
     await expect
       .poll(async () => (await api("/v1/runs?issue=" + issue.id)).items[0]?.state, {
         timeout: 120_000,
