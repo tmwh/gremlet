@@ -2300,9 +2300,16 @@ async fn run(
                 if let AdapterOutput::Event(event) = &output
                     && let EventKind::Usage(usage) = &event.kind
                 {
-                    let requested = team.lead.as_ref().map(|lead| lead.model.as_str()).unwrap_or("");
-                    if let Some(reported) = &usage.model
+                    let requested = team
+                        .lead
+                        .as_ref()
+                        .map(|lead| lead.model.as_str())
+                        .unwrap_or("");
+                    // A subagent reports the model its roster entry names, which is its own to
+                    // choose; only the lead is held to the model the team set.
+                    if event.agent.is_lead()
                         && !requested.is_empty()
+                        && let Some(reported) = &usage.model
                         && reported != requested
                     {
                         let notice = format!(
