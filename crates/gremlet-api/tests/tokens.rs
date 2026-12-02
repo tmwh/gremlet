@@ -121,7 +121,7 @@ impl Client {
             response
                 .headers()
                 .get(header::CACHE_CONTROL)
-                .map(|v| v.to_str().unwrap()),
+                .map(|v| v.to_str().expect("a header")),
             Some("no-store")
         );
         let bytes = response
@@ -149,8 +149,14 @@ impl Client {
             .await;
         assert_eq!(status, StatusCode::OK, "{started}");
         (
-            started["device_code"].as_str().unwrap().to_owned(),
-            started["user_code"].as_str().unwrap().to_owned(),
+            started["device_code"]
+                .as_str()
+                .expect("a device code")
+                .to_owned(),
+            started["user_code"]
+                .as_str()
+                .expect("a user code")
+                .to_owned(),
         )
     }
 
@@ -1068,7 +1074,7 @@ async fn poll_later(test: &TestPlatform) {
     sqlx::query("UPDATE device_request SET last_polled_at = now() - interval '1 hour'")
         .execute(test.database().pool())
         .await
-        .unwrap();
+        .expect("the poll time moves back");
 }
 
 #[tokio::test]
