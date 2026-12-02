@@ -2,7 +2,10 @@
 
 The workflow runs only on scheduled events on `tmwh/gremlet`'s `master`. A run
 with no ready cases or missing provider keys is a skip, not an acceptance pass.
-All five real cases are pending at the time this runner is introduced.
+`US-15.8` runs a contract suite; `US-10.3`, `US-14.5`, `US-15.7` and `US-20.7`
+each drive a real platform, so the nightly job gives them a Postgres service,
+builds the server and the worker, and raises the per-entrypoint timeout with
+`GREMLET_REAL_CASE_TIMEOUT_MS`.
 
 ## Promoting a case
 
@@ -44,7 +47,19 @@ binary, model, and API-key fixture; don't use the README's local signed-in
 account example.
 
 Exit zero only after the assertions pass for that harness; use nonzero for
-errors and timeouts. The runner caps each entrypoint at two minutes and drops
+errors and timeouts.
+
+The cases that drive a platform do it through `e2e/real-run.mjs`. Each runs
+`node e2e/real-run.mjs prove <scenario>`, which creates one instance under the
+case's private `TMPDIR`, pairs a worker there, runs the scenario's issue, and
+prints one `RESULT` line of facts; the case holds the judgment in an exported
+pure function next to it, with its own `node --test` file. The credential is the
+key the runner passes, set as the organization's key for the harness; the
+runner's own login path applies only when it runs by hand. A harness that does
+not compact at the pinned model and effort, which is what the compaction spike
+recorded for Codex, is reported by `US-20.7` as a recorded absence: that
+entrypoint exits zero and prints `Recorded absence ...`, while the nightly log
+shows only `Passed`. The runner caps each entrypoint at two minutes and drops
 its stdout and stderr. Do not publish traces, screenshots, harness output,
 or transcripts as artifacts. The job reports only case IDs, harness names,
 and pass/fail or skip status.

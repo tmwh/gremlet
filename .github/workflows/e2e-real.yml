@@ -15,7 +15,24 @@ jobs:
   real:
     if: github.event_name == 'schedule' && github.repository == 'tmwh/gremlet' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gremlet
+          POSTGRES_PASSWORD: gremlet
+          POSTGRES_DB: gremlet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gremlet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
+      GREMLET_REAL_CASE_TIMEOUT_MS: "900000"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -43,6 +60,12 @@ jobs:
           else
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
+      - uses: Swatinem/rust-cache@v2
+        if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
+      - name: Build the platform and the worker
+        if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
+        shell: bash
+        run: cargo build --locked -p gremlet-server -p gremlet-cli
       - name: Build the adapter contract targets
         if: steps.plan.outputs.ready == 'true' && steps.keys.outputs.available == 'true'
         shell: bash

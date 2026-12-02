@@ -98,7 +98,7 @@ async function main(args) {
             [key]: process.env[key],
           },
           stdio: "ignore",
-          timeout: 120_000,
+          timeout: Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 120_000),
           killSignal: "SIGKILL",
         });
         const passed = result.status === 0 && !result.error;
