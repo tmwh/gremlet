@@ -350,6 +350,46 @@ export const test = base.extend({
           );
           return checkpoint ? JSON.parse(checkpoint) : null;
         },
+        // Stores a copy of the issue's latest workspace checkpoint as a leftover, as a worker
+        // that came back after a forced end would, and returns its id.
+        async leftover(issueId) {
+          assert.match(issueId, /^iss_[0-9a-f]{32}$/);
+          const id = await database.sql(`
+            WITH stored AS (
+              INSERT INTO workspace_checkpoint
+                (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
+                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)
+              SELECT gen_random_uuid(), c.org_id, c.workspace_id,
+                (SELECT max(seq) + 1 FROM workspace_checkpoint WHERE workspace_id = w.id),
+                'leftover', c.worker_id, c.run_id, c.attempt, c.base_ref, c.tree_id,
+                c.bundle_hash, c.chunks, c.size, c.skipped, c.base_id, c.git_operation
+              FROM workspace AS w JOIN workspace_checkpoint AS c ON c.id = w.last_checkpoint_id
+              WHERE w.issue_id = '${issueId.slice(4)}'
+              RETURNING id
+            )
+            SELECT 'ckp_' || replace(id::text, '-', '') FROM stored;
+          `);
+          assert.match(id, /^ckp_[0-9a-f]{32}$/, "The issue's workspace must have a checkpoint");
+          return id;
+        },
+        // The checkpoints of an issue's workspace in order, with the workspace's latest.
+        async checkpoints(issueId) {
+          assert.match(issueId, /^iss_[0-9a-f]{32}$/);
+          const id = (column) => `'ckp_' || replace(${column}::text, '-', '')`;
+          const run = (column) => `'run_' || replace(${column}::text, '-', '')`;
+          return JSON.parse(
+            await database.sql(`
+              SELECT json_build_object(
+                'latest', (SELECT ${id("last_checkpoint_id")} FROM workspace
+                           WHERE issue_id = '${issueId.slice(4)}'),
+                'items', coalesce(json_agg(json_build_object(
+                  'id', ${id("c.id")}, 'kind', c.kind, 'run_id', ${run("c.run_id")},
+                  'base_id', ${id("c.base_id")}) ORDER BY c.seq), '[]'))
+              FROM workspace AS w JOIN workspace_checkpoint AS c ON c.workspace_id = w.id
+              WHERE w.issue_id = '${issueId.slice(4)}'
+            `),
+          );
+        },
         worker(name, program = bin("gremlet")) {
           const state = resolve(scratch, name);
           const args = ["worker", "--state-dir", state];
