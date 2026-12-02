@@ -14,10 +14,9 @@ import {
   denyDevice,
   lookupDevice,
 } from "./device-api";
-import { OrganizationChoice, ScopeChoice } from "./grant-parts";
+import { initialScopes, OrganizationChoice, ScopeChoice } from "./grant-parts";
 
 const phoneButton = "max-[760px]:min-h-11";
-const preTicked = ["read", "issues"];
 
 type View =
   | { kind: "code" }
@@ -34,12 +33,6 @@ type View =
       notice?: string;
     }
   | { kind: "decided"; decision: "approved" | "denied"; organizationName: string };
-
-/** Only reading and issue work start ticked: the code may come from someone else's terminal, so anything more takes a tick. */
-const startTicked = (request: DeviceRequest) =>
-  request.scopes
-    .filter((scope) => scope.requested && scope.allowed_by_role && preTicked.includes(scope.name))
-    .map((scope) => scope.name);
 
 /** /device: the CLI's code, then who asked and what it may do, then the answer. */
 export function DevicePage({ code: linked }: { code?: string }) {
@@ -109,7 +102,7 @@ export function DeviceAnswer({
     try {
       const request = await lookupDevice(origin, organizationId, code);
       if (mine !== turn.current) return;
-      setView({ kind: "review", code, request, ticked: startTicked(request), notice });
+      setView({ kind: "review", code, request, ticked: initialScopes(request.scopes), notice });
     } catch (error) {
       if (mine !== turn.current) return;
       const status = error instanceof DeviceError ? error.status : 0;

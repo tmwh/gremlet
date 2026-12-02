@@ -46,6 +46,13 @@ const lookup = (
       elevated: true,
     },
     {
+      name: "usage.read",
+      description: "Usage.",
+      requested: true,
+      allowed_by_role: true,
+      elevated: false,
+    },
+    {
       name: "staffing",
       description: "Hires.",
       requested: false,
@@ -109,6 +116,10 @@ test("the return host leads, a self-registered app is not verified, and only tic
   expect((document.querySelector('[data-scope="workers"]') as HTMLInputElement).checked).toBe(
     false,
   );
+  expect((document.querySelector('[data-scope="read"]') as HTMLInputElement).checked).toBe(true);
+  expect((document.querySelector('[data-scope="usage.read"]') as HTMLInputElement).checked).toBe(
+    false,
+  );
   expect(document.querySelector('[data-scope="staffing"]')).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Allow" }));
   await waitFor(() =>
@@ -118,11 +129,20 @@ test("the return host leads, a self-registered app is not verified, and only tic
   expect(approve?.body).toEqual({ id: "oar_1", organization_id: "org_one", scopes: ["read"] });
 });
 
+test("an answer that sends the member anywhere but the address shown is not followed", async () => {
+  const { go } = mount((path) =>
+    path === "/v1/oauth-requests/oar_1"
+      ? json(lookup(organizations[0] as never))
+      : json({ redirect_to: "https://elsewhere.example.org/callback?code=x", scopes: ["read"] }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+  expect(await screen.findByText(/This request is no longer valid/)).toBeTruthy();
+  expect(go).not.toHaveBeenCalled();
+});
+
 test("a published app that returns to another host says so", async () => {
   mount(() => json(lookup(organizations[0] as never, "metadata_document")));
-  expect(
-    await screen.findByText(/Verified: the app is published at quill\.example\.com/),
-  ).toBeTruthy();
+  expect(await screen.findByText(/Published at quill\.example\.com/)).toBeTruthy();
   expect(
     screen.getByText(/It sends you to another host than the one it is published at/),
   ).toBeTruthy();

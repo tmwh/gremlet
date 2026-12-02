@@ -2,7 +2,7 @@ import { Button } from "@gremlet/ui/components/button";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { AuthPage, AuthStatus } from "../auth-page";
-import { OrganizationChoice, ScopeChoice } from "../device/grant-parts";
+import { initialScopes, OrganizationChoice, ScopeChoice } from "../device/grant-parts";
 import { getInstanceUrl } from "../instance-config";
 import { navigateAway } from "../safe-link";
 import { SignInForm } from "../sign-in-form";
@@ -38,12 +38,6 @@ const hostOf = (address: string) => {
     return "";
   }
 };
-
-/** Role-held scopes start ticked, except the elevated ones: those take the member's own tick. */
-const startTicked = (request: ConsentRequest) =>
-  request.scopes
-    .filter((scope) => scope.requested && scope.allowed_by_role && !scope.elevated)
-    .map((scope) => scope.name);
 
 /** The host the answer goes to: the largest line of the page, as the platform gives it. */
 function ReturnHost({ host }: { host: string }) {
@@ -191,7 +185,7 @@ export function ConsentAnswer({
     try {
       const request = await lookupConsent(origin, organizationId, id);
       if (mine !== turn.current) return;
-      setView({ kind: "review", request, ticked: startTicked(request), notice });
+      setView({ kind: "review", request, ticked: initialScopes(request.scopes), notice });
     } catch (error) {
       if (mine !== turn.current) return;
       if (keep?.kind === "review") {
@@ -238,6 +232,10 @@ export function ConsentAnswer({
               .map((scope) => scope.name),
           )
         : await denyConsent(origin, request);
+      if (!decided.redirect_to.startsWith(request.redirect_uri)) {
+        setView({ kind: "invalid" });
+        return;
+      }
       turn.current++;
       setView({
         kind: "sending",
@@ -357,7 +355,7 @@ export function ConsentAnswer({
             </p>
             {client.kind === "metadata_document" && client.host && (
               <p className="text-muted-foreground">
-                <Trans>Verified: the app is published at {client.host}.</Trans>
+                <Trans>Published at {client.host}.</Trans>
                 {client.host !== host && (
                   <>
                     {" "}

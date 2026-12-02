@@ -6,6 +6,14 @@ type Scope = components["schemas"]["SignInScope"];
 
 export type Membership = { id: string; name: string; role: string };
 
+const startTicked = ["read", "issues"];
+
+/** What starts ticked on a sign-in page: only reading and issue work, and only when asked for and held. Anything more takes the member's own tick, because the request may come from someone else. */
+export const initialScopes = (scopes: Scope[]) =>
+  scopes
+    .filter((scope) => scope.requested && scope.allowed_by_role && startTicked.includes(scope.name))
+    .map((scope) => scope.name);
+
 const checkClass = "mt-0.5 size-5 shrink-0 accent-primary sm:size-4";
 
 /** The member's organizations, each with their role; choosing one reads the request again there. */
