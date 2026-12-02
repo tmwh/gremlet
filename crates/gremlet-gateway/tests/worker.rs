@@ -799,23 +799,40 @@ async fn doctor_passes_a_healthy_worker_and_names_a_fix_for_each_failure() {
     let dir = StateDir::new(home.path().join("worker"));
     let (_, registered) = pair_in_process(&platform, &dir).await;
 
+    // Only the running worker signs with its key, so with none running the
+    // doctor does not ask the platform whether it accepts the key.
     let healthy = doctor(&dir).await;
     for check in &healthy {
-        assert_eq!(check.outcome, Outcome::Pass, "{check:#?}");
+        let expected = if check.name == "authentication" {
+            Outcome::Skip
+        } else {
+            Outcome::Pass
+        };
+        assert_eq!(check.outcome, expected, "{check:#?}");
         assert_eq!(check.fix, None);
     }
     assert!(outcome(&healthy, "process").detail.contains("no process"));
+    assert!(
+        outcome(&healthy, "authentication")
+            .detail
+            .contains("no worker is running")
+    );
 
     let running = Running::start(&dir);
     online(&store, registered.worker_id, None).await;
     #[cfg(unix)]
     {
-        let process = eventually("doctor to see the running worker", || async {
-            let check = outcome(&doctor(&dir).await, "process");
-            check.detail.contains("running in process").then_some(check)
+        let checks = eventually("doctor to see the running worker connected", || async {
+            let checks = doctor(&dir).await;
+            (outcome(&checks, "authentication").outcome == Outcome::Pass).then_some(checks)
         })
         .await;
+        let process = outcome(&checks, "process");
         assert_eq!(process.outcome, Outcome::Pass);
+        assert!(
+            process.detail.contains("running in process"),
+            "{process:#?}"
+        );
     }
     drop(running);
 
@@ -839,13 +856,6 @@ async fn doctor_passes_a_healthy_worker_and_names_a_fix_for_each_failure() {
     let check = outcome(&doctor(&dir).await, "instance");
     assert_eq!(check.outcome, Outcome::Fail);
     assert!(check.fix.expect("fix").contains("forget"));
-    let addr = platform.kill();
-
-    let platform = Platform::start(store.clone(), addr, |_| {}).await;
-    assert!(platform.revoke(registered.worker_id));
-    let check = outcome(&doctor(&dir).await, "authentication");
-    assert_eq!(check.outcome, Outcome::Fail);
-    assert!(check.detail.contains("revoked"), "{check:#?}");
     platform.kill();
 
     let unreachable = doctor(&dir).await;
@@ -1162,17 +1172,17 @@ async fn the_worker_reconnects_when_the_platform_goes_silent() {
 
     let home = tempfile::tempdir().expect("tempdir");
     let dir = StateDir::new(home.path().join("worker"));
-    dir.save_key(KeyStore::File, &SigningKey::from_bytes(&[3; 32]))
-        .expect("key");
-    dir.save(&WorkerState {
+    let state = WorkerState {
         server_url: format!("http://{addr}"),
         worker_id: WorkerId::new().to_string(),
         organization_id: OrganizationId::new().to_string(),
         instance_id: INSTANCE.to_owned(),
         key_store: KeyStore::File,
         key_fingerprint: "unused".to_owned(),
-    })
-    .expect("state");
+    };
+    dir.save_key(&state, &SigningKey::from_bytes(&[3; 32]))
+        .expect("key");
+    dir.save(&state).expect("state");
     let mut running = Running::start(&dir);
     tokio::time::timeout(
         WAIT,

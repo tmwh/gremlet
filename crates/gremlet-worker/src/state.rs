@@ -1,6 +1,13 @@
 //! What a paired worker keeps on disk: its registration and its key (section
 //! 4.2). The private key never leaves the machine: it lives in the macOS
 //! keychain, or in a file only the worker's user can read.
+//!
+//! The key store also holds the platform address and instance id the key signs
+//! for, so a process that can rewrite `worker.json` but not the keychain item
+//! cannot point the worker's signature at a server of its own. A key stored
+//! before this was pinned is 32 bytes alone; the worker pins it from
+//! `worker.json` the next time it starts, by replacing the stored value in one
+//! write.
 
 use std::fs;
 use std::io::Write as _;
@@ -16,6 +23,17 @@ const LOCK_FILE: &str = "worker.lock";
 pub(crate) const KEY_FILE_NAME: &str = KEY_FILE;
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "dev.gremlet.worker";
+
+/// What the key store holds: the key, and the platform and instance it signs for.
+#[derive(Serialize, Deserialize)]
+struct Sealed {
+    version: u32,
+    key: String,
+    server_url: String,
+    instance_id: String,
+}
+
+const SEALED_VERSION: u32 = 2;
 
 /// Where the private key is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +98,16 @@ pub enum StateError {
     /// The keychain refused.
     #[error("keychain: {0}")]
     Keychain(String),
+    /// `worker.json` names another platform than the one the key is pinned to.
+    #[error(
+        "the registration names {registered}, but the worker's key signs only for {pinned}; it was changed outside the worker: restore it, or pair this machine again"
+    )]
+    Repointed {
+        /// What `worker.json` names.
+        registered: String,
+        /// What the key store pins.
+        pinned: String,
+    },
     /// This platform has no keychain.
     #[error("the keychain key store is only available on macOS")]
     NoKeychain,
@@ -148,28 +176,79 @@ impl StateDir {
             .map_err(self.io(STATE_FILE))
     }
 
-    /// Store the private key.
-    pub fn save_key(&self, store: KeyStore, key: &SigningKey) -> Result<(), StateError> {
-        match store {
+    /// Store the private key in `state`'s key store, pinned to `state`'s
+    /// platform and instance. Replaces what was stored in one write.
+    pub fn save_key(&self, state: &WorkerState, key: &SigningKey) -> Result<(), StateError> {
+        use base64::Engine as _;
+        let sealed = serde_json::to_vec(&Sealed {
+            version: SEALED_VERSION,
+            key: base64::engine::general_purpose::STANDARD.encode(key.as_bytes()),
+            server_url: state.server_url.clone(),
+            instance_id: state.instance_id.clone(),
+        })
+        .map_err(|_| StateError::Key(state.key_store))?;
+        match state.key_store {
             KeyStore::File => {
                 self.create_dir()?;
-                write_private(&self.path.join(KEY_FILE), key.as_bytes()).map_err(self.io(KEY_FILE))
+                let temporary = format!("{KEY_FILE}.tmp");
+                remove_if_present(&self.path.join(&temporary)).map_err(self.io(&temporary))?;
+                write_private(&self.path.join(&temporary), &sealed).map_err(self.io(&temporary))?;
+                fs::rename(self.path.join(&temporary), self.path.join(KEY_FILE))
+                    .map_err(self.io(KEY_FILE))
             }
-            KeyStore::Keychain => self.keychain_set(key),
+            KeyStore::Keychain => self.keychain_set(&sealed),
         }
     }
 
-    /// Read the private key.
+    /// Read the private key, whatever it is pinned to. Only for showing it:
+    /// a key that signs anything comes from [`signing_key`](Self::signing_key).
     pub fn load_key(&self, store: KeyStore) -> Result<SigningKey, StateError> {
+        self.stored(store).map(|(key, _)| key)
+    }
+
+    /// The private key, to sign for `state`'s platform and instance, and
+    /// whether it is still stored without them (the layout before they were
+    /// pinned; [`Worker::load`](crate::Worker::load) pins it). Refused when the
+    /// key is pinned to another platform or instance than `state` names.
+    pub fn signing_key(&self, state: &WorkerState) -> Result<(SigningKey, bool), StateError> {
+        let (key, pinned) = self.stored(state.key_store)?;
+        let Some((server_url, instance_id)) = pinned else {
+            return Ok((key, true));
+        };
+        if server_url != state.server_url || instance_id != state.instance_id {
+            return Err(StateError::Repointed {
+                registered: format!("{} (instance {})", state.server_url, state.instance_id),
+                pinned: format!("{server_url} (instance {instance_id})"),
+            });
+        }
+        Ok((key, false))
+    }
+
+    /// The key and, unless it is stored in the old layout, the platform and
+    /// instance it is pinned to.
+    fn stored(
+        &self,
+        store: KeyStore,
+    ) -> Result<(SigningKey, Option<(String, String)>), StateError> {
+        use base64::Engine as _;
         let bytes = match store {
             KeyStore::File => fs::read(self.path.join(KEY_FILE)).map_err(self.io(KEY_FILE))?,
             KeyStore::Keychain => self.keychain_get()?,
         };
-        let seed: [u8; 32] = bytes
-            .as_slice()
-            .try_into()
-            .map_err(|_| StateError::Key(store))?;
-        Ok(SigningKey::from_bytes(&seed))
+        if let Ok(seed) = <[u8; 32]>::try_from(bytes.as_slice()) {
+            return Ok((SigningKey::from_bytes(&seed), None));
+        }
+        let sealed: Sealed = serde_json::from_slice(&bytes).map_err(|_| StateError::Key(store))?;
+        let seed: [u8; 32] = base64::engine::general_purpose::STANDARD
+            .decode(&sealed.key)
+            .ok()
+            .and_then(|seed| seed.try_into().ok())
+            .filter(|_| sealed.version == SEALED_VERSION)
+            .ok_or(StateError::Key(store))?;
+        Ok((
+            SigningKey::from_bytes(&seed),
+            Some((sealed.server_url, sealed.instance_id)),
+        ))
     }
 
     /// Delete the key and the registration. True when there was a registration.
@@ -179,7 +258,9 @@ impl StateDir {
         };
         match state.key_store {
             KeyStore::File => {
-                remove_if_present(&self.path.join(KEY_FILE)).map_err(self.io(KEY_FILE))?
+                remove_if_present(&self.path.join(KEY_FILE)).map_err(self.io(KEY_FILE))?;
+                let temporary = format!("{KEY_FILE}.tmp");
+                remove_if_present(&self.path.join(&temporary)).map_err(self.io(&temporary))?;
             }
             KeyStore::Keychain => self.keychain_delete()?,
         }
@@ -228,12 +309,12 @@ impl StateDir {
     }
 
     #[cfg(target_os = "macos")]
-    fn keychain_set(&self, key: &SigningKey) -> Result<(), StateError> {
+    fn keychain_set(&self, sealed: &[u8]) -> Result<(), StateError> {
         self.create_dir()?;
         security_framework::passwords::set_generic_password(
             KEYCHAIN_SERVICE,
             &self.keychain_account(),
-            key.as_bytes(),
+            sealed,
         )
         .map_err(|error| StateError::Keychain(error.to_string()))
     }
@@ -260,7 +341,7 @@ impl StateDir {
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn keychain_set(&self, _key: &SigningKey) -> Result<(), StateError> {
+    fn keychain_set(&self, _sealed: &[u8]) -> Result<(), StateError> {
         Err(StateError::NoKeychain)
     }
 
@@ -331,7 +412,7 @@ mod tests {
         assert_eq!(state_dir.load().unwrap(), None);
 
         let key = SigningKey::from_bytes(&[7; 32]);
-        state_dir.save_key(KeyStore::File, &key).unwrap();
+        state_dir.save_key(&state(), &key).unwrap();
         state_dir.save(&state()).unwrap();
         assert_eq!(state_dir.load().unwrap(), Some(state()));
         assert_eq!(
@@ -353,5 +434,52 @@ mod tests {
         assert_eq!(state_dir.load().unwrap(), None);
         assert!(state_dir.load_key(KeyStore::File).is_err());
         assert!(!state_dir.forget().unwrap());
+    }
+
+    #[test]
+    fn the_key_signs_only_for_the_platform_it_is_pinned_to() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = StateDir::new(dir.path().join("worker"));
+        let key = SigningKey::from_bytes(&[7; 32]);
+        state_dir.save_key(&state(), &key).unwrap();
+        let (signing, legacy) = state_dir.signing_key(&state()).unwrap();
+        assert_eq!(signing.as_bytes(), key.as_bytes());
+        assert!(!legacy);
+        for repointed in [
+            WorkerState {
+                server_url: "http://elsewhere.test".to_owned(),
+                ..state()
+            },
+            WorkerState {
+                instance_id: "another".to_owned(),
+                ..state()
+            },
+        ] {
+            assert!(matches!(
+                state_dir.signing_key(&repointed),
+                Err(StateError::Repointed { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn a_key_stored_before_pinning_is_read_and_reported_as_unpinned() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = StateDir::new(dir.path().join("worker"));
+        state_dir.create_dir().unwrap();
+        write_private(&dir.path().join("worker").join(KEY_FILE), &[7; 32]).unwrap();
+        let (key, legacy) = state_dir.signing_key(&state()).unwrap();
+        assert_eq!(key.as_bytes(), &[7; 32]);
+        assert!(legacy);
+        // A start interrupted while pinning leaves the old key and a partial temporary file.
+        write_private(
+            &dir.path().join("worker").join("worker.key.tmp"),
+            b"{\"vers",
+        )
+        .unwrap();
+        assert!(state_dir.signing_key(&state()).unwrap().1);
+        state_dir.save_key(&state(), &key).unwrap();
+        assert!(!state_dir.signing_key(&state()).unwrap().1);
+        assert!(!dir.path().join("worker").join("worker.key.tmp").exists());
     }
 }

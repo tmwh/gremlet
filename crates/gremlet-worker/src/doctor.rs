@@ -7,9 +7,9 @@ use serde::Serialize;
 use gremlet_proto::{PROTOCOL_VERSION, negotiate};
 
 use crate::api::{Api, ApiError};
-use crate::connection::authenticate;
+use crate::connection::Status;
 use crate::container::{ContainerConfig, DockerError};
-use crate::control::{ControlClient, ControlError};
+use crate::control::{ControlClient, ControlError, Snapshot};
 use crate::state::{KeyStore, StateDir, WorkerState, fingerprint};
 
 /// Skew above which the clock check warns, and above which it fails.
@@ -225,9 +225,10 @@ async fn private_addresses(server_url: &str) -> Vec<std::net::SocketAddr> {
 }
 
 /// Check the state directory, the registration, the key, the lock, the server,
-/// the instance, the clock, protocol compatibility, and that the platform
-/// accepts the key. Changes nothing, except that the platform mints an access
-/// token it is never asked to use.
+/// the instance, the clock, protocol compatibility, and whether the platform
+/// accepts the key. Changes nothing and signs nothing: only the running worker
+/// signs with its key, so whether the platform accepts it comes from that
+/// worker over its control socket, and is skipped when no worker runs.
 pub async fn doctor(dir: &StateDir) -> Vec<Check> {
     let mut checks = Vec::new();
     let skip_from = |checks: &mut Vec<Check>, names: &[&'static str], because: &str| {
@@ -303,10 +304,10 @@ pub async fn doctor(dir: &StateDir) -> Vec<Check> {
         }
     };
 
-    let key = match dir.load_key(state.key_store) {
-        Ok(key) if fingerprint(&key.verifying_key().to_bytes()) == state.key_fingerprint => {
+    let key_usable = match dir.signing_key(&state) {
+        Ok((key, _)) if fingerprint(&key.verifying_key().to_bytes()) == state.key_fingerprint => {
             checks.push(key_permissions(dir, &state));
-            Some(key)
+            true
         }
         Ok(_) => {
             checks.push(Check::fail(
@@ -314,15 +315,16 @@ pub async fn doctor(dir: &StateDir) -> Vec<Check> {
                 "the private key does not match the registration's fingerprint",
                 REREGISTER,
             ));
-            None
+            false
         }
         Err(error) => {
             checks.push(Check::fail("key", error.to_string(), REREGISTER));
-            None
+            false
         }
     };
 
-    checks.push(process(dir).await);
+    let (check, running) = process(dir).await;
+    checks.push(check);
 
     let api = match Api::new(&state.server_url) {
         Ok(api) => api,
@@ -400,24 +402,27 @@ pub async fn doctor(dir: &StateDir) -> Vec<Check> {
     checks.push(clock(info.server_time, sent + round_trip / 2));
     checks.push(protocol(&info));
 
-    checks.push(match key {
-        None => Check::skip("authentication", "the key is unusable"),
-        Some(key) => match authenticate(&api, &state, &key).await {
-            Ok(_) => Check::pass("authentication", "the platform accepts this worker's key"),
-            Err(ApiError::Status { status: 403, .. }) => Check::fail(
+    checks.push(match running {
+        _ if !key_usable => Check::skip("authentication", "the key is unusable"),
+        None => Check::skip(
+            "authentication",
+            "no worker is running; only the running worker signs with its key, so `gremlet worker run` shows whether the platform accepts it",
+        ),
+        Some(snapshot) => match snapshot.status {
+            Status::Connected { .. } => Check::pass(
                 "authentication",
-                "the platform revoked this worker",
-                REREGISTER,
+                format!(
+                    "the worker in process {} is connected, so the platform accepts its key",
+                    snapshot.pid
+                ),
             ),
-            Err(ApiError::Status { status: 404, .. }) => Check::fail(
+            Status::Connecting | Status::Disconnected => Check::warn(
                 "authentication",
-                "the platform does not know this worker",
-                REREGISTER,
-            ),
-            Err(error) => Check::fail(
-                "authentication",
-                error.to_string(),
-                "run `gremlet worker doctor` again; if it keeps failing, check the platform's logs",
+                format!(
+                    "the worker in process {} is not connected to the platform",
+                    snapshot.pid
+                ),
+                "read the worker's log for why the platform refused it; if it was revoked, register this machine again",
             ),
         },
     });
@@ -493,22 +498,26 @@ fn key_permissions(dir: &StateDir, state: &WorkerState) -> Check {
     Check::pass("key", detail)
 }
 
-async fn process(dir: &StateDir) -> Check {
-    match ControlClient::connect(dir).await {
+/// Whether a process runs this worker, and what it reports about itself.
+async fn process(dir: &StateDir) -> (Check, Option<Snapshot>) {
+    let check = match ControlClient::connect(dir).await {
         Ok(mut client) => match client.status().await {
-            Ok(snapshot) => Check::pass(
-                "process",
-                format!(
-                    "running in process {}: {}, {}",
-                    snapshot.pid,
-                    match snapshot.status {
-                        crate::Status::Connected { .. } => "connected",
-                        crate::Status::Connecting => "connecting",
-                        crate::Status::Disconnected => "disconnected",
-                    },
-                    snapshot.availability.as_str()
-                ),
-            ),
+            Ok(snapshot) => {
+                let check = Check::pass(
+                    "process",
+                    format!(
+                        "running in process {}: {}, {}",
+                        snapshot.pid,
+                        match snapshot.status {
+                            Status::Connected { .. } => "connected",
+                            Status::Connecting => "connecting",
+                            Status::Disconnected => "disconnected",
+                        },
+                        snapshot.availability.as_str()
+                    ),
+                );
+                return (check, Some(snapshot));
+            }
             Err(error) => Check::warn(
                 "process",
                 format!("a worker process is running but its control socket failed: {error}"),
@@ -529,7 +538,8 @@ async fn process(dir: &StateDir) -> Check {
             ),
         },
         Err(error) => Check::warn("process", error.to_string(), "restart the worker"),
-    }
+    };
+    (check, None)
 }
 
 fn clock(server_time: Option<prost_types::Timestamp>, local: SystemTime) -> Check {

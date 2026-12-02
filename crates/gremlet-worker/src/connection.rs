@@ -31,6 +31,7 @@ use crate::api::{Api, ApiError};
 use crate::backoff::Backoff;
 use crate::control::{Snapshot, Source, WorkerControl};
 use crate::inventory;
+use crate::run::sync::ApiRemote;
 use crate::run::{Supervisor, is_run_frame};
 use crate::state::{StateDir, StateError, WorkerState};
 
@@ -146,10 +147,17 @@ impl Worker {
     /// Load the registration and key from `dir`, and take the state
     /// directory's lock: one process runs a worker identity at a time
     /// (section 12.5). The lock is released when the `Worker` is dropped.
+    /// Refused when the registration names another platform or instance than
+    /// the key is pinned to; a key stored before pinning is pinned to the
+    /// registration now.
     pub fn load(dir: StateDir, options: RunOptions) -> Result<Self, RunError> {
         let state = dir.load()?.ok_or(RunError::NotPaired)?;
         let lock = dir.lock()?.ok_or(RunError::AlreadyRunning)?;
-        let key = dir.load_key(state.key_store)?;
+        let (key, unpinned) = dir.signing_key(&state)?;
+        if unpinned {
+            dir.save_key(&state, &key)?;
+            tracing::info!(server_url = %state.server_url, "pinned the worker's key to its platform");
+        }
         let api = Api::new(&state.server_url)?;
         Ok(Self {
             dir,
@@ -203,6 +211,12 @@ impl Worker {
     /// The registration.
     pub fn state(&self) -> &WorkerState {
         &self.state
+    }
+
+    /// Session sync and checkpoints over the worker endpoints, signed with this worker's key
+    /// for the platform it is pinned to. Nothing outside the running worker signs.
+    pub fn session_remote(&self) -> ApiRemote {
+        ApiRemote::signed(self.api.clone(), self.state.clone(), self.key.clone())
     }
 
     /// Follow the connection's state.
@@ -734,17 +748,17 @@ mod tests {
             Worker::load(dir.clone(), RunOptions::default()),
             Err(RunError::NotPaired)
         ));
-        dir.save_key(KeyStore::File, &SigningKey::from_bytes(&[1; 32]))
-            .unwrap();
-        dir.save(&WorkerState {
+        let state = WorkerState {
             server_url: "http://127.0.0.1:9".to_owned(),
             worker_id: "w".to_owned(),
             organization_id: "o".to_owned(),
             instance_id: "i".to_owned(),
             key_store: KeyStore::File,
             key_fingerprint: "f".to_owned(),
-        })
-        .unwrap();
+        };
+        dir.save_key(&state, &SigningKey::from_bytes(&[1; 32]))
+            .unwrap();
+        dir.save(&state).unwrap();
 
         let first = Worker::load(dir.clone(), RunOptions::default()).unwrap();
         assert!(matches!(

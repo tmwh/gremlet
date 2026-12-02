@@ -70,7 +70,7 @@ pub async fn enroll(
         key_store,
         key_fingerprint: fingerprint(&public_key),
     };
-    dir.save_key(key_store, &key)?;
+    dir.save_key(&state, &key)?;
     dir.save(&state)?;
     Ok(state)
 }

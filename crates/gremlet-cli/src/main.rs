@@ -22,11 +22,11 @@ use gremlet_harness_claude_code::ClaudeCode;
 use gremlet_harness_codex::Codex;
 use gremlet_harness_omp::Omp;
 use gremlet_worker::{
-    Accounts, Api, ApiRemote, CodexSandbox, ContainerConfig, ContainerLimits, ControlClient,
-    ControlError, KeyStore, Outcome, PrivateAllowance, RunError, RunOptions, SessionRemote,
-    Snapshot, StateDir, Status, Supervisor, SupervisorConfig, WebFetchSettings, Worker, doctor,
-    doctor_runtime, enroll, git_credential_helper, mcp_shim, pair, probe_docker, register_checkout,
-    registered_checkouts, unregister_checkout,
+    Accounts, CodexSandbox, ContainerConfig, ContainerLimits, ControlClient, ControlError,
+    KeyStore, Outcome, PrivateAllowance, RunError, RunOptions, SessionRemote, Snapshot, StateDir,
+    Status, Supervisor, SupervisorConfig, WebFetchSettings, Worker, doctor, doctor_runtime, enroll,
+    git_credential_helper, mcp_shim, pair, probe_docker, register_checkout, registered_checkouts,
+    unregister_checkout,
 };
 
 #[derive(Parser)]
@@ -430,15 +430,6 @@ fn harnesses_on_path() -> Vec<(&'static str, Arc<dyn HarnessAdapter>)> {
     adapters
 }
 
-/// Session sync and checkpoints over the worker endpoints, authenticated with the worker's key.
-/// `None` before the worker is registered; `Worker::load` then reports why.
-fn session_remote(dir: &StateDir) -> Option<Arc<dyn SessionRemote>> {
-    let state = dir.load().ok()??;
-    let key = dir.load_key(state.key_store).ok()?;
-    let api = Api::new(&state.server_url).ok()?;
-    Some(Arc::new(ApiRemote::signed(api, state, key)))
-}
-
 fn fail(message: &str) -> ExitCode {
     eprintln!("error: {message}");
     ExitCode::FAILURE
@@ -532,30 +523,28 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                 reconnect_min: Duration::from_millis(reconnect_min_ms),
                 reconnect_max: Duration::from_millis(reconnect_max_ms),
             };
-            let stub = stub_harness.zip(stub_script);
-            let accounts = accounts(dir.path(), stub.clone());
-            let sessions = session_remote(&dir);
-            let web_fetch = WebFetchSettings {
-                allow_private: web_fetch_allow_private,
-                platform: dir
-                    .load()
-                    .ok()
-                    .flatten()
-                    .and_then(|state| state.server_url.parse().ok()),
-                ..WebFetchSettings::default()
-            };
-            let supervisor = match supervisor(dir.path(), stub, sessions, container, web_fetch) {
-                Ok(supervisor) => supervisor,
-                Err(error) => return fail(&error),
-            };
-            let accounts = accounts.with_workspaces(Arc::new(supervisor.clone()));
-            let worker = match Worker::load(dir, options) {
-                Ok(worker) => worker
-                    .with_supervisor(supervisor)
-                    .with_accounts(accounts)
-                    .with_max_attempts(max_attempts),
+            let worker = match Worker::load(dir.clone(), options) {
+                Ok(worker) => worker,
                 Err(error) => return fail(&error.to_string()),
             };
+            let stub = stub_harness.zip(stub_script);
+            let accounts = accounts(dir.path(), stub.clone());
+            let sessions: Arc<dyn SessionRemote> = Arc::new(worker.session_remote());
+            let web_fetch = WebFetchSettings {
+                allow_private: web_fetch_allow_private,
+                platform: worker.state().server_url.parse().ok(),
+                ..WebFetchSettings::default()
+            };
+            let supervisor =
+                match supervisor(dir.path(), stub, Some(sessions), container, web_fetch) {
+                    Ok(supervisor) => supervisor,
+                    Err(error) => return fail(&error),
+                };
+            let accounts = accounts.with_workspaces(Arc::new(supervisor.clone()));
+            let worker = worker
+                .with_supervisor(supervisor)
+                .with_accounts(accounts)
+                .with_max_attempts(max_attempts);
             let shutdown = CancellationToken::new();
             tokio::spawn(stop_on_signal(shutdown.clone()));
             match worker.run(shutdown).await {
