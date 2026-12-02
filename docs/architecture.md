@@ -24,7 +24,7 @@
 12. Clients
 13. Budgets, usage accounting, limits, and routing
 14. Git integration
-15. Security: a first threat model
+15. Security: the threat model as built
 16. Repository layout and technology choices
 17. The M0 plan
 18. PRD notes: conflicts, gaps, and readings
@@ -2517,9 +2517,9 @@ Comments from people outside the organization's GitHub installation are delivere
 
 Mentioning an agent on a pull request (GIT-5, P1) is an `issue_comment` event whose body names the App: it creates an issue for the configured default team or triggers the linked one.
 
-## 15. Security: a first threat model
+## 15. Security: the threat model as built
 
-This is the first version, to be replaced by the full threat model the PRD schedules before M1 ships (section 14 of the PRD). It names the assets, the trust boundaries, and for each threat class the mitigations the design above already relies on and the risk that remains.
+This is the threat model of the first release, reviewed as built on 2026-12-02 at the release master. It names the assets, the trust boundaries, and for each threat class the mitigations the code relies on today, the tests that prove them, and the risk that remains. The per-boundary detail behind it — every file and line, and every finding with its rank — is kept with the review rather than here; what it changed is in 15.4 and what it left open is in 15.5.
 
 ### 15.1 Assets and trust boundaries
 
@@ -2564,6 +2564,8 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 
 *Remaining risk.* The agent can still send anything it can read to anywhere the workspace's network can reach, with `curl`. What it can read: the workspace, the secrets injected into it, and on a host-directory workspace the member's whole home directory. Egress allow-lists per pool (P1) and container isolation reduce this; nothing eliminates it for an agent that needs the internet. The documentation must say plainly that secrets given to a project are readable by anything that can influence that project's agents.
 
+*As built.* Text that enters a team's context carries `provenance` — `own_team`, `member`, `other_team`, `github`, `outside` or `repository` — on issue descriptions, comments, attachments and pull-request comments, and a trigger built from a comment of another team or an outsider is preceded in the run's input by one line naming the source as information. The toolset still carries no bearer credential. A team's reach is its own: its principal holds the capability groups of its grants and its own sight (9.2, 10.2), and a change to another team's grants, repository access, responsible member, harness or worker target, or to any team's reporting line, is refused to it as a direct call and runs only when an owner or admin approves (9.5). Tested by `gremlet-ops/tests/toolset.rs::a_team_reads_and_writes_only_what_its_own_sight_and_organization_allow`, `::a_team_manages_by_its_own_grants_and_gives_nothing_it_does_not_hold`, `gremlet-ops/tests/guardrails.rs`, and `gremlet-gateway/tests/runs.rs::h6_a_run_handed_to_the_owner_does_not_read_the_owners_private_project`.
+
 **T2. Malicious repository.** A repository's build scripts, git hooks, dependency install steps, or harness configuration files (project-level settings, hooks, MCP server definitions, subagent definitions checked into the repository) execute code or reconfigure the harness when a workspace is created or a run starts.
 
 | Mitigation | Where |
@@ -2574,6 +2576,10 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 | The harness's account home is mounted only for the duration of an attempt. | 7.3 |
 
 *Remaining risk.* The account home is readable by the harness, and therefore by code the harness runs in the same container: a malicious repository can steal the worker's subscription token for that harness, and on a shared worker that login serves every member's teams there, a cost the owner accepted (D67). This is inherent in running a subscription-authenticated CLI next to untrusted code, on Gremlet or by hand. It is the strongest argument for the organization's API keys or provider-issued scoped tokens on shared workers, and why a personal worker's login serves only its owner's runs. On host-directory workspaces there is no boundary at all, which is why they are restricted to the member's own machine.
+
+*As built.* A session bundle is checked at upload, at restore and on import: each harness admits only its own files (one project directory for Claude Code, session-tied rollouts for Codex, hash-checked blobs for oh-my-pi), a symlinked target is refused, and a manifest that names anything else is refused whole (`gremlet-gateway/tests/sessions.rs::us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused`, the per-adapter import tests). The worker runs git with hooks disabled. On a host-directory workspace on macOS a reading team's run is wrapped in `sandbox-exec`, whose profile refuses writes outside its workspace (`gremlet-worker/src/sandbox.rs`); a lead on a personal worker is not confined, as D67 says.
+
+*As built, repository settings.* On native files — the default for an engineering team — Claude Code is launched with `--setting-sources project,local` (`gremlet-harness-claude-code/src/launch.rs`), so the repository's own settings file can declare hooks and environment variables that run or redirect outside Gremlet's permission prompt. It adds little against a lead that already runs the repository's build and tests, but it does bypass the gate a stricter permission policy would rely on; Codex and oh-my-pi admit only instruction text. This stays open in 15.5.
 
 **T3. Compromised worker.** An attacker controls a worker process or its machine.
 
@@ -2587,6 +2593,10 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 
 *Remaining risk.* A compromised worker has everything on it: the workspaces, the session files, the account homes of the logins signed in there, and the secrets of the runs it executes. It can also forge transcript events for its own runs. Putting sensitive projects on dedicated pools is the operator's control; the audit trail records which worker ran what. On a personal computer an unconfined run is a process of the worker's user: only the running worker signs with the key, and only for the platform the key is pinned to, but on Linux with the file key store such a run can read the key itself, and any run can stop or pause the worker through its control socket (4.2).
 
+*As built.* A worker's Ed25519 key is registered by pairing or enrollment, every frame is signed with a single-use nonce and checked against the attempt it names, and revocation fences its runs at once (`gremlet-gateway/tests/worker.rs::authentication_rejects_forged_replayed_and_misbound_signatures`, `gremlet-ops/tests/leases.rs`). A raw socket client that skips sequence numbers or sends a batch twice is covered by `gremlet-gateway/tests/runs.rs`. Blobs are fetched by hash through the gateway with a per-manifest grant, and a manifest can name only chunks that worker uploaded (`gremlet-gateway/tests/blobs.rs`).
+
+*As built, the sign-in that a run can borrow.* On macOS the worker's key cannot be read silently — it is a Keychain item trusted only by the `gremlet` binary, and reading it makes the system ask the member — but a process of the same user can still *use* it: it can write the worker's `worker.json`, run the trusted binary to sign against a host it chooses while relaying the real platform's challenge, and hold the resulting token for as long as it likes. On Linux with the file key store it can read the key bytes. This is accepted as part of T3 on a personal worker and open on a shared one; 15.5 records it.
+
 **T4. Credential theft.**
 
 | Credential | Where it lives | Protection |
@@ -2598,6 +2608,8 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 | Worker identity | Private key on the worker; public key on the platform | A database leak yields no worker credential. |
 | Subscription logins | The harness's own store inside an account home on a worker. Never on the platform. | 10.4. See T2 and T3 for who can reach it. |
 | Git access | Minted per attempt, one hour, repository-scoped | 14.2 |
+
+*As built.* Secrets are XChaCha20-Poly1305 under a per-organization key with the identity as associated data; a value is zeroized, prints redacted, and no operation returns one (`gremlet-ops/tests/secrets.rs::secret_values_never_leave_through_responses_errors_rows_or_logs`). A run's environment is the only path a value travels. Every outgoing event is scrubbed on the worker before it leaves: each exact occurrence of an injected secret value, and of every git credential brokered for the attempt, becomes `[secret NAME]`; a value shorter than 8 bytes is not scrubbed because it would rewrite ordinary text, and the operator guide says so. Text that could be the start of a secret is held back until the next piece settles it, so a value split across streamed pieces never goes out either (`gremlet-worker/src/run/mod.rs` unit tests; `gremlet-gateway/tests/runs.rs::us_17_2_a_secret_given_in_an_ask_reaches_the_resumed_run_and_never_comes_back`). A secret name that would shadow a security-relevant variable — `*_BASE_URL`, `GIT_CONFIG_*`, `LD_PRELOAD`, `NODE_OPTIONS`, a harness configuration directory — is refused when it is set (`::us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_plain_text`). A release rehearsal's transcripts are scanned privately before any evidence is exported, and only the finding count is recorded.
 
 **T5. Cross-tenant access.** A member or team of one organization reads or changes another's data.
 
@@ -2611,13 +2623,48 @@ The central assumption: **anything an agent reads may be hostile, and an agent t
 
 *Remaining risk.* Members of two organizations on one instance share the instance's administrators and its master key. Organizations that do not trust each other's operator should not share an instance; a hosted service will need per-tenant keys in a KMS, which the key hierarchy allows.
 
+*As built.* Every row carries `org_id`, row-level security applies to the application role, and the tenant is set per transaction from the authenticated principal (`gremlet-ops/tests/cross_tenant.rs`, generated from the registry so a new operation is covered when it is added). The change feed and the event stream are filtered by audience and membership; 15.5 records where that still falls short of sight.
+
 ### 15.3 Other threats, briefly
 
-- **Web application**: strict Content Security Policy (no inline script; the app is static assets), agent output rendered as Markdown through a sanitizer with raw HTML disabled, HTML artifacts previewed only in a sandboxed frame on a separate origin (P1, DRV-3), cookies as in 10.1.
+- **Web application**: strict Content Security Policy (no inline script; the app is static assets), agent output rendered as Markdown by a renderer that emits elements and no raw HTML, with links allowed only to `http` and `https` and attachments shown as blobs, HTML artifacts previewed only in a sandboxed frame on a separate origin (P1, DRV-3), cookies as in 10.1.
 - **Server-side request forgery**: webhook targets and remote MCP connection URLs (P1) are resolved and checked against private and link-local ranges unless an admin allows them.
 - **Supply chain**: pinned and signed harness versions per worker pool, `cargo-deny` and lockfiles in CI, signed releases, worker self-update only from the instance with a signature check.
 - **Denial of service by an agent**: per-workspace resource limits, per-run write limits, spool caps, and budgets.
 - **Audit integrity**: append-only table permissions and a hash chain (section 8.8).
+
+### 15.4 What the review changed
+
+The as-built review read four boundaries — client to platform, platform to worker, worker to harness, harness to tools and the repository — and the GitHub App with its webhook. It found the design's mitigations in place and drove these changes, all on master before the release:
+
+| What was found | What it looks like now |
+| - | - |
+| A stored SVG attachment could run script on the app's origin with the viewer's session, one click away, and the app had no content policy. | An attachment is shown from a blob under a page policy that allows no inline script and no object, every reply carries `nosniff` and `frame-ancestors 'none'`, and the exploit is rerun as a browser case (`gremlet-api/src/web.rs`, `e2e/attachment-safety.spec.mjs`). |
+| A session manifest written by one worker was copied into the next worker's harness account home, so a run could plant hooks in the real configuration directory. | Each harness admits a fixed set of paths, a symlinked target and a foreign path refuse the whole bundle, and the check runs at upload, at restore and on import. |
+| Nothing scrubbed secrets on the way out of the worker, so an agent that printed its environment put the organization's key into a stored, streamed transcript. | The worker scrubs every outgoing event as 15.2 T4 describes, with the 8-byte floor and the held-back tail, and the live stream is scrubbed piece by piece. |
+| A run reached with the role and the private sight of its issue's responsible member, so a plain member could hand an issue to the owner and have the team read a private project through the owner's reach. | A team's principal carries its own grants and its own sight (9.2, 10.2), and placement, secrets and rules are bounded the same way (D62). |
+| Secret names could shadow security-relevant variables. | Names such as `*_BASE_URL`, `GIT_CONFIG_*`, `LD_PRELOAD`, `NODE_OPTIONS` and a harness configuration directory are refused when the secret is set. |
+| The change feed carried issue keys of changes a caller could not read. | Issue keys in a change follow the caller's sight. |
+
+### 15.5 What remains open
+
+Each of these is a known, recorded residual; none is hidden by the mitigations above.
+
+**By decision.**
+- A team's run uses the responsible member's personal worker, secrets and rules. Every member of an organization is trusted with that as an M1 limitation (D62): the record is that a run may reach a member's own machine and their secrets, and an organization that does not trust its members' machines should not put sensitive projects on personal workers.
+- A personal worker's harness process can act as the worker (15.2 T3): it cannot read the key silently on macOS but it can use the trusted binary to sign. Accepted as part of a compromised worker on a machine whose user runs the worker.
+- The account home of a harness is readable by code the harness runs, so a malicious repository can take that login (15.2 T2).
+- An agent with network access can send what it reads anywhere `curl` reaches (15.2 T1).
+- Two organizations on one instance share its administrators and its master key (15.2 T5).
+
+**Hardening, in the order they matter.**
+- The change feed filters a change by its audience, not by the caller's sight: a change whose payload carries entity data is delivered to every member its audience names. Issue keys follow sight; the rest of a payload does not yet.
+- Every call of a run is attributed to a roster agent the worker names, and the platform does not verify which agent of the run made it, nor that the call is one the run's toolset manifest offered.
+- On native files, a repository's own harness settings are admitted (15.2 T2, as built): hooks and environment variables in that file run outside the permission prompt.
+- A background command's exit resolves every open `command` wait with the same reference, so a worker that holds an attempt can wake another issue's wait.
+- A worker's reported usage and limit windows are recorded as sent.
+- Pairing-code confirmation does not count failed guesses, and the per-address sign-in limit is per replica and trusts a forwarded header from a private peer.
+- Concurrent sign-in hashing is unbounded.
 
 ## 16. Repository layout and technology choices
 
