@@ -3432,6 +3432,20 @@ acceptance(
     await expect(team.getByRole("heading", { name: "Agents" })).toBeVisible();
     await expect(team.getByRole("button", { name: "Add subagent" })).toBeVisible();
     await expect(team.getByText(development.agents[0].name, { exact: true }).first()).toBeVisible();
+    // WEB-2: the roster is edited from the shell, not only read.
+    const roster = team.getByRole("tabpanel", { name: "Roster" });
+    await roster.getByRole("button", { name: "Add subagent" }).click();
+    await roster.getByLabel("Name", { exact: true }).fill("Quill");
+    await roster.getByLabel("Role", { exact: true }).fill("Reads the drafts");
+    await roster.getByRole("button", { name: "Save agent" }).click();
+    await expect(roster.getByText("Quill", { exact: true }).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    const agents = (await api(`/v1/teams/${development.id}`)).agents;
+    expect(agents.map((agent) => agent.name)).toContain("Quill");
+    expect(agents.find((agent) => agent.name === "Quill")?.role_description).toBe(
+      "Reads the drafts",
+    );
     await sections.getByRole("tab", { name: "Settings" }).click();
     await expect(team.getByRole("heading", { name: "Team settings" })).toBeVisible();
     await expect(team.getByLabel("Team name", { exact: true })).toHaveValue(development.name);
