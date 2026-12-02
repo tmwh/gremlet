@@ -461,7 +461,16 @@
   { "id": "US-25.1", "tag": "stub", "waitsFor": ["WP-29", "G2", "G3"] },
   { "id": "US-25.2", "tag": "stub", "waitsFor": ["G2"] },
   { "id": "US-25.3", "tag": "stub", "waitsFor": ["WP-29", "G5"] },
-  { "id": "US-25.4", "tag": "stub", "waitsFor": ["G4"] },
+  {
+    "id": "US-25.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guards us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_the_attempt",
+      "gremlet-gateway::sessions us_25_4_a_worker_that_returns_after_a_forced_end_keeps_its_leftover_apart",
+      "gremlet-ops::guards us_25_4_a_person_takes_or_discards_a_returning_worker_s_leftover"
+    ]
+  },
   {
     "id": "US-25.5",
     "tag": "stub",

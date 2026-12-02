@@ -1910,6 +1910,42 @@ async fn us_25_4_a_worker_that_returns_after_a_forced_end_keeps_its_leftover_apa
         Some(leftover),
         "the leftover is kept apart from the workspace's latest checkpoint"
     );
+
+    let session = w
+        .ok(
+            &w.alpha,
+            "issue.session",
+            json!({ "issue": issue.to_string() }),
+        )
+        .await;
+    let offered = &session["leftovers"][0];
+    assert_eq!(
+        offered["id"],
+        CheckpointId::from_uuid(leftover).to_string(),
+        "the issue offers the leftover: {session}"
+    );
+    assert_eq!(offered["worker_id"], a.id.to_string());
+    assert_eq!(offered["run_id"], first.0.to_string());
+    assert_eq!(offered["attempt"], first.1);
+    assert!(offered["created_at"].is_string());
+    let taken = w
+        .ok(
+            &w.alpha,
+            "issue.take_leftover",
+            json!({ "issue": issue.to_string(), "checkpoint": offered["id"] }),
+        )
+        .await;
+    assert_eq!(taken["restored_on"], a.id.to_string());
+    let (_, latest) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, a.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        latest.map(|id| id.to_string()).as_deref(),
+        taken["latest_checkpoint_id"].as_str(),
+        "the next run starts from what the worker still held"
+    );
     w.finish().await;
 }
 

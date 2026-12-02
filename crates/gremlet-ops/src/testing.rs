@@ -1453,6 +1453,55 @@ impl TestPlatform {
         git_operation: Option<&str>,
     ) -> gremlet_core::id::CheckpointId {
         let id = gremlet_core::id::CheckpointId::new();
+        self.store_checkpoint(org, issue, worker, id, "auto", None, git_operation)
+            .await
+    }
+
+    /// A leftover checkpoint of the workspace of `issue` that `worker` stored for `attempt`
+    /// of `run` after it was fenced, kept beside the workspace's checkpoints.
+    pub async fn leftover_fixture(
+        &self,
+        org: &TestOrganization,
+        issue: gremlet_core::id::IssueId,
+        worker: WorkerId,
+        attempt: (gremlet_core::id::RunId, i32),
+    ) -> gremlet_core::id::CheckpointId {
+        let id = gremlet_core::id::CheckpointId::new();
+        self.store_checkpoint(org, issue, worker, id, "leftover", Some(attempt), None)
+            .await
+    }
+
+    /// The leftovers the leftover operations' examples name, in the workspace of the terminal
+    /// fixtures' issue iss_..6d30 that wkr_..6d30 stored: ckp_..6d31 to take and ckp_..6d32 to
+    /// discard. Call after the terminal fixtures.
+    pub async fn leftover_fixtures(&self, org: &TestOrganization) {
+        let issue = "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("an issue id");
+        let worker = "wkr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            .parse()
+            .expect("a worker id");
+        for id in [
+            "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d31",
+            "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+        ] {
+            let id = id.parse().expect("a checkpoint id");
+            self.store_checkpoint(org, issue, worker, id, "leftover", None, None)
+                .await;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn store_checkpoint(
+        &self,
+        org: &TestOrganization,
+        issue: gremlet_core::id::IssueId,
+        worker: WorkerId,
+        id: gremlet_core::id::CheckpointId,
+        kind: &str,
+        attempt: Option<(gremlet_core::id::RunId, i32)>,
+        git_operation: Option<&str>,
+    ) -> gremlet_core::id::CheckpointId {
         let hash = gremlet_core::blob::BlobHash::digest(id.to_string().as_bytes());
         let mut tenant = self
             .platform
@@ -1469,10 +1518,10 @@ impl TestPlatform {
             .insert_checkpoint(&gremlet_db::NewCheckpoint {
                 id: id.uuid(),
                 workspace_id: workspace.id,
-                kind: "auto",
+                kind,
                 worker_id: worker.uuid(),
-                run_id: None,
-                attempt: None,
+                run_id: attempt.map(|(run, _)| run.uuid()),
+                attempt: attempt.map(|(_, number)| number),
                 base_ref: "",
                 tree_id: "tree",
                 bundle_hash: hash,

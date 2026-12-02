@@ -8211,6 +8211,13 @@
       "IssueSession": {
         "description": "The sessions and runs of an issue.",
         "properties": {
+          "leftovers": {
+            "description": "Leftover checkpoints a person has not taken or discarded yet, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/LeftoverCheckpoint"
+            },
+            "type": "array"
+          },
           "runs": {
             "description": "Oldest first.",
             "items": {
@@ -8228,7 +8235,8 @@
         },
         "required": [
           "sessions",
-          "runs"
+          "runs",
+          "leftovers"
         ],
         "type": "object"
       },
@@ -8418,6 +8426,113 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "LeftoverCheckpoint": {
+        "description": "What a worker still held when it came back after its attempt was fenced, or after the issue\nmoved away from it (US-25.4), kept as a checkpoint beside the workspace's own. No run starts\nfrom it until a person takes it.",
+        "properties": {
+          "attempt": {
+            "description": "The fenced attempt's number.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "description": "When the worker stored it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/CheckpointId",
+            "description": "The checkpoint's identifier."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run whose fenced attempt it holds; null for a copy left behind by a move."
+          },
+          "size": {
+            "description": "Its size in bytes.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "superseded": {
+            "description": "A later checkpoint of the workspace holds newer work, which taking this one sets aside.",
+            "type": "boolean"
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker that stored it."
+          }
+        },
+        "required": [
+          "id",
+          "size",
+          "created_at",
+          "superseded"
+        ],
+        "type": "object"
+      },
+      "LeftoverDecided": {
+        "description": "Where an issue's workspace stands after a person decided on a leftover checkpoint.",
+        "properties": {
+          "latest_checkpoint_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckpointId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The workspace's latest checkpoint, which the issue's next run starts from."
+          },
+          "restored_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkerId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker that holds the workspace and was told to restore that checkpoint."
+          }
+        },
+        "type": "object"
+      },
+      "LeftoverInput": {
+        "additionalProperties": false,
+        "description": "A leftover checkpoint of an issue.",
+        "properties": {
+          "checkpoint": {
+            "$ref": "#/components/schemas/CheckpointId",
+            "description": "The leftover checkpoint, from issue.session."
+          },
+          "issue": {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue",
+          "checkpoint"
         ],
         "type": "object"
       },
@@ -24603,6 +24718,162 @@
         "summary": "Submit a deliverable for review",
         "tags": [
           "deliverable"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/leftovers/{checkpoint}/discard": {
+      "post": {
+        "description": "Deletes a leftover checkpoint (see issue.session). The issue keeps its latest checkpoint; when the worker that stored the leftover still holds the workspace, it is told to restore that latest checkpoint, so its next run does not start from what it still held. Refused while the issue has a run under way. Whoever may see the issue may decide.",
+        "operationId": "issue_discard_leftover",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The leftover checkpoint, from issue.session.",
+            "in": "path",
+            "name": "checkpoint",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CheckpointId",
+              "description": "The leftover checkpoint, from issue.session."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "checkpoint": "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A leftover checkpoint of an issue.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeftoverDecided"
+                }
+              }
+            },
+            "description": "Discard a leftover checkpoint of an issue"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Discard a leftover checkpoint of an issue",
+        "tags": [
+          "issue"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/issues/{issue}/leftovers/{checkpoint}/take": {
+      "post": {
+        "description": "Makes a leftover checkpoint (see issue.session) the issue's latest checkpoint, stored again under a new identifier as a person's checkpoint, so its next run starts from what that worker still held. Work in later checkpoints is set aside, not merged. The worker holding the workspace is told to restore it. Refused while the issue has a run under way. Whoever may see the issue may decide.",
+        "operationId": "issue_take_leftover",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The issue's identifier (iss_…) or a key it has had.",
+            "in": "path",
+            "name": "issue",
+            "required": true,
+            "schema": {
+              "description": "The issue's identifier (iss_…) or a key it has had.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The leftover checkpoint, from issue.session.",
+            "in": "path",
+            "name": "checkpoint",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CheckpointId",
+              "description": "The leftover checkpoint, from issue.session."
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "checkpoint": "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d31",
+                "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "additionalProperties": false,
+                "description": "A leftover checkpoint of an issue.",
+                "properties": {},
+                "required": [],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeftoverDecided"
+                }
+              }
+            },
+            "description": "Start an issue's next run from a leftover checkpoint"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start an issue's next run from a leftover checkpoint",
+        "tags": [
+          "issue"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"

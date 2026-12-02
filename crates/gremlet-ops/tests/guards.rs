@@ -8,7 +8,8 @@
 
 use std::time::SystemTime;
 
-use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::ErrorCode;
+use gremlet_core::id::{CheckpointId, IssueId, MemberId, RunId, UserId, WorkerId};
 use gremlet_core::model::{Harness, Role, Via, WaitKind};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
@@ -306,6 +307,28 @@ impl World {
             .execute(self.test.database().pool())
             .await
             .unwrap();
+    }
+}
+
+impl World {
+    /// The checkpoints `worker` was told to restore, oldest first.
+    async fn restores(&self, worker: WorkerId) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT payload->>'checkpoint_id' FROM worker_command
+            WHERE worker_id = $1 AND payload->>'kind' = 'restore_workspace' ORDER BY created_at",
+        )
+        .bind(worker.uuid())
+        .fetch_all(self.test.database().pool())
+        .await
+        .unwrap()
+    }
+
+    /// How many leftover checkpoints the issue offers.
+    async fn leftovers(&self, issue: &str) -> usize {
+        self.call("issue.session", json!({ "issue": issue })).await["leftovers"]
+            .as_array()
+            .unwrap()
+            .len()
     }
 }
 
@@ -729,6 +752,115 @@ async fn us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_t
             .as_bool()
             .unwrap()
     );
+}
+
+/// US-25.4, the offer: what the fenced attempt's worker still held when it came back is listed on
+/// the issue as a leftover checkpoint, with the worker, the attempt and the time. A person
+/// discards it, and the worker that stored it is told to restore the latest checkpoint, or takes
+/// it as the workspace's next base, and the worker holding the workspace is told to restore it.
+/// Neither is allowed while the issue has a run under way.
+#[tokio::test]
+async fn us_25_4_a_person_takes_or_discards_a_returning_worker_s_leftover() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+    w.pass().await;
+    let run_id: RunId = w.active(&issue).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.status(worker, run_id, 1, None).await;
+    let issue_id: IssueId = issue.parse().unwrap();
+    let base = w
+        .test
+        .checkpoint_fixture(&w.org, issue_id, worker, None)
+        .await;
+    let early = w
+        .test
+        .leftover_fixture(&w.org, issue_id, worker, (run_id, 1))
+        .await;
+    let decide = |name: &'static str, checkpoint: CheckpointId| {
+        w.platform().call(
+            w.member(),
+            Via::Api,
+            name,
+            json!({ "issue": issue, "checkpoint": checkpoint }),
+        )
+    };
+    let refused = decide("issue.take_leftover", early).await.unwrap_err();
+    assert_eq!(
+        refused.code,
+        ErrorCode::Conflict,
+        "not while the run is under way"
+    );
+    w.call_as(
+        w.member(),
+        "run.force_end",
+        json!({ "run_id": run_id, "note": "The worker is gone." }),
+    )
+    .await;
+
+    let session = w.call("issue.session", json!({ "issue": issue })).await;
+    let offered = session["leftovers"].as_array().unwrap();
+    assert_eq!(offered.len(), 1, "{session}");
+    assert_eq!(offered[0]["id"], early.to_string());
+    assert_eq!(offered[0]["worker_id"], worker.to_string());
+    assert_eq!(offered[0]["run_id"], run_id.to_string());
+    assert_eq!(offered[0]["attempt"], 1);
+    assert!(offered[0]["created_at"].is_string());
+    assert_eq!(offered[0]["superseded"], false);
+
+    let discarded = decide("issue.discard_leftover", early).await.unwrap();
+    assert_eq!(discarded["latest_checkpoint_id"], base.to_string());
+    assert_eq!(discarded["restored_on"], worker.to_string());
+    assert_eq!(w.restores(worker).await, [base.to_string()]);
+    assert_eq!(w.leftovers(&issue).await, 0);
+
+    let late = w
+        .test
+        .leftover_fixture(&w.org, issue_id, worker, (run_id, 1))
+        .await;
+    w.test
+        .checkpoint_fixture(&w.org, issue_id, worker, None)
+        .await;
+    let session = w.call("issue.session", json!({ "issue": issue })).await;
+    assert_eq!(
+        session["leftovers"][0]["superseded"], true,
+        "a later checkpoint holds newer work"
+    );
+    let taken = decide("issue.take_leftover", late).await.unwrap();
+    let latest = taken["latest_checkpoint_id"].as_str().unwrap();
+    assert_ne!(
+        latest,
+        late.to_string(),
+        "stored again as a person's checkpoint"
+    );
+    assert_eq!(taken["restored_on"], worker.to_string());
+    assert_eq!(
+        w.restores(worker).await,
+        [base.to_string(), latest.to_owned()]
+    );
+    let (kind, run, attempt): (String, Option<Uuid>, Option<i32>) =
+        sqlx::query_as("SELECT kind, run_id, attempt FROM workspace_checkpoint WHERE id = $1")
+            .bind(latest.parse::<CheckpointId>().unwrap().uuid())
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap();
+    assert_eq!(
+        (kind.as_str(), run, attempt),
+        ("manual", Some(run_id.uuid()), Some(1))
+    );
+    assert_eq!(
+        w.leftovers(&issue).await,
+        0,
+        "it is the workspace's own now"
+    );
+    let gone = decide("issue.discard_leftover", late).await.unwrap_err();
+    assert_eq!(gone.code, ErrorCode::NotFound);
 }
 
 /// US-25.3 (the cause; the card follows with the notifications): a parent issue waiting on a

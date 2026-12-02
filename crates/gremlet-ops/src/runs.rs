@@ -83,6 +83,7 @@ pub enum Command {
     DestroyWorkspace(DestroyWorkspaceCommand),
     Prefetch(PrefetchCommand),
     CheckpointWorkspace(CheckpointWorkspaceCommand),
+    RestoreWorkspace(RestoreWorkspaceCommand),
 }
 
 impl Command {
@@ -93,9 +94,10 @@ impl Command {
             Self::Cancel(_) => "cancel",
             Self::PermissionDecision(_) => "permission_decision",
             Self::ToolResult(_) => "tool_result",
-            Self::DestroyWorkspace(_) | Self::Prefetch(_) | Self::CheckpointWorkspace(_) => {
-                "workspace_command"
-            }
+            Self::DestroyWorkspace(_)
+            | Self::Prefetch(_)
+            | Self::CheckpointWorkspace(_)
+            | Self::RestoreWorkspace(_) => "workspace_command",
         }
     }
 }
@@ -323,6 +325,15 @@ pub struct DestroyWorkspaceCommand {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckpointWorkspaceCommand {
     pub workspace_id: String,
+}
+
+/// Replaces what a worker holds of a workspace with a stored checkpoint, between runs: after a
+/// person took or discarded a leftover checkpoint, so the next run starts from the workspace's
+/// latest checkpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RestoreWorkspaceCommand {
+    pub workspace_id: String,
+    pub checkpoint_id: String,
 }
 
 /// Fetches a project's repositories into the worker's mirrors ahead of a move (section 7.7). The

@@ -296,6 +296,29 @@ export function useWithdrawDeliverable(issueId: string) {
   };
 }
 
+export function useDecideLeftover(issueId: string) {
+  const company = useCompany();
+  const cache = useQueryClient();
+  return async (checkpoint: string, take: boolean): Promise<string | undefined> => {
+    try {
+      const { client, header } = company.request();
+      const params = { header, path: { issue: issueId, checkpoint } };
+      const { response, error } = take
+        ? await client.POST("/v1/issues/{issue}/leftovers/{checkpoint}/take", { params, body: {} })
+        : await client.POST("/v1/issues/{issue}/leftovers/{checkpoint}/discard", {
+            params,
+            body: {},
+          });
+      if (response.ok) return undefined;
+      return (error as Schemas["Problem"] | undefined)?.detail || "";
+    } catch {
+      return "";
+    } finally {
+      void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+    }
+  };
+}
+
 export function useChangeDiff(issueId: string) {
   const company = useCompany();
   return async ({

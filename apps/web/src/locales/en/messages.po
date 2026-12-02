@@ -212,7 +212,7 @@ msgid "{0} is created. A team is hired into a project, and its issues wait until
 msgstr "{0} is created. A team is hired into a project, and its issues wait until one is."
 
 #. placeholder {0}: workspaceWorker.name
-#: src/issue-view/issue-view.tsx:205
+#: src/issue-view/issue-view.tsx:209
 msgid "{0} is not connected. A terminal opens once it is back."
 msgstr "{0} is not connected. A terminal opens once it is back."
 
@@ -743,6 +743,10 @@ msgstr "{who} of {0} hired this team {when} for {issueLink}."
 msgid "{who} of {0} hired this team {when}."
 msgstr "{who} of {0} hired this team {when}."
 
+#: src/issue-view/leftover-offer.tsx:55
+msgid "{worker} came back after its run was ended and kept its work ({size}, {when})."
+msgstr "{worker} came back after its run was ended and kept its work ({size}, {when})."
+
 #: src/issue-view/terminal-panel.tsx:302
 msgid "{worker} disconnected, and the terminal with it."
 msgstr "{worker} disconnected, and the terminal with it."
@@ -908,7 +912,7 @@ msgstr "a member"
 #: src/company/teams/team-settings.tsx:473
 #: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:568
-#: src/issue-view/issue-view.tsx:149
+#: src/issue-view/issue-view.tsx:153
 #: src/workspace.tsx:488
 msgid "A member"
 msgstr "A member"
@@ -1119,6 +1123,10 @@ msgstr "a week"
 #: src/usage/credentials-block.tsx:168
 msgid "a worker"
 msgstr "a worker"
+
+#: src/issue-view/leftover-offer.tsx:41
+msgid "A worker"
+msgstr "A worker"
 
 #: src/welcome/welcome-page.tsx:17
 msgid "A worker is a machine that runs your agents. Pair this computer or another one with a code."
@@ -1335,7 +1343,7 @@ msgstr "After this wait, a worker that has to fetch the repository can be used."
 
 #: src/company/teams/team-context.tsx:158
 #: src/design-reference.tsx:517
-#: src/issue-view/issue-view.tsx:138
+#: src/issue-view/issue-view.tsx:142
 msgid "Agent"
 msgstr "Agent"
 
@@ -2190,7 +2198,7 @@ msgstr "Change who they report to, or archive them first."
 msgid "changed"
 msgstr "changed"
 
-#: src/issue-view/issue-view.tsx:298
+#: src/issue-view/issue-view.tsx:310
 msgid "Changes"
 msgstr "Changes"
 
@@ -2402,7 +2410,7 @@ msgstr "Close"
 msgid "Close details"
 msgstr "Close details"
 
-#: src/issue-view/issue-view.tsx:531
+#: src/issue-view/issue-view.tsx:548
 msgid "Close the pane"
 msgstr "Close the pane"
 
@@ -2606,7 +2614,7 @@ msgid "Controls"
 msgstr "Controls"
 
 #: src/issue-view/conversation.tsx:107
-#: src/issue-view/issue-view.tsx:296
+#: src/issue-view/issue-view.tsx:308
 msgid "Conversation"
 msgstr "Conversation"
 
@@ -2788,7 +2796,7 @@ msgstr "Could not keep {0}. Try again."
 msgid "Could not load all repository reports for this worker."
 msgstr "Could not load all repository reports for this worker."
 
-#: src/issue-view/issue-view.tsx:460
+#: src/issue-view/issue-view.tsx:477
 msgid "Could not load comments."
 msgstr "Could not load comments."
 
@@ -2902,7 +2910,7 @@ msgid "Could not load this diff."
 msgstr "Could not load this diff."
 
 #: src/issue-view/changes-view.tsx:375
-#: src/issue-view/issue-view.tsx:381
+#: src/issue-view/issue-view.tsx:398
 msgid "Could not load this document."
 msgstr "Could not load this document."
 
@@ -2943,15 +2951,15 @@ msgstr "Could not load this."
 msgid "Could not load what a token may do."
 msgstr "Could not load what a token may do."
 
-#: src/issue-view/issue-view.tsx:404
+#: src/issue-view/issue-view.tsx:421
 msgid "Could not load what this issue changed."
 msgstr "Could not load what this issue changed."
 
-#: src/issue-view/issue-view.tsx:455
+#: src/issue-view/issue-view.tsx:472
 msgid "Could not load what this issue is waiting for."
 msgstr "Could not load what this issue is waiting for."
 
-#: src/issue-view/issue-view.tsx:362
+#: src/issue-view/issue-view.tsx:379
 msgid "Could not load what was submitted for review."
 msgstr "Could not load what was submitted for review."
 
@@ -3382,7 +3390,7 @@ msgstr "Deleted entries"
 msgid "Deliverable review"
 msgstr "Deliverable review"
 
-#: src/issue-view/issue-view.tsx:299
+#: src/issue-view/issue-view.tsx:311
 msgid "Deliverables"
 msgstr "Deliverables"
 
@@ -3447,6 +3455,7 @@ msgstr "Did not move: {0}"
 #: src/company/teams/team-roster.tsx:452
 #: src/company/teams/team-settings.tsx:451
 #: src/company/templates/child-entries.tsx:217
+#: src/issue-view/leftover-offer.tsx:80
 msgid "Discard"
 msgstr "Discard"
 
@@ -4563,7 +4572,7 @@ msgstr "Is this your computer?"
 msgid "Issue"
 msgstr "Issue"
 
-#: src/issue-view/issue-view.tsx:517
+#: src/issue-view/issue-view.tsx:534
 msgid "Issue context"
 msgstr "Issue context"
 
@@ -4885,7 +4894,7 @@ msgstr "Later"
 #: src/company/teams/hire-dialog.tsx:328
 #: src/company/teams/team-context.tsx:173
 #: src/company/teams/team-roster.tsx:83
-#: src/issue-view/issue-view.tsx:141
+#: src/issue-view/issue-view.tsx:145
 msgid "Lead"
 msgstr "Lead"
 
@@ -5045,15 +5054,15 @@ msgstr "Loading teams…"
 msgid "Loading templates…"
 msgstr "Loading templates…"
 
-#: src/issue-view/issue-view.tsx:430
+#: src/issue-view/issue-view.tsx:447
 msgid "Loading the changes…"
 msgstr "Loading the changes…"
 
-#: src/issue-view/issue-view.tsx:435
+#: src/issue-view/issue-view.tsx:452
 msgid "Loading the conversation…"
 msgstr "Loading the conversation…"
 
-#: src/issue-view/issue-view.tsx:398
+#: src/issue-view/issue-view.tsx:415
 msgid "Loading the deliverables…"
 msgstr "Loading the deliverables…"
 
@@ -5062,7 +5071,7 @@ msgid "Loading the diff…"
 msgstr "Loading the diff…"
 
 #: src/issue-view/changes-view.tsx:377
-#: src/issue-view/issue-view.tsx:383
+#: src/issue-view/issue-view.tsx:400
 msgid "Loading the document…"
 msgstr "Loading the document…"
 
@@ -6393,7 +6402,7 @@ msgstr "Open a terminal"
 msgid "Open again"
 msgstr "Open again"
 
-#: src/issue-view/issue-view.tsx:274
+#: src/issue-view/issue-view.tsx:286
 msgid "Open issue"
 msgstr "Open issue"
 
@@ -7083,7 +7092,7 @@ msgstr "Recent history only is unavailable."
 msgid "Recent issues"
 msgstr "Recent issues"
 
-#: src/issue-view/issue-view.tsx:353
+#: src/issue-view/issue-view.tsx:370
 msgid "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
@@ -8015,7 +8024,7 @@ msgstr "Short text in the system text of every run"
 
 #: src/company/teams/team-context.tsx:200
 #: src/issue-view/composer.tsx:276
-#: src/issue-view/issue-view.tsx:283
+#: src/issue-view/issue-view.tsx:295
 msgid "Show"
 msgstr "Show"
 
@@ -8064,7 +8073,7 @@ msgstr "Show more"
 msgid "Show older versions"
 msgstr "Show older versions"
 
-#: src/issue-view/issue-view.tsx:315
+#: src/issue-view/issue-view.tsx:327
 msgid "Show or hide the terminal (⌘\\)"
 msgstr "Show or hide the terminal (⌘\\)"
 
@@ -8223,7 +8232,7 @@ msgstr "Some markup in this file is shown as text."
 msgid "Some results could not be loaded."
 msgstr "Some results could not be loaded."
 
-#: src/issue-view/issue-view.tsx:147
+#: src/issue-view/issue-view.tsx:151
 #: src/workspace.tsx:485
 msgid "Someone"
 msgstr "Someone"
@@ -8269,6 +8278,10 @@ msgstr "Specific worker"
 #: src/company/staffing/team-staffing.tsx:28
 msgid "Staffing"
 msgstr "Staffing"
+
+#: src/issue-view/leftover-offer.tsx:71
+msgid "Start from it"
+msgstr "Start from it"
 
 #: src/workers/add-worker-dialog.tsx:571
 msgid "Start it on that computer with <0>gremlet worker run</0>."
@@ -8409,7 +8422,7 @@ msgstr "Sub-issue update"
 #: src/company/projects/team-tree.tsx:514
 #: src/company/templates/template-hire.tsx:250
 #: src/company/templates/templates-page.tsx:436
-#: src/issue-view/issue-view.tsx:141
+#: src/issue-view/issue-view.tsx:145
 msgid "Subagent"
 msgstr "Subagent"
 
@@ -8509,7 +8522,7 @@ msgstr "Team instructions"
 #: src/company/templates/template-hire.tsx:250
 #: src/company/templates/templates-page.tsx:436
 #: src/inbox/inbox-page.tsx:561
-#: src/issue-view/issue-view.tsx:135
+#: src/issue-view/issue-view.tsx:139
 msgid "Team lead"
 msgstr "Team lead"
 
@@ -8594,8 +8607,8 @@ msgstr "Template to add under it"
 msgid "Templates it brings"
 msgstr "Templates it brings"
 
-#: src/issue-view/issue-view.tsx:319
-#: src/issue-view/issue-view.tsx:525
+#: src/issue-view/issue-view.tsx:331
+#: src/issue-view/issue-view.tsx:542
 #: src/issue-view/terminal-panel.tsx:313
 msgid "Terminal"
 msgstr "Terminal"
@@ -8615,6 +8628,10 @@ msgstr "Text"
 #: src/issue-view/request-cards.tsx:139
 msgid "That did not go through. Try again."
 msgstr "That did not go through. Try again."
+
+#: src/issue-view/leftover-offer.tsx:32
+msgid "That did not work. Try again."
+msgstr "That did not work. Try again."
 
 #: src/welcome/welcome-page.tsx:63
 msgid "That is everything"
@@ -8860,7 +8877,11 @@ msgstr "The intake team: no rule matched"
 msgid "The issue closed, and its terminal with it."
 msgstr "The issue closed, and its terminal with it."
 
-#: src/issue-view/issue-view.tsx:201
+#: src/issue-view/leftover-offer.tsx:59
+msgid "The issue has newer work since, which starting from this sets aside."
+msgstr "The issue has newer work since, which starting from this sets aside."
+
+#: src/issue-view/issue-view.tsx:205
 msgid "The issue is closed, and so is its workspace."
 msgstr "The issue is closed, and so is its workspace."
 
@@ -9006,6 +9027,10 @@ msgstr "The new team reports to {0}."
 #: src/company/teams/hire-dialog.tsx:182
 msgid "The new team reports to you."
 msgstr "The new team reports to you."
+
+#: src/issue-view/leftover-offer.tsx:61
+msgid "The next run can start from it."
+msgstr "The next run can start from it."
 
 #. placeholder {0}: entry.name
 #: src/company/templates/save-team.tsx:95
@@ -9158,8 +9183,8 @@ msgstr "the team"
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
 #: src/inbox/inbox-page.tsx:558
-#: src/issue-view/issue-view.tsx:152
-#: src/issue-view/issue-view.tsx:449
+#: src/issue-view/issue-view.tsx:156
+#: src/issue-view/issue-view.tsx:466
 msgid "The team"
 msgstr "The team"
 
@@ -9383,7 +9408,7 @@ msgstr "This is the only time the token is shown. Gremlet keeps its last four ch
 msgid "This is the text as submitted. A later run changed the file."
 msgstr "This is the text as submitted. A later run changed the file."
 
-#: src/issue-view/issue-view.tsx:203
+#: src/issue-view/issue-view.tsx:207
 msgid "This issue has no workspace on a worker yet. It gets one at its first run."
 msgstr "This issue has no workspace on a worker yet. It gets one at its first run."
 
@@ -9395,7 +9420,7 @@ msgstr "This issue is held."
 msgid "This issue will be unassigned."
 msgstr "This issue will be unassigned."
 
-#: src/issue-view/issue-view.tsx:356
+#: src/issue-view/issue-view.tsx:373
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
 
@@ -10480,7 +10505,7 @@ msgstr "you"
 #: src/company/teams/team-context.tsx:456
 #: src/drive/drive-people.tsx:18
 #: src/inbox/inbox-page.tsx:567
-#: src/issue-view/issue-view.tsx:148
+#: src/issue-view/issue-view.tsx:152
 #: src/workspace.tsx:487
 msgid "You"
 msgstr "You"
@@ -10579,7 +10604,7 @@ msgstr "Your role does not allow this."
 msgid "Your role in {0} allows nothing of what the {1} asks for."
 msgstr "Your role in {0} allows nothing of what the {1} asks for."
 
-#: src/issue-view/issue-view.tsx:355
+#: src/issue-view/issue-view.tsx:372
 msgid "Your session has ended. Sign in again to follow this issue live."
 msgstr "Your session has ended. Sign in again to follow this issue live."
 

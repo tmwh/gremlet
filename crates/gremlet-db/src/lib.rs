@@ -114,8 +114,8 @@ pub use secret::{
     SecretScope,
 };
 pub use session::{
-    CheckpointRow, HarnessSessionRow, ManifestRow, NewCheckpoint, NewManifest, RunHolder,
-    WorkspaceRow,
+    CheckpointRow, HarnessSessionRow, LeftoverRow, ManifestRow, NewCheckpoint, NewManifest,
+    RunHolder, WorkspaceRow,
 };
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;

@@ -1172,6 +1172,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/issues/{issue}/leftovers/{checkpoint}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard a leftover checkpoint of an issue
+         * @description Deletes a leftover checkpoint (see issue.session). The issue keeps its latest checkpoint; when the worker that stored the leftover still holds the workspace, it is told to restore that latest checkpoint, so its next run does not start from what it still held. Refused while the issue has a run under way. Whoever may see the issue may decide.
+         */
+        post: operations["issue_discard_leftover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/issues/{issue}/leftovers/{checkpoint}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an issue's next run from a leftover checkpoint
+         * @description Makes a leftover checkpoint (see issue.session) the issue's latest checkpoint, stored again under a new identifier as a person's checkpoint, so its next run starts from what that worker still held. Work in later checkpoints is set aside, not merged. The worker holding the workspace is told to restore it. Refused while the issue has a run under way. Whoever may see the issue may decide.
+         */
+        post: operations["issue_take_leftover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/issues/{issue}/move": {
         parameters: {
             query?: never;
@@ -6312,6 +6352,8 @@ export interface components {
         };
         /** @description The sessions and runs of an issue. */
         IssueSession: {
+            /** @description Leftover checkpoints a person has not taken or discarded yet, oldest first. */
+            leftovers: components["schemas"]["LeftoverCheckpoint"][];
             /** @description Oldest first. */
             runs: components["schemas"]["SessionRun"][];
             /** @description One per team that worked the issue, oldest first. */
@@ -6362,6 +6404,50 @@ export interface components {
         LabelPage: {
             /** @description Every label name, alphabetically. */
             items: string[];
+        };
+        /**
+         * @description What a worker still held when it came back after its attempt was fenced, or after the issue
+         *     moved away from it (US-25.4), kept as a checkpoint beside the workspace's own. No run starts
+         *     from it until a person takes it.
+         */
+        LeftoverCheckpoint: {
+            /**
+             * Format: int32
+             * @description The fenced attempt's number.
+             */
+            attempt?: number | null;
+            /**
+             * Format: date-time
+             * @description When the worker stored it.
+             */
+            created_at: string;
+            /** @description The checkpoint's identifier. */
+            id: components["schemas"]["CheckpointId"];
+            /** @description The run whose fenced attempt it holds; null for a copy left behind by a move. */
+            run_id?: components["schemas"]["RunId"] | null;
+            /**
+             * Format: int64
+             * @description Its size in bytes.
+             */
+            size: number;
+            /** @description A later checkpoint of the workspace holds newer work, which taking this one sets aside. */
+            superseded: boolean;
+            /** @description The worker that stored it. */
+            worker_id?: components["schemas"]["WorkerId"] | null;
+        };
+        /** @description Where an issue's workspace stands after a person decided on a leftover checkpoint. */
+        LeftoverDecided: {
+            /** @description The workspace's latest checkpoint, which the issue's next run starts from. */
+            latest_checkpoint_id?: components["schemas"]["CheckpointId"] | null;
+            /** @description The worker that holds the workspace and was told to restore that checkpoint. */
+            restored_on?: components["schemas"]["WorkerId"] | null;
+        };
+        /** @description A leftover checkpoint of an issue. */
+        LeftoverInput: {
+            /** @description The leftover checkpoint, from issue.session. */
+            checkpoint: components["schemas"]["CheckpointId"];
+            /** @description The issue's identifier (iss_…) or a key it has had. */
+            issue: string;
         };
         /** @description How a rule reaches an agent (CTX-5). */
         LoadMode: "always" | "index" | "trigger";
@@ -13080,6 +13166,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deliverable"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_discard_leftover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+                /** @description The leftover checkpoint, from issue.session. */
+                checkpoint: components["schemas"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "checkpoint": "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Discard a leftover checkpoint of an issue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftoverDecided"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    issue_take_leftover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The issue's identifier (iss_…) or a key it has had. */
+                issue: string;
+                /** @description The leftover checkpoint, from issue.session. */
+                checkpoint: components["schemas"]["CheckpointId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "checkpoint": "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d31",
+                 *       "issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description Start an issue's next run from a leftover checkpoint */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftoverDecided"];
                 };
             };
             default: components["responses"]["Problem"];

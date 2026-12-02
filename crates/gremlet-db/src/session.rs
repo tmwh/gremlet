@@ -96,6 +96,20 @@ pub struct CheckpointRow {
     pub created_at: OffsetDateTime,
 }
 
+/// A leftover checkpoint: what a worker still held of an attempt that was fenced, or of an issue
+/// that moved away from it, kept beside the workspace's checkpoints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftoverRow {
+    pub id: Uuid,
+    pub worker_id: Option<Uuid>,
+    pub run_id: Option<Uuid>,
+    pub attempt: Option<i32>,
+    pub size: i64,
+    pub created_at: OffsetDateTime,
+    /// A checkpoint that is not a leftover was stored after it.
+    pub superseded: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct NewCheckpoint<'a> {
     pub id: Uuid,
@@ -472,6 +486,87 @@ impl Tenant {
         )
         .fetch_optional(self.conn())
         .await
+    }
+
+    /// The leftover checkpoints of an issue's workspace a person has not taken or discarded yet,
+    /// oldest first, each with whether a checkpoint was stored after it.
+    pub async fn leftovers_of_issue(&mut self, issue_id: Uuid) -> Result<Vec<LeftoverRow>, Error> {
+        sqlx::query_as!(
+            LeftoverRow,
+            r#"
+            SELECT c.id, c.worker_id, c.run_id, c.attempt, c.size, c.created_at,
+                EXISTS (
+                    SELECT 1 FROM workspace_checkpoint n
+                    WHERE n.workspace_id = c.workspace_id AND n.seq > c.seq AND n.kind <> 'leftover'
+                ) AS "superseded!"
+            FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
+            WHERE w.issue_id = $1 AND c.kind = 'leftover'
+            ORDER BY c.seq
+            "#,
+            issue_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Makes a leftover checkpoint of `workspace_id` the workspace's latest: it is stored again
+    /// as `taken`, a person's checkpoint with the same contents, run and attempt, the leftover is
+    /// deleted, and the next restore starts from it. False when the workspace has no such
+    /// leftover.
+    pub async fn take_leftover(
+        &mut self,
+        workspace_id: Uuid,
+        id: Uuid,
+        taken: Uuid,
+    ) -> Result<bool, Error> {
+        let stored = sqlx::query!(
+            r#"
+            INSERT INTO workspace_checkpoint
+                (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
+                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)
+            SELECT $3, org_id, workspace_id,
+                (SELECT max(seq) + 1 FROM workspace_checkpoint WHERE workspace_id = $1),
+                'manual', worker_id, run_id, attempt, base_ref, tree_id, bundle_hash, chunks, size,
+                skipped, base_id, git_operation
+            FROM workspace_checkpoint
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover'
+            "#,
+            workspace_id,
+            id,
+            taken,
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        if stored == 0 {
+            return Ok(false);
+        }
+        sqlx::query!("DELETE FROM workspace_checkpoint WHERE id = $1", id)
+            .execute(self.conn())
+            .await?;
+        sqlx::query!(
+            "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
+            workspace_id,
+            taken,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(true)
+    }
+
+    /// Deletes a leftover checkpoint of `workspace_id`; retention frees the chunks only it held.
+    /// False when the workspace has no such leftover.
+    pub async fn discard_leftover(&mut self, workspace_id: Uuid, id: Uuid) -> Result<bool, Error> {
+        let discarded = sqlx::query!(
+            "DELETE FROM workspace_checkpoint
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover'",
+            workspace_id,
+            id,
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        Ok(discarded > 0)
     }
 
     /// Retention: every manifest of a session except its newest `keep` versions. Returns the

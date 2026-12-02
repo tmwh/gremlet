@@ -19,11 +19,13 @@ import { Conversation, type Names, PersonMessage } from "./conversation";
 import { buildConversation, type Comment, isUnread } from "./conversation-model";
 import { awaitingReview, DeliverablesView } from "./deliverables-view";
 import { DocumentView } from "./document-view";
+import { LeftoverOffer } from "./leftover-offer";
 import {
   type Attachment,
   useActiveHolds,
   useChangeDiff,
   useChangeDocument,
+  useDecideLeftover,
   useDeliverable,
   useDeliverables,
   useIssueAttachments,
@@ -91,6 +93,7 @@ export function IssueView({
   const readDocument = useDeliverable(issue.id, reading);
   const reviewDeliverable = useReviewDeliverable(issue.id);
   const withdrawDeliverable = useWithdrawDeliverable(issue.id);
+  const decideLeftover = useDecideLeftover(issue.id);
   const waitingForReview = awaitingReview(deliverables.data ?? []).length;
   const [changesRun, setChangesRun] = useState<string>();
   const changes = useIssueChanges(issue.id, changesRun);
@@ -335,6 +338,11 @@ export function IssueView({
       <LastMove
         issueId={issue.id}
         className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground empty:hidden sm:px-5"
+      />
+      <LeftoverOffer
+        leftovers={issueSession?.leftovers ?? []}
+        workerName={(id) => workers.find((worker) => worker.id === id)?.name}
+        onDecide={decideLeftover}
       />
       {issue.unrouted && (
         <p

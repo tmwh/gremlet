@@ -611,6 +611,14 @@ fn encode(
                 checkpoint_id: String::new(),
             })
         }
+        Command::RestoreWorkspace(restore) => {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: restore.workspace_id,
+                action: v1::WorkspaceAction::Restore.into(),
+                spec: None,
+                checkpoint_id: restore.checkpoint_id,
+            })
+        }
         Command::Prefetch(prefetch) => {
             platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
                 workspace_id: String::new(),

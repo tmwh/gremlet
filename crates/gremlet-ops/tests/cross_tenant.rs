@@ -280,6 +280,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     // The workspace and terminal in the workspace terminal operations' examples, and one of
     // bravo's for alpha's calls to miss.
     test.terminal_fixtures(&alpha).await;
+    // The leftovers in the leftover operations' examples, in that workspace.
+    test.leftover_fixtures(&alpha).await;
     let bravo_terminal = TerminalId::new();
     test.workspace_terminal(
         &bravo,

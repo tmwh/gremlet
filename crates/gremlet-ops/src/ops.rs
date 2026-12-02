@@ -123,7 +123,9 @@ pub use template::{
 };
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub(crate) use transcript::session_run_change;
-pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
+pub use transcript::{
+    IssueSessionGet, LeftoverDiscard, LeftoverTake, TranscriptEvent, TranscriptList, TranscriptPage,
+};
 pub use usage::{
     Budget, BudgetArchive, BudgetList, BudgetSet, ModelPrice, ModelPriceList, ModelPriceSet,
     UsageSum, UsageSummary, UsageSummaryGet,
