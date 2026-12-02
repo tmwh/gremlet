@@ -345,6 +345,7 @@ pub fn scope(name: &str) -> Option<&'static Scope> {
 /// operation refuses a token with `session_required`, so an operation added to the registry
 /// is not a token's until it is named here.
 pub const TOKENS_MAY_CALL: &[&str] = &[
+    "access_grant.list",
     "agent.get",
     "agent.list",
     "api_token.list",
@@ -379,6 +380,7 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "hold.list",
     "hold.place",
     "hold.release",
+    "invitation.list",
     "issue.assign",
     "issue.assignments",
     "issue.change_diff",
@@ -503,6 +505,8 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
 /// do what, and those only a team's run calls. With [`TOKENS_MAY_CALL`] it names every
 /// operation in the registry once, which the registry's tests hold.
 pub const TOKENS_NEVER_CALL: &[&str] = &[
+    "access_grant.add",
+    "access_grant.remove",
     "api_token.create",
     "device_request.approve",
     "device_request.deny",
@@ -517,6 +521,8 @@ pub const TOKENS_NEVER_CALL: &[&str] = &[
     "ask.question",
     "ask.secret",
     "ask.withdraw",
+    "invitation.create",
+    "invitation.revoke",
     "member.revoke_credentials",
     "member.deactivate",
     "member.reactivate",

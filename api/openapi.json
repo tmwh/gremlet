@@ -144,7 +144,7 @@
         "type": "object"
       },
       "AccessGrantPage": {
-        "description": "The members granted a project or a team.",
+        "description": "The members granted a project or a team, and the ones a screen offers ticked.",
         "properties": {
           "items": {
             "description": "Every grant, by member name.",
@@ -152,10 +152,18 @@
               "$ref": "#/components/schemas/AccessGrant"
             },
             "type": "array"
+          },
+          "suggested": {
+            "description": "The members a screen should start ticked, because losing access would take from them a\nteam they answer for. Nothing is granted until someone adds it: the entry point to\naccess is always a person's explicit act, never a placement.",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedGrant"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "items"
+          "items",
+          "suggested"
         ],
         "type": "object"
       },
@@ -9230,7 +9238,9 @@
         },
         "required": [
           "member_id"
-=======
+        ],
+        "type": "object"
+      },
       "MemberUpdateInput": {
         "additionalProperties": false,
         "description": "The member and their new role.",
@@ -9247,7 +9257,6 @@
         "required": [
           "member_id",
           "role"
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         ],
         "type": "object"
       },
@@ -16208,6 +16217,29 @@
         ],
         "type": "object"
       },
+      "SuggestedGrant": {
+        "description": "A member a screen should offer ticked when it asks who keeps seeing a private project or\nteam, and why.",
+        "properties": {
+          "member_id": {
+            "$ref": "#/components/schemas/MemberId",
+            "description": "The member's identifier."
+          },
+          "name": {
+            "description": "Their name.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why they are named: one who answers for a team in the project, or for the managing team\na private team is placed under.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "name",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Team": {
         "description": "A team: a lead and a roster on one harness, in one project.",
         "properties": {
@@ -20429,7 +20461,7 @@
   "paths": {
     "/v1/access-grants": {
       "get": {
-        "description": "Lists the members granted a private project or team, by name. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.",
+        "description": "Lists the members granted a private project or team, by name, and the members a screen should offer ticked: for a project, whoever answers for a team in it, and for a team, whoever answers for the managing team above it, each with the reason. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.",
         "operationId": "access_grant_list",
         "parameters": [
           {
@@ -27006,7 +27038,52 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
-=======
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/MemberRevokeCredentialsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberCredentialsRevoked"
+                }
+              }
+            },
+            "description": "Revoke a member's tokens and sign-ins"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revoke a member's tokens and sign-ins",
+        "tags": [
+          "member"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
     "/v1/members/{member_id}": {
       "post": {
         "description": "Changes a member's role. Owners and admins change roles; only an owner             makes an owner or changes an owner's role, the last owner keeps the role, and             nobody changes their own. The change is in the audit log.",
@@ -27024,19 +27101,12 @@
               "$ref": "#/components/schemas/MemberId",
               "description": "The member's identifier."
             }
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "example": {
-<<<<<<< HEAD
-                "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
-              },
-              "schema": {
-                "$ref": "#/components/schemas/MemberRevokeCredentialsInput"
-=======
                 "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
                 "role": "admin"
               },
@@ -27053,7 +27123,6 @@
                   "role"
                 ],
                 "type": "object"
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
               }
             }
           },
@@ -27064,19 +27133,11 @@
             "content": {
               "application/json": {
                 "schema": {
-<<<<<<< HEAD
-                  "$ref": "#/components/schemas/MemberCredentialsRevoked"
-                }
-              }
-            },
-            "description": "Revoke a member's tokens and sign-ins"
-=======
                   "$ref": "#/components/schemas/Member"
                 }
               }
             },
             "description": "Change a member's role"
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -27090,19 +27151,11 @@
             "cookie": []
           }
         ],
-<<<<<<< HEAD
-        "summary": "Revoke a member's tokens and sign-ins",
-        "tags": [
-          "member"
-        ],
-        "x-gremlet-capability": "issues",
-=======
         "summary": "Change a member's role",
         "tags": [
           "member"
         ],
         "x-gremlet-capability": "accounts.manage",
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         "x-gremlet-effect": "write"
       }
     },

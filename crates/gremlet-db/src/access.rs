@@ -76,6 +76,14 @@ pub enum AcceptOutcome {
     AlreadyMember,
 }
 
+/// Why a screen offers a member ticked: they answer for a team in a project that is about to
+/// be private.
+pub const RESPONSIBLE_FOR_A_TEAM: &str = "responsible for a team in it";
+
+/// Why a screen offers a member ticked: they answer for the managing team a private team is
+/// placed under.
+pub const RESPONSIBLE_FOR_THE_MANAGING_TEAM: &str = "responsible for the managing team above it";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessGrantRow {
     pub member_id: Uuid,
@@ -83,6 +91,15 @@ pub struct AccessGrantRow {
     pub role: String,
     pub granted_by_member_id: Option<Uuid>,
     pub created_at: OffsetDateTime,
+}
+
+/// A member a screen offers pre-ticked when it asks who should keep seeing a private project
+/// or team, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestedGrantRow {
+    pub member_id: Uuid,
+    pub name: String,
+    pub reason: String,
 }
 
 /// A project or a team, the two things a grant opens.
@@ -246,6 +263,57 @@ impl Tenant {
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// The members a screen should offer ticked when it asks who keeps seeing a private
+    /// project or team, with the reason each is named (IAM-4): for a project, the member
+    /// responsible for each team in it, who would otherwise stop seeing the team they answer
+    /// for; for a team, the member responsible for the managing team above it.
+    pub async fn suggested_access_grants(
+        &mut self,
+        target: GrantTarget,
+    ) -> Result<Vec<SuggestedGrantRow>, Error> {
+        let org_id = self.org_id;
+        match target {
+            GrantTarget::Project(project_id) => {
+                sqlx::query_as!(
+                    SuggestedGrantRow,
+                    r#"
+                SELECT m.id AS "member_id!", min(u.name) AS "name!", $3::text AS "reason!"
+                FROM team t
+                JOIN member m ON m.org_id = t.org_id AND m.id = t.reports_to_member_id
+                JOIN app_user u ON u.id = m.user_id
+                WHERE t.org_id = $1 AND t.project_id = $2
+                GROUP BY m.id
+                ORDER BY min(u.name), m.id
+                "#,
+                    org_id,
+                    project_id,
+                    RESPONSIBLE_FOR_A_TEAM,
+                )
+                .fetch_all(self.conn())
+                .await
+            }
+            GrantTarget::Team(team_id) => {
+                sqlx::query_as!(
+                    SuggestedGrantRow,
+                    r#"
+                SELECT m.id AS "member_id!", u.name AS "name!", $3::text AS "reason!"
+                FROM team t
+                JOIN team parent ON parent.org_id = t.org_id AND parent.id = t.parent_team_id
+                JOIN member m ON m.org_id = t.org_id AND m.id = parent.reports_to_member_id
+                JOIN app_user u ON u.id = m.user_id
+                WHERE t.org_id = $1 AND t.id = $2
+                ORDER BY u.name, m.id
+                "#,
+                    org_id,
+                    team_id,
+                    RESPONSIBLE_FOR_THE_MANAGING_TEAM,
+                )
+                .fetch_all(self.conn())
+                .await
+            }
+        }
     }
 
     /// Grants a member a project or a team. Returns false when they already had it.

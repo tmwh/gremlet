@@ -26,7 +26,7 @@ pub(super) fn may_give(cx: &Cx, role: Role) -> Decision {
     if role == Role::Owner && cx.principal().role() != Role::Owner {
         Decision::Deny("only owners make owners".to_owned())
     } else {
-        managers_only(cx, Capability::Accounts, "invite people and change roles")
+        managers_only(cx, "invite people and change roles")
     }
 }
 
@@ -204,7 +204,7 @@ impl Operation for InvitationList {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(cx, Capability::Accounts, "see invitations"))
+        Ok(managers_only(cx, "see invitations"))
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
@@ -242,11 +242,7 @@ impl Operation for InvitationRevoke {
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(managers_only(
-            cx,
-            Capability::Accounts,
-            "revoke invitations",
-        ))
+        Ok(managers_only(cx, "revoke invitations"))
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {

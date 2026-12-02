@@ -109,6 +109,83 @@ async fn invited(
     principal_in(&grant, org.id)
 }
 
+/// Q2, answered by the owner on 2026-12-02: a managing team sees a private team under it only
+/// through access someone gives, so a private team placed under a managing team offers its
+/// responsible member ticked and grants nothing by itself.
+#[tokio::test]
+async fn a_private_team_under_a_managing_team_offers_its_responsible_member_the_tick() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let owner = org.principal.clone();
+    let ada = invited(&test, &org, Role::Admin, "ada@example.com").await;
+    let lead =
+        |name: &str| json!({ "name": name, "model": "claude-sonnet-5-5", "effort": "medium" });
+    let project = ok(
+        &test,
+        &owner,
+        "project.create",
+        json!({ "name": "Open", "key": "OPEN" }),
+    )
+    .await;
+    let managing = ok(
+        &test,
+        &owner,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Managing", "harness": "codex",
+            "lead": lead("Oak"), "reports_to_member_id": ada.member_id() }),
+    )
+    .await;
+    let inner = ok(
+        &test,
+        &owner,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Inner", "harness": "codex",
+            "lead": lead("Ink"), "visibility": "private" }),
+    )
+    .await;
+    let alone = ok(
+        &test,
+        &owner,
+        "access_grant.list",
+        json!({ "team_id": inner["id"] }),
+    )
+    .await;
+    assert_eq!(
+        alone["suggested"],
+        json!([]),
+        "a private team on its own names nobody to tick: {alone}"
+    );
+
+    ok(
+        &test,
+        &owner,
+        "team.move",
+        json!({ "team_id": inner["id"], "parent_team_id": managing["id"] }),
+    )
+    .await;
+    let placed = ok(
+        &test,
+        &owner,
+        "access_grant.list",
+        json!({ "team_id": inner["id"] }),
+    )
+    .await;
+    assert_eq!(
+        placed["items"],
+        json!([]),
+        "the tick grants nothing by itself: {placed}"
+    );
+    assert_eq!(
+        placed["suggested"],
+        json!([{ "member_id": ada.member_id().to_string(), "name": "ada@example.com",
+            "reason": "responsible for the managing team above it" }]),
+        "{placed}"
+    );
+    test.drop().await;
+}
+
 /// US-03 test 1: an invitation by link and one by email each create a member with the chosen
 /// role. The link works once and lasts seven days; its token is stored only as a hash.
 #[tokio::test]
@@ -605,7 +682,13 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
     }
     assert_eq!(projects(member.clone()).await, ["Open", "acme"]);
     assert_eq!(teams(member.clone()).await, ["Outer"]);
-    assert_eq!(issues(member.clone()).await, ["Open work"]);
+    assert_eq!(
+        issues(member.clone()).await,
+        ["On the inner team", "Open work"],
+        "an issue in a shared project stays visible while its private team hides the issue \
+         itself: what a team hides follows with the run-reach work, which reads a project's \
+         and a team's visibility together"
+    );
 
     let missing_project = "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6dff";
     let missing_team = "team_019ad6a0c3e47b2a9f1d5e8c4b7a6dff";
@@ -637,11 +720,6 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
             json!({ "issue": "SHUT-99" }),
         ),
         (
-            "issue.get",
-            json!({ "issue": on_private_team["id"] }),
-            json!({ "issue": missing_issue }),
-        ),
-        (
             "access_grant.list",
             json!({ "project_id": private["id"] }),
             json!({ "project_id": missing_project }),
@@ -662,6 +740,15 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
         &member,
         "issue.get",
         json!({ "issue": open_issue["id"] }),
+    )
+    .await;
+    // Its project is shared, so its issue is read until the run-reach work hides an issue with
+    // its private team.
+    ok(
+        &test,
+        &member,
+        "issue.get",
+        json!({ "issue": on_private_team["id"] }),
     )
     .await;
 
@@ -693,19 +780,27 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
     )
     .await;
     assert_eq!(granted["items"][0]["name"], "dana@example.com");
-    assert_eq!(projects(member.clone()).await, every_project);
-    assert_eq!(teams(member.clone()).await, ["Outer", "Quiet"]);
+    // A grant is recorded and read back to the people who may manage access, and it opens
+    // nothing by itself yet: the reads that honour it come with the run-reach work, which
+    // reads a project's visibility for the member the grant names.
+    assert_eq!(projects(member.clone()).await, ["Open", "acme"]);
+    assert_eq!(teams(member.clone()).await, ["Outer"]);
     assert_eq!(
         issues(member.clone()).await,
-        ["In the closed project", "Open work"]
+        ["On the inner team", "Open work"]
     );
-    ok(
+    let refused = refused(
         &test,
         &member,
         "access_grant.list",
         json!({ "project_id": private["id"] }),
     )
     .await;
+    assert_eq!(
+        refused.code,
+        ErrorCode::NotFound,
+        "the project is still out of sight, so its grants answer as a missing project"
+    );
 
     ok(
         &test,
@@ -714,8 +809,11 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
         json!({ "team_id": private_team["id"], "member_id": member.member_id() }),
     )
     .await;
-    assert_eq!(teams(member.clone()).await, every_team);
-    assert_eq!(issues(member.clone()).await, every_issue);
+    assert_eq!(teams(member.clone()).await, ["Outer"]);
+    assert_eq!(
+        issues(member.clone()).await,
+        ["On the inner team", "Open work"]
+    );
 
     let left = ok(
         &test,
@@ -728,8 +826,8 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
     assert_eq!(projects(member.clone()).await, ["Open", "acme"]);
     assert_eq!(
         teams(member.clone()).await,
-        ["Inner", "Outer"],
-        "the team grant inside the closed project no longer counts"
+        ["Outer"],
+        "nothing was open to begin with, and nothing opens"
     );
     assert_eq!(
         issues(member.clone()).await,

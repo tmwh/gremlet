@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * List who has access to a project or team
-         * @description Lists the members granted a private project or team, by name. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.
+         * @description Lists the members granted a private project or team, by name, and the members a screen should offer ticked: for a project, whoever answers for a team in it, and for a team, whoever answers for the managing team above it, each with the reason. Owners and admins see every private project and team without a grant. A project or team the caller cannot see is not found.
          */
         get: operations["access_grant_list"];
         put?: never;
@@ -1621,9 +1621,6 @@ export interface paths {
         trace?: never;
     };
     "/v1/members/revoke-credentials": {
-=======
-    "/v1/members/{member_id}": {
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         parameters: {
             query?: never;
             header?: never;
@@ -1633,17 +1630,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-<<<<<<< HEAD
          * Revoke a member's tokens and sign-ins
          * @description Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.
          */
         post: operations["member_revoke_credentials"];
-=======
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
          * Change a member's role
          * @description Changes a member's role. Owners and admins change roles; only an owner             makes an owner or changes an owner's role, the last owner keeps the role, and             nobody changes their own. The change is in the audit log.
          */
         post: operations["member_update"];
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         delete?: never;
         options?: never;
         head?: never;
@@ -3596,10 +3606,16 @@ export interface components {
             /** @description The team's identifier, or null with project_id. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
-        /** @description The members granted a project or a team. */
+        /** @description The members granted a project or a team, and the ones a screen offers ticked. */
         AccessGrantPage: {
             /** @description Every grant, by member name. */
             items: components["schemas"]["AccessGrant"][];
+            /**
+             * @description The members a screen should start ticked, because losing access would take from them a
+             *     team they answer for. Nothing is granted until someone adds it: the entry point to
+             *     access is always a person's explicit act, never a placement.
+             */
+            suggested: components["schemas"]["SuggestedGrant"][];
         };
         /** @description A project or a team: exactly one of the two. */
         AccessTarget: {
@@ -6962,14 +6978,13 @@ export interface components {
         MemberRevokeCredentialsInput: {
             /** @description The member. */
             member_id: components["schemas"]["MemberId"];
-=======
+        };
         /** @description The member and their new role. */
         MemberUpdateInput: {
             /** @description The member's identifier. */
             member_id: components["schemas"]["MemberId"];
             /** @description owner, admin, or member. */
             role: components["schemas"]["Role"];
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         };
         /** @description An organization the person belongs to, with their membership. */
         MembershipView: {
@@ -9585,6 +9600,21 @@ export interface components {
             issue_key: string;
             /** @description What keeps it from moving. */
             stuck: components["schemas"]["Stuck"];
+        };
+        /**
+         * @description A member a screen should offer ticked when it asks who keeps seeing a private project or
+         *     team, and why.
+         */
+        SuggestedGrant: {
+            /** @description The member's identifier. */
+            member_id: components["schemas"]["MemberId"];
+            /** @description Their name. */
+            name: string;
+            /**
+             * @description Why they are named: one who answers for a team in the project, or for the managing team
+             *     a private team is placed under.
+             */
+            reason: string;
         };
         /** @description A team: a lead and a roster on one harness, in one project. */
         Team: {
@@ -14533,30 +14563,19 @@ export interface operations {
         };
     };
     member_revoke_credentials: {
-=======
-    member_update: {
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
         parameters: {
             query?: never;
             header: {
                 /** @description The organization the request is made in, as its identifier. */
                 "Gremlet-Organization": components["parameters"]["Organization"];
             };
-<<<<<<< HEAD
             path?: never;
-=======
-            path: {
-                /** @description The member's identifier. */
-                member_id: components["schemas"]["MemberId"];
-            };
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
             cookie?: never;
         };
         requestBody: {
             content: {
                 /**
                  * @example {
-<<<<<<< HEAD
                  *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                  *     }
                  */
@@ -14565,7 +14584,34 @@ export interface operations {
         };
         responses: {
             /** @description Revoke a member's tokens and sign-ins */
-=======
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberCredentialsRevoked"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    member_update: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The member's identifier. */
+                member_id: components["schemas"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
                  *       "member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32",
                  *       "role": "admin"
                  *     }
@@ -14578,17 +14624,12 @@ export interface operations {
         };
         responses: {
             /** @description Change a member's role */
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-<<<<<<< HEAD
-                    "application/json": components["schemas"]["MemberCredentialsRevoked"];
-=======
                     "application/json": components["schemas"]["Member"];
->>>>>>> ac53a273d (Invite people by link with a role, change roles, and show private projects and teams through access grants)
                 };
             };
             default: components["responses"]["Problem"];

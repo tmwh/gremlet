@@ -7,9 +7,8 @@
 #![allow(clippy::unwrap_used)]
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
-use gremlet_core::model::{Role, Via};
-use gremlet_core::principal::Principal;
+use gremlet_core::id::{IssueId, MemberId, RunId};
+use gremlet_core::model::Via;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::runs::ToolCallRequest;
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};

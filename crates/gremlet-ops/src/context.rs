@@ -211,12 +211,6 @@ pub(crate) async fn compile_team(
 /// again stores nothing new and returns the same hash. It reads with the team's own sight, as
 /// the run's toolset calls do, never with the responsible member's.
 pub async fn compile_run(tenant: &mut Tenant, run_id: RunId) -> Result<RunContext> {
-    let compiled = compile_as_team(tenant, run_id).await;
-    tenant.read_as_nobody().await.map_err(internal)?;
-    compiled
-}
-
-async fn compile_as_team(tenant: &mut Tenant, run_id: RunId) -> Result<RunContext> {
     let run = tenant
         .get_run(run_id.uuid())
         .await

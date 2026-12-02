@@ -10,7 +10,7 @@ use gremlet_db::GrantTarget;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::structure::{managers_only, sight};
+use super::structure::{managers_only, sees_private};
 use super::worker::MEMBERS_ONLY;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
@@ -30,17 +30,17 @@ pub struct AccessTarget {
 /// The target as the database names it, once the caller is shown to see it. A project or
 /// team the caller cannot see answers exactly as a missing one does.
 async fn visible_target(cx: &mut Cx, target: AccessTarget) -> Result<GrantTarget> {
-    let sight = sight(cx);
+    let see_private = sees_private(cx);
     let tenant = cx.tenant();
     match (target.project_id, target.team_id) {
         (Some(project), None) => tenant
-            .get_project(project.uuid(), &sight)
+            .get_project(project.uuid(), see_private)
             .await
             .map_err(internal)?
             .map(|_| GrantTarget::Project(project.uuid()))
             .ok_or_else(|| Error::not_found("no project has this id")),
         (None, Some(team)) => tenant
-            .get_team(team.uuid(), &sight)
+            .get_team(team.uuid(), see_private)
             .await
             .map_err(internal)?
             .map(|_| GrantTarget::Team(team.uuid()))
@@ -66,32 +66,60 @@ pub struct AccessGrant {
     pub created_at: Timestamp,
 }
 
-/// The members granted a project or a team.
+/// A member a screen should offer ticked when it asks who keeps seeing a private project or
+/// team, and why.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct SuggestedGrant {
+    /// The member's identifier.
+    pub member_id: MemberId,
+    /// Their name.
+    pub name: String,
+    /// Why they are named: one who answers for a team in the project, or for the managing team
+    /// a private team is placed under.
+    pub reason: String,
+}
+
+/// The members granted a project or a team, and the ones a screen offers ticked.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct AccessGrantPage {
     /// Every grant, by member name.
     pub items: Vec<AccessGrant>,
+    /// The members a screen should start ticked, because losing access would take from them a
+    /// team they answer for. Nothing is granted until someone adds it: the entry point to
+    /// access is always a person's explicit act, never a placement.
+    pub suggested: Vec<SuggestedGrant>,
 }
 
 async fn grants(cx: &mut Cx, target: GrantTarget) -> Result<AccessGrantPage> {
-    Ok(AccessGrantPage {
-        items: cx
-            .tenant()
-            .list_access_grants(target)
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .map(|row| {
-                Ok(AccessGrant {
-                    member_id: MemberId::from_uuid(row.member_id),
-                    name: row.name,
-                    role: row.role.parse().map_err(internal)?,
-                    granted_by_member_id: row.granted_by_member_id.map(MemberId::from_uuid),
-                    created_at: row.created_at.into(),
-                })
+    let items = cx
+        .tenant()
+        .list_access_grants(target)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(|row| {
+            Ok(AccessGrant {
+                member_id: MemberId::from_uuid(row.member_id),
+                name: row.name,
+                role: row.role.parse().map_err(internal)?,
+                granted_by_member_id: row.granted_by_member_id.map(MemberId::from_uuid),
+                created_at: row.created_at.into(),
             })
-            .collect::<Result<_>>()?,
-    })
+        })
+        .collect::<Result<_>>()?;
+    let suggested = cx
+        .tenant()
+        .suggested_access_grants(target)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(|row| SuggestedGrant {
+            member_id: MemberId::from_uuid(row.member_id),
+            name: row.name,
+            reason: row.reason,
+        })
+        .collect();
+    Ok(AccessGrantPage { items, suggested })
 }
 
 fn changed(cx: &mut Cx, target: AccessTarget, member: MemberId, kind: ChangeKind) -> Result<()> {
@@ -127,9 +155,11 @@ impl Operation for AccessGrantList {
     const DEF: OperationDef = OperationDef {
         name: "access_grant.list",
         summary: "List who has access to a project or team",
-        description: "Lists the members granted a private project or team, by name. Owners and \
-            admins see every private project and team without a grant. A project or team the \
-            caller cannot see is not found.",
+        description: "Lists the members granted a private project or team, by name, and the \
+            members a screen should offer ticked: for a project, whoever answers for a team in \
+            it, and for a team, whoever answers for the managing team above it, each with the \
+            reason. Owners and admins see every private project and team without a grant. A \
+            project or team the caller cannot see is not found.",
         http: HttpBinding::get("/v1/access-grants"),
         capability: Capability::Projects,
         effect: Effect::Read,
@@ -190,7 +220,6 @@ impl Operation for AccessGrantAdd {
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
         Ok(managers_only(
             cx,
-            Capability::Accounts,
             "give access to private projects and teams",
         ))
     }
@@ -238,7 +267,6 @@ impl Operation for AccessGrantRemove {
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
         Ok(managers_only(
             cx,
-            Capability::Accounts,
             "take access to private projects and teams away",
         ))
     }

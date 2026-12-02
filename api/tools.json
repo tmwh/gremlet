@@ -3162,6 +3162,90 @@
       "summary": "Release a hold"
     },
     {
+      "description": "Makes an invitation link with a role. The link works once and lasts seven days; its token is in the response only this once. Nothing is sent: the link is the secret, so give it to the person as you would a password. With email, the person must also type that address to accept, and the link never shows it; whoever holds the link and knows the address can join, since no mail proves it is theirs. Owners and admins only, and only an owner invites an owner.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The role to give and, optionally, the one email that may accept.",
+        "properties": {
+          "email": {
+            "description": "Binds the invitation to this email address. Nothing is sent: give the person the link.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "description": "owner, admin, or member. Only an owner invites an owner.",
+            "oneOf": [
+              {
+                "const": "owner",
+                "description": "Owns the organization: everything an admin can do, and transferring ownership.",
+                "type": "string"
+              },
+              {
+                "const": "admin",
+                "description": "Administers the organization: members, settings, and every project and team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "Works in the organization within the projects and teams they can see.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "invitation.create",
+      "operationId": "invitation_create",
+      "path": "/v1/invitations",
+      "summary": "Invite a person by link"
+    },
+    {
+      "description": "Lists the invitations that can still be accepted, newest first, without their links. Owners and admins only, and an invitation to the owner role only to an owner.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "No input: every invitation of the organization that can still be accepted.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "invitation.list",
+      "operationId": "invitation_list",
+      "path": "/v1/invitations",
+      "summary": "List pending invitations"
+    },
+    {
+      "description": "Stops a pending invitation's link from working. An invitation that was accepted, revoked, or has expired is not found. Owners and admins only, and only an owner revokes an invitation to the owner role.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The invitation to revoke.",
+        "properties": {
+          "invitation_id": {
+            "description": "The invitation's identifier.",
+            "examples": [
+              "inv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^inv_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invitation_id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "invitation.revoke",
+      "operationId": "invitation_revoke",
+      "path": "/v1/invitations/{invitation_id}/revoke",
+      "summary": "Revoke an invitation"
+    },
+    {
       "description": "Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue that another team paused, unless it placed the pause or manages the team that did.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4432,6 +4516,53 @@
       "operationId": "member_revoke_credentials",
       "path": "/v1/members/revoke-credentials",
       "summary": "Revoke a member's tokens and sign-ins"
+    },
+    {
+      "description": "Changes a member's role. Owners and admins change roles; only an owner             makes an owner or changes an owner's role, the last owner keeps the role, and             nobody changes their own. The change is in the audit log.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The member and their new role.",
+        "properties": {
+          "member_id": {
+            "description": "The member's identifier.",
+            "examples": [
+              "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^mem_[0-9a-f]{32}$",
+            "type": "string"
+          },
+          "role": {
+            "description": "owner, admin, or member.",
+            "oneOf": [
+              {
+                "const": "owner",
+                "description": "Owns the organization: everything an admin can do, and transferring ownership.",
+                "type": "string"
+              },
+              {
+                "const": "admin",
+                "description": "Administers the organization: members, settings, and every project and team.",
+                "type": "string"
+              },
+              {
+                "const": "member",
+                "description": "Works in the organization within the projects and teams they can see.",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "member_id",
+          "role"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "member.update",
+      "operationId": "member_update",
+      "path": "/v1/members/{member_id}",
+      "summary": "Change a member's role"
     },
     {
       "description": "Archives a team's memory entry: it leaves the lead's index from the next run, and its versions stay for a person to restore. Deleting a deleted entry changes nothing. A team deletes its own entries through its lead; a person deletes the entries of a team whose rules they may edit.",

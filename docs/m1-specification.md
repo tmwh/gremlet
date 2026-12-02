@@ -913,6 +913,7 @@ M1 is accepted when every line holds at one tagged release:
 - **Endurance.** One rehearsal day; no measurement of weeks of growth in transcripts, sessions, or checkpoints. Backup and restore are P1.
 - **GitHub beyond fixtures.** CI uses recorded GitHub responses; the real App is exercised only by hand and in the rehearsal.
 - **Write confinement** on harness versions other than those the spike tested, and the overlay under rootless Docker and Podman if W5 leaves it off.
+- **Trust between members.** Every member of an M1 organization is trusted, and M1 is built for organizations where that holds: a run may use its responsible member's personal worker, that person's secrets and their rules, so one member can reach what another enabled. What separates people is sight, not capability: a private project or team is seen only through an access grant someone gave. Access between members is revisited after M1.
 
 ## 8. Decisions the owner made
 

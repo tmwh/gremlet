@@ -63,10 +63,6 @@ fn unusable_invitation() -> Error {
     Error::not_found("this invitation link is unknown, used, revoked, or expired")
 }
 
-fn wrong_email() -> Error {
-    Error::forbidden("this invitation is for another email address")
-}
-
 pub(crate) fn internal(error: impl Display + 'static) -> Error {
     if transient(&error) {
         tracing::warn!(%error, "a transaction ran into another one");

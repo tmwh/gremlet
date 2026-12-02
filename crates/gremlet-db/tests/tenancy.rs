@@ -12,12 +12,12 @@ use gremlet_db::{
     Db, DevicePoll, DriveScope, GrantTarget, NewAccountLimit, NewAcknowledgement, NewAgent,
     NewApiToken, NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent,
     NewCheckpoint, NewCommand, NewComment, NewDeviceRequest, NewDriveVersion, NewEnrollmentToken,
-    NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey,
-    NewHold, NewInvitation, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOAuthToken,
+    NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold,
+    NewInvitation, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOAuthToken,
     NewOrganizationKey, NewProject, NewProjectRepository, NewPullRequest, NewRelocation,
     NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild,
-    NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal,
-    PairingConfirmation, ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
+    NewTemplateVersion, NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation,
+    ReportedLogins, RuleOwner, SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
