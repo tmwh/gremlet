@@ -1594,7 +1594,8 @@ async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
 /// Put a parked tree back into a fresh checkout of its branch, leaving the index at `HEAD` so
 /// changes show as they did before. Only paths that differ from `HEAD` are written, straight
 /// from the commit's tree, so a sparse checkout stays sparse and its index is never filled with
-/// the paths it leaves out; a path the cone leaves out is written only when the run wrote it.
+/// the paths it leaves out. A path the cone leaves out is written only when the run wrote it,
+/// through an index of its own, since git does not match such paths against a sparse index.
 async fn restore(dir: &Path, commit: &str) -> Result<(), PrepareError> {
     let changed_paths = |filter: &'static str| {
         let filter = format!("--diff-filter={filter}");
@@ -1617,7 +1618,24 @@ async fn restore(dir: &Path, commit: &str) -> Result<(), PrepareError> {
         }
     };
     let written = changed_paths("AMT").await?;
-    if !written.is_empty() {
+    let sparse = git_output(dir, &["config", "--bool", "core.sparseCheckout"])
+        .await
+        .is_ok_and(|s| s.trim() == "true");
+    let cone: Vec<String> = if sparse {
+        git_output(dir, &["sparse-checkout", "list"])
+            .await?
+            .lines()
+            .map(|d| d.trim().trim_matches('/').to_owned())
+            .filter(|d| !d.is_empty())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let (inside, outside): (Vec<&str>, Vec<&str>) = written
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .partition(|path| !sparse || in_cone(&cone, path));
+    if !inside.is_empty() {
         let source = format!("--source={commit}");
         run_git(
             dir,
@@ -1626,20 +1644,49 @@ async fn restore(dir: &Path, commit: &str) -> Result<(), PrepareError> {
                 "restore",
                 &source,
                 "--worktree",
-                "--ignore-skip-worktree-bits",
                 "--pathspec-from-file=-",
                 "--pathspec-file-nul",
             ],
             &[],
-            Some(written.as_bytes()),
+            Some(nul_separated(&inside).as_bytes()),
         )
         .await?;
+    }
+    if !outside.is_empty() {
+        let index = git_output(dir, &["rev-parse", "--git-path", "parked-restore.index"]).await?;
+        let index = dir.join(index.trim());
+        let env = [("GIT_INDEX_FILE", index.as_os_str())];
+        let result = async {
+            run_git(dir, &["read-tree", commit], &env, None).await?;
+            run_git(
+                dir,
+                &["checkout-index", "--force", "-z", "--stdin"],
+                &env,
+                Some(nul_separated(&outside).as_bytes()),
+            )
+            .await
+        }
+        .await;
+        let _ = tokio::fs::remove_file(&index).await;
+        result?;
     }
     let deleted = changed_paths("D").await?;
     for path in deleted.split(char::from(0)).filter(|p| !p.is_empty()) {
         let _ = tokio::fs::remove_file(dir.join(path)).await;
     }
     Ok(())
+}
+
+/// Whether `path` is in the sparse cone made of the directories `cone`: in one of them, or
+/// a file directly in the root or in a directory above one of them.
+fn in_cone(cone: &[String], path: &str) -> bool {
+    let parent = Path::new(path).parent().unwrap_or(Path::new(""));
+    cone.iter()
+        .any(|dir| Path::new(path).starts_with(dir) || Path::new(dir).starts_with(parent))
+}
+
+fn nul_separated(paths: &[&str]) -> String {
+    paths.iter().flat_map(|p| [*p, "\0"]).collect()
 }
 
 /// Make a bare mirror of `url` at `dir` in `shape` and fetch it, with the remote's branches as
@@ -1827,6 +1874,21 @@ async fn git(dir: &Path, args: &[&str]) -> Result<(), PrepareError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_is_in_the_cone_where_a_cone_mode_sparse_checkout_writes_it() {
+        let cone = ["apps/web".to_owned()];
+        for (path, inside) in [
+            ("README.md", true),
+            ("apps/top.txt", true),
+            ("apps/web/d0/f1.txt", true),
+            ("apps/webby/f1.txt", false),
+            ("apps/other/f1.txt", false),
+            ("docs/new/notes.txt", false),
+        ] {
+            assert_eq!(in_cone(&cone, path), inside, "{path}");
+        }
+    }
 
     #[test]
     fn the_checkouts_text_names_each_checkout_present_and_the_teams_access() {
