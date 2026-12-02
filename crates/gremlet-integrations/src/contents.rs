@@ -1,5 +1,5 @@
-//! A repository's files through the instance's GitHub App (architecture section 20.3): the head
-//! of a branch, the entries of a folder, and a file's bytes at a commit, which is how the
+//! A repository's files through the instance's GitHub App (architecture section 20.3): its
+//! default branch, the head of a branch, the entries of a folder, and a file's bytes at a commit, which is how the
 //! platform reads a repository's rules from its default branch. Every call takes an
 //! installation token that may read the repository's contents, which the caller minted and
 //! never stores.
@@ -47,6 +47,18 @@ impl GitHub {
         serde_json::from_slice(&bytes)
             .map(Some)
             .map_err(|_| GitHubError::Malformed("the response body"))
+    }
+
+    /// The branch GitHub names as the repository's default; none when it names none.
+    pub async fn default_branch(
+        &self,
+        token: &Secret,
+        repository: &str,
+    ) -> Result<Option<String>, GitHubError> {
+        let answer = self
+            .get_found(token, &format!("repos/{repository}"))
+            .await?;
+        Ok(answer.and_then(|answer| answer["default_branch"].as_str().map(str::to_owned)))
     }
 
     /// The commit at the head of `branch`; none when the branch does not exist.

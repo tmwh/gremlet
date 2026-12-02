@@ -323,6 +323,7 @@ impl FakeGitHub {
             .route("/settings/apps/new", post(new_app))
             .route("/organizations/{org}/settings/apps/new", post(new_app))
             .route("/apps/{slug}/installations/new", get(install_app))
+            .route("/repos/{owner}/{repo}", get(repository_api))
             .route("/repos/{owner}/{repo}/{*rest}", any(repos_api))
             .route("/graphql", post(graphql))
             .route("/fake-logs/{id}", get(fake_log))
@@ -472,6 +473,16 @@ impl FakeGitHub {
             .expect("a commit")
             .trim()
             .to_owned()
+    }
+
+    /// Makes `branch` the default branch of `owner/name`, whether or not it exists.
+    pub fn set_default_branch(&self, owner: &str, name: &str, branch: &str) {
+        let root = lock(&self.fake).root.clone();
+        let bare = root.join(owner).join(format!("{name}.git"));
+        run_git(
+            &bare,
+            &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+        );
     }
 
     /// Deletes `paths` from `branch` of `owner/name` in one commit and returns its head.
@@ -1619,6 +1630,25 @@ async fn repos_api(
         }
         _ => status(StatusCode::NOT_FOUND, "Not Found"),
     }
+}
+
+/// A repository: its name and the default branch its bare repository's HEAD names.
+async fn repository_api(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    UrlPath((owner, repo)): UrlPath<(String, String)>,
+) -> Response {
+    record(&fake, &method, &uri);
+    let fake = lock(&fake);
+    if api_token(&fake, &headers, &owner, &repo).is_none() {
+        return status(StatusCode::UNAUTHORIZED, "Bad credentials");
+    }
+    let bare = fake.root.join(&owner).join(format!("{repo}.git"));
+    let branch = git_text(&bare, &["symbolic-ref", "--short", "HEAD"]);
+    axum::Json(json!({ "full_name": format!("{owner}/{repo}"), "default_branch": branch }))
+        .into_response()
 }
 
 /// Whether a token's permissions read the repository's contents.

@@ -489,7 +489,13 @@ pub struct RepositoryRuleVersion<'a> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepositoryRuleSyncRow {
     pub project_repository_id: Uuid,
-    pub commit: String,
+    /// The default branch the rules were read from.
+    pub branch: Option<String>,
+    /// Its head when they were read; none when there was nothing to read.
+    pub commit: Option<String>,
+    /// Why nothing was read, when commit is none.
+    pub note: Option<String>,
+    /// When the head was read.
     pub synced_at: OffsetDateTime,
     /// The files that were rejected: `{path, reason}` each.
     pub rejected: Value,
@@ -504,7 +510,7 @@ impl Tenant {
         sqlx::query_as!(
             RepositoryRuleSyncRow,
             r#"
-            SELECT project_repository_id, commit, synced_at, rejected
+            SELECT project_repository_id, branch, commit, note, synced_at, rejected
             FROM repository_rule_sync
             WHERE project_repository_id = $1
             FOR UPDATE
@@ -523,7 +529,7 @@ impl Tenant {
         sqlx::query_as!(
             RepositoryRuleSyncRow,
             r#"
-            SELECT s.project_repository_id, s.commit, s.synced_at, s.rejected
+            SELECT s.project_repository_id, s.branch, s.commit, s.note, s.synced_at, s.rejected
             FROM repository_rule_sync s
             JOIN project_repository r ON r.id = s.project_repository_id
             WHERE r.project_id = $1
@@ -535,29 +541,46 @@ impl Tenant {
         .await
     }
 
-    /// Records that a repository's rules come from `commit`, with the files that were rejected.
+    /// Records a sync of a repository's rules: the branch and the commit they come from, or
+    /// why nothing was read, the files that were rejected, and when the head was read.
     pub async fn record_repository_rule_sync(
         &mut self,
-        project_repository_id: Uuid,
-        commit: &str,
-        rejected: &Value,
+        sync: &RepositoryRuleSyncRow,
     ) -> Result<(), Error> {
         let org_id = self.org_id;
         sqlx::query!(
             r#"
-            INSERT INTO repository_rule_sync (org_id, project_repository_id, commit, rejected)
-            VALUES ($1, $2, $3, $4)
+            INSERT INTO repository_rule_sync
+                (org_id, project_repository_id, branch, commit, note, synced_at, rejected)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
             ON CONFLICT (org_id, project_repository_id)
-            DO UPDATE SET commit = $3, rejected = $4, synced_at = now()
+            DO UPDATE SET branch = $3, commit = $4, note = $5, synced_at = $6, rejected = $7
             "#,
             org_id,
-            project_repository_id,
-            commit,
-            rejected,
+            sync.project_repository_id,
+            sync.branch,
+            sync.commit,
+            sync.note,
+            sync.synced_at,
+            sync.rejected,
         )
         .execute(self.conn())
         .await?;
         Ok(())
+    }
+
+    /// The keys of the organization's rules that apply (section 20.3): a rule from a
+    /// repository with one of them is rejected.
+    pub async fn organization_rule_keys(&mut self) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT key FROM context_item
+            WHERE owner_type = 'organization' AND kind = 'rule' AND archived_at IS NULL
+            ORDER BY key
+            "#
+        )
+        .fetch_all(self.conn())
+        .await
     }
 
     /// A repository's rules with their current versions, archived ones included.

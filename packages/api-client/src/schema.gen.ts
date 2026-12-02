@@ -7666,7 +7666,7 @@ export interface components {
         /** @description Why the team does what it does next. */
         QueueState: "running" | "held" | "ready" | "idle";
         /** @description Why a rule does not reach the agent. */
-        Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large";
+        Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large" | "organization_rule";
         /** @description What a card's cause is. */
         ReferenceKind: "ask" | "approval" | "deliverable" | "deliverable_review" | "comment" | "run" | "hold" | "budget" | "issue";
         /** @description A rule file that failed validation. */
@@ -7910,15 +7910,22 @@ export interface components {
         };
         /** @description Where a repository's rules come from (section 20.3). */
         RepositoryRules: {
-            /** @description The default-branch commit the rules were read at. */
-            commit: string;
+            /** @description The default branch, as GitHub named it when the rules were read. */
+            branch?: string | null;
+            /**
+             * @description The commit the rules were read at. Null when there was nothing to read: the
+             *     repository's rules are archived, and note says why.
+             */
+            commit?: string | null;
+            /** @description Why no rules were read. */
+            note?: string | null;
             /** @description The rule files that were not read, each with the reason. */
             rejected: components["schemas"]["RejectedRuleFile"][];
             /** @description The repository, as owner/name. */
             repository: string;
             /**
              * Format: date-time
-             * @description When they were read.
+             * @description When the default branch's head was read.
              */
             synced_at: string;
         };

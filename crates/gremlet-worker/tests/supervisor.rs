@@ -2289,7 +2289,7 @@ async fn wp_19_a_team_without_a_checkout_reads_only_the_listed_repository_from_t
         outputs[8]
     );
     assert!(
-        outputs[9].contains("is not a branch, tag, or commit name"),
+        outputs[9].contains("is not a branch or commit name"),
         "{}",
         outputs[9]
     );

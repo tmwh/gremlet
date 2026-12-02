@@ -32,9 +32,12 @@ ALTER TABLE context_item_version
 CREATE TABLE repository_rule_sync (
     org_id uuid NOT NULL REFERENCES organization (id),
     project_repository_id uuid NOT NULL,
-    commit text NOT NULL CHECK (commit ~ '^[0-9a-f]{40,64}$'),
+    branch text CHECK (length(branch) BETWEEN 1 AND 255),
+    commit text CHECK (commit ~ '^[0-9a-f]{40,64}$'),
+    note text CHECK (length(note) BETWEEN 1 AND 500),
     synced_at timestamptz NOT NULL DEFAULT now(),
     rejected jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(rejected) = 'array'),
+    CHECK ((commit IS NULL) = (note IS NOT NULL)),
     PRIMARY KEY (org_id, project_repository_id),
     FOREIGN KEY (org_id, project_repository_id) REFERENCES project_repository (org_id, id)
         ON DELETE CASCADE

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT s.project_repository_id, s.commit, s.synced_at, s.rejected\n            FROM repository_rule_sync s\n            JOIN project_repository r ON r.id = s.project_repository_id\n            WHERE r.project_id = $1\n            ORDER BY r.created_at, r.id\n            ",
+  "query": "\n            SELECT project_repository_id, branch, commit, note, synced_at, rejected\n            FROM repository_rule_sync\n            WHERE project_repository_id = $1\n            FOR UPDATE\n            ",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "branch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "branch"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "commit",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,18 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repository_rule_sync",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "synced_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -37,7 +59,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "rejected",
         "type_info": "Jsonb",
         "origin": {
@@ -55,10 +77,12 @@
     },
     "nullable": [
       false,
-      false,
+      true,
+      true,
+      true,
       false,
       false
     ]
   },
-  "hash": "9b145f9901008c0e7d066fbc67b20109c003d411938a366a5621a401ad7c343a"
+  "hash": "4435f1fbf1096244a17848aebc329ff3df654e5dd28e1e2dc3f6067b8c3c9e02"
 }

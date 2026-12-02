@@ -3,7 +3,8 @@
 //! pushes a commit, with git asking the worker's credential helper, the worker asking the
 //! platform, and the platform minting one installation token for the attempt. The commit names
 //! the team's lead, and the token is in no row, no transcript, and no file of the worker. Test
-//! names carry the story and acceptance test of docs/m1-specification.md section 4.
+//! names carry the story and acceptance test of docs/m1-specification.md section 4. The
+//! projects read no repository rules, so every token the fake mints is a git credential.
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
@@ -509,7 +510,8 @@ async fn clones_and_pushes(
         &org,
         "project.create",
         json!({ "name": "App", "key": "APP", "repository": {
-            "provider": "github", "remote_url": url, "default_branch": "main" } }),
+            "provider": "github", "remote_url": url, "default_branch": "main" },
+            "settings": { "repository_rules": "off" } }),
     )
     .await;
     call(
@@ -739,7 +741,8 @@ async fn wp_19_a_team_without_a_checkout_reads_its_repository_through_a_read_tok
         &org,
         "project.create",
         json!({ "name": "App", "key": "APP", "repository": {
-            "provider": "github", "remote_url": url, "default_branch": "main" } }),
+            "provider": "github", "remote_url": url, "default_branch": "main" },
+            "settings": { "repository_rules": "off" } }),
     )
     .await;
     call(

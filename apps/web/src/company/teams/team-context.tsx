@@ -306,6 +306,8 @@ function AgentContext({
         return t`Its selector cannot be evaluated: ${entry.error ?? ""}`;
       case "too_large":
         return t`Larger than the ${size(entry.limit_bytes ?? 0)} a rule may be.`;
+      case "organization_rule":
+        return t`The organization has a rule with this key; a rule from the repository does not replace or switch it off.`;
     }
   };
 

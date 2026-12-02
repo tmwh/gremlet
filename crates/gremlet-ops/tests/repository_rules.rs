@@ -420,3 +420,162 @@ async fn wp_23_a_project_that_switches_repository_rules_off_gets_only_platform_r
     assert_ne!(stored[0].2, head, "nothing was read after the switch");
     w.test.drop().await;
 }
+
+fn excluded<'a>(agent: &'a Value, key: &str, source: &str) -> Option<&'a Value> {
+    agent["excluded"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["rule"]["key"] == key && e["rule"]["source"] == source)
+}
+
+/// 260-M2: a rule from the repository never replaces or switches off an organization rule with
+/// its key. The sync rejects such a file with the reason, and the compiler drops a stored one
+/// once the organization writes a rule with its key; the organization's rule stays in force.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_23_a_repository_rule_never_overrules_an_organization_rule() {
+    let Some(w) = world().await else {
+        return;
+    };
+    for (key, body) in [
+        ("code-style", "Indent with tabs."),
+        ("review", "Two reviewers."),
+    ] {
+        w.ok(
+            "rule.upsert",
+            json!({ "owner_type": "organization", "key": key, "description": "Set by an owner",
+                "load_mode": "always", "body": body }),
+        )
+        .await;
+    }
+    w.commit(
+        "main",
+        &[
+            (".gremlet/rules/code-style.md", STYLE),
+            (
+                ".gremlet/rules/review.md",
+                "---\ndescription: x\nenabled: false\n---\nNo reviews.\n",
+            ),
+            (
+                ".gremlet/rules/later.md",
+                "---\ndescription: x\n---\nLater text.\n",
+            ),
+        ],
+    );
+    w.pushed("main").await;
+    let stored: Vec<String> = w.stored().await.into_iter().map(|r| r.0).collect();
+    assert_eq!(stored, ["later"]);
+    let team = w.team("Builders").await;
+    let effective = w.effective(&team).await;
+    let rejected = effective["repository_rules"][0]["rejected"]
+        .as_array()
+        .unwrap();
+    for path in [".gremlet/rules/code-style.md", ".gremlet/rules/review.md"] {
+        let reason = rejected
+            .iter()
+            .find(|r| r["path"] == path)
+            .unwrap_or_else(|| panic!("{path} rejected: {rejected:?}"))["reason"]
+            .as_str()
+            .unwrap();
+        assert!(reason.contains("organization rule"), "{reason}");
+    }
+    let agent = lead(&effective);
+    let text = agent["always_text"].as_str().unwrap();
+    assert!(text.contains("Indent with tabs.") && text.contains("Two reviewers."));
+    assert!(!text.contains("four spaces"));
+
+    w.ok(
+        "rule.upsert",
+        json!({ "owner_type": "organization", "key": "later", "description": "Set by an owner",
+            "load_mode": "always", "body": "The owner's text." }),
+    )
+    .await;
+    let effective = w.effective(&team).await;
+    let agent = lead(&effective);
+    assert_eq!(
+        applied(agent, "later").unwrap()["rule"]["owner"],
+        "organization"
+    );
+    let dropped = excluded(agent, "later", "repository").expect("the repository's rule is dropped");
+    assert_eq!(dropped["reason"], "organization_rule");
+    assert_eq!(dropped["by"], "organization");
+    assert!(
+        !agent["always_text"]
+            .as_str()
+            .unwrap()
+            .contains("Later text.")
+    );
+    w.test.drop().await;
+}
+
+/// 260-L1: the rules come from the branch GitHub names as the default now; a repository whose
+/// default branch is gone keeps no rules, and the sync says why.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_23_a_renamed_or_missing_default_branch_does_not_keep_the_old_rules() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    w.commit("main", &[(".gremlet/rules/code-style.md", STYLE)]);
+    w.run(&team).await;
+    let trunk = w.commit(
+        "trunk",
+        &[(
+            ".gremlet/rules/code-style.md",
+            "---\ndescription: x\n---\nIndent with tabs.\n",
+        )],
+    );
+    let fake = w.test.fake_github();
+    fake.set_default_branch("acme", "app", "trunk");
+    w.run(&team).await;
+    let stored = w.stored().await;
+    assert_eq!(
+        (stored[0].2.as_str(), stored[0].3.as_str(), stored[0].4),
+        (trunk.as_str(), "Indent with tabs.\n", false)
+    );
+    assert_eq!(
+        w.effective(&team).await["repository_rules"][0]["branch"],
+        "trunk"
+    );
+
+    fake.set_default_branch("acme", "app", "gone");
+    w.run(&team).await;
+    assert!(w.stored().await.iter().all(|rule| rule.4), "archived");
+    let effective = w.effective(&team).await;
+    let synced = &effective["repository_rules"][0];
+    assert!(synced["commit"].is_null());
+    assert!(
+        synced["note"].as_str().unwrap().contains("gone"),
+        "{synced}"
+    );
+    assert!(applied(lead(&effective), "code-style").is_none());
+    w.test.drop().await;
+}
+
+/// 260-L2: a sync stores what it read only when no sync that read the head later stored first.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_23_a_sync_never_overwrites_one_that_read_the_head_later() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let first = w.commit("main", &[(".gremlet/rules/code-style.md", STYLE)]);
+    w.pushed("main").await;
+    sqlx::query("UPDATE repository_rule_sync SET synced_at = now() + interval '1 hour'")
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    w.commit(
+        "main",
+        &[(
+            ".gremlet/rules/code-style.md",
+            "---\ndescription: x\n---\nOlder read.\n",
+        )],
+    );
+    w.pushed("main").await;
+    let stored = w.stored().await;
+    assert_eq!(
+        (stored[0].2.as_str(), stored[0].3.as_str()),
+        (first.as_str(), "Indent with four spaces.\n")
+    );
+    w.test.drop().await;
+}

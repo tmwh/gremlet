@@ -11890,6 +11890,11 @@
             "const": "too_large",
             "description": "The body is over the size limit; it is never truncated.",
             "type": "string"
+          },
+          {
+            "const": "organization_rule",
+            "description": "A rule from the project's repository never replaces or switches off an organization rule\nwith its key: whoever can push to the default branch does not overrule an owner.",
+            "type": "string"
           }
         ]
       },
@@ -12736,9 +12741,26 @@
       "RepositoryRules": {
         "description": "Where a repository's rules come from (section 20.3).",
         "properties": {
+          "branch": {
+            "description": "The default branch, as GitHub named it when the rules were read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "commit": {
-            "description": "The default-branch commit the rules were read at.",
-            "type": "string"
+            "description": "The commit the rules were read at. Null when there was nothing to read: the\nrepository's rules are archived, and note says why.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "description": "Why no rules were read.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "rejected": {
             "description": "The rule files that were not read, each with the reason.",
@@ -12752,14 +12774,13 @@
             "type": "string"
           },
           "synced_at": {
-            "description": "When they were read.",
+            "description": "When the default branch's head was read.",
             "format": "date-time",
             "type": "string"
           }
         },
         "required": [
           "repository",
-          "commit",
           "synced_at",
           "rejected"
         ],

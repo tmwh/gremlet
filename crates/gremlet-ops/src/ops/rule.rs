@@ -839,9 +839,14 @@ pub struct EffectiveContext {
 pub struct RepositoryRules {
     /// The repository, as owner/name.
     pub repository: String,
-    /// The default-branch commit the rules were read at.
-    pub commit: String,
-    /// When they were read.
+    /// The default branch, as GitHub named it when the rules were read.
+    pub branch: Option<String>,
+    /// The commit the rules were read at. Null when there was nothing to read: the
+    /// repository's rules are archived, and note says why.
+    pub commit: Option<String>,
+    /// Why no rules were read.
+    pub note: Option<String>,
+    /// When the default branch's head was read.
     pub synced_at: Timestamp,
     /// The rule files that were not read, each with the reason.
     pub rejected: Vec<RejectedRuleFile>,
@@ -939,7 +944,9 @@ impl Operation for ContextEffective {
                     .iter()
                     .find(|r| r.id == sync.project_repository_id)
                     .map_or_else(String::new, |r| repository_name(&r.remote_url)),
+                branch: sync.branch,
                 commit: sync.commit,
+                note: sync.note,
                 synced_at: sync.synced_at.into(),
                 rejected: serde_json::from_value(sync.rejected).unwrap_or_default(),
             })

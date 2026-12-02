@@ -9,15 +9,21 @@
 //! is archived, and a file that fails validation is recorded with the reason, which the
 //! effective-context view shows. It runs on a push to the default branch and before every run
 //! of the project's teams is sent to its worker. A push to any other branch changes nothing, so
-//! a rule on a working branch never applies until a person merges it. A project whose setting
-//! `repository_rules` is `"off"` reads none, and the rules it read before stop applying.
+//! a rule on a working branch never applies until a person merges it. The default branch is the
+//! one GitHub names when the sync runs; a repository without one keeps no rules, and the sync
+//! records why. A sync stores what it read only when no sync that read the head later stored
+//! first. A file whose key is an organization rule's is rejected: a rule from the repository adds
+//! rules and replaces the repository's own, but never replaces or switches off what an owner
+//! set. A project whose setting `repository_rules` is `"off"` reads none, and the rules it read
+//! before stop applying.
 
 use gremlet_core::id::OrganizationId;
 use gremlet_core::rule_file::{self, RULES_DIR};
 use gremlet_core::{Error, Result};
-use gremlet_db::{ProjectRepositoryRow, RepositoryRuleVersion, RuleRow};
+use gremlet_db::{ProjectRepositoryRow, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleRow};
 use gremlet_integrations::pulls::PullAccess;
 use serde_json::{Value, json};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::context::REPOSITORY_RULES;
@@ -86,12 +92,14 @@ impl Platform {
     }
 
     /// A push to a GitHub repository (section 14.4): the rules of each project repository it
-    /// names are read again when the push is to that repository's default branch.
+    /// names are read again when the push is to that repository's default branch, as the push
+    /// names it.
     pub(crate) async fn repository_rules_pushed(
         &self,
         org: OrganizationId,
         repository: &str,
         pushed_ref: &str,
+        default_branch: Option<&str>,
     ) -> Result<()> {
         let Some(github) = self.github() else {
             return Ok(());
@@ -104,7 +112,8 @@ impl Platform {
             let named = repository_of(&row.remote_url, web).is_some_and(|(owner, name)| {
                 format!("{owner}/{name}").eq_ignore_ascii_case(repository)
             });
-            if named && pushed_ref == format!("refs/heads/{}", row.default_branch) {
+            let branch = default_branch.unwrap_or(&row.default_branch);
+            if named && pushed_ref == format!("refs/heads/{branch}") {
                 self.sync_repository_rules_logged(org, &row).await;
             }
         }
@@ -125,8 +134,8 @@ impl Platform {
         }
     }
 
-    /// Reads one repository's rules from the head of its default branch, when the head moved
-    /// since the last sync.
+    /// Reads one repository's rules from the head of the default branch GitHub names now, when
+    /// the head moved since the last sync. A repository without a default branch keeps no rules.
     async fn sync_repository_rules(
         &self,
         org: OrganizationId,
@@ -154,8 +163,7 @@ impl Platform {
             .await
             .map_err(internal)?
             .into_iter()
-            .find(|sync| sync.project_repository_id == repository.id)
-            .map(|sync| sync.commit);
+            .find(|sync| sync.project_repository_id == repository.id);
         tenant.commit().await.map_err(internal)?;
         let Some(installation) = installation.filter(|i| i.suspended_at.is_none()) else {
             return Ok(());
@@ -169,14 +177,39 @@ impl Platform {
             .await?;
         let client = github.client();
         let full = format!("{owner}/{name}");
-        let Some(head) = client
-            .branch_head(&token, &full, &repository.default_branch)
+        let read_at = OffsetDateTime::now_utc();
+        let branch = client
+            .default_branch(&token, &full)
             .await
-            .map_err(github_error)?
-        else {
-            return Ok(());
+            .map_err(github_error)?;
+        let head = match &branch {
+            Some(branch) => client
+                .branch_head(&token, &full, branch)
+                .await
+                .map_err(github_error)?,
+            None => None,
         };
-        if last.as_deref() == Some(head.as_str()) {
+        let Some(head) = head else {
+            let note = match &branch {
+                Some(branch) => format!("the default branch {branch} has no commit on GitHub"),
+                None => "GitHub names no default branch for the repository".to_owned(),
+            };
+            let sync = RepositoryRuleSyncRow {
+                project_repository_id: repository.id,
+                branch,
+                commit: None,
+                note: Some(note),
+                synced_at: read_at,
+                rejected: json!([]),
+            };
+            return self
+                .record_repository_rules(org, repository, sync, Vec::new())
+                .await;
+        };
+        let same = last.as_ref().is_some_and(|last| {
+            last.commit.as_deref() == Some(head.as_str()) && last.branch == branch
+        });
+        if same {
             return Ok(());
         }
         let mut entries = client
@@ -229,32 +262,62 @@ impl Platform {
                 Err(reason) => rejected.push(reject(reason)),
             }
         }
-        self.record_repository_rules(org, repository, &head, &read, &Value::Array(rejected))
+        let sync = RepositoryRuleSyncRow {
+            project_repository_id: repository.id,
+            branch,
+            commit: Some(head),
+            note: None,
+            synced_at: read_at,
+            rejected: Value::Array(rejected),
+        };
+        self.record_repository_rules(org, repository, sync, read)
             .await
     }
 
-    /// Stores what one sync read, unless a sync of the same commit got there first.
+    /// Stores what one sync read, unless a sync that read the head later got there first. A
+    /// file whose key is an organization rule's is rejected: a rule from the repository never
+    /// replaces or switches off what an owner set.
     async fn record_repository_rules(
         &self,
         org: OrganizationId,
         repository: &ProjectRepositoryRow,
-        head: &str,
-        read: &[Read],
-        rejected: &Value,
+        mut sync: RepositoryRuleSyncRow,
+        read: Vec<Read>,
     ) -> Result<()> {
         let mut tenant = self.tenant(org.uuid()).await?;
         let last = tenant
             .lock_repository_rule_sync(repository.id)
             .await
             .map_err(internal)?;
-        if last.is_some_and(|sync| sync.commit == head) {
+        let stale = last.is_some_and(|last| {
+            last.synced_at > sync.synced_at
+                || (last.commit == sync.commit
+                    && last.branch == sync.branch
+                    && last.note == sync.note)
+        });
+        if stale {
             return tenant.commit().await.map_err(internal);
+        }
+        let organization_keys = tenant.organization_rule_keys().await.map_err(internal)?;
+        let (read, overruling): (Vec<Read>, Vec<Read>) = read
+            .into_iter()
+            .partition(|r| !organization_keys.contains(&r.key));
+        if let Value::Array(rejected) = &mut sync.rejected {
+            rejected.extend(overruling.iter().map(|r| {
+                json!({ "path": r.path, "reason": format!(
+                    "the organization has a rule with the key {}; a rule from the repository does \
+                     not replace or switch off an organization rule",
+                    r.key
+                ) })
+            }));
+            rejected.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
         }
         let existing = tenant
             .repository_rules(repository.id)
             .await
             .map_err(internal)?;
-        for Read { key, path, file } in read {
+        let commit = sync.commit.clone().unwrap_or_default();
+        for Read { key, path, file } in &read {
             let selector = &file.selector;
             let version = RepositoryRuleVersion {
                 description: &file.description,
@@ -262,7 +325,7 @@ impl Platform {
                 load_mode: file.load_mode.as_str(),
                 enabled: file.enabled,
                 body: &file.body,
-                commit: head,
+                commit: &commit,
             };
             match existing.iter().find(|row| row.key == *key) {
                 None => tenant
@@ -289,12 +352,12 @@ impl Platform {
             }
         }
         tenant
-            .record_repository_rule_sync(repository.id, head, rejected)
+            .record_repository_rule_sync(&sync)
             .await
             .map_err(internal)?;
         tenant.commit().await.map_err(internal)?;
-        tracing::info!(%org, repository = %repository.remote_url, commit = %head,
-            rules = read.len(), rejected = rejected.as_array().map_or(0, Vec::len),
+        tracing::info!(%org, repository = %repository.remote_url, commit = %commit,
+            rules = read.len(), note = sync.note.as_deref().unwrap_or_default(),
             "read the repository's rules from its default branch");
         Ok(())
     }

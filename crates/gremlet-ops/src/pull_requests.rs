@@ -404,6 +404,7 @@ impl Platform {
                     OrganizationId::from_uuid(org_id),
                     repository,
                     pushed_ref,
+                    payload["repository"]["default_branch"].as_str(),
                 )
                 .await?;
             }

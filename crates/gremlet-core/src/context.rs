@@ -290,6 +290,9 @@ pub enum Reason {
     InvalidSelector,
     /// The body is over the size limit; it is never truncated.
     TooLarge,
+    /// A rule from the project's repository never replaces or switches off an organization rule
+    /// with its key: whoever can push to the default branch does not overrule an owner.
+    OrganizationRule,
 }
 
 /// A rule that does not reach the agent, with the reason.
@@ -660,6 +663,17 @@ fn compile_agent(
     for group in groups.into_values() {
         let mut current: Option<Live<'_>> = None;
         for (candidate, selector) in group {
+            let overrules_organization = candidate.source == RuleSource::Repository
+                && current
+                    .as_ref()
+                    .is_some_and(|live| live.candidate.owner == OwnerType::Organization);
+            if overrules_organization {
+                excluded.push(Excluded {
+                    by: Some(OwnerType::Organization),
+                    ..Excluded::new(candidate, Reason::OrganizationRule)
+                });
+                continue;
+            }
             if !candidate.enabled {
                 if let Some(previous) = current.take() {
                     excluded.push(Excluded {
@@ -993,6 +1007,59 @@ mod tests {
         let text = &compiled.bundle.agents[0].always_text;
         assert!(text.contains("Team style.") && !text.contains("Project style."));
         assert!(!text.contains("Formal."));
+    }
+
+    #[test]
+    fn a_repository_rule_never_replaces_or_switches_off_an_organization_rule() {
+        let from_repository = |id: u128, key: &str, enabled: bool, body: &str| Candidate {
+            source: RuleSource::Repository,
+            enabled,
+            ..rule(
+                id,
+                OwnerType::Project,
+                key,
+                LoadMode::Always,
+                json!({}),
+                body,
+            )
+        };
+        let candidates = [
+            rule(
+                1,
+                OwnerType::Organization,
+                "tone",
+                LoadMode::Always,
+                json!({}),
+                "Formal.",
+            ),
+            from_repository(2, "tone", true, "Casual."),
+            rule(
+                3,
+                OwnerType::Organization,
+                "review",
+                LoadMode::Always,
+                json!({}),
+                "Two reviewers.",
+            ),
+            from_repository(4, "review", false, ""),
+            from_repository(5, "style", true, "Four spaces."),
+        ];
+        let compiled = compile(&candidates, &facts(&["engineering"], None));
+        let lead = &compiled.agents[0];
+        for key in ["tone", "review"] {
+            assert_eq!(
+                applied(lead, key).unwrap().rule.owner,
+                OwnerType::Organization
+            );
+            assert!(lead.excluded.iter().any(|e| e.rule.key == key
+                && e.rule.source == RuleSource::Repository
+                && e.reason == Reason::OrganizationRule
+                && e.by == Some(OwnerType::Organization)));
+        }
+        assert!(applied(lead, "style").is_some());
+        let text = &compiled.bundle.agents[0].always_text;
+        assert!(text.contains("Formal.") && text.contains("Two reviewers."));
+        assert!(!text.contains("Casual."));
     }
 
     #[test]
