@@ -50,11 +50,11 @@ export function useWorkerLogins(workerId: string) {
   });
 }
 
-export function useAllWorkerLogins() {
+export function useAllWorkerLogins(enabled = true) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("worker-logins", "all"),
-    enabled: Boolean(company.scope),
+    enabled: Boolean(company.scope) && enabled,
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
@@ -100,11 +100,11 @@ export function workersOnKey(
     .map((worker) => worker.name);
 }
 
-export function useOrganizationKeys() {
+export function useOrganizationKeys(enabled = true) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("organization-keys"),
-    enabled: Boolean(company.scope),
+    enabled: Boolean(company.scope) && enabled,
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();

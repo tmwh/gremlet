@@ -3,6 +3,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { useCompany, useProjects, useTeams } from "../company/queries";
 import { BudgetsBlock } from "./budgets-block";
+import { CredentialsBlock } from "./credentials-block";
 import { PricesBlock } from "./prices-block";
 import {
   costOf,
@@ -241,6 +242,7 @@ export function UsagePage() {
         pricesSet={(prices.data?.length ?? 0) > 0}
       />
       <PricesBlock prices={prices} admin={admin} />
+      <CredentialsBlock from={from} />
     </section>
   );
 }

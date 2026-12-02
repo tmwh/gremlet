@@ -7,6 +7,11 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
+#. placeholder {0}: when(limit.resets_at)
+#: src/usage/credentials-block.tsx:46
+msgid " · resets {0}"
+msgstr " · resets {0}"
+
 #: src/company/projects/project-intake.tsx:259
 #: src/issue-view/assignment.ts:40
 msgid " or "
@@ -66,6 +71,13 @@ msgstr "{0, plural, one {Not applied · # rule} other {Not applied · # rules}}"
 #: src/company/projects/team-tree.tsx:172
 msgid "{0, plural, one {responsible for # team} other {responsible for # teams}}"
 msgstr "{0, plural, one {responsible for # team} other {responsible for # teams}}"
+
+#. placeholder {0}: harnessNames[login.harness]
+#. placeholder {1}: providerNames[login.provider] ?? login.provider
+#. placeholder {2}: workerName(login.worker_id) ?? t`a worker`
+#: src/usage/credentials-block.tsx:150
+msgid "{0} · {1} on {2}"
+msgstr "{0} · {1} on {2}"
 
 #. placeholder {0}: entry.name
 #: src/company/teams/team-line-dialogs.tsx:131
@@ -207,6 +219,12 @@ msgstr "{0} key · set by {who} on {on}."
 #: src/workers/organization-keys.tsx:61
 msgid "{0} key · set on {on}."
 msgstr "{0} key · set on {on}."
+
+#. placeholder {0}: providerNames[key.provider] ?? key.provider
+#. placeholder {1}: harnessNames[key.harness]
+#: src/usage/credentials-block.tsx:152
+msgid "{0} key for {1}"
+msgstr "{0} key for {1}"
 
 #. placeholder {0}: template.name
 #: src/company/templates/templates-page.tsx:499
@@ -562,6 +580,10 @@ msgstr "{share}% of {window} · resets {resets} (seen {seen})"
 msgid "{share}% of {window} (seen {seen})"
 msgstr "{share}% of {window} (seen {seen})"
 
+#: src/usage/credentials-block.tsx:45
+msgid "{share}% used"
+msgstr "{share}% used"
+
 #: src/company/projects/project-summary.tsx:46
 msgid "{teamCount, plural, one {# team} other {# teams}}"
 msgstr "{teamCount, plural, one {# team} other {# teams}}"
@@ -578,7 +600,7 @@ msgstr "{teamName} asks for a secret"
 msgid "{teamName} asks you to do a step"
 msgstr "{teamName} asks you to do a step"
 
-#: src/usage/usage-page.tsx:221
+#: src/usage/usage-page.tsx:222
 msgid "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 msgstr "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 
@@ -850,6 +872,10 @@ msgstr "A push shows the title and the issue. The text of a question, an error o
 msgid "A question, a secret or a step by hand"
 msgstr "A question, a secret or a step by hand"
 
+#: src/usage/credentials-block.tsx:165
+msgid "A removed login"
+msgstr "A removed login"
+
 #: src/issue-view/conversation.tsx:49
 msgid "a resume"
 msgstr "a resume"
@@ -978,6 +1004,10 @@ msgstr "A waiting team needs it"
 #: src/usage/budgets-block.tsx:252
 msgid "a week"
 msgstr "a week"
+
+#: src/usage/credentials-block.tsx:150
+msgid "a worker"
+msgstr "a worker"
 
 #: src/welcome/welcome-page.tsx:17
 msgid "A worker is a machine that runs your agents. Pair this computer or another one with a code."
@@ -1689,6 +1719,15 @@ msgstr "Assignment"
 msgid "at <0>{0}</0> · "
 msgstr "at <0>{0}</0> · "
 
+#: src/usage/credentials-block.tsx:25
+msgid "At its limit"
+msgstr "At its limit"
+
+#. placeholder {0}: when(limit.limited_until)
+#: src/usage/credentials-block.tsx:66
+msgid "At its limit until {0}."
+msgstr "At its limit until {0}."
+
 #: src/workers/worker-logins.tsx:266
 msgid "At own risk"
 msgstr "At own risk"
@@ -1868,7 +1907,7 @@ msgstr "Built in"
 msgid "By {0}"
 msgstr "By {0}"
 
-#: src/usage/usage-page.tsx:235
+#: src/usage/usage-page.tsx:236
 msgid "By model"
 msgstr "By model"
 
@@ -1876,11 +1915,11 @@ msgstr "By model"
 msgid "By priority, then by how long the oldest trigger has waited"
 msgstr "By priority, then by how long the oldest trigger has waited"
 
-#: src/usage/usage-page.tsx:230
+#: src/usage/usage-page.tsx:231
 msgid "By project"
 msgstr "By project"
 
-#: src/usage/usage-page.tsx:228
+#: src/usage/usage-page.tsx:229
 msgid "By team"
 msgstr "By team"
 
@@ -2394,9 +2433,9 @@ msgid "cost"
 msgstr "cost"
 
 #: src/usage/budgets-block.tsx:251
-#: src/usage/usage-page.tsx:77
-#: src/usage/usage-page.tsx:131
-#: src/usage/usage-page.tsx:210
+#: src/usage/usage-page.tsx:78
+#: src/usage/usage-page.tsx:132
+#: src/usage/usage-page.tsx:211
 msgid "Cost"
 msgstr "Cost"
 
@@ -2662,7 +2701,8 @@ msgstr "Could not load this worker."
 msgid "Could not load this worker's logins."
 msgstr "Could not load this worker's logins."
 
-#: src/usage/usage-page.tsx:51
+#: src/usage/credentials-block.tsx:182
+#: src/usage/usage-page.tsx:52
 msgid "Could not load this."
 msgstr "Could not load this."
 
@@ -2960,6 +3000,11 @@ msgstr "Creating project…"
 #: src/workers/add-worker-dialog.tsx:411
 msgid "Creating token…"
 msgstr "Creating token…"
+
+#: src/usage/credentials-block.tsx:169
+#: src/usage/credentials-block.tsx:171
+msgid "Credentials"
+msgstr "Credentials"
 
 #: src/company/teams/context-editors.tsx:352
 #: src/company/templates/templates-page.tsx:388
@@ -3398,11 +3443,11 @@ msgstr "Enter up to 200 directories inside the repository, one per line."
 msgid "Environment variable name"
 msgstr "Environment variable name"
 
-#: src/usage/usage-page.tsx:97
+#: src/usage/usage-page.tsx:98
 msgid "Estimate"
 msgstr "Estimate"
 
-#: src/usage/usage-page.tsx:214
+#: src/usage/usage-page.tsx:215
 msgid "Estimate. Subscriptions have no per-token price; this is what the same tokens would cost at the prices set below."
 msgstr "Estimate. Subscriptions have no per-token price; this is what the same tokens would cost at the prices set below."
 
@@ -3547,6 +3592,10 @@ msgstr "Finished"
 #: src/workers/worker-repositories.tsx:140
 msgid "First fetch duration"
 msgstr "First fetch duration"
+
+#: src/usage/credentials-block.tsx:23
+msgid "Five hours"
+msgstr "Five hours"
 
 #: src/welcome/welcome-page.tsx:72
 msgid "Five steps from an empty instance to teams that work while you do something else. About ten minutes."
@@ -4529,6 +4578,10 @@ msgstr "Limit"
 msgid "Limited until {0}"
 msgstr "Limited until {0}"
 
+#: src/usage/credentials-block.tsx:196
+msgid "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
+msgstr "Limits are what the harness last reported. An account used outside Gremlet moves without Gremlet seeing it."
+
 #: src/company/workspace/policy-editor.tsx:464
 msgid "Limits on each worker"
 msgstr "Limits on each worker"
@@ -4702,8 +4755,9 @@ msgstr "Loading your push rules…"
 #: src/auth-page.tsx:62
 #: src/desktop/this-computer.tsx:172
 #: src/usage/budgets-block.tsx:270
+#: src/usage/credentials-block.tsx:186
 #: src/usage/prices-block.tsx:123
-#: src/usage/usage-page.tsx:55
+#: src/usage/usage-page.tsx:56
 msgid "Loading…"
 msgstr "Loading…"
 
@@ -4958,7 +5012,7 @@ msgid "My secrets"
 msgstr "My secrets"
 
 #: src/company/teams/team-roster.tsx:260
-#: src/usage/usage-page.tsx:68
+#: src/usage/usage-page.tsx:69
 msgid "Name"
 msgstr "Name"
 
@@ -5112,6 +5166,10 @@ msgstr "No commit changes a file yet."
 msgid "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 msgstr "No computer is waiting with this code. It may have expired or been used: run gremlet worker pair again for a new one."
 
+#: src/usage/credentials-block.tsx:190
+msgid "No credential paid for a run in this period."
+msgstr "No credential paid for a run in this period."
+
 #: src/inbox/push-settings.tsx:204
 msgid "No device gets pushes yet."
 msgstr "No device gets pushes yet."
@@ -5124,6 +5182,10 @@ msgstr "No eligible account"
 #: src/company/teams/team-queue.tsx:33
 msgid "No eligible worker"
 msgstr "No eligible worker"
+
+#: src/usage/credentials-block.tsx:45
+msgid "No figure reported"
+msgstr "No figure reported"
 
 #: src/drive/drive-file.tsx:347
 msgid "No file at {path} in {driveName}’s Drive."
@@ -5162,6 +5224,11 @@ msgstr "No labels"
 #: src/company/workspace/policy-values.tsx:79
 msgid "No limit"
 msgstr "No limit"
+
+#: src/usage/credentials-block.tsx:93
+#: src/usage/credentials-block.tsx:97
+msgid "No limit reported"
+msgstr "No limit reported"
 
 #: src/workers/worker-logins.tsx:189
 msgid "No limit seen yet."
@@ -5444,8 +5511,8 @@ msgstr "not applied"
 msgid "Not applied"
 msgstr "Not applied"
 
-#: src/usage/usage-page.tsx:85
-#: src/usage/usage-page.tsx:114
+#: src/usage/usage-page.tsx:86
+#: src/usage/usage-page.tsx:115
 msgid "Not attributed"
 msgstr "Not attributed"
 
@@ -5552,7 +5619,7 @@ msgstr "Nothing has been decided yet."
 msgid "Nothing has been submitted for review on this issue yet."
 msgstr "Nothing has been submitted for review on this issue yet."
 
-#: src/usage/usage-page.tsx:59
+#: src/usage/usage-page.tsx:60
 msgid "Nothing has been used in this period."
 msgstr "Nothing has been used in this period."
 
@@ -6151,7 +6218,7 @@ msgstr "Pending triggers:"
 #: src/company/projects/project-setup-step.tsx:137
 #: src/company/staffing/hiring-policy.tsx:349
 #: src/usage/budgets-block.tsx:182
-#: src/usage/usage-page.tsx:185
+#: src/usage/usage-page.tsx:186
 msgid "Period"
 msgstr "Period"
 
@@ -6955,9 +7022,9 @@ msgid "Run this in the directory containing the token file:"
 msgstr "Run this in the directory containing the token file:"
 
 #: src/usage/budgets-block.tsx:251
-#: src/usage/usage-page.tsx:71
-#: src/usage/usage-page.tsx:119
-#: src/usage/usage-page.tsx:203
+#: src/usage/usage-page.tsx:72
+#: src/usage/usage-page.tsx:120
+#: src/usage/usage-page.tsx:204
 msgid "Run time"
 msgstr "Run time"
 
@@ -6996,7 +7063,7 @@ msgstr "runs"
 #: src/company/staffing/hiring-policy.tsx:375
 #: src/usage/budgets-block.tsx:177
 #: src/usage/budgets-block.tsx:251
-#: src/usage/usage-page.tsx:206
+#: src/usage/usage-page.tsx:207
 msgid "Runs"
 msgstr "Runs"
 
@@ -8223,6 +8290,10 @@ msgstr "The login stays on this computer. New runs of {name} here use the organi
 msgid "The login stays on this computer. Nothing new can run {name} here until the organization has a key for it."
 msgstr "The login stays on this computer. Nothing new can run {name} here until the organization has a key for it."
 
+#: src/usage/credentials-block.tsx:177
+msgid "The logins of your own workers that paid for runs in this period."
+msgstr "The logins of your own workers that paid for runs in this period."
+
 #: src/company/staffing/hire-card.tsx:196
 #: src/company/staffing/hire-card.tsx:295
 msgid "the managing team"
@@ -8465,6 +8536,10 @@ msgstr "The worker has reached its workspace limit."
 msgid "The worker is short on disk space."
 msgstr "The worker is short on disk space."
 
+#: src/usage/credentials-block.tsx:175
+msgid "The worker logins and organization keys that paid for runs in this period."
+msgstr "The worker logins and organization keys that paid for runs in this period."
+
 #: src/desktop/this-computer.tsx:142
 msgid "The worker on this computer keeps running in the menu bar when you close the window."
 msgstr "The worker on this computer keeps running in the menu bar when you close the window."
@@ -8613,7 +8688,7 @@ msgstr "This member answers the team’s asks and approvals unless another membe
 msgid "This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
 msgstr "This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
 
-#: src/usage/usage-page.tsx:196
+#: src/usage/usage-page.tsx:197
 msgid "This month"
 msgstr "This month"
 
@@ -8702,7 +8777,7 @@ msgstr "This terminal runs only <0>{command}</0> on the selected worker."
 msgid "This terminal runs only the harness’s sign-in command on the selected worker."
 msgstr "This terminal runs only the harness’s sign-in command on the selected worker."
 
-#: src/usage/usage-page.tsx:196
+#: src/usage/usage-page.tsx:197
 msgid "This week"
 msgstr "This week"
 
@@ -8770,9 +8845,9 @@ msgstr "tokens"
 #: src/company/teams/compaction-block.tsx:82
 #: src/usage/budgets-block.tsx:176
 #: src/usage/budgets-block.tsx:251
-#: src/usage/usage-page.tsx:74
-#: src/usage/usage-page.tsx:125
-#: src/usage/usage-page.tsx:204
+#: src/usage/usage-page.tsx:75
+#: src/usage/usage-page.tsx:126
+#: src/usage/usage-page.tsx:205
 msgid "Tokens"
 msgstr "Tokens"
 
@@ -8992,7 +9067,7 @@ msgid "Usage"
 msgstr "Usage"
 
 #: src/inbox/inbox-page.tsx:361
-#: src/usage/usage-page.tsx:179
+#: src/usage/usage-page.tsx:180
 msgid "Usage and budgets"
 msgstr "Usage and budgets"
 
@@ -9235,6 +9310,10 @@ msgstr "Week"
 msgid "weekly"
 msgstr "weekly"
 
+#: src/usage/credentials-block.tsx:24
+msgid "Weekly"
+msgstr "Weekly"
+
 #. placeholder {0}: team.name
 #: src/company/teams/team-context.tsx:719
 msgid "What {0} has learned."
@@ -9338,7 +9417,7 @@ msgstr "What to hire"
 msgid "What you write here becomes a new issue and waits in the team’s queue."
 msgstr "What you write here becomes a new issue and waits in the team’s queue."
 
-#: src/usage/usage-page.tsx:182
+#: src/usage/usage-page.tsx:183
 msgid "What your teams used, what they may use, and what the models cost."
 msgstr "What your teams used, what they may use, and what the models cost."
 
