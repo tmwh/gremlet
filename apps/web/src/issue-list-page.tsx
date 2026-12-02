@@ -225,6 +225,7 @@ function IssueResults({
             projects={projects.data ?? []}
             teams={teams.data ?? []}
             memberId={session.memberId}
+            issues={issues}
             onChange={(next) => {
               setFilters(next);
               setActiveId(undefined);

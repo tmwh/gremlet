@@ -83,3 +83,14 @@ test("a stuck card names the issue that cannot run and why, has a word and a pus
   expect(i18n._(kindLabels.stuck)).toBe("Stuck");
   expect([...notificationKinds].sort()).toEqual(Object.keys(kindLabels).sort());
 });
+
+test("ux 17.13 row 157: a card raised by a team leads its title with the team's name", () => {
+  const approval = card({ kind: "approval", summary: "Merge #12" });
+  expect(notificationTitle(approval, i18n, "Core team")).toBe(
+    "Core team · Approve or deny: Merge #12",
+  );
+  expect(notificationTitle(approval, i18n)).toBe("Approve or deny: Merge #12");
+  expect(notificationTitle(card(null, "Old title"), i18n, "Core team")).toBe(
+    "Core team · Old title",
+  );
+});

@@ -320,7 +320,12 @@ function NotificationRow({
   const { i18n } = useLingui();
   const time = useTime();
   const settledLine = useSettledLine(notification);
-  const title = notificationTitle(notification, i18n);
+  const raiser = useTeam(notification.team_id ?? "").data;
+  const title = notificationTitle(
+    notification,
+    i18n,
+    notification.team_id ? raiser?.name : undefined,
+  );
   const requests = useMyRequests().requests;
   const request = matchRequest(notification, requests);
   const unread = !notification.read_at;

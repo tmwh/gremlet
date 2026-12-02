@@ -28,9 +28,15 @@ const holds = {
   moving: msg`The issue is held while its work moves to another worker; it resumes there once the move is done`,
 } satisfies Record<Extract<Parts, { kind: "hold" }>["reason"], ReturnType<typeof msg>>;
 
-// A card's title worded in the reader's language from its parts. A card raised before cards
-// had parts keeps the English title the server wrote.
-export function notificationTitle(notification: Notification, i18n: I18n): string {
+// A card's title, led by the name of the team that raised it when a team did.
+export function notificationTitle(notification: Notification, i18n: I18n, raiser?: string): string {
+  const subject = cardSubject(notification, i18n);
+  return raiser ? i18n._(msg`${raiser} · ${subject}`) : subject;
+}
+
+// What a card is about, worded in the reader's language from its parts. A card raised before
+// cards had parts keeps the English title the server wrote.
+function cardSubject(notification: Notification, i18n: I18n): string {
   const parts = notification.parts;
   if (!parts) return notification.title;
   const scope = (budget: Budget) => budget.scope_name ?? i18n._(msg`the organization`);
