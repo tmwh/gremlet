@@ -138,13 +138,18 @@ impl Tenant {
     }
 
     /// The moves that have not finished, oldest first.
-    pub async fn unfinished_relocations(&mut self, limit: i64) -> Result<Vec<Uuid>, Error> {
+    pub async fn unfinished_relocations(
+        &mut self,
+        skip: &[Uuid],
+        limit: i64,
+    ) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
-            SELECT id FROM relocation WHERE finished_at IS NULL
+            SELECT id FROM relocation WHERE finished_at IS NULL AND id <> ALL($1)
             ORDER BY created_at, id
-            LIMIT $1
+            LIMIT $2
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())

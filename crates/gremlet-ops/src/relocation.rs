@@ -32,6 +32,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::guards::place_candidate;
+use crate::isolation::Step;
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{Prefetch, WorkspaceMode, prefetch};
 use crate::ops::{PREFETCH_FEATURE, issue_view, placement_policies, policy_for_run};
@@ -841,28 +842,34 @@ pub(crate) async fn withdraw_ask(tenant: &mut Tenant, row: &RelocationRow) -> Re
 impl Platform {
     /// Advances every move under way by one step, each in a transaction of its own, and deletes
     /// the source copies whose time has come, each in a transaction of its own (section 6.6). A
-    /// move whose step fails keeps the error as its detail and is tried again on the next pass,
-    /// and a copy that cannot be released is tried again too; neither stops the pass, the other
-    /// moves or the other copies. Returns whether any move is still under way.
+    /// move whose step fails keeps a note of it as its detail and is tried again later, waiting
+    /// longer after each failure (see [`crate::isolation`]), and a copy that cannot be released
+    /// is tried again on the next pass; neither stops the pass, the other moves or the other
+    /// copies. Returns whether any move is still under way.
     pub async fn advance_relocations(&self, org: gremlet_core::id::OrganizationId) -> Result<bool> {
+        let waiting = self.backing_off(Step::Relocations);
         let ids = self
             .tenant(org.uuid())
             .await?
-            .unfinished_relocations(BATCH)
+            .unfinished_relocations(&waiting, BATCH)
             .await
             .map_err(internal)?;
-        let mut under_way = false;
+        let mut under_way = !waiting.is_empty();
         for id in ids {
-            match self.advance_relocation(org, id).await {
-                Ok(going) => under_way |= going,
-                Err(error) => {
+            let advanced = self
+                .own_item(org, Step::Relocations, id, async || {
+                    self.advance_relocation(org, id).await
+                })
+                .await;
+            match advanced {
+                Some(going) => under_way |= going,
+                None => {
                     under_way = true;
-                    tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(id), %error, "cannot advance a move");
                     let recorded = self.in_work(org, async |work| {
                         work.tenant
                             .set_relocation_detail(
                                 id,
-                                "The move's last step failed; it is tried again on the next pass.",
+                                "The move's last step failed; it is tried again later.",
                             )
                             .await
                             .map_err(internal)?;

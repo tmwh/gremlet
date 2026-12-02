@@ -1378,9 +1378,22 @@ async fn a_move_that_fails_its_step_leaves_dispatch_running() {
         .await
         .unwrap();
     assert!(
-        detail.unwrap().contains("tried again on the next pass"),
+        detail.unwrap().contains("tried again later"),
         "the move says its step failed"
     );
+
+    w.sql(
+        "UPDATE relocation SET detail = NULL WHERE id = $1",
+        uuid_of(&id),
+    )
+    .await;
+    w.pass().await;
+    let detail: Option<String> = sqlx::query_scalar("SELECT detail FROM relocation WHERE id = $1")
+        .bind(uuid_of(&id))
+        .fetch_one(w.test.database().pool())
+        .await
+        .unwrap();
+    assert_eq!(detail, None, "it waits before its next try");
     w.test.drop().await;
 }
 
@@ -1417,7 +1430,7 @@ async fn a_move_that_fails_its_step_keeps_its_note_when_its_change_cannot_be_rea
     for sql in [
         "CREATE FUNCTION break_reads() RETURNS trigger LANGUAGE plpgsql AS $$
          BEGIN
-             IF NEW.detail LIKE '%tried again on the next pass%' THEN
+             IF NEW.detail LIKE '%tried again later%' THEN
                  PERFORM set_config('test.broken', 'on', true);
              END IF;
              RETURN NEW;
@@ -1447,7 +1460,7 @@ async fn a_move_that_fails_its_step_keeps_its_note_when_its_change_cannot_be_rea
         .await
         .unwrap();
     assert!(
-        detail.is_some_and(|detail| detail.contains("tried again on the next pass")),
+        detail.is_some_and(|detail| detail.contains("tried again later")),
         "the move says its step failed"
     );
     w.test.drop().await;
