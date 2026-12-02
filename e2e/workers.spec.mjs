@@ -117,6 +117,8 @@ test("smoke/TMW-102 smoke/TMW-163 pairs this computer from the browser's Add wor
   await button(dialog, "Look up the computer").click();
   await expect(dialog.getByText("Is this your computer?", { exact: true })).toBeVisible();
   await expect(dialog.locator("[data-key-fingerprint]")).toHaveText(fingerprint);
+  // WRK-3: the approval names the operating system the computer reported, not just its host name.
+  await expect(dialog.getByText(/\((macos|linux|windows) · (aarch64|x86_64)\)/)).toBeVisible();
   expect((await api("/v1/workers")).items).toHaveLength(0);
   const hostname = await dialog.locator("[data-hostname]").textContent();
   await expect(field(dialog, "Worker name")).toHaveValue(hostname);
@@ -139,6 +141,9 @@ test("smoke/TMW-102 smoke/TMW-163 pairs this computer from the browser's Add wor
   await expect(main(page).getByRole("heading", { name: "Pair a computer" })).toBeVisible();
   await expect(main(page).locator("[data-preview]")).toContainText(
     `The code ${second.stdout.match(/Pairing code: (\S+)/)[1]} belongs to`,
+  );
+  await expect(main(page).locator("[data-preview]")).toContainText(
+    /(macos|linux|windows) · (aarch64|x86_64)/,
   );
   await expect(main(page).locator("[data-key-fingerprint]")).toHaveText(
     second.stdout.match(/key fingerprint shown there is (\S+)\./)[1],
