@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use gremlet_core::id::{IssueId, SecretId};
-use gremlet_core::model::SecretScopeKind;
+use gremlet_core::model::{SECRET_MIN_BYTES, SecretScopeKind};
 use gremlet_core::{Error, Result};
 use gremlet_db::{SealedSecretRow, SecretScope, Tenant};
 use gremlet_store::{NONCE_BYTES, OrganizationKeys, SealedValue};
@@ -24,13 +24,20 @@ pub const VALUE_MAX_BYTES: usize = 64 * 1024;
 pub struct SecretValue(Zeroizing<String>);
 
 impl SecretValue {
-    /// A value from input: 1 to 64 KiB of text without NUL characters, which an
-    /// environment variable cannot hold. The error never repeats the value.
+    /// A value from input: 8 bytes to 64 KiB of text without NUL characters, which an
+    /// environment variable cannot hold. A shorter value could not be scrubbed from what a run
+    /// sends. The error never repeats the value.
     pub fn new(value: String) -> Result<Self> {
         let value = Zeroizing::new(value);
-        if value.is_empty() || value.len() > VALUE_MAX_BYTES {
+        if value.len() < SECRET_MIN_BYTES {
             return Err(Error::invalid_input(format!(
-                "value must be 1 to {VALUE_MAX_BYTES} bytes"
+                "value must be at least {SECRET_MIN_BYTES} bytes: a shorter value cannot be \
+                 scrubbed from a run's output, so it could reach the transcript"
+            )));
+        }
+        if value.len() > VALUE_MAX_BYTES {
+            return Err(Error::invalid_input(format!(
+                "value must be at most {VALUE_MAX_BYTES} bytes"
             )));
         }
         if value.contains('\0') {

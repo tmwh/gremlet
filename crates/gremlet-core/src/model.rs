@@ -340,6 +340,11 @@ vocabulary!(
     }
 );
 
+/// The shortest secret value the platform accepts. The worker replaces a secret's value in what a
+/// run sends only from this length up, because a shorter value would rewrite ordinary text, so a
+/// shorter one could not be kept out of the transcript (architecture section 7.6).
+pub const SECRET_MIN_BYTES: usize = 8;
+
 vocabulary!(
     /// Where a secret applies (SEC-1). For a run, an issue's secret overrides the
     /// responsible member's of the same name, which overrides the project's, which

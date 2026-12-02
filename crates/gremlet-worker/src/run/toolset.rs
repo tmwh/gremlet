@@ -373,7 +373,7 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
         call_id: uuid::Uuid::now_v7().to_string(),
         agent_id,
         tool: name.to_owned(),
-        arguments_json: serde_json::to_vec(&arguments).unwrap_or_default(),
+        arguments_json: serde_json::to_vec(&attempt.scrubbed(&arguments)).unwrap_or_default(),
     };
     let (reply, result) = oneshot::channel();
     lock(&attempt.tool_calls).insert(call.call_id.clone(), (call.clone(), reply));

@@ -592,6 +592,25 @@ async fn us_17_2_a_secret_given_in_an_ask_is_stored_and_never_returned() {
         .await
         .unwrap();
     w.end(&run).await;
+    let short = refused(
+        w.call(
+            &w.org.principal,
+            "ask.answer",
+            json!({ "id": ask["id"], "secret": "1234567" }),
+        )
+        .await,
+    );
+    assert_eq!(short.0, ErrorCode::InvalidInput, "{}", short.1);
+    assert!(
+        short.1.contains("at least 8 bytes") && !short.1.contains("1234567"),
+        "a secret too short to scrub from a run's output is refused, and says why: {}",
+        short.1
+    );
+    assert_eq!(
+        w.ok("ask.get", json!({ "id": ask["id"] })).await["state"],
+        "open",
+        "the ask still waits for an answer"
+    );
     let value = "staging-token-value-marker";
     let answered = w
         .ok("ask.answer", json!({ "id": ask["id"], "secret": value }))

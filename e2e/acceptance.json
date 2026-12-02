@@ -326,7 +326,15 @@
     ]
   },
   { "id": "US-17.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-17.2", "tag": "stub", "waitsFor": ["WP-44"] },
+  {
+    "id": "US-17.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guardrails us_17_2_a_secret_given_in_an_ask_is_stored_and_never_returned",
+      "gremlet-gateway::runs us_17_2_a_secret_given_in_an_ask_reaches_the_resumed_run_and_never_comes_back"
+    ]
+  },
   {
     "id": "US-17.3",
     "tag": "stub",

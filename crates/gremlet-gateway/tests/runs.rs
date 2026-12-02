@@ -102,6 +102,14 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "sleep 1"}},
       {"do": "say", "text": "{{steers}}"}
     ]},
+    {"when": "CACHE_PASSWORD", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "echo password=$CACHE_PASSWORD length=${#CACHE_PASSWORD}"}},
+      {"do": "say", "text": "the password is ask-marker-0123456789, so the cache opens"}
+    ]},
+    {"when": "needs the cache password", "steps": [
+      {"do": "tool", "name": "ask_secret", "server": "gremlet", "input": {"prompt": "The cache password", "name": "CACHE_PASSWORD"}},
+      {"do": "say", "text": "asked"}
+    ]},
     {"when": "show the secret", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo token=$DEPLOY_TOKEN length=${#DEPLOY_TOKEN}; echo key=$STUB_API_KEY; env"}},
       {"do": "say", "text": "shown"}
@@ -2661,6 +2669,152 @@ async fn us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_
     for value in [project_value, issue_value, "sk-test-not-a-real-key"] {
         assert!(!everything.contains(value), "{value} is in the transcript");
     }
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-17.2: a secret a person gives in an ask is stored, refused when too short to scrub, and
+/// reaches the run the answer wakes as an environment variable. The resumed run's shell prints
+/// it and its lead says it in a message the harness streams in two pieces, cut inside the value;
+/// neither the live pieces, the stored transcript, nor any response carries it.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_17_2_a_secret_given_in_an_ask_reaches_the_resumed_run_and_never_comes_back() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "asked", "ASK", "needs the cache password").await;
+    let platform = test.platform.clone();
+    let mut live = platform.runs().live();
+    let streamed = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let collected = streamed.clone();
+    let listener = tokio::spawn(async move {
+        while let Ok(delta) = live.recv().await {
+            collected.lock().unwrap().push(delta.text);
+        }
+    });
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+    let first = start(&platform, &company, &AnyOnlineWorker).await;
+    let asked = ended(&platform, &company).await;
+    assert_eq!(
+        asked["outcome"], "needs_you",
+        "the first run waits on the ask: {asked}"
+    );
+    let issue = company.issue.to_string();
+    let asks = call(
+        &platform,
+        &company.org,
+        "ask.list",
+        json!({ "issue": issue }),
+    )
+    .await;
+    let ask = asks["items"][0]["id"].clone();
+    assert_eq!(asks["items"][0]["kind"], "secret", "{asks}");
+
+    let short = platform
+        .call(
+            company.org.principal.clone(),
+            Via::Api,
+            "ask.answer",
+            json!({ "id": ask, "secret": "1234567" }),
+        )
+        .await
+        .expect_err("a secret too short to scrub is refused");
+    assert!(short.message.contains("at least 8 bytes"), "{short}");
+    let value = "ask-marker-0123456789";
+    let answered = call(
+        &platform,
+        &company.org,
+        "ask.answer",
+        json!({ "id": ask, "secret": value }),
+    )
+    .await;
+    orchestrate(&platform, &company, &AnyOnlineWorker).await;
+    let resumed = eventually("the run the answer wakes to end", || async {
+        let runs = session(&platform, &company).await;
+        runs["runs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|run| run["id"] != json!(first.to_string()) && run["state"] == "ended")
+            .cloned()
+    })
+    .await;
+    assert_eq!(resumed["outcome"], "finished", "{resumed}");
+
+    let events = transcript(&platform, &company).await;
+    let output = events
+        .iter()
+        .filter(|e| e["kind"] == "tool.result")
+        .filter_map(|e| e["payload"]["output"].as_str())
+        .collect::<String>();
+    assert!(
+        output.contains(&format!(
+            "password=[secret CACHE_PASSWORD] length={}",
+            value.len()
+        )),
+        "the answer reached the resumed run's shell and was scrubbed: {output}"
+    );
+    assert!(
+        said(&events)
+            .contains(&"the password is [secret CACHE_PASSWORD], so the cache opens".to_owned()),
+        "{:?}",
+        said(&events)
+    );
+    let pieces = eventually("the message's live pieces", || async {
+        let pieces = streamed.lock().unwrap().concat();
+        pieces.contains("so the cache opens").then_some(pieces)
+    })
+    .await;
+    assert!(
+        pieces.contains("the password is [secret CACHE_PASSWORD], so the cache opens"),
+        "the live pieces carry the whole message, scrubbed: {pieces}"
+    );
+    let mut seen = vec![
+        answered.to_string(),
+        pieces,
+        serde_json::to_string(&events).unwrap(),
+        session(&platform, &company).await.to_string(),
+        call(&platform, &company.org, "ask.get", json!({ "id": ask }))
+            .await
+            .to_string(),
+        call(&platform, &company.org, "ask.list", json!({}))
+            .await
+            .to_string(),
+        call(
+            &platform,
+            &company.org,
+            "issue.get",
+            json!({ "issue": issue }),
+        )
+        .await
+        .to_string(),
+        call(
+            &platform,
+            &company.org,
+            "secret.list",
+            json!({ "issue_id": issue }),
+        )
+        .await
+        .to_string(),
+    ];
+    let stored: Vec<String> = sqlx::query_scalar("SELECT payload::text FROM transcript_event")
+        .fetch_all(test.database().pool())
+        .await
+        .unwrap();
+    assert!(!stored.is_empty());
+    seen.extend(stored);
+    for text in seen {
+        assert!(!text.contains(value), "the value came back: {text}");
+    }
+    listener.abort();
     drop(worker);
     served.stop().await;
     test.drop().await;

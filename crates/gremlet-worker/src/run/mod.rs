@@ -38,7 +38,7 @@ use base64::Engine as _;
 use futures_util::StreamExt as _;
 use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
-    AccountHome, AdapterOutput, AgentRef, Credential, DeliverMode, Delivery, EmittedIndex,
+    AccountHome, AdapterOutput, AgentRef, Credential, DeliverMode, Delivery, Delta, EmittedIndex,
     EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource,
     IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, ProcessSpec, RunCx,
     Secret, SessionCx, WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
@@ -345,33 +345,59 @@ struct Attempt {
     /// Secret values the attempt's events must not carry, each with the text that replaces it
     /// (section 10.5 rule 5).
     secrets: Mutex<Vec<(String, String)>>,
+    /// The end of each streaming item's text held back because it is the start of a secret
+    /// value, by agent and item, in the piece it came with.
+    held: Mutex<HashMap<(String, String), Delta>>,
     /// The worker answers `web_fetch`: the attempt's harness has no fetch of its own.
     web_fetch: bool,
     /// The repositories the repository tools read for a team without a checkout (section 20.8).
     readable: Vec<v1::RepositorySpec>,
 }
 
-/// The shortest secret value scrubbed from events.
-const SCRUB_MIN_BYTES: usize = 8;
+/// The shortest secret value scrubbed from events. The platform accepts no shorter value; one
+/// stored before that rule is passed to the run but not scrubbed.
+const SCRUB_MIN_BYTES: usize = gremlet_core::model::SECRET_MIN_BYTES;
+
+/// `text` with every occurrence of each secret value replaced by its label.
+fn clean(text: &str, secrets: &[(String, String)]) -> String {
+    secrets
+        .iter()
+        .fold(text.to_owned(), |text, (secret, label)| {
+            text.replace(secret.as_str(), label)
+        })
+}
+
+/// Scrub the next piece of an item that is still streaming, after `held`, what its last piece
+/// held back. Returns what may go out now and what to hold back: the longest end that is the
+/// start of a secret value, which the next piece may complete. Text that cannot be the start of
+/// a secret is never held, and what is held goes out once a later piece shows it is not a secret,
+/// or when the item or the run ends.
+fn scrub_piece(held: &str, piece: &str, secrets: &[(String, String)]) -> (String, String) {
+    let mut text = clean(&format!("{held}{piece}"), secrets);
+    let keep = secrets
+        .iter()
+        .filter_map(|(secret, _)| {
+            (1..secret.len())
+                .rev()
+                .find(|&n| secret.is_char_boundary(n) && text.ends_with(&secret[..n]))
+        })
+        .max()
+        .unwrap_or(0);
+    let held = text.split_off(text.len() - keep);
+    (text, held)
+}
 
 /// Replace every occurrence of each secret value in every string of `value`, keys included.
 fn scrub(value: &mut Value, secrets: &[(String, String)]) {
-    let clean = |text: &str| {
-        secrets
-            .iter()
-            .fold(text.to_owned(), |text, (secret, label)| {
-                text.replace(secret.as_str(), label)
-            })
-    };
     match value {
-        Value::String(text) => *text = clean(text),
+        Value::String(text) => *text = clean(text, secrets),
         Value::Array(items) => items.iter_mut().for_each(|item| scrub(item, secrets)),
         Value::Object(map) => {
             *map = std::mem::take(map)
                 .into_iter()
                 .map(|(key, mut item)| {
                     scrub(&mut item, secrets);
-                    (clean(&key), item)
+                    (clean(&key, secrets), item)
                 })
                 .collect();
         }
@@ -432,6 +458,50 @@ impl Attempt {
         }
         self.save_record();
         self.wake.notify_one();
+    }
+
+    /// `value` with the attempt's secret values replaced, for what reaches the platform without
+    /// passing the spool.
+    fn scrubbed(&self, value: &Value) -> Value {
+        let mut value = value.clone();
+        scrub(&mut value, &lock(&self.secrets));
+        value
+    }
+
+    /// The part of a streaming piece that may go out now, scrubbed; see [`scrub_piece`].
+    fn scrub_delta(&self, mut delta: Delta) -> Option<Delta> {
+        let secrets = lock(&self.secrets);
+        let key = (
+            convert::agent_id(&delta.agent),
+            delta.item_id.clone().unwrap_or_default(),
+        );
+        let mut held = lock(&self.held);
+        let before = held.remove(&key).map(|held| held.text).unwrap_or_default();
+        if secrets.is_empty() && before.is_empty() {
+            return Some(delta);
+        }
+        let (now, hold) = scrub_piece(&before, &delta.text, &secrets);
+        if !hold.is_empty() {
+            held.insert(
+                key,
+                Delta {
+                    text: hold,
+                    ..delta.clone()
+                },
+            );
+        }
+        delta.text = now;
+        (!delta.text.is_empty()).then_some(delta)
+    }
+
+    /// What an item held back, once the item is complete.
+    fn release(&self, agent: &str, item: &str) -> Option<Delta> {
+        lock(&self.held).remove(&(agent.to_owned(), item.to_owned()))
+    }
+
+    /// Everything still held back, when the run ends.
+    fn release_all(&self) -> Vec<Delta> {
+        lock(&self.held).drain().map(|(_, delta)| delta).collect()
     }
 
     /// Keep a secret value out of the attempt's events from now on: each occurrence becomes
@@ -618,6 +688,7 @@ impl Supervisor {
                 context: None,
                 process_env: Mutex::new(BTreeMap::new()),
                 secrets: Mutex::new(Vec::new()),
+                held: Mutex::new(HashMap::new()),
                 web_fetch: false,
                 readable: Vec::new(),
             });
@@ -1155,6 +1226,7 @@ impl Inner {
             context,
             process_env: Mutex::new(BTreeMap::new()),
             secrets: Mutex::new(Vec::new()),
+            held: Mutex::new(HashMap::new()),
             web_fetch: self
                 .config
                 .adapters
@@ -2408,6 +2480,9 @@ async fn output_to_spool(
                 object.insert("comment_id".into(), Value::String(comment_id));
             }
             let item = event.item_id.clone().unwrap_or_default();
+            if let Some(held) = attempt.release(&convert::agent_id(&event.agent), &item) {
+                send_delta(inner, attempt, &held);
+            }
             attempt
                 .push(
                     &kind,
@@ -2420,13 +2495,8 @@ async fn output_to_spool(
             None
         }
         AdapterOutput::Delta(delta) => {
-            if let Some(link) = inner.link() {
-                let batch = v1::DeltaBatch {
-                    run_id: attempt.key.0.clone(),
-                    attempt: attempt.key.1,
-                    deltas: vec![convert::delta(&delta)],
-                };
-                let _ = link.tx.try_send(worker_frame::Frame::DeltaBatch(batch));
+            if let Some(delta) = attempt.scrub_delta(delta) {
+                send_delta(inner, attempt, &delta);
             }
             None
         }
@@ -2478,7 +2548,8 @@ async fn output_to_spool(
                 request_id: request.id.0.clone(),
                 agent_id: convert::agent_id(&request.agent),
                 tool: request.tool.clone(),
-                input_json: serde_json::to_vec(&request.input).unwrap_or_default(),
+                input_json: serde_json::to_vec(&attempt.scrubbed(&request.input))
+                    .unwrap_or_default(),
             };
             lock(&attempt.permissions).insert(
                 request.id.0,
@@ -2492,7 +2563,25 @@ async fn output_to_spool(
                 .await;
             None
         }
-        AdapterOutput::Ended(report) => Some(report),
+        AdapterOutput::Ended(report) => {
+            for held in attempt.release_all() {
+                send_delta(inner, attempt, &held);
+            }
+            Some(report)
+        }
+    }
+}
+
+/// Send a streaming piece to the platform while connected. Pieces are never stored, so one
+/// produced while disconnected is dropped; the item's complete event carries all of it.
+fn send_delta(inner: &Inner, attempt: &Attempt, delta: &Delta) {
+    if let Some(link) = inner.link() {
+        let batch = v1::DeltaBatch {
+            run_id: attempt.key.0.clone(),
+            attempt: attempt.key.1,
+            deltas: vec![convert::delta(delta)],
+        };
+        let _ = link.tx.try_send(worker_frame::Frame::DeltaBatch(batch));
     }
 }
 
@@ -2554,8 +2643,79 @@ async fn apply(attempt: &Attempt, harness: &mut dyn HarnessSession, command: Con
 }
 #[cfg(test)]
 mod scrub_tests {
-    use super::{SCRUB_MIN_BYTES, scrub};
+    use super::{SCRUB_MIN_BYTES, scrub, scrub_piece};
     use serde_json::json;
+
+    fn secrets() -> Vec<(String, String)> {
+        vec![(
+            "ask-marker-0123456789".to_owned(),
+            "[secret CACHE_PASSWORD]".to_owned(),
+        )]
+    }
+
+    /// Streams `pieces` through the scrubber as one item: what goes out after each piece, and
+    /// what the item's end releases.
+    fn stream(pieces: &[&str]) -> (Vec<String>, String) {
+        let mut held = String::new();
+        let sent = pieces
+            .iter()
+            .map(|piece| {
+                let (now, hold) = scrub_piece(&held, piece, &secrets());
+                held = hold;
+                now
+            })
+            .collect();
+        (sent, held)
+    }
+
+    #[test]
+    fn us_17_2_a_secret_split_across_streaming_pieces_never_goes_out() {
+        let (sent, held) = stream(&["the password is ask-mar", "ker-0123456789, keep it"]);
+        assert_eq!(
+            sent,
+            ["the password is ", "[secret CACHE_PASSWORD], keep it"]
+        );
+        assert_eq!(held, "");
+        let (sent, held) = stream(&["ask-", "marker-01234", "56789"]);
+        assert_eq!(sent, ["", "", "[secret CACHE_PASSWORD]"]);
+        assert_eq!(held, "");
+    }
+
+    #[test]
+    fn us_17_2_text_held_as_the_start_of_a_secret_all_goes_out_when_it_is_not_one() {
+        let pieces = [
+            "call ask-ma",
+            "rk",
+            "et if you can; then ask-",
+            "",
+            "x and a",
+        ];
+        let (sent, held) = stream(&pieces);
+        assert_eq!(
+            sent,
+            [
+                "call ",
+                "",
+                "ask-market if you can; then ",
+                "",
+                "ask-x and "
+            ]
+        );
+        assert_eq!(held, "a", "only the start of a secret is held");
+        assert_eq!(sent.concat() + &held, pieces.concat(), "no text is lost");
+        let (sent, held) = stream(&["ordinary text, nothing held"]);
+        assert_eq!(sent, ["ordinary text, nothing held"]);
+        assert_eq!(held, "");
+    }
+
+    #[test]
+    fn us_17_2_a_piece_cut_inside_a_character_is_held_on_a_character_boundary() {
+        let secrets = vec![("pässwörd-value".to_owned(), "[secret P]".to_owned())];
+        let (now, held) = scrub_piece("", "x pä", &secrets);
+        assert_eq!((now.as_str(), held.as_str()), ("x ", "pä"));
+        let (now, held) = scrub_piece(&held, "sswörd-value!", &secrets);
+        assert_eq!((now.as_str(), held.as_str()), ("[secret P]!", ""));
+    }
 
     #[test]
     fn tmw_147_every_occurrence_of_a_secret_in_an_event_is_replaced_by_its_name() {

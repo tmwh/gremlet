@@ -1036,14 +1036,14 @@ async fn another_members_feed_never_carries_a_members_secrets_terminals_or_any_k
         &test,
         owner,
         "secret.set",
-        json!({ "name": "OWNER_PRIVATE_TOKEN", "value": "v", "member_id": member_of(owner) }),
+        json!({ "name": "OWNER_PRIVATE_TOKEN", "value": "a-valid-value", "member_id": member_of(owner) }),
     )
     .await;
     ok(
         &test,
         owner,
         "secret.set",
-        json!({ "name": "ORG_SHARED_TOKEN", "value": "v" }),
+        json!({ "name": "ORG_SHARED_TOKEN", "value": "a-valid-value" }),
     )
     .await;
     acknowledged(&test, owner, worker, "claude_code", None).await;

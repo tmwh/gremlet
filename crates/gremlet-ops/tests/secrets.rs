@@ -340,14 +340,14 @@ async fn secrets_follow_their_scope_rules() {
         &test,
         &owner,
         "secret.set",
-        json!({ "name": "TOKEN", "value": "one" }),
+        json!({ "name": "TOKEN", "value": "value-one" }),
     )
     .await;
     let second = ok(
         &test,
         &owner,
         "secret.set",
-        json!({ "name": "TOKEN", "value": "two" }),
+        json!({ "name": "TOKEN", "value": "value-two" }),
     )
     .await;
     assert_eq!(
@@ -371,7 +371,7 @@ async fn secrets_follow_their_scope_rules() {
             &test,
             &owner,
             "secret.set",
-            json!({ "name": name, "value": "v" }),
+            json!({ "name": name, "value": "a-valid-value" }),
             ErrorCode::InvalidInput,
         )
         .await;
@@ -380,23 +380,41 @@ async fn secrets_follow_their_scope_rules() {
         &test,
         &owner,
         "secret.set",
-        json!({ "name": "_A1", "value": "v" }),
+        json!({ "name": "_A1", "value": "a-valid-value" }),
     )
     .await;
-    refused(
-        &test,
-        &owner,
-        "secret.set",
-        json!({ "name": "OK", "value": "" }),
-        ErrorCode::InvalidInput,
-    )
-    .await;
+    for value in ["", "1234567"] {
+        refused(
+            &test,
+            &owner,
+            "secret.set",
+            json!({ "name": "OK", "value": value }),
+            ErrorCode::InvalidInput,
+        )
+        .await;
+    }
+    let short = test
+        .platform
+        .call(
+            owner.clone(),
+            Via::Api,
+            "secret.set",
+            json!({ "name": "OK", "value": "1234567" }),
+        )
+        .await
+        .expect_err("a value under the minimum is refused");
+    assert!(
+        short.message.contains("at least 8 bytes") && short.message.contains("scrubbed"),
+        "the refusal says why: {}",
+        short.message
+    );
+    assert!(!short.message.contains("1234567"), "{}", short.message);
 
     refused(
         &test,
         &plain,
         "secret.set",
-        json!({ "name": "X", "value": "v", "project_id": project["id"] }),
+        json!({ "name": "X", "value": "a-valid-value", "project_id": project["id"] }),
         ErrorCode::Forbidden,
     )
     .await;
@@ -441,7 +459,7 @@ async fn secrets_follow_their_scope_rules() {
         &test,
         &plain,
         "secret.set",
-        json!({ "name": "MINE", "value": "v", "member_id": member_id(&plain) }),
+        json!({ "name": "MINE", "value": "a-valid-value", "member_id": member_id(&plain) }),
     )
     .await;
     assert_eq!(own["scope"], "member");
@@ -475,7 +493,7 @@ async fn secrets_follow_their_scope_rules() {
         &test,
         &plain,
         "secret.set",
-        json!({ "name": "ISSUE_TOKEN", "value": "v", "issue_id": issue["id"] }),
+        json!({ "name": "ISSUE_TOKEN", "value": "a-valid-value", "issue_id": issue["id"] }),
     )
     .await;
     assert_eq!(on_issue["issue_id"], issue["id"]);
