@@ -97,12 +97,24 @@ async function main(args) {
             ...settings,
             [key]: process.env[key],
           },
-          stdio: "ignore",
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
           timeout: Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 120_000),
           killSignal: "SIGKILL",
         });
+        const output = [result.stdout ?? "", result.stderr ?? ""].join("");
         const passed = result.status === 0 && !result.error;
         console.log(`${passed ? "Passed" : "Failed"} ${id} [${binary}].`);
+        // A case that proves a row by recording what a harness does not do says so in
+        // its output, so that verdict never hides behind a bare "Passed".
+        for (const line of output.split("\n")) {
+          if (/^Recorded absence/.test(line)) console.log(`  ${line}`);
+        }
+        if (!passed) {
+          for (const line of output.split("\n").slice(-20)) {
+            if (line.trim()) console.log(`  ${line}`);
+          }
+        }
         failed ||= !passed;
       } finally {
         rmSync(home, { recursive: true, force: true });
