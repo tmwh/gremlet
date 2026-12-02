@@ -219,12 +219,11 @@ test("smoke/US-07.4 sets the organization's keys in settings and forbids unoffic
   try {
     await signIn(memberPage, platform.origin, member);
     await memberPage.goto(`${platform.origin}/settings/api-keys`);
-    const seen = main(memberPage).getByRole("list", { name: "API keys by harness" });
-    await expect(seen.getByRole("listitem", { name: "Codex CLI" })).toContainText("openai key");
-    await expect(seen.getByRole("button")).toHaveCount(0);
-    await expect(main(memberPage)).toContainText(
-      "Only owners and admins can change the organization's keys.",
-    );
+    const refused = main(memberPage).getByRole("region", { name: "API keys" });
+    await expect(refused).toContainText("Only owners and admins see the organization's keys.");
+    await expect(refused.getByRole("list", { name: "API keys by harness" })).toHaveCount(0);
+    await expect(refused.getByRole("button")).toHaveCount(0);
+    await expect(main(memberPage)).not.toContainText("openai key");
   } finally {
     await memberPage.close();
   }
