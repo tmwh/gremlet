@@ -95,10 +95,12 @@ jobs:
           path: |
             ${{ runner.temp }}/fixture.json
             ${{ runner.temp }}/w7-samples.json
-      - name: Enforce warm readiness and incremental checkpoint bounds
+      - name: Enforce US-19.1 workspace timing bounds
         run: |
           warm_ready_limit=2.5 # Linux baseline peak: 1.106 s.
           checkpoint_limit=5.0 # Linux baseline peak: 2.570 s.
+          hand_over_limit=1.0 # Linux baseline peak: 0.252 s.
+          parked_restore_limit=1.0 # Linux baseline peak: 0.240 s; includes parking the replacement.
           samples="$RUNNER_TEMP/w7-samples.json"
           jq -e --argjson max "$warm_ready_limit" '
             all(.[]; (.warm_ready_s | type) == "number" and .warm_ready_s <= $max)
@@ -106,3 +108,9 @@ jobs:
           jq -e --argjson max "$checkpoint_limit" '
             all(.[]; (.incremental_checkpoint_s | type) == "number" and .incremental_checkpoint_s <= $max)
           ' "$samples" || { echo "::error::Incremental checkpoint exceeded $checkpoint_limit s"; exit 1; }
+          jq -e --argjson max "$hand_over_limit" '
+            all(.[]; (.hand_over_s | type) == "number" and .hand_over_s <= $max)
+          ' "$samples" || { echo "::error::Shared lease hand-over exceeded $hand_over_limit s"; exit 1; }
+          jq -e --argjson max "$parked_restore_limit" '
+            all(.[]; (.parked_restore_s | type) == "number" and .parked_restore_s <= $max)
+          ' "$samples" || { echo "::error::Parked restore exceeded $parked_restore_limit s"; exit 1; }
