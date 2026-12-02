@@ -5881,23 +5881,29 @@ function mvScope(arg) {
   var open = i ? [i] : DATA.issues.filter(function (x) { return x.team === id && x.status !== "done"; });
   return { arg: i ? i.key : id, issue: i, id: id, team: t, name: i ? i.key : t.name, from: t.worker, issues: open, harness: t.harness, lead: t.lead };
 }
-// Who may move: owners, admins and the team's responsible member. ?who=resp draws a member who is that person.
+// Who may move: owners, admins and the team's responsible member; and one issue, also the issue's own responsible
+// member. ?who=resp draws a member who is responsible for the team, ?who=issue one who is responsible for the issue only.
 function mvResp(sc) { return state.q.who === "resp" ? viewer() : sc.team.responsible; }
 function mvAdmin() { return person(viewer()).role !== "Member"; }
-function mvMay(sc) { return mvAdmin() || mvResp(sc) === viewer(); }
-function mvWho(sc) { return "Owners, admins and " + esc(person(sc.team.responsible).name) + ", who is responsible for " + esc(sc.team.name) + ", can move it."; }
+function mvMay(sc) { return mvAdmin() || mvResp(sc) === viewer() || !!(sc.issue && state.q.who === "issue"); }
+function mvWho(sc) { return "Owners, admins" + (sc.issue ? ", " : " and ") + esc(person(sc.team.responsible).name) + ", who is responsible for " + esc(sc.team.name) + (sc.issue ? ", and the member responsible for " + esc(sc.issue.key) : "") + " can move it."; }
+// What a waiting move says: its own sentence, and where the ask is. No name: an ask moves between people.
+function mvWaits(sc, here) {
+  var k = sc.issue ? sc.issue.key : sc.issues.length ? sc.issues[0].key : "";
+  return "The target has no login for " + esc(sc.harness) + " that can serve the team, and the organization has no key for it. Sign the target in, or set the organization’s key; the move goes on by itself once one is there." +
+    (here && sc.issue ? " The ask is on this issue." : k ? ' The ask is on <a class="link" href="' + href("issue/" + k) + '"' + act("mv-close") + ">" + k + "</a>." : "");
+}
 function mvPool(to) { return to.indexOf("pool:") === 0; }
 function mvOn(to) { return mvPool(to) ? "a worker of the pool " + esc(to.slice(5)) : esc(to); }
 function mvName(to) { return mvPool(to) ? "the pool " + esc(to.slice(5)) : esc(to); }
 
-// The select's options. A personal worker takes only the runs its owner is responsible for (AGT-17), so another
-// person's computer is listed and cannot be chosen.
+// The select's options. Every worker and pool can be chosen: what a target cannot take comes back from the check as a
+// cause, in the platform's words.
 function mvTargets(sc) {
-  var resp = mvResp(sc), pools = {}, to = mvq("to");
+  var pools = {}, to = mvq("to");
   var ws = Object.keys(DATA.workers).filter(function (n) { return n !== sc.from; }).map(function (n) {
-    var w = DATA.workers[n], personal = w.kind === "Personal", mine = w.owner === viewer(), no = personal && w.owner !== resp;
-    return '<option value="' + n + '"' + (to === n ? " selected" : "") + (no ? " disabled" : "") + ">" + n + " · " + (personal ? (mine ? "your computer" : esc(person(w.owner).name) + "’s computer") : "shared server") + " · " + w.isolation.toLowerCase() +
-      (no ? " · takes only the runs " + (mine ? "you are" : esc(person(w.owner).name.split(" ")[0]) + " is") + " responsible for" : "") + "</option>";
+    var w = DATA.workers[n], personal = w.kind === "Personal", mine = w.owner === viewer();
+    return '<option value="' + n + '"' + (to === n ? " selected" : "") + ">" + n + " · " + (personal ? (mine ? "your computer" : esc(person(w.owner).name) + "’s computer") : "shared server") + " · " + w.isolation.toLowerCase() + "</option>";
   }).join("");
   Object.keys(DATA.workers).forEach(function (n) { var p = DATA.workers[n].pool; pools[p] = (pools[p] || 0) + 1; });
   var ps = Object.keys(pools).map(function (p) { return '<option value="pool:' + p + '"' + (to === "pool:" + p ? " selected" : "") + ">" + p + " · " + pools[p] + (pools[p] === 1 ? " worker" : " workers") + "</option>"; }).join("");
@@ -5994,7 +6000,7 @@ function mvAfter(sc, st) {
     return '<div class="mv-r">' + statusIcon(bad ? "failed" : st === "cut" && n >= 2 ? "queued" : "done") + '<a class="key" href="' + href("issue/" + x.key) + '"' + act("mv-close") + ">" + x.key + '</a><span class="muted">' + say + "</span>" + (copy ? '<span class="d">' + copy + "</span>" : "") + "</div>";
   }).join("") + "</div>";
   var body = '<p class="muted">Started by you at 14:06.</p><div class="block">' +
-    step(0, "A credential for " + H + " on " + T, ["Tomás Herrera was asked at 14:06. " + N + " keeps running on " + S + ". The move goes on by itself once " + T + " has a credential for " + H + ".", T + " has a credential for " + H]) +
+    step(0, "A credential for " + H + " on " + T, [mvWaits(sc) + " " + N + " keeps running on " + S + ".", T + " has a credential for " + H]) +
     step(1, "Repositories on " + T, [T + " is fetching the project’s repositories. " + N + " keeps running on " + S + " until " + T + " is ready.", T + " has the project’s repositories"]) +
     step(2, "Cut-over", [N + " is held while " + (sc.issues.length === 1 ? "its workspace is" : "each workspace is") + " saved on " + S + ".", "Saved and handed over at 14:09"], at === 2 ? rows : "") +
     step(3, N + " runs on " + T, ["", N + " runs on " + T + " since 14:09"], at === 3 ? rows : "") + "</div>" +
@@ -6009,7 +6015,7 @@ Dialogs.move = function (arg) {
   var sc = mvScope(arg), st = mvq("mv");
   var part = !mvMay(sc) ? { body: '<p class="muted">' + mvWho(sc) + "</p>", foot: '<span class="grow"></span><button class="btn btn-outline"' + act("mv-close") + ">Close</button>" } : st ? mvAfter(sc, st) : mvBefore(sc);
   return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mv-h"><div class="dlg-h"><h2 id="mv-h">' + (part.title || "Move " + esc(sc.name) + " to another worker") + '</h2><span class="grow"></span><button class="btn btn-ghost btn-icon"' + act("mv-close") + ' aria-label="Close">' + icon("x") + "</button></div>" +
-    '<div class="dlg-b mv-body">' + (part.title ? "" : '<p class="muted">Now on ' + esc(sc.from) + (state.q.who === "resp" ? ". You are responsible for " + esc(sc.team.name) : "") + ".</p>") + part.body + '</div><div class="dlg-f mv-foot">' + part.foot + "</div></div>";
+    '<div class="dlg-b mv-body">' + (part.title ? "" : '<p class="muted">Now on ' + esc(sc.from) + (state.q.who === "resp" ? ". You are responsible for " + esc(sc.team.name) : sc.issue && state.q.who === "issue" ? ". You are responsible for " + esc(sc.issue.key) : "") + ".</p>") + part.body + '</div><div class="dlg-f mv-foot">' + part.foot + "</div></div>";
 };
 
 // ---- outside the dialog ----
@@ -6019,7 +6025,7 @@ function MoveBanner(arg) {
   if (!st || st === "done" || st === "cancelled") return "";
   var to = state.q.to || "atlas", T = mvName(to), S = esc(sc.from), N = esc(sc.name), H = esc(sc.harness), n = sc.issues.length;
   var say = {
-    wait: ["<b>" + N + " is waiting to move to " + T + ".</b> " + T + " needs a credential for " + H + ", and Tomás Herrera was asked at 14:06. Until then " + (sc.issue ? "it" : "the team") + " keeps running on " + S + ".", true],
+    wait: ["<b>" + N + " is waiting to move to " + T + ".</b> " + mvWaits(sc, true) + " Until then " + (sc.issue ? "it" : "the team") + " keeps running on " + S + ".", true],
     fetch: ["<b>" + N + " is about to move to " + T + ".</b> " + T + " is fetching the project’s repositories. " + (sc.issue ? "The issue" : "The team") + " keeps running on " + S + " until " + T + " is ready.", true],
     cut: ["<b>" + N + " is moving to " + T + ".</b> It is held for the cut-over" + (n > 1 ? ": 2 of " + n + " issues are saved." : "."), false],
     part: ["<b>" + N + " moved to " + T + " at 14:09, without " + sc.issues[Math.min(2, n - 1)].key + ".</b> A merge is in progress in its workspace on " + S + ".", false],
