@@ -21,6 +21,7 @@ getrandom.workspace = true
 gremlet-core.workspace = true
 gremlet-ops.workspace = true
 gremlet-proto.workspace = true
+http-body-util.workspace = true
 prost.workspace = true
 prost-types.workspace = true
 serde.workspace = true

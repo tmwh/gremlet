@@ -1971,6 +1971,7 @@ dependencies = [
  "gremlet-ops",
  "gremlet-proto",
  "gremlet-worker",
+ "http-body-util",
  "prost",
  "prost-types",
  "serde",

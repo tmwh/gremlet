@@ -467,3 +467,153 @@ async fn a_stalled_upload_body_is_timed_out_and_frees_its_slot() {
     let _ = task.await;
     test.drop().await;
 }
+
+/// 252-I2: a worker that holds an upload slot never takes the last free one, so a worker with
+/// nothing in progress still gets a slot while the first keeps the others busy.
+#[tokio::test]
+async fn the_last_free_upload_slot_is_kept_for_a_worker_holding_none() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let objects = BlobStore::local(scratch.path()).expect("open blobs");
+    let platform = Platform::new(
+        test.database().clone(),
+        Registry::standard(),
+        gremlet_ops::Keyring::new(gremlet_ops::testing::master_key()),
+    )
+    .with_blob_store(objects);
+    let instance = platform
+        .instance_id()
+        .await
+        .expect("instance id")
+        .to_string();
+    let service = platform.blobs().expect("blob service");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("address");
+    let api = Api::new(&format!("http://{address}")).expect("worker client");
+    let mut config = GatewayConfig::new(instance.clone(), None);
+    config.max_uploads = 3;
+    config.upload_read_timeout = Duration::from_secs(60);
+    let gateway = Gateway::with_blobs(config, platform.worker_store(), service.clone());
+    let server = gateway.router();
+    let task = tokio::spawn(async move { axum::serve(listener, server).await.expect("serve") });
+    let mut tokens = Vec::new();
+    for n in [1, 2] {
+        let key = SigningKey::from_bytes(&[n; 32]);
+        let request = register(&test, &alpha, &key, &format!("worker-{n}")).await;
+        let enrolled = api.enroll(&request).await.expect("enroll");
+        let id: WorkerId = enrolled.worker_id.parse().expect("worker id");
+        tokens.push(authorize(&api, id, &instance, &key).await);
+    }
+    let (busy, idle) = (&tokens[0], &tokens[1]);
+
+    let bytes = b"held open by a slow body";
+    let hash = BlobHash::digest(bytes);
+    let mut held = Vec::new();
+    for _ in 0..2 {
+        let mut stream = tokio::net::TcpStream::connect(address)
+            .await
+            .expect("connect");
+        let head = format!(
+            "PUT {}{hash} HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {busy}\r\n\
+             Content-Type: application/octet-stream\r\nContent-Length: {}\r\n\r\n",
+            paths::BLOB_PREFIX,
+            bytes.len()
+        );
+        stream.write_all(head.as_bytes()).await.expect("head");
+        stream
+            .write_all(&bytes[..4])
+            .await
+            .expect("part of the body");
+        held.push(stream);
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let refused = api.put_blob(busy, hash, bytes).await;
+    assert!(
+        matches!(refused, Err(ApiError::Status { status: 429, .. })),
+        "a worker holding two slots does not take the last: {refused:?}"
+    );
+    api.put_blob(idle, hash, bytes)
+        .await
+        .expect("the last slot goes to the worker holding none");
+    drop(held);
+    task.abort();
+    let _ = task.await;
+    test.drop().await;
+}
+
+/// 252-I3: an upload whose body breaks off before its end is answered 400, and one whose body
+/// runs past the limit 413.
+#[tokio::test]
+async fn a_body_that_breaks_off_is_a_bad_request_and_one_past_the_limit_too_large() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let objects = BlobStore::local(scratch.path()).expect("open blobs");
+    let platform = Platform::new(
+        test.database().clone(),
+        Registry::standard(),
+        gremlet_ops::Keyring::new(gremlet_ops::testing::master_key()),
+    )
+    .with_blob_store(objects);
+    let instance = platform
+        .instance_id()
+        .await
+        .expect("instance id")
+        .to_string();
+    let service = platform.blobs().expect("blob service");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let address = listener.local_addr().expect("address");
+    let api = Api::new(&format!("http://{address}")).expect("worker client");
+    let config = GatewayConfig::new(instance.clone(), None);
+    let gateway = Gateway::with_blobs(config, platform.worker_store(), service.clone());
+    let server = gateway.router();
+    let task = tokio::spawn(async move { axum::serve(listener, server).await.expect("serve") });
+    let key = SigningKey::from_bytes(&[1; 32]);
+    let request = register(&test, &alpha, &key, "worker-1").await;
+    let enrolled = api.enroll(&request).await.expect("enroll");
+    let id: WorkerId = enrolled.worker_id.parse().expect("worker id");
+    let token = authorize(&api, id, &instance, &key).await;
+    let hash = BlobHash::digest(b"never arrives whole");
+    let upload = |body: Body| {
+        Request::builder()
+            .method(Method::PUT)
+            .uri(format!("{}{hash}", paths::BLOB_PREFIX))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(body)
+            .expect("request")
+    };
+
+    let broken = Body::from_stream(futures_util::stream::iter([
+        Ok(axum::body::Bytes::from_static(b"never arrives")),
+        Err(std::io::Error::other("the connection was lost")),
+    ]));
+    let answer = gateway
+        .router()
+        .oneshot(upload(broken))
+        .await
+        .expect("answer");
+    assert_eq!(answer.status(), StatusCode::BAD_REQUEST);
+
+    let oversized = Body::from_stream(futures_util::stream::iter([Ok::<_, std::io::Error>(
+        axum::body::Bytes::from(vec![0; MAX_WORKER_BLOB_BYTES + 1]),
+    )]));
+    let answer = gateway
+        .router()
+        .oneshot(upload(oversized))
+        .await
+        .expect("answer");
+    assert_eq!(answer.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    task.abort();
+    let _ = task.await;
+    test.drop().await;
+}

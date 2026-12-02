@@ -284,17 +284,22 @@ impl Gateway {
 
     /// A slot for one more of `worker`'s uploads, or None while it has as many in progress as
     /// [`GatewayConfig::max_uploads_per_worker`] or this replica as many as
-    /// [`GatewayConfig::max_uploads`].
+    /// [`GatewayConfig::max_uploads`]. A worker that already holds a slot never takes the last
+    /// free one, which is kept for a worker holding none: a worker with many uploads cannot keep
+    /// a worker with one waiting, since that one wins every slot it frees.
     pub(crate) fn upload_slot(&self, worker: WorkerId) -> Option<UploadSlot> {
         let mut uploads = self.uploads();
-        if uploads.values().sum::<usize>() >= self.inner.config.max_uploads {
+        let free = self
+            .inner
+            .config
+            .max_uploads
+            .saturating_sub(uploads.values().sum::<usize>());
+        let held = uploads.get(&worker).copied().unwrap_or(0);
+        let kept_free = usize::from(held > 0);
+        if free <= kept_free || held >= self.inner.config.max_uploads_per_worker {
             return None;
         }
-        let count = uploads.entry(worker).or_default();
-        if *count >= self.inner.config.max_uploads_per_worker {
-            return None;
-        }
-        *count += 1;
+        *uploads.entry(worker).or_default() += 1;
         Some(UploadSlot {
             gateway: self.clone(),
             worker,

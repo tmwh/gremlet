@@ -8,6 +8,7 @@ use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::{BlobService, BlobServiceError};
 use gremlet_proto::paths;
+use http_body_util::LengthLimitError;
 
 use futures_util::StreamExt as _;
 
@@ -85,7 +86,8 @@ impl From<BlobServiceError> for Failure {
 
 /// The body of one of `worker`'s uploads of at most `limit` bytes, read only once it has an
 /// upload slot and within [`crate::GatewayConfig::upload_read_timeout`]. A busy answer reads what
-/// was sent without keeping it, so a waiting upload holds no memory.
+/// was sent without keeping it, so a waiting upload holds no memory. A body over the limit is
+/// answered 413 and one that breaks off, such as a connection lost mid-body, 400.
 pub(crate) async fn take_upload(
     gateway: &Gateway,
     worker: &WorkerCredential,
@@ -123,7 +125,16 @@ pub(crate) async fn take_upload(
                 "the upload's body did not arrive in time",
             )
         })?
-        .map_err(|_| too_large())?;
+        .map_err(|error| {
+            if error.into_inner().is::<LengthLimitError>() {
+                too_large()
+            } else {
+                Failure(
+                    StatusCode::BAD_REQUEST,
+                    "the upload's body ended before all of it arrived",
+                )
+            }
+        })?;
     Ok((slot, bytes))
 }
 
