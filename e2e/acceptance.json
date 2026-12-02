@@ -102,6 +102,7 @@
     "waitsFor": [],
     "rustTests": [
       "gremlet-worker::workspace us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restored",
+      "gremlet-worker::workspace us_08_4_of_two_waiting_workspaces_the_least_recently_used_is_parked",
       "gremlet-worker::workspace us_08_4_disk_pressure_and_the_workspace_limit_are_named_causes",
       "gremlet-worker::supervisor us_08_4_a_project_at_its_limit_refuses_with_a_named_cause"
     ]

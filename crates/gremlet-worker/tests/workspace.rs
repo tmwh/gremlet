@@ -286,6 +286,43 @@ async fn us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restore
     assert!(!parked_refs.contains("ws-2"), "{parked_refs}");
 }
 
+/// US-08.4: with two waiting workspaces that could be parked, the one used least recently goes,
+/// not the oldest or the first by name.
+#[tokio::test]
+async fn us_08_4_of_two_waiting_workspaces_the_least_recently_used_is_parked() {
+    let fixture = Fixture::new();
+    let policy = v1::WorkspacePolicy {
+        max_workspaces: 3,
+        ..Default::default()
+    };
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(5));
+    for id in ["ws-1", "ws-2", "ws-3"] {
+        fixture.ready(&fixture.spec(id, policy), &[]).await;
+        pause().await;
+    }
+    fixture.ready(&fixture.spec("ws-1", policy), &[]).await;
+    pause().await;
+    let gone = |id: &str| !fixture.root.join("ws").join(id).exists();
+
+    fixture.ready(&fixture.spec("ws-4", policy), &[]).await;
+    assert!(gone("ws-2"));
+    assert!(!gone("ws-1") && !gone("ws-3") && !gone("ws-4"));
+    pause().await;
+
+    fixture.ready(&fixture.spec("ws-5", policy), &[]).await;
+    assert!(gone("ws-3"));
+    assert!(!gone("ws-1") && !gone("ws-4") && !gone("ws-5"));
+    let report = fixture.preparer.report(&BTreeSet::new()).await;
+    let mut parked: Vec<&str> = report.projects[0]
+        .parts
+        .iter()
+        .filter(|p| p.kind() == v1::DiskPartKind::Parked)
+        .map(|p| p.workspace_id.as_str())
+        .collect();
+    parked.sort_unstable();
+    assert_eq!(parked, ["ws-2", "ws-3"]);
+}
+
 /// US-08.4, worker side: a refusal for a low disk says so in words a person reads on the issue,
 /// with the sizes in MB or GB and what to do; sizes the worker does not know are left out.
 #[test]
