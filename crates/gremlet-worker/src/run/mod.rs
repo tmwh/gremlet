@@ -2387,44 +2387,47 @@ async fn run(
     if let Some(auto) = auto {
         auto.stop().await;
     }
-    if let Some(remote) = &remote
-        && !*lock(&attempt.discarded)
-    {
-        final_sync(
-            remote.as_ref(),
-            adapter.as_ref(),
-            &backfill_cx,
-            &target,
-            &checkpointer,
-            &spec.workspace_id,
-        )
-        .await;
-    }
-    if readers.is_none()
-        && !*lock(&attempt.discarded)
-        && let Some(sessions) = inner.config.sessions.clone()
-    {
-        changes::report(
-            sessions.as_ref(),
-            &runtime.paths(&handle).outside,
-            &spec,
-            &assign.run_id,
-            assign.attempt,
-        )
-        .await;
-    }
-    if let (Some(drives), Some(sessions)) = (&drives, inner.config.sessions.clone())
-        && !*lock(&attempt.discarded)
-    {
-        drive::write_back(
-            sessions.as_ref(),
-            &runtime.paths(&handle).outside,
-            drives,
-            &assign.run_id,
-            assign.attempt,
-        )
-        .await;
-    }
+    sync::with_one_busy_deadline(async {
+        if let Some(remote) = &remote
+            && !*lock(&attempt.discarded)
+        {
+            final_sync(
+                remote.as_ref(),
+                adapter.as_ref(),
+                &backfill_cx,
+                &target,
+                &checkpointer,
+                &spec.workspace_id,
+            )
+            .await;
+        }
+        if readers.is_none()
+            && !*lock(&attempt.discarded)
+            && let Some(sessions) = inner.config.sessions.clone()
+        {
+            changes::report(
+                sessions.as_ref(),
+                &runtime.paths(&handle).outside,
+                &spec,
+                &assign.run_id,
+                assign.attempt,
+            )
+            .await;
+        }
+        if let (Some(drives), Some(sessions)) = (&drives, inner.config.sessions.clone())
+            && !*lock(&attempt.discarded)
+        {
+            drive::write_back(
+                sessions.as_ref(),
+                &runtime.paths(&handle).outside,
+                drives,
+                &assign.run_id,
+                assign.attempt,
+            )
+            .await;
+        }
+    })
+    .await;
     convert::end_report(&report)
 }
 

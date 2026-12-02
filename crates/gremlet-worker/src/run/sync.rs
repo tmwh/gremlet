@@ -186,22 +186,40 @@ fn unauthorized<T>(result: &Result<T, ApiError>) -> bool {
     matches!(result, Err(ApiError::Status { status: 401, .. }))
 }
 
-/// How long an upload the platform keeps answering as busy is tried again: long enough for every
-/// run of a worker that end at once to upload their files a few at a time. It stops sooner once
-/// the platform answers anything else, as it does when the attempt no longer holds its run.
+/// How long a run's end keeps trying again the uploads the platform answers as busy, all of them
+/// together: long enough for every run of a worker that end at once to upload their files a few
+/// at a time, however many files each has. An upload outside a run's end gets as long on its
+/// own. It stops sooner once the platform answers anything else, as it does when the attempt no
+/// longer holds its run.
 const BUSY_RETRY_FOR: Duration = Duration::from_secs(10 * 60);
+
+tokio::task_local! {
+    /// When the busy retries of the run's end this task is in give up.
+    static RUN_END_BUSY_UNTIL: tokio::time::Instant;
+}
+
+/// Runs `end`, the uploads and reports a run ends with, under one deadline for every upload in
+/// it that the platform answers as busy: [`BUSY_RETRY_FOR`] from now.
+pub(crate) async fn with_one_busy_deadline<F: Future>(end: F) -> F::Output {
+    RUN_END_BUSY_UNTIL
+        .scope(tokio::time::Instant::now() + BUSY_RETRY_FOR, end)
+        .await
+}
 
 /// The longest wait between two tries of a busy upload.
 const BUSY_WAIT_MAX: Duration = Duration::from_secs(5);
 
 /// Calls `call` again while the platform answers it as busy, waiting longer each time, until
-/// `retry_for` has passed.
+/// `retry_for` has passed or the deadline of the run's end it is part of, whichever comes first.
 async fn while_busy<T, F, Fut>(retry_for: Duration, mut call: F) -> Result<T, ApiError>
 where
     F: FnMut() -> Fut,
     Fut: Future<Output = Result<T, ApiError>>,
 {
-    let deadline = tokio::time::Instant::now() + retry_for;
+    let own = tokio::time::Instant::now() + retry_for;
+    let deadline = RUN_END_BUSY_UNTIL
+        .try_with(|until| own.min(*until))
+        .unwrap_or(own);
     let mut wait = Duration::from_millis(250);
     loop {
         let result = call().await;
@@ -941,5 +959,20 @@ mod busy_tests {
         .await;
         assert!(matches!(result, Err(ApiError::Status { status: 412, .. })));
         assert_eq!(tries.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn the_busy_uploads_of_one_run_end_share_its_deadline() {
+        let started = tokio::time::Instant::now();
+        RUN_END_BUSY_UNTIL
+            .scope(started + Duration::from_secs(1), async {
+                for _ in 0..3 {
+                    let result: Result<(), _> =
+                        while_busy(Duration::from_secs(60), || async { Err(busy_answer()) }).await;
+                    assert!(matches!(result, Err(ApiError::Status { status: 429, .. })));
+                }
+            })
+            .await;
+        assert!(started.elapsed() < Duration::from_secs(3));
     }
 }
