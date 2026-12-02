@@ -13,6 +13,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { type FormEvent, useId, useState } from "react";
 import { useCompany } from "../company/queries";
+import { SignIns } from "./sign-ins";
 import {
   type ApiToken,
   type Audience,
@@ -45,7 +46,12 @@ const checkClass = "mt-0.5 size-5 shrink-0 accent-primary";
 export function TokensSettings() {
   const company = useCompany();
   if (!company.scope) return null;
-  return <PersonalTokens key={company.scope.join("/")} />;
+  return (
+    <div className="space-y-6">
+      <PersonalTokens key={company.scope.join("/")} />
+      <SignIns key={`sign-ins/${company.scope.join("/")}`} />
+    </div>
+  );
 }
 
 function tokenState(token: ApiToken, now: number) {

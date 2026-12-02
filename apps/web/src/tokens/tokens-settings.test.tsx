@@ -65,18 +65,20 @@ function mount(fetcher: (request: Request) => Promise<Response>) {
 }
 
 test("an expired and a revoked token are dimmed and have no Revoke; an active one has it", async () => {
-  mount(async () =>
-    Response.json({
-      items: [
-        token({ id: "tok_a", name: "active one" }),
-        token({
-          id: "tok_b",
-          name: "old one",
-          expires_at: new Date(Date.now() - day).toISOString(),
+  mount(async (request) =>
+    new URL(request.url).pathname.endsWith("/oauth-authorizations")
+      ? Response.json({ items: [] })
+      : Response.json({
+          items: [
+            token({ id: "tok_a", name: "active one" }),
+            token({
+              id: "tok_b",
+              name: "old one",
+              expires_at: new Date(Date.now() - day).toISOString(),
+            }),
+            token({ id: "tok_c", name: "gone one", revoked_at: new Date().toISOString() }),
+          ],
         }),
-        token({ id: "tok_c", name: "gone one", revoked_at: new Date().toISOString() }),
-      ],
-    }),
   );
   await screen.findByText("active one");
   expect(screen.getByRole("button", { name: "Revoke active one" })).toBeTruthy();

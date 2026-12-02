@@ -17,6 +17,10 @@ msgstr " · resets {0}"
 msgid " or "
 msgstr " or "
 
+#: src/tokens/sign-ins.tsx:148
+msgid "“{name}” is refused at its next request and has to ask you again. This cannot be undone."
+msgstr "“{name}” is refused at its next request and has to ask you again. This cannot be undone."
+
 #. placeholder {0}: effective[key]
 #: src/company/guards/run-guards.tsx:206
 msgid "(changes nothing: the organization's is {0})"
@@ -1101,7 +1105,7 @@ msgstr "a timer until {0}"
 msgid "A token adds a shared worker: every team in the organization can run on it, and it runs each attempt in a container. That needs Linux with Docker. For your own Mac or Windows computer, choose This computer: a token would add a worker that never runs anything there."
 msgstr "A token adds a shared worker: every team in the organization can run on it, and it runs each attempt in a container. That needs Linux with Docker. For your own Mac or Windows computer, choose This computer: a token would add a worker that never runs anything there."
 
-#: src/tokens/tokens-settings.tsx:232
+#: src/tokens/tokens-settings.tsx:238
 msgid "A token cannot make tokens. Sign in to this app to make one."
 msgstr "A token cannot make tokens. Sign in to this app to make one."
 
@@ -1911,7 +1915,7 @@ msgstr "Avatars and skeleton"
 #: src/company/teams/hire-dialog.tsx:379
 #: src/company/templates/template-hire.tsx:107
 #: src/company/templates/template-hire.tsx:141
-#: src/tokens/tokens-settings.tsx:325
+#: src/tokens/tokens-settings.tsx:331
 #: src/workspace.tsx:438
 msgid "Back"
 msgstr "Back"
@@ -2116,8 +2120,9 @@ msgstr "Cached input (optional)"
 #: src/issue-view/request-cards.tsx:590
 #: src/relocation/move-dialog.tsx:286
 #: src/secrets/secret-settings.tsx:335
-#: src/tokens/tokens-settings.tsx:486
-#: src/tokens/tokens-settings.tsx:524
+#: src/tokens/sign-ins.tsx:165
+#: src/tokens/tokens-settings.tsx:492
+#: src/tokens/tokens-settings.tsx:530
 #: src/usage/budgets-block.tsx:87
 #: src/workers/organization-keys.tsx:275
 #: src/workers/organization-keys.tsx:383
@@ -2359,7 +2364,7 @@ msgstr "Choose a worker or a pool"
 msgid "Choose a worker or a pool. Nothing changes until you start the move."
 msgstr "Choose a worker or a pool. Nothing changes until you start the move."
 
-#: src/tokens/tokens-settings.tsx:217
+#: src/tokens/tokens-settings.tsx:223
 msgid "Choose where it is used."
 msgstr "Choose where it is used."
 
@@ -2409,7 +2414,7 @@ msgstr "Clear override"
 msgid "Clear stored disk budget"
 msgstr "Clear stored disk budget"
 
-#: src/tokens/tokens-settings.tsx:34
+#: src/tokens/tokens-settings.tsx:35
 msgid "CLI, REST and the change stream"
 msgstr "CLI, REST and the change stream"
 
@@ -2593,6 +2598,10 @@ msgstr "Connected"
 msgid "connected {0}"
 msgstr "connected {0}"
 
+#: src/tokens/sign-ins.tsx:36
+msgid "Connected apps and CLI sign-ins"
+msgstr "Connected apps and CLI sign-ins"
+
 #: src/workers/sign-in-terminal.tsx:188
 msgid "Connected to the worker."
 msgstr "Connected to the worker."
@@ -2650,7 +2659,7 @@ msgstr "Conversation"
 msgid "copied"
 msgstr "copied"
 
-#: src/tokens/tokens-settings.tsx:281
+#: src/tokens/tokens-settings.tsx:287
 msgid "Copied."
 msgstr "Copied."
 
@@ -2658,7 +2667,7 @@ msgstr "Copied."
 msgid "Copies for teams that only read are unavailable."
 msgstr "Copies for teams that only read are unavailable."
 
-#: src/tokens/tokens-settings.tsx:292
+#: src/tokens/tokens-settings.tsx:298
 msgid "Copy"
 msgstr "Copy"
 
@@ -2811,6 +2820,10 @@ msgstr "Could not delete the secret."
 msgid "Could not deny it. Try again."
 msgstr "Could not deny it. Try again."
 
+#: src/tokens/sign-ins.tsx:156
+msgid "Could not disconnect it. Try again."
+msgstr "Could not disconnect it. Try again."
+
 #. placeholder {0}: team.name
 #: src/company/staffing/staffing-dialogs.tsx:189
 msgid "Could not dismiss {0}. Try again."
@@ -2960,6 +2973,10 @@ msgstr "Could not load this document."
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
+#: src/tokens/sign-ins.tsx:48
+msgid "Could not load this list."
+msgstr "Could not load this list."
+
 #: src/company/projects/project-page.tsx:145
 msgid "Could not load this project."
 msgstr "Could not load this project."
@@ -2989,7 +3006,7 @@ msgstr "Could not load this worker's logins."
 msgid "Could not load this."
 msgstr "Could not load this."
 
-#: src/tokens/tokens-settings.tsx:402
+#: src/tokens/tokens-settings.tsx:408
 msgid "Could not load what a token may do."
 msgstr "Could not load what a token may do."
 
@@ -3030,7 +3047,7 @@ msgstr "Could not load your devices."
 msgid "Could not load your push rules."
 msgstr "Could not load your push rules."
 
-#: src/tokens/tokens-settings.tsx:91
+#: src/tokens/tokens-settings.tsx:97
 msgid "Could not load your tokens."
 msgstr "Could not load your tokens."
 
@@ -3276,7 +3293,7 @@ msgstr "Create project"
 msgid "Create the GitHub App"
 msgstr "Create the GitHub App"
 
-#: src/tokens/tokens-settings.tsx:489
+#: src/tokens/tokens-settings.tsx:495
 msgid "Create token"
 msgstr "Create token"
 
@@ -3289,7 +3306,7 @@ msgid "Created"
 msgstr "Created"
 
 #. placeholder {0}: when(token.created_at)
-#: src/tokens/tokens-settings.tsx:143
+#: src/tokens/tokens-settings.tsx:149
 msgid "Created {0}"
 msgstr "Created {0}"
 
@@ -3520,6 +3537,14 @@ msgstr "Disciplines"
 msgid "disciplines: {0}"
 msgstr "disciplines: {0}"
 
+#: src/tokens/sign-ins.tsx:176
+msgid "Disconnect"
+msgstr "Disconnect"
+
+#: src/tokens/sign-ins.tsx:145
+msgid "Disconnect “{name}”?"
+msgstr "Disconnect “{name}”?"
+
 #: src/company/workspace/policy-values.tsx:81
 msgid "Disk budget"
 msgstr "Disk budget"
@@ -3580,7 +3605,7 @@ msgstr "Document"
 
 #: src/issue-view/request-cards.tsx:434
 #: src/issues/list-status.ts:24
-#: src/tokens/tokens-settings.tsx:295
+#: src/tokens/tokens-settings.tsx:301
 #: src/welcome/welcome-page.tsx:103
 #: src/workers/add-worker-dialog.tsx:407
 #: src/workers/add-worker-dialog.tsx:539
@@ -3718,7 +3743,7 @@ msgstr "Either answer sends you to {host}. To go nowhere, close this page."
 msgid "Elevated: only for a terminal you would trust with this."
 msgstr "Elevated: only for a terminal you would trust with this."
 
-#: src/tokens/tokens-settings.tsx:437
+#: src/tokens/tokens-settings.tsx:443
 msgid "Elevated: only for a token you would trust with this."
 msgstr "Elevated: only for a token you would trust with this."
 
@@ -3739,6 +3764,11 @@ msgstr "Ended"
 #: src/issue-view/composer.tsx:159
 msgid "Ending"
 msgstr "Ending"
+
+#. placeholder {0}: day(row.expires_at)
+#: src/tokens/sign-ins.tsx:104
+msgid "ends {0}"
+msgstr "ends {0}"
 
 #: src/design-reference.tsx:121
 msgid "Engineering"
@@ -3881,22 +3911,22 @@ msgstr "Example issue list"
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
-#: src/tokens/tokens-settings.tsx:162
+#: src/tokens/tokens-settings.tsx:168
 msgid "Expired"
 msgstr "Expired"
 
 #. placeholder {0}: when(token.expires_at)
-#: src/tokens/tokens-settings.tsx:140
+#: src/tokens/tokens-settings.tsx:146
 msgid "Expired {0}"
 msgstr "Expired {0}"
 
 #: src/issue-view/request-cards.tsx:554
-#: src/tokens/tokens-settings.tsx:455
+#: src/tokens/tokens-settings.tsx:461
 msgid "Expires"
 msgstr "Expires"
 
 #. placeholder {0}: when(token.expires_at)
-#: src/tokens/tokens-settings.tsx:141
+#: src/tokens/tokens-settings.tsx:147
 msgid "Expires {0}"
 msgstr "Expires {0}"
 
@@ -4084,7 +4114,7 @@ msgstr "Give {name} something to do"
 msgid "Give a team values of its own"
 msgstr "Give a team values of its own"
 
-#: src/tokens/tokens-settings.tsx:215
+#: src/tokens/tokens-settings.tsx:221
 msgid "Give it a name."
 msgstr "Give it a name."
 
@@ -4441,7 +4471,7 @@ msgstr "in {0}"
 msgid "In {0}, where you are {1}."
 msgstr "In {0}, where you are {1}."
 
-#: src/tokens/tokens-settings.tsx:465
+#: src/tokens/tokens-settings.tsx:471
 msgid "In {count} days"
 msgstr "In {count} days"
 
@@ -4697,7 +4727,7 @@ msgstr "Issues of this team"
 msgid "Issues that are ready and have no assignee go here, unless a rule below sends them to a team. Its lead passes each one on."
 msgstr "Issues that are ready and have no assignee go here, unless a rule below sends them to a team. Its lead passes each one on."
 
-#: src/tokens/tokens-settings.tsx:355
+#: src/tokens/tokens-settings.tsx:361
 msgid "It acts as you, and never for more than your role allows at the time."
 msgstr "It acts as you, and never for more than your role allows at the time."
 
@@ -4786,7 +4816,7 @@ msgid "It will hold these elevated scopes, which change what teams may do or whe
 msgstr "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the sign-in can use them as you."
 
 #. placeholder {0}: elevated.join(", ")
-#: src/tokens/tokens-settings.tsx:311
+#: src/tokens/tokens-settings.tsx:317
 msgid "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the token can use them as you."
 msgstr "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the token can use them as you."
 
@@ -4968,10 +4998,15 @@ msgstr "Last push reached it at {0}"
 msgid "Last seen"
 msgstr "Last seen"
 
+#. placeholder {0}: at(row.last_used_at)
+#: src/tokens/sign-ins.tsx:102
+msgid "last used {0}"
+msgstr "last used {0}"
+
 #. placeholder {0}: i18n.date(new Date(last_used_at))
 #. placeholder {0}: whenAt(token.last_used_at)
 #: src/secrets/secret-settings.tsx:233
-#: src/tokens/tokens-settings.tsx:146
+#: src/tokens/tokens-settings.tsx:152
 msgid "Last used {0}"
 msgstr "Last used {0}"
 
@@ -5214,7 +5249,7 @@ msgstr "Loading your devices…"
 msgid "Loading your push rules…"
 msgstr "Loading your push rules…"
 
-#: src/tokens/tokens-settings.tsx:104
+#: src/tokens/tokens-settings.tsx:110
 msgid "Loading your tokens…"
 msgstr "Loading your tokens…"
 
@@ -5222,7 +5257,8 @@ msgstr "Loading your tokens…"
 #: src/company/teams/team-settings.tsx:365
 #: src/desktop/this-computer.tsx:172
 #: src/relocation/move-dialog.tsx:563
-#: src/tokens/tokens-settings.tsx:415
+#: src/tokens/sign-ins.tsx:61
+#: src/tokens/tokens-settings.tsx:421
 #: src/usage/budgets-block.tsx:270
 #: src/usage/credentials-block.tsx:218
 #: src/usage/prices-block.tsx:123
@@ -5278,11 +5314,11 @@ msgstr "M0 · Foundations"
 msgid "Machine"
 msgstr "Machine"
 
-#: src/tokens/tokens-settings.tsx:308
+#: src/tokens/tokens-settings.tsx:314
 msgid "Make a token that can change what teams may do?"
 msgstr "Make a token that can change what teams may do?"
 
-#: src/tokens/tokens-settings.tsx:333
+#: src/tokens/tokens-settings.tsx:339
 msgid "Make the token"
 msgstr "Make the token"
 
@@ -5336,7 +5372,7 @@ msgstr "Marked {0} as read."
 msgid "may: {0}"
 msgstr "may: {0}"
 
-#: src/tokens/tokens-settings.tsx:29
+#: src/tokens/tokens-settings.tsx:30
 msgid "MCP clients"
 msgstr "MCP clients"
 
@@ -5553,7 +5589,7 @@ msgid "My secrets"
 msgstr "My secrets"
 
 #: src/company/teams/team-roster.tsx:260
-#: src/tokens/tokens-settings.tsx:361
+#: src/tokens/tokens-settings.tsx:367
 #: src/usage/usage-page.tsx:69
 msgid "Name"
 msgstr "Name"
@@ -5594,8 +5630,12 @@ msgstr "Navigation"
 msgid "Needs you"
 msgstr "Needs you"
 
+#: src/tokens/sign-ins.tsx:102
+msgid "never used"
+msgstr "never used"
+
 #: src/secrets/secret-settings.tsx:234
-#: src/tokens/tokens-settings.tsx:147
+#: src/tokens/tokens-settings.tsx:153
 msgid "Never used"
 msgstr "Never used"
 
@@ -5670,8 +5710,8 @@ msgstr "New runs will no longer receive {0} from this scope. A broader secret wi
 msgid "New subagent"
 msgstr "New subagent"
 
-#: src/tokens/tokens-settings.tsx:84
-#: src/tokens/tokens-settings.tsx:352
+#: src/tokens/tokens-settings.tsx:90
+#: src/tokens/tokens-settings.tsx:358
 msgid "New token"
 msgstr "New token"
 
@@ -5930,7 +5970,7 @@ msgstr "No template. You name the team, choose its harness and name its lead. Ad
 msgid "No templates yet."
 msgstr "No templates yet."
 
-#: src/tokens/tokens-settings.tsx:108
+#: src/tokens/tokens-settings.tsx:114
 msgid "No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one."
 msgstr "No tokens. Make one for a machine without a browser, or for an MCP client that cannot sign in through one."
 
@@ -6177,6 +6217,10 @@ msgstr "Not stated"
 msgid "Not used: this organization forbids subscription logins through unofficial clients"
 msgstr "Not used: this organization forbids subscription logins through unofficial clients"
 
+#: src/tokens/sign-ins.tsx:92
+msgid "Not verified"
+msgstr "Not verified"
+
 #: src/consent/consent-page.tsx:343
 msgid "Not verified."
 msgstr "Not verified."
@@ -6221,6 +6265,10 @@ msgstr "Nothing in {driveName}’s Drive here yet."
 #: src/surfaces.ts:68
 msgid "Nothing in the Drive yet"
 msgstr "Nothing in the Drive yet"
+
+#: src/tokens/sign-ins.tsx:65
+msgid "Nothing is connected. An MCP client or the CLI appears here after you approve it."
+msgstr "Nothing is connected. An MCP client or the CLI appears here after you approve it."
 
 #: src/issue-view/composer.tsx:252
 msgid "Nothing is running on this issue."
@@ -6746,6 +6794,10 @@ msgstr "Parent issue"
 msgid "Parent team"
 msgstr "Parent team"
 
+#: src/tokens/sign-ins.tsx:82
+msgid "part of Gremlet"
+msgstr "part of Gremlet"
+
 #: src/routes/desktop.sign-in.tsx:88
 #: src/routes/setup.tsx:93
 #: src/sign-in-form.tsx:30
@@ -6830,7 +6882,7 @@ msgstr "Pending triggers:"
 msgid "Period"
 msgstr "Period"
 
-#: src/tokens/tokens-settings.tsx:73
+#: src/tokens/tokens-settings.tsx:79
 msgid "Personal access tokens"
 msgstr "Personal access tokens"
 
@@ -7515,18 +7567,21 @@ msgstr "Review: {0}"
 msgid "Reviewed"
 msgstr "Reviewed"
 
-#: src/tokens/tokens-settings.tsx:158
-#: src/tokens/tokens-settings.tsx:535
+#: src/tokens/sign-ins.tsx:114
+#: src/tokens/tokens-settings.tsx:164
+#: src/tokens/tokens-settings.tsx:541
 msgid "Revoke"
 msgstr "Revoke"
 
+#. placeholder {0}: row.client.name
 #. placeholder {0}: token.name
-#: src/tokens/tokens-settings.tsx:155
+#: src/tokens/sign-ins.tsx:111
+#: src/tokens/tokens-settings.tsx:161
 msgid "Revoke {0}"
 msgstr "Revoke {0}"
 
 #. placeholder {0}: token.name
-#: src/tokens/tokens-settings.tsx:507
+#: src/tokens/tokens-settings.tsx:513
 msgid "Revoke {0}?"
 msgstr "Revoke {0}?"
 
@@ -7534,13 +7589,13 @@ msgstr "Revoke {0}?"
 msgid "Revoke token"
 msgstr "Revoke token"
 
-#: src/tokens/tokens-settings.tsx:162
+#: src/tokens/tokens-settings.tsx:168
 #: src/workers/worker-presentation.tsx:19
 msgid "Revoked"
 msgstr "Revoked"
 
 #. placeholder {0}: whenAt(token.revoked_at)
-#: src/tokens/tokens-settings.tsx:138
+#: src/tokens/tokens-settings.tsx:144
 msgid "Revoked {0}"
 msgstr "Revoked {0}"
 
@@ -8169,7 +8224,8 @@ msgstr "Show loaded state"
 msgid "Show loading state"
 msgstr "Show loading state"
 
-#: src/tokens/tokens-settings.tsx:178
+#: src/tokens/sign-ins.tsx:128
+#: src/tokens/tokens-settings.tsx:184
 msgid "Show more"
 msgstr "Show more"
 
@@ -8300,6 +8356,11 @@ msgstr "Signed in"
 #: src/workers/worker-logins.tsx:145
 msgid "Signed in · {0}"
 msgstr "Signed in · {0}"
+
+#. placeholder {0}: day(row.signed_in_at)
+#: src/tokens/sign-ins.tsx:100
+msgid "Signed in {0}"
+msgstr "Signed in {0}"
 
 #. placeholder {0}: session.data.user.email
 #: src/desktop/this-computer.tsx:196
@@ -8815,7 +8876,7 @@ msgstr "The branch has commits, but they change no file against {0}."
 msgid "The browser blocks notifications for {host}. Allow them in the browser's settings for this site, then turn push on here."
 msgstr "The browser blocks notifications for {host}. Allow them in the browser's settings for this site, then turn push on here."
 
-#: src/tokens/tokens-settings.tsx:286
+#: src/tokens/tokens-settings.tsx:292
 msgid "The browser would not copy it. Select the field and copy it by hand."
 msgstr "The browser would not copy it. Select the field and copy it by hand."
 
@@ -8856,7 +8917,7 @@ msgstr "The CLI will work in the one you choose and in no other. What it may do 
 msgid "The code {0} belongs to <0>{1}</0> ({2} · {3})."
 msgstr "The code {0} belongs to <0>{1}</0> ({2} · {3})."
 
-#: src/tokens/tokens-settings.tsx:35
+#: src/tokens/tokens-settings.tsx:36
 msgid "The command line, the REST API and the change stream"
 msgstr "The command line, the REST API and the change stream"
 
@@ -8951,7 +9012,7 @@ msgstr "The GitHub App was created. Install it on the repositories your teams wo
 msgid "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You can close this page."
 msgstr "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You can close this page."
 
-#: src/tokens/tokens-settings.tsx:30
+#: src/tokens/tokens-settings.tsx:31
 msgid "The Gremlet tools at /mcp"
 msgstr "The Gremlet tools at /mcp"
 
@@ -9353,11 +9414,11 @@ msgstr "The text arrives when this run ends."
 msgid "The text is the same as before."
 msgstr "The text is the same as before."
 
-#: src/tokens/tokens-settings.tsx:235
+#: src/tokens/tokens-settings.tsx:241
 msgid "The token could not be made. Try again."
 msgstr "The token could not be made. Try again."
 
-#: src/tokens/tokens-settings.tsx:515
+#: src/tokens/tokens-settings.tsx:521
 msgid "The token could not be revoked. Try again."
 msgstr "The token could not be revoked. Try again."
 
@@ -9533,7 +9594,7 @@ msgstr "This instance is not set up yet."
 msgid "This is not a template file. Nothing was added."
 msgstr "This is not a template file. Nothing was added."
 
-#: src/tokens/tokens-settings.tsx:260
+#: src/tokens/tokens-settings.tsx:266
 msgid "This is the only time the token is shown. Gremlet keeps its last four characters and nothing else."
 msgstr "This is the only time the token is shown. Gremlet keeps its last four characters and nothing else."
 
@@ -9687,7 +9748,7 @@ msgstr "This worker isn’t in your organization’s worker list."
 msgid "Thought"
 msgstr "Thought"
 
-#: src/tokens/tokens-settings.tsx:219
+#: src/tokens/tokens-settings.tsx:225
 msgid "Tick at least one thing it may do."
 msgstr "Tick at least one thing it may do."
 
@@ -9728,7 +9789,7 @@ msgstr "Toggle sidebar"
 msgid "Token copied."
 msgstr "Token copied."
 
-#: src/tokens/tokens-settings.tsx:257
+#: src/tokens/tokens-settings.tsx:263
 msgid "Token made"
 msgstr "Token made"
 
@@ -9846,8 +9907,9 @@ msgstr "Trigger"
 #: src/issue-list-page.tsx:277
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:212
-#: src/tokens/tokens-settings.tsx:99
-#: src/tokens/tokens-settings.tsx:410
+#: src/tokens/sign-ins.tsx:56
+#: src/tokens/tokens-settings.tsx:105
+#: src/tokens/tokens-settings.tsx:416
 #: src/workers/organization-keys.tsx:137
 #: src/workers/organization-keys.tsx:437
 #: src/workers/sign-in-terminal.tsx:195
@@ -10226,7 +10288,7 @@ msgstr "Waiting on {list}."
 msgid "was {0} tokens"
 msgstr "was {0} tokens"
 
-#: src/tokens/tokens-settings.tsx:76
+#: src/tokens/tokens-settings.tsx:82
 msgid "Ways to use Gremlet as you from outside this app. None of them can do more than you can."
 msgstr "Ways to use Gremlet as you from outside this app. None of them can do more than you can."
 
@@ -10330,7 +10392,7 @@ msgstr "What it is for"
 #: src/company/templates/template-hire.tsx:312
 #: src/company/templates/templates-page.tsx:309
 #: src/device/grant-parts.tsx:93
-#: src/tokens/tokens-settings.tsx:398
+#: src/tokens/tokens-settings.tsx:404
 msgid "What it may do"
 msgstr "What it may do"
 
@@ -10362,6 +10424,10 @@ msgstr "What to add"
 msgid "What to hire"
 msgstr "What to hire"
 
+#: src/tokens/sign-ins.tsx:39
+msgid "What you allowed to act as you in this organization. Revoke one and it is refused at its next request."
+msgstr "What you allowed to act as you in this organization. Revoke one and it is refused at its next request."
+
 #: src/company/teams/team-chat.tsx:197
 msgid "What you write here becomes a new issue and waits in the team’s queue."
 msgstr "What you write here becomes a new issue and waits in the team’s queue."
@@ -10370,7 +10436,7 @@ msgstr "What you write here becomes a new issue and waits in the team’s queue.
 msgid "What your teams used, what they may use, and what the models cost."
 msgstr "What your teams used, what they may use, and what the models cost."
 
-#: src/tokens/tokens-settings.tsx:510
+#: src/tokens/tokens-settings.tsx:516
 msgid "Whatever uses it is refused at its next request. This cannot be undone."
 msgstr "Whatever uses it is refused at its next request. This cannot be undone."
 
@@ -10392,7 +10458,7 @@ msgstr "When an issue closes: {0}"
 msgid "Where it differs"
 msgstr "Where it differs"
 
-#: src/tokens/tokens-settings.tsx:376
+#: src/tokens/tokens-settings.tsx:382
 msgid "Where it is used"
 msgstr "Where it is used"
 
@@ -10759,7 +10825,7 @@ msgid "Your personal worker. Your teams run on it, as your user."
 msgstr "Your personal worker. Your teams run on it, as your user."
 
 #: src/device/grant-parts.tsx:120
-#: src/tokens/tokens-settings.tsx:443
+#: src/tokens/tokens-settings.tsx:449
 msgid "Your role does not allow this."
 msgstr "Your role does not allow this."
 
