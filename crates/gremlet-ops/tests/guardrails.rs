@@ -2048,8 +2048,8 @@ async fn us_18_5_the_reason_an_issue_cannot_run_names_the_team_that_paused_it() 
 }
 
 /// US-18.5: a team cannot release another team's pause by moving the paused issue out from
-/// below it. The paused issue's own team and a team beside it are refused with the pause's
-/// reason; the team that placed the pause reassigns it and the change releases the pause, and so
+/// below it. The paused issue's own team, assigning it or sending it back to intake, and a team
+/// beside it are refused with the pause's reason; the team that placed the pause reassigns it and the change releases the pause, and so
 /// does a person's reassignment.
 #[tokio::test]
 async fn us_18_5_only_the_pausing_team_or_a_person_moves_a_paused_issue_out_from_below() {
@@ -2104,6 +2104,25 @@ async fn us_18_5_only_the_pausing_team_or_a_person_moves_a_paused_issue_out_from
             "{message}"
         );
     }
+    w.ok(
+        "project_intake.set",
+        json!({ "project_id": w.project, "intake_team_id": board, "rules": [] }),
+    )
+    .await;
+    let (code, message) = refused(
+        w.tool(
+            &child,
+            "send-back",
+            "issue_send_back",
+            json!({ "issue": issue["id"], "comment": "Not ours" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden, "{message}");
+    assert!(
+        message.contains("The issue is paused by the team Management."),
+        "{message}"
+    );
     let held = w.ok("hold.list", json!({ "issue": issue["id"] })).await;
     assert_eq!(held["items"][0]["id"], pause["id"], "{held}");
 

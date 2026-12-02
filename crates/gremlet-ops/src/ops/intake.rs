@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::issue::{
     COMMENT_MAX_CHARS, Comment, Issue, assignable_team, changed, find_row, labels, report,
+    under_pause_of_another_team,
 };
 use super::project::load_project;
 use super::structure::{managers_only, required};
@@ -343,7 +344,8 @@ impl Operation for IssueSendBack {
             intake team, with a comment saying why, and returns it. The comment is posted on the \
             issue, the issue is assigned to the intake team, which stops the current team's run, \
             and the intake lead gets the comment and routes the issue again. A team sends back \
-            only an issue assigned to it. Refused when the project has no intake team, the issue \
+            only an issue assigned to it, and not one that another team paused unless it placed the \
+            pause or manages the team that did. Refused when the project has no intake team, the issue \
             is already with it, or the issue is closed.",
         http: HttpBinding::post("/v1/issues/{issue}/send_back"),
         capability: Capability::Issues,
@@ -356,6 +358,10 @@ impl Operation for IssueSendBack {
         let Some(team) = cx.principal().team().map(|caller| caller.team_id.uuid()) else {
             return Ok(Decision::Allow);
         };
+        let paused = under_pause_of_another_team(cx, &input.issue).await?;
+        if matches!(paused, Decision::Deny(_)) {
+            return Ok(paused);
+        }
         let assigned = find_row(cx, &input.issue)
             .await
             .map(|row| row.assignee_team_id == Some(team))

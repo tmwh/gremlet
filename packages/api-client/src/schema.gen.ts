@@ -1011,7 +1011,7 @@ export interface paths {
         put?: never;
         /**
          * Assign an issue to a team or a member
-         * @description Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue             that another team paused, unless it placed the pause or manages the team that did.
+         * @description Assigns an issue to exactly one team of its project, or to one member, and returns it; a team in another project is refused, since the issue would belong to that project: move it first with issue.move. With neither team_id nor member_id the issue becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue that another team paused, unless it placed the pause or manages the team that did.
          */
         post: operations["issue_assign"];
         delete?: never;
@@ -1263,7 +1263,7 @@ export interface paths {
         put?: never;
         /**
          * Send an issue back to its project's intake
-         * @description Sends an issue that is not the assigned team's work back to its project's intake team, with a comment saying why, and returns it. The comment is posted on the issue, the issue is assigned to the intake team, which stops the current team's run, and the intake lead gets the comment and routes the issue again. A team sends back only an issue assigned to it. Refused when the project has no intake team, the issue is already with it, or the issue is closed.
+         * @description Sends an issue that is not the assigned team's work back to its project's intake team, with a comment saying why, and returns it. The comment is posted on the issue, the issue is assigned to the intake team, which stops the current team's run, and the intake lead gets the comment and routes the issue again. A team sends back only an issue assigned to it, and not one that another team paused unless it placed the pause or manages the team that did. Refused when the project has no intake team, the issue is already with it, or the issue is closed.
          */
         post: operations["issue_send_back"];
         delete?: never;

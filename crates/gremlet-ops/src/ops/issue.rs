@@ -1035,7 +1035,7 @@ impl Operation for IssueUpdate {
 /// A team reassigns or moves an issue that another team paused only when it placed the pause or
 /// manages the team that did, so that it cannot release a pause by moving the issue out from
 /// below the team that placed it (US-18.5). A person is not bound by it.
-async fn under_pause_of_another_team(cx: &mut Cx, issue: &str) -> Result<Decision> {
+pub(super) async fn under_pause_of_another_team(cx: &mut Cx, issue: &str) -> Result<Decision> {
     let Some(caller) = cx.principal().team().map(|caller| caller.team_id.uuid()) else {
         return Ok(Decision::Allow);
     };
@@ -1094,7 +1094,8 @@ impl Operation for IssueAssign {
         description: "Assigns an issue to exactly one team of its project, or to one member, and \
             returns it; a team in another project is refused, since the issue would belong to that \
             project: move it first with issue.move. With neither team_id nor member_id the issue \
-            becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue             that another team paused, unless it placed the pause or manages the team that did.",
+            becomes unassigned. An issue has one assignee at a time. A team does not reassign an issue \
+            that another team paused, unless it placed the pause or manages the team that did.",
         http: HttpBinding::post("/v1/issues/{issue}/assign"),
         capability: Capability::Issues,
         effect: Effect::Write,
