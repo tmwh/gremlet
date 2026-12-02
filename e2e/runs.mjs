@@ -16,8 +16,8 @@ export async function signIn(
 
 // Pairs `name` as the owner's personal worker, which runs attempts on the host, and returns its
 // id; `data` adds fields to the confirmation, such as the pool.
-export async function pairWorker(platform, api, name, data = {}) {
-  const pairing = platform.worker(name).pair();
+export async function pairWorker(platform, api, name, data = {}, workerBin) {
+  const pairing = platform.worker(name, workerBin).pair();
   await expect.poll(() => pairing.stdout.includes("Pairing code:")).toBe(true);
   const code = pairing.stdout.match(/Pairing code: (\S+)/)[1];
   const { id } = await api("/v1/worker-pairings/confirm", {
@@ -31,15 +31,19 @@ export async function pairWorker(platform, api, name, data = {}) {
 
 // A worker that runs every harness on the stub, playing the given script, and the
 // organization's codex key. Runs of a codex team then really start on it.
-export async function startRunWorker({ platform, api, stub, scratch }, lead, name = "runner") {
+export async function startRunWorker(
+  { platform, api, stub, scratch, workerBin },
+  lead,
+  name = "runner",
+) {
   const script = resolve(scratch, `${name}-script.json`);
   await writeFile(script, JSON.stringify({ lead, subagents: [] }));
   await api("/v1/organization/keys", {
     method: "POST",
     data: { harness: "codex", api_key: "e2e-not-a-real-key" },
   });
-  const id = await pairWorker(platform, api, name);
-  platform.worker(name).run("--stub-harness", stub.program, "--stub-script", script);
+  const id = await pairWorker(platform, api, name, {}, workerBin);
+  platform.worker(name, workerBin).run("--stub-harness", stub.program, "--stub-script", script);
   await expect
     .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === id)?.status)
     .toBe("online");

@@ -295,12 +295,19 @@ export const test = base.extend({
           await daemon.stop();
           await startServer();
         },
-        worker(name) {
+        async checkpointBytes(runId) {
+          assert.match(runId, /^run_[0-9a-f]{32}$/);
+          const bytes = await database.sql(
+            `SELECT coalesce(max(size), 0) FROM workspace_checkpoint WHERE run_id = '${runId.slice(4)}' AND kind IN ('auto', 'run_end')`,
+          );
+          return Number(bytes);
+        },
+        worker(name, program = bin("gremlet")) {
           const state = resolve(scratch, name);
           const args = ["worker", "--state-dir", state];
           return {
             async cli(...extra) {
-              const result = await command(bin("gremlet"), [...args, ...extra], {
+              const result = await command(program, [...args, ...extra], {
                 cwd: scratch,
                 env,
               });
@@ -308,7 +315,7 @@ export const test = base.extend({
               return result.stdout;
             },
             run(...extra) {
-              return run(bin("gremlet"), [
+              return run(program, [
                 ...args,
                 "run",
                 "--reconnect-min-ms",
@@ -319,14 +326,7 @@ export const test = base.extend({
               ]);
             },
             pair() {
-              return run(bin("gremlet"), [
-                ...args,
-                "pair",
-                "--key-store",
-                "file",
-                "--server",
-                origin,
-              ]);
+              return run(program, [...args, "pair", "--key-store", "file", "--server", origin]);
             },
             async enroll(token) {
               const file = resolve(scratch, `${name}-enrollment`);

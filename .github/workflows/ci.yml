@@ -64,6 +64,7 @@ jobs:
     timeout-minutes: 30
     env:
       PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
+      PREVIOUS_WORKER_REVISION: eb5a5bcdf5bc2ff4fc5da5bd36c3136a8aa81335
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,10 +76,46 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Check out the pinned worker fixture
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.PREVIOUS_WORKER_REVISION }}
+          path: target/previous-worker-src
+          persist-credentials: false
+      - name: Identify the pinned worker toolchain
+        id: previous-worker-toolchain
+        working-directory: target/previous-worker-src
+        shell: bash
+        run: |
+          fingerprint="$(rustc -Vv | sha256sum | cut -d' ' -f1)"
+          echo "rustc=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned worker executables
+        id: previous-worker-cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/previous-worker-bin
+          key: previous-worker-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.PREVIOUS_WORKER_REVISION }}-${{ steps.previous-worker-toolchain.outputs.rustc }}-${{ hashFiles('target/previous-worker-src/Cargo.lock') }}
+      - name: Build the pinned worker and its stub harness
+        if: steps.previous-worker-cache.outputs.cache-hit != 'true'
+        working-directory: target/previous-worker-src
+        env:
+          GREMLET_BUILD_COMMIT: ${{ env.PREVIOUS_WORKER_REVISION }}
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/previous-worker-target"
+          cargo build --locked -p gremlet-cli --bin gremlet -p gremlet-harness --bin gremlet-stub-harness
+          mkdir -p "$RUNNER_TEMP/previous-worker-bin"
+          cp "$CARGO_TARGET_DIR/debug/gremlet" "$CARGO_TARGET_DIR/debug/gremlet-stub-harness" "$RUNNER_TEMP/previous-worker-bin/"
       - name: Run browser acceptance with the pinned Playwright image
         shell: bash
         run: |
           just install
+          export GREMLET_COMPAT_WORKER_BIN="$RUNNER_TEMP/previous-worker-bin/gremlet"
+          export GREMLET_COMPAT_STUB_BIN="$RUNNER_TEMP/previous-worker-bin/gremlet-stub-harness"
+          test -x "$GREMLET_COMPAT_WORKER_BIN"
+          test -x "$GREMLET_COMPAT_STUB_BIN"
+          worker_version="$("$GREMLET_COMPAT_WORKER_BIN" --version)"
+          [[ "$worker_version" == "gremlet "*" ($PREVIOUS_WORKER_REVISION)" ]]
           version="$(node -p 'require("./package.json").devDependencies["@playwright/test"]')"
           if [[ "$PLAYWRIGHT_IMAGE" != "mcr.microsoft.com/playwright:v$version-noble@"* ]]; then
             echo "::error::Update PLAYWRIGHT_IMAGE to match @playwright/test $version."
