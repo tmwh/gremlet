@@ -116,9 +116,10 @@ pub const SCOPES: &[Scope] = &[
     },
     Scope {
         name: "workers",
-        description: "Changes where teams run: end a run without its worker, remove your own \
-            workers, and as an owner or admin set pools and fetch a project's repositories onto \
-            a worker.",
+        description: "Changes where teams run: end a run without its worker, start and cancel a \
+            move of a team's or an issue's work to another worker (any team's as an owner or \
+            admin, otherwise a team you are responsible for), remove your own workers, and as \
+            an owner or admin set pools and fetch a project's repositories onto a worker.",
         admins_only: false,
         elevated: true,
     },
