@@ -185,6 +185,8 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/teams/${team.id}?tab=settings`,
     "/projects",
     `/projects/${project.id}`,
+    `/projects/${project.id}?tab=issues`,
+    `/projects/${project.id}?tab=context`,
     `/projects/${project.id}?tab=workspace`,
     `/projects/${project.id}?tab=settings`,
     "/workers",

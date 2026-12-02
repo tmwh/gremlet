@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { SecretSettings } from "../../secrets/secret-settings";
 import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
@@ -32,6 +33,14 @@ export function ProjectPage({
   const project = useProject(projectId);
   const teams = useTeams(projectId);
   const canAddTeam = useCanAddTeam();
+  const tabRow = useRef<HTMLDivElement>(null);
+  const loaded = Boolean(project.data);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the row is read again when the tab or the project's arrival changes
+  useEffect(() => {
+    tabRow.current
+      ?.querySelector('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [tab, loaded]);
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-8 px-5 py-9 sm:px-9 sm:py-12 lg:px-12">
@@ -70,40 +79,29 @@ export function ProjectPage({
             }}
             className="gap-5"
           >
-            <div className="border-b">
+            <div
+              ref={tabRow}
+              data-scrolls-sideways
+              className="overflow-x-auto border-b [scrollbar-width:none]"
+            >
               <TabsList
                 variant="line"
                 aria-label={t`Project sections`}
-                className="max-w-full max-[430px]:w-full"
+                className="w-max min-w-full justify-start"
               >
-                <TabsTrigger
-                  value="teams"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="teams" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Teams</Trans>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="issues"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="issues" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Issues</Trans>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="context"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="context" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Context</Trans>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="workspace"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="workspace" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Workspace</Trans>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="settings"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="settings" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Settings</Trans>
                 </TabsTrigger>
               </TabsList>
