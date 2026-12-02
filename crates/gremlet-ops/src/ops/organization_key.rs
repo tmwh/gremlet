@@ -1,8 +1,8 @@
 //! Organization key operations (D67, AGT-4; architecture section 10.4): the organization's API
 //! keys, one per harness and, for oh-my-pi, one per provider, which a run uses on a worker
 //! without a usable login for its harness. Owners
-//! and admins set and delete them; every member may list them. A key is sealed in a secret of
-//! the organization and never returned.
+//! and admins list, set, and delete them; any other member is refused. A key is sealed in a
+//! secret of the organization and never returned.
 
 use gremlet_core::id::{MemberId, OrganizationKeyId};
 use gremlet_core::model::Harness;
@@ -86,8 +86,8 @@ impl Operation for OrganizationKeyList {
         summary: "List the organization's harness keys",
         description: "Lists the organization's API keys: for each, its harness, provider, who \
             set it, and when. A run on a worker without a usable login for its harness uses the \
-            key of its harness for the provider of its lead's model. The key itself is never \
-            returned.",
+            key of its harness for the provider of its lead's model. Only owners and admins \
+            list them. The key itself is never returned.",
         http: HttpBinding::get("/v1/organization/keys"),
         capability: Capability::Accounts,
         effect: Effect::Read,
@@ -95,8 +95,8 @@ impl Operation for OrganizationKeyList {
         example: "{}",
     };
 
-    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
-        Ok(Decision::Allow)
+    async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(managers_only(cx, "list the organization's keys"))
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {

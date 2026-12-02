@@ -9,6 +9,8 @@
 //! - `GREMLET_CONTRACT_MODEL`, `GREMLET_CONTRACT_MODEL_SMALL`, `GREMLET_CONTRACT_MODEL_LARGE`:
 //!   the lead's and the two roster models, overriding the target's defaults.
 //! - `GREMLET_CONTRACT_EFFORT`: the reasoning effort of all three, overriding the target's.
+//! - `GREMLET_CONTRACT_PROVIDER`: the provider of the account's credential, overriding the
+//!   target's, such as oh-my-pi's `openai-codex` for a subscription login.
 //! - `GREMLET_CONTRACT_API_KEY`: an API key for S7's second half, and for every run when no
 //!   account home is given.
 //! - `GREMLET_CONTRACT_SHIM`: the `gremlet-stub-harness` binary that serves the logging MCP
@@ -98,7 +100,7 @@ impl Target for EnvTarget {
     }
 
     fn provider(&self) -> String {
-        self.provider.clone()
+        std::env::var("GREMLET_CONTRACT_PROVIDER").unwrap_or_else(|_| self.provider.clone())
     }
 
     fn models(&self) -> Models {
@@ -129,7 +131,7 @@ impl Target for EnvTarget {
                 label: format!("{slot}-api-key"),
                 dir,
                 credential: Credential::ApiKey {
-                    provider: self.provider.clone(),
+                    provider: self.provider(),
                     key,
                 },
             });
@@ -138,7 +140,7 @@ impl Target for EnvTarget {
             label: format!("{slot}-sub"),
             dir,
             credential: Credential::Subscription {
-                provider: self.provider.clone(),
+                provider: self.provider(),
             },
         })
     }

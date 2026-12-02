@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"count!\" FROM team t\n            WHERE t.origin = 'on_demand' AND t.archived_at IS NULL\n              AND CASE $1\n                  WHEN 'organization' THEN true\n                  WHEN 'project' THEN t.project_id = $2\n                  WHEN 'team' THEN EXISTS (\n                      SELECT 1 FROM team_lineage(t.id) l WHERE l.id = $2 AND l.depth > 0)\n                  ELSE false\n              END\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7db80cfaad95286eafe9189083839dde64ba034523efb49492d37db00b0c1f8f"
+}

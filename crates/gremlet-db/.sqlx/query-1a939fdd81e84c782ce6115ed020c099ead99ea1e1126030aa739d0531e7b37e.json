@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM drive_upload_released r\n            WHERE EXISTS (\n                SELECT 1 FROM drive_file_version v WHERE v.org_id = r.org_id AND v.blob_hash = r.hash\n            ) OR EXISTS (\n                SELECT 1 FROM attachment a WHERE a.org_id = r.org_id AND a.blob_hash = r.hash\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1a939fdd81e84c782ce6115ed020c099ead99ea1e1126030aa739d0531e7b37e"
+}

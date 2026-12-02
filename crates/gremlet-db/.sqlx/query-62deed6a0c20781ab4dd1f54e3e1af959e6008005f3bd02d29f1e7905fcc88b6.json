@@ -1,0 +1,300 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT a.id, a.issue_id, a.run_id, a.requested_by_team_id, a.requested_by_agent_id,\n                a.requested_by_agent, a.gate, a.operation, a.arguments, a.arguments_hash,\n                a.definition_hash, a.summary, a.state, a.expires_at, a.decided_by_member_id,\n                a.decided_at, a.note, a.result, a.base, a.finished_at, a.created_at,\n                a.approver_member_id, i.responsible_member_id\n            FROM approval a JOIN issue i ON i.id = a.issue_id\n            JOIN project p ON p.id = i.project_id\n            WHERE ($1::uuid IS NULL OR a.issue_id = $1)\n              AND ($2::text IS NULL OR a.state = $2)\n              AND ($3::uuid IS NULL OR a.requested_by_team_id = $3)\n              AND ($4::text IS NULL OR a.requested_by_agent = $4)\n              AND ($5 OR p.visibility = 'organization')\n              AND ($8::uuid IS NULL OR (a.state = 'pending', a.created_at, a.id) < ($6, $7, $8))\n            ORDER BY (a.state = 'pending') DESC, a.created_at DESC, a.id DESC\n            LIMIT $9\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "requested_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "requested_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "requested_by_agent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "requested_by_agent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "requested_by_agent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "requested_by_agent"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "gate",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "gate"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "operation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "operation"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "arguments",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "arguments"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "arguments_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "arguments_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "definition_hash",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "definition_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "decided_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "decided_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "decided_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "decided_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "result",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "result"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "base",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "base"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "finished_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "finished_at"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "approver_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "approver_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "responsible_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "responsible_member_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Bool",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "62deed6a0c20781ab4dd1f54e3e1af959e6008005f3bd02d29f1e7905fcc88b6"
+}

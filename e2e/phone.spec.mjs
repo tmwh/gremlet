@@ -43,13 +43,23 @@ test("smoke/US-21.2 a phone gets the bottom bar, lists that push to detail, and 
   await bar.getByRole("link", { name: "More" }).click();
   const more = page.getByRole("main");
   await expect(more.getByRole("heading", { name: "More", level: 1 })).toBeVisible();
-  for (const name of ["Projects", "Usage", "Accounts", "Settings", "Design system"]) {
+  for (const name of [
+    "Projects",
+    "Usage",
+    "Notifications",
+    "API keys",
+    "Settings",
+    "Design system",
+  ]) {
     await expect(more.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
-  await expect(
-    more.getByText(/^Not available yet: this instance has no notification service/),
-  ).toBeVisible();
-  await expect(more.getByText(/^Not available yet: this instance cannot send push/)).toBeVisible();
+  await expect(more.getByText(/^Not available yet/)).toHaveCount(0);
+  await more.getByRole("link", { name: /^Notifications/ }).click();
+  await expect(page).toHaveURL(`${platform.origin}/settings/notifications`);
+  await expect(page.getByRole("heading", { name: "What is pushed" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Push on this device" })).toBeVisible();
+  await bar.getByRole("link", { name: "More" }).click();
+  await expect(page).toHaveURL(`${platform.origin}/more`);
   await expect(more.getByRole("button", { name: "Pause all teams" })).toBeVisible();
   await more.getByRole("link", { name: /^Usage/ }).click();
   await expect(bar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
@@ -76,10 +86,22 @@ test("smoke/US-21.2 pause all teams from More shows the banner on every screen u
   await dialog.getByRole("button", { name: "Pause all teams" }).click();
   const banner = page.getByRole("status").filter({ hasText: "All teams are paused." });
   await expect(banner).toContainText("You paused them on");
-  await page
-    .getByRole("navigation", { name: "Sections" })
-    .getByRole("link", { name: "Issues" })
-    .click();
+  const sections = page.getByRole("navigation", { name: "Sections" });
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "All teams paused" });
+  await expect(toast).toBeVisible();
+  const barBox = await sections.boundingBox();
+  await expect
+    .poll(async () => {
+      const box = await toast.boundingBox();
+      return box ? box.y + box.height : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThanOrEqual(barBox.y);
+  const toastBox = await toast.boundingBox();
+  await sections.getByRole("link", { name: "Issues" }).click({ trial: true, timeout: 2_000 });
+  await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.mouse.move(toastBox.x + toastBox.width / 3, toastBox.y + toastBox.height / 2);
+  await expect(toast).toBeHidden({ timeout: 10_000 });
+  await sections.getByRole("link", { name: "Issues" }).click();
   await expect(banner).toBeVisible();
   const active = async () =>
     (await api("/v1/holds")).items.filter((h) => h.scope_type === "organization" && !h.released_at);

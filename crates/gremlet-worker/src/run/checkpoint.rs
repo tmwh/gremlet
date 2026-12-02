@@ -116,6 +116,13 @@ enum Repo {
 }
 
 impl Repo {
+    /// Where the repository is: the shadow's git directory, or the checkout.
+    fn place(&self) -> &Path {
+        match self {
+            Self::Shadow { dir, .. } | Self::Checkout { dir, .. } => dir,
+        }
+    }
+
     fn workdir(&self) -> &Path {
         match self {
             Self::Shadow { root, .. } => root,
@@ -286,6 +293,106 @@ impl Repo {
         }
         Ok(specs.into_iter().collect())
     }
+
+    /// Whether the work tree holds a path in a directory that `index` keeps collapsed as one
+    /// sparse entry. Git expands the sparse index for such paths, and the expansion asks for blobs
+    /// a partial clone does not hold, which a full index does not. The listing itself is told
+    /// to expect such paths, or it would expand the entries it is asked about.
+    async fn holds_collapsed(&self, index: Index<'_>) -> Result<bool, SyncError> {
+        let listed = self
+            .run_with(
+                index,
+                &["ls-files", "--sparse", "-z"],
+                None,
+                &[
+                    ("GIT_CONFIG_COUNT", "1"),
+                    ("GIT_CONFIG_KEY_0", "sparse.expectFilesOutsideOfPatterns"),
+                    ("GIT_CONFIG_VALUE_0", "true"),
+                ],
+            )
+            .await?;
+        let workdir = self.workdir();
+        Ok(listed
+            .split(|b| *b == 0)
+            .filter(|p| p.ends_with(b"/"))
+            .any(|p| workdir.join(String::from_utf8_lossy(p).as_ref()).exists()))
+    }
+
+    /// The paths that differ between two trees within `pathspecs`, each with whether `to`
+    /// lacks it.
+    async fn diff(
+        &self,
+        from: &str,
+        to: &str,
+        pathspecs: &[String],
+    ) -> Result<Vec<(bool, String)>, SyncError> {
+        let mut args = vec![
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--name-status",
+            from,
+            to,
+            "--",
+        ];
+        args.extend(pathspecs.iter().map(String::as_str));
+        let diff = self.run_with(Index::Real, &args, None, &[]).await?;
+        let mut fields = diff.split(|b| *b == 0).filter(|f| !f.is_empty());
+        let mut changes = Vec::new();
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            changes.push((
+                status.first() == Some(&b'D'),
+                String::from_utf8_lossy(path).into_owned(),
+            ));
+        }
+        Ok(changes)
+    }
+
+    /// Whether a blob that `tree` replaces in `head` is not in the repository, as in a partial
+    /// clone where a run wrote a file the sparse checkout leaves out.
+    async fn lacks_replaced_blobs(&self, head: &str, tree: &str) -> Result<bool, SyncError> {
+        let diff = self
+            .run(
+                Index::Real,
+                &[
+                    "diff-tree",
+                    "-r",
+                    "--no-renames",
+                    "--diff-filter=MT",
+                    head,
+                    tree,
+                ],
+            )
+            .await?;
+        let replaced: String = diff
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.strip_prefix(':')?.split([' ', '\t']).collect();
+                (fields.len() > 4 && fields[0] != "160000").then(|| format!("{}\n", fields[2]))
+            })
+            .collect();
+        if replaced.is_empty() {
+            return Ok(false);
+        }
+        let answer = self
+            .run_with(
+                Index::Real,
+                &["cat-file", "--batch-check=%(objectname)"],
+                Some(replaced.as_bytes()),
+                &[],
+            )
+            .await
+            .map(text)?;
+        Ok(answer.lines().any(|line| line.ends_with(" missing")))
+    }
+}
+
+/// Pathspecs for every path outside the sparse cone that [`Repo::cone`] returned.
+fn outside(cone: &[String]) -> Vec<String> {
+    cone.iter()
+        .map(|spec| spec.replacen(":(glob)", ":(exclude,glob)", 1))
+        .collect()
 }
 
 /// One part of a workspace on this worker.
@@ -313,6 +420,11 @@ struct Chain {
     checkpoint_id: String,
     depth: u32,
     parts: BTreeMap<String, String>,
+    /// The latest is a leftover this worker stored after its attempt was fenced, which a run
+    /// starts from only once a person takes it. A chain recorded before this was kept reads as
+    /// not one.
+    #[serde(default)]
+    leftover: bool,
 }
 
 /// One checkpoint taken on this worker, before it is uploaded.
@@ -328,6 +440,9 @@ pub struct Snapshot {
     /// The checkpoint this one builds on.
     pub base_checkpoint_id: String,
     pub contents: CheckpointContents,
+    /// The git operation a checkout was in the middle of, as CheckpointReady names it; empty
+    /// when none.
+    pub git_operation: String,
 }
 
 /// One downloaded checkpoint of a chain.
@@ -343,7 +458,12 @@ struct Applied {
     before: String,
     after: String,
     cone: Vec<String>,
+    /// The paths outside the cone that a run changed on either side: what differs from its
+    /// `HEAD` in the work tree before and in the checkpoint.
+    worked: BTreeSet<String>,
     head: Option<HeadBefore>,
+    /// The ref that keeps what the work tree held before, when the restore changes it.
+    kept: Option<String>,
 }
 
 struct HeadBefore {
@@ -365,7 +485,7 @@ fn lock_for(meta: &Path) -> Arc<tokio::sync::Mutex<()>> {
 }
 
 /// Where a repository goes in the workspace: the same rule the workspace preparer follows.
-fn checkout_path(repository: &v1::RepositorySpec) -> Option<String> {
+pub(super) fn checkout_path(repository: &v1::RepositorySpec) -> Option<String> {
     let path = if repository.path.is_empty() {
         let name = repository
             .url
@@ -485,6 +605,57 @@ impl Checkpointer {
         self.load_chain().map(|chain| chain.checkpoint_id)
     }
 
+    /// Whether a run that starts on this worker's copy of the workspace must first restore
+    /// `assigned`, the workspace's latest checkpoint on the platform. Only when this worker
+    /// knows its own latest, that is not `assigned`, and either it is a leftover this worker
+    /// stored after a fence, or one of its parts does not build on `assigned`'s commit. A
+    /// latest that builds on `assigned` holds newer work and is kept, and so is a copy whose
+    /// latest this worker does not know.
+    pub async fn must_restore(
+        &self,
+        remote: &dyn SessionRemote,
+        assigned: &str,
+    ) -> Result<bool, SyncError> {
+        let Some(chain) = self.load_chain() else {
+            return Ok(false);
+        };
+        if chain.checkpoint_id == assigned {
+            return Ok(false);
+        }
+        if chain.leftover {
+            return Ok(true);
+        }
+        let lock = lock_for(&self.meta);
+        let _guard = lock.lock().await;
+        let level = self.download_level(remote, assigned).await?;
+        for bundle in level.bundles.iter().flatten() {
+            let _ = std::fs::remove_file(bundle);
+        }
+        for part in &level.contents.parts {
+            let Some(head) = chain.parts.get(&part.path) else {
+                return Ok(true);
+            };
+            let Ok(local) = self.part(&part.path) else {
+                return Ok(true);
+            };
+            if !local.repo.has_commit(&part.commit).await {
+                return Ok(true);
+            }
+            let builds_on = local
+                .repo
+                .run(
+                    Index::Real,
+                    &["merge-base", "--is-ancestor", &part.commit, head],
+                )
+                .await
+                .is_ok();
+            if !builds_on {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     fn load_chain(&self) -> Option<Chain> {
         std::fs::read(self.meta.join(CHAIN_FILE))
             .ok()
@@ -534,7 +705,11 @@ impl Checkpointer {
         match &part.repo {
             Repo::Shadow { dir, .. } => {
                 self.ensure_shadow().await?;
-                let mut exclude = String::new();
+                let mut exclude = format!(
+                    "/{}/
+",
+                    super::drive::DIR
+                );
                 for path in self.checkout_paths() {
                     exclude.push('/');
                     exclude.push_str(&glob_escape(&path));
@@ -584,9 +759,22 @@ impl Checkpointer {
     }
 
     /// The part's work tree as a tree in its repository: only the paths git reports as changed
-    /// are hashed, and those above the size limit are left at what the index held.
+    /// are hashed, and those above the size limit are left at what the index held. The Drives'
+    /// directory `drive/` is never part of it: the shadow repository excludes it (see
+    /// [`Self::ready_index`]) and any change git still reports under it is dropped, so no
+    /// checkpoint, whoever stores it, carries a Drive's content.
     async fn capture(&self, part: &Part) -> Result<Captured, SyncError> {
         self.ready_index(part).await?;
+        let shadow = matches!(part.repo, Repo::Shadow { .. });
+        let full: &[(&str, &str)] = if part.repo.holds_collapsed(Index::Own).await? {
+            &[
+                ("GIT_CONFIG_COUNT", "1"),
+                ("GIT_CONFIG_KEY_0", "index.sparse"),
+                ("GIT_CONFIG_VALUE_0", "false"),
+            ]
+        } else {
+            &[]
+        };
         let status = part
             .repo
             .run_with(
@@ -600,7 +788,7 @@ impl Checkpointer {
                     "--ignore-submodules=all",
                 ],
                 None,
-                &[],
+                full,
             )
             .await?;
         let workdir = part.repo.workdir();
@@ -612,6 +800,9 @@ impl Checkpointer {
                 continue;
             }
             let path = String::from_utf8_lossy(&entry[3..]).into_owned();
+            if shadow && path.split('/').next() == Some(super::drive::DIR) {
+                continue;
+            }
             if path.ends_with('/') {
                 skipped.push(path);
                 continue;
@@ -633,11 +824,12 @@ impl Checkpointer {
                     &[
                         "add",
                         "--all",
+                        "--sparse",
                         "--pathspec-from-file=-",
                         "--pathspec-file-nul",
                     ],
                     Some(&add),
-                    &[("GIT_LITERAL_PATHSPECS", "1")],
+                    &[full, &[("GIT_LITERAL_PATHSPECS", "1")]].concat(),
                 )
                 .await?;
         }
@@ -767,7 +959,21 @@ impl Checkpointer {
             if let Some(commit) = &base_commit {
                 args.push(commit.as_str());
             }
-            part.repo.run(Index::Real, &args).await?;
+            let undeltified: &[(&str, &str)] = match &captured.head {
+                Some(head)
+                    if checkout && part.repo.lacks_replaced_blobs(head, &captured.tree).await? =>
+                {
+                    &[
+                        ("GIT_CONFIG_COUNT", "1"),
+                        ("GIT_CONFIG_KEY_0", "pack.window"),
+                        ("GIT_CONFIG_VALUE_0", "0"),
+                    ]
+                }
+                _ => &[],
+            };
+            part.repo
+                .run_with(Index::Real, &args, None, undeltified)
+                .await?;
             let size = std::fs::metadata(&file).map_or(0, |m| m.len());
             contents.parts.push(CheckpointPart {
                 path: part.path.clone(),
@@ -803,6 +1009,18 @@ impl Checkpointer {
             let _ = tokio::fs::remove_file(bundle).await;
         }
         out.flush().await.map_err(io("write the checkpoint"))?;
+        let mut git_operation = String::new();
+        for part in &contents.parts {
+            let operation = super::workspace::unfinished(&self.root.join(&part.path)).await;
+            if let Some(name) = operation.and_then(|op| match op {
+                "merge" | "rebase" | "revert" => Some(op),
+                "cherry-pick" => Some("cherry_pick"),
+                _ => None,
+            }) {
+                name.clone_into(&mut git_operation);
+                break;
+            }
+        }
         Ok(Some(Snapshot {
             file,
             tree_id,
@@ -810,6 +1028,7 @@ impl Checkpointer {
             skipped,
             base_checkpoint_id: base.map(|c| c.checkpoint_id.clone()).unwrap_or_default(),
             contents,
+            git_operation,
         }))
     }
 
@@ -840,6 +1059,7 @@ impl Checkpointer {
                             .iter()
                             .map(|p| (p.path.clone(), p.commit.clone()))
                             .collect(),
+                        leftover: ready.kind() == v1::CheckpointKind::Leftover,
                     })?;
                     return Ok(Some(receipt));
                 }
@@ -1023,6 +1243,17 @@ impl Checkpointer {
                 }
             }
         }
+        for done in &applied {
+            if let Some(kept) = &done.kept {
+                tracing::warn!(
+                    workspace_id = %self.workspace_id,
+                    checkpoint_id,
+                    repository = %done.part.repo.place().display(),
+                    reference = %kept,
+                    "the restore replaced files in the workspace; what it held before is kept under this ref"
+                );
+            }
+        }
         for part in &target.contents.parts {
             let local = self.part(&part.path)?;
             local
@@ -1039,6 +1270,7 @@ impl Checkpointer {
                 .iter()
                 .map(|p| (p.path.clone(), p.commit.clone()))
                 .collect(),
+            leftover: false,
         })
     }
 
@@ -1108,12 +1340,65 @@ impl Checkpointer {
                 })
             }
         };
+        let cone = local.repo.cone().await?;
+        let mut worked = BTreeSet::new();
+        if !cone.is_empty() {
+            let sides = [
+                (captured.head.as_deref(), captured.tree.as_str()),
+                (Some(part.head.as_str()), after.as_str()),
+            ];
+            for (head, tree) in sides {
+                if let Some(head) = head {
+                    let changed = local.repo.diff(head, tree, &outside(&cone)).await?;
+                    worked.extend(changed.into_iter().map(|(_, path)| path));
+                }
+            }
+        }
+        let saved = match self
+            .load_chain()
+            .and_then(|chain| chain.parts.get(&part.path).cloned())
+            .or_else(|| captured.head.clone())
+        {
+            Some(commit) => local
+                .repo
+                .run(Index::Real, &["rev-parse", &format!("{commit}^{{tree}}")])
+                .await
+                .ok(),
+            None => local
+                .repo
+                .run(Index::Real, &["hash-object", "-t", "tree", "/dev/null"])
+                .await
+                .ok(),
+        };
+        let kept = if captured.tree == after || saved.as_deref() == Some(captured.tree.as_str()) {
+            None
+        } else {
+            let mut args = vec!["commit-tree", captured.tree.as_str()];
+            if let Some(head) = &captured.head {
+                args.extend(["-p", head.as_str()]);
+            }
+            args.extend(["-m", "The workspace before a restore"]);
+            let commit = local.repo.run(Index::Real, &args).await?;
+            let name = format!(
+                "refs/gremlet/before-restore/{}/{}/{}",
+                self.workspace_id,
+                key(&part.path),
+                uuid::Uuid::now_v7().simple()
+            );
+            local
+                .repo
+                .run(Index::Real, &["update-ref", &name, &commit])
+                .await?;
+            Some(name)
+        };
         let applied = Applied {
-            cone: local.repo.cone().await?,
+            cone,
+            worked,
             part: local,
             before: captured.tree,
             after,
             head,
+            kept,
         };
         let written = async {
             if applied.head.is_some() {
@@ -1139,6 +1424,7 @@ impl Checkpointer {
                 &applied.before,
                 &applied.after,
                 &applied.cone,
+                &applied.worked,
             )
             .await
         }
@@ -1159,6 +1445,7 @@ impl Checkpointer {
             &applied.after,
             &applied.before,
             &applied.cone,
+            &applied.worked,
         )
         .await?;
         let Some(head) = &applied.head else {
@@ -1189,34 +1476,32 @@ impl Checkpointer {
     }
 
     /// Make the work tree hold `to` where it held `from`: paths that differ are written from
-    /// `to`, and paths `to` lacks are removed. Only the sparse cone is considered.
+    /// `to`, and paths `to` lacks are removed. Only the sparse cone is considered, and outside
+    /// it the paths in `worked`.
     async fn write_over(
         &self,
         part: &Part,
         from: &str,
         to: &str,
         cone: &[String],
+        worked: &BTreeSet<String>,
     ) -> Result<(), SyncError> {
-        let mut args = vec![
-            "diff-tree",
-            "-r",
-            "-z",
-            "--no-renames",
-            "--name-status",
-            from,
-            to,
-            "--",
-        ];
-        args.extend(cone.iter().map(String::as_str));
-        let diff = part.repo.run_with(Index::Real, &args, None, &[]).await?;
-        let mut fields = diff.split(|b| *b == 0).filter(|f| !f.is_empty());
+        let mut changes = part.repo.diff(from, to, cone).await?;
+        if !worked.is_empty() {
+            let elsewhere = part.repo.diff(from, to, &outside(cone)).await?;
+            changes.extend(
+                elsewhere
+                    .into_iter()
+                    .filter(|(_, path)| worked.contains(path)),
+            );
+        }
         let mut write = Vec::new();
         let mut remove = Vec::new();
-        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-            if status.first() == Some(&b'D') {
-                remove.push(String::from_utf8_lossy(path).into_owned());
+        for (deleted, path) in changes {
+            if deleted {
+                remove.push(path);
             } else {
-                write.extend_from_slice(path);
+                write.extend_from_slice(path.as_bytes());
                 write.push(0);
             }
         }
@@ -1276,6 +1561,7 @@ pub async fn upload(
     ready
         .base_checkpoint_id
         .clone_from(&snapshot.base_checkpoint_id);
+    ready.git_operation.clone_from(&snapshot.git_operation);
     ready.size = bytes.len() as u64;
     ready.chunks = super::sync::chunk_hashes(&bytes)
         .iter()

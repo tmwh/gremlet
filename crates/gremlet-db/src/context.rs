@@ -35,6 +35,11 @@ pub struct RuleRow {
     pub restored_from_version: Option<i32>,
     pub author_member_id: Option<Uuid>,
     pub author_run_id: Option<Uuid>,
+    /// A repository rule's repository and file (section 20.3); none for a platform rule.
+    pub project_repository_id: Option<Uuid>,
+    pub path: Option<String>,
+    /// The default-branch commit a repository rule's version was read at.
+    pub source_commit: Option<String>,
     pub version_created_at: OffsetDateTime,
 }
 
@@ -95,6 +100,7 @@ impl Tenant {
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
                 v.restored_from_version, v.author_member_id, v.author_run_id,
+                i.project_repository_id, i.path, v.source_commit,
                 v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = coalesce($2, i.current_version)
@@ -131,6 +137,7 @@ impl Tenant {
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
                 v.restored_from_version, v.author_member_id, v.author_run_id,
+                i.project_repository_id, i.path, v.source_commit,
                 v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
@@ -180,6 +187,7 @@ impl Tenant {
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
                 v.restored_from_version, v.author_member_id, v.author_run_id,
+                i.project_repository_id, i.path, v.source_commit,
                 v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
@@ -187,7 +195,7 @@ impl Tenant {
               AND i.project_id IS NOT DISTINCT FROM $2
               AND i.team_id IS NOT DISTINCT FROM $3
               AND i.member_id IS NOT DISTINCT FROM $4
-              AND i.kind = $5 AND i.key = $6
+              AND i.kind = $5 AND i.key = $6 AND i.source = 'platform'
             FOR UPDATE OF i
             "#,
             owner.owner_type,
@@ -215,7 +223,7 @@ impl Tenant {
               AND project_id IS NOT DISTINCT FROM $2
               AND team_id IS NOT DISTINCT FROM $3
               AND member_id IS NOT DISTINCT FROM $4
-              AND kind = $5 AND key = $6
+              AND kind = $5 AND key = $6 AND source = 'platform'
             "#,
             owner.owner_type,
             owner.project_id,
@@ -237,6 +245,7 @@ impl Tenant {
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
                 v.restored_from_version, v.author_member_id, v.author_run_id,
+                i.project_repository_id, i.path, v.source_commit,
                 v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
@@ -377,6 +386,7 @@ impl Tenant {
                 i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
                 v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
                 v.restored_from_version, v.author_member_id, v.author_run_id,
+                i.project_repository_id, i.path, v.source_commit,
                 v.created_at AS version_created_at
             FROM context_item i
             JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
@@ -460,5 +470,222 @@ impl Tenant {
         .fetch_optional(self.conn())
         .await?
         .flatten())
+    }
+}
+
+/// A rule file of a repository as the sync stores it: its key, path, and content.
+#[derive(Debug, Clone)]
+pub struct RepositoryRuleVersion<'a> {
+    pub description: &'a str,
+    pub selector: &'a Value,
+    pub load_mode: &'a str,
+    pub enabled: bool,
+    pub body: &'a str,
+    /// The default-branch commit the file was read at.
+    pub commit: &'a str,
+}
+
+/// The last sync of a repository's rules (section 20.3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RepositoryRuleSyncRow {
+    pub project_repository_id: Uuid,
+    /// The default branch the rules were read from.
+    pub branch: Option<String>,
+    /// Its head when they were read; none when there was nothing to read.
+    pub commit: Option<String>,
+    /// Why nothing was read, when commit is none.
+    pub note: Option<String>,
+    /// When the head was read.
+    pub synced_at: OffsetDateTime,
+    /// The files that were rejected: `{path, reason}` each.
+    pub rejected: Value,
+}
+
+impl Tenant {
+    /// The last sync of a repository's rules, locked against a concurrent sync.
+    pub async fn lock_repository_rule_sync(
+        &mut self,
+        project_repository_id: Uuid,
+    ) -> Result<Option<RepositoryRuleSyncRow>, Error> {
+        sqlx::query_as!(
+            RepositoryRuleSyncRow,
+            r#"
+            SELECT project_repository_id, branch, commit, note, synced_at, rejected
+            FROM repository_rule_sync
+            WHERE project_repository_id = $1
+            FOR UPDATE
+            "#,
+            project_repository_id,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    /// The last syncs of the rules of a project's repositories.
+    pub async fn repository_rule_syncs(
+        &mut self,
+        project_id: Uuid,
+    ) -> Result<Vec<RepositoryRuleSyncRow>, Error> {
+        sqlx::query_as!(
+            RepositoryRuleSyncRow,
+            r#"
+            SELECT s.project_repository_id, s.branch, s.commit, s.note, s.synced_at, s.rejected
+            FROM repository_rule_sync s
+            JOIN project_repository r ON r.id = s.project_repository_id
+            WHERE r.project_id = $1
+            ORDER BY r.created_at, r.id
+            "#,
+            project_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Records a sync of a repository's rules: the branch and the commit they come from, or
+    /// why nothing was read, the files that were rejected, and when the head was read.
+    pub async fn record_repository_rule_sync(
+        &mut self,
+        sync: &RepositoryRuleSyncRow,
+    ) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            r#"
+            INSERT INTO repository_rule_sync
+                (org_id, project_repository_id, branch, commit, note, synced_at, rejected)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (org_id, project_repository_id)
+            DO UPDATE SET branch = $3, commit = $4, note = $5, synced_at = $6, rejected = $7
+            "#,
+            org_id,
+            sync.project_repository_id,
+            sync.branch,
+            sync.commit,
+            sync.note,
+            sync.synced_at,
+            sync.rejected,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// The keys of the organization's rules that apply (section 20.3): a rule from a
+    /// repository with one of them is rejected.
+    pub async fn organization_rule_keys(&mut self) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT key FROM context_item
+            WHERE owner_type = 'organization' AND kind = 'rule' AND archived_at IS NULL
+            ORDER BY key
+            "#
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// A repository's rules with their current versions, archived ones included.
+    pub async fn repository_rules(
+        &mut self,
+        project_repository_id: Uuid,
+    ) -> Result<Vec<RuleRow>, Error> {
+        sqlx::query_as!(
+            RuleRow,
+            r#"
+            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,
+                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,
+                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,
+                v.restored_from_version, v.author_member_id, v.author_run_id,
+                i.project_repository_id, i.path, v.source_commit,
+                v.created_at AS version_created_at
+            FROM context_item i
+            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version
+            WHERE i.project_repository_id = $1 AND i.source = 'repository'
+            ORDER BY i.key
+            "#,
+            project_repository_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Stores a repository's rule file as a new rule of the project, with its first version.
+    pub async fn insert_repository_rule(
+        &mut self,
+        id: Uuid,
+        project_id: Uuid,
+        project_repository_id: Uuid,
+        key: &str,
+        path: &str,
+        version: &RepositoryRuleVersion<'_>,
+    ) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            r#"
+            INSERT INTO context_item (id, org_id, kind, owner_type, project_id, key, source,
+                project_repository_id, path)
+            VALUES ($1, $2, 'rule', 'project', $3, $4, 'repository', $5, $6)
+            "#,
+            id,
+            org_id,
+            project_id,
+            key,
+            project_repository_id,
+            path,
+        )
+        .execute(self.conn())
+        .await?;
+        self.insert_repository_rule_version(id, 1, version).await
+    }
+
+    /// Adds the next version of a repository's rule, read at a new commit, and restores it when
+    /// it was archived.
+    pub async fn add_repository_rule_version(
+        &mut self,
+        id: Uuid,
+        path: &str,
+        version: &RepositoryRuleVersion<'_>,
+    ) -> Result<(), Error> {
+        let next = sqlx::query_scalar!(
+            r#"
+            UPDATE context_item
+            SET current_version = current_version + 1, archived_at = NULL, updated_at = now(),
+                path = $2
+            WHERE id = $1
+            RETURNING current_version
+            "#,
+            id,
+            path,
+        )
+        .fetch_one(self.conn())
+        .await?;
+        self.insert_repository_rule_version(id, next, version).await
+    }
+
+    async fn insert_repository_rule_version(
+        &mut self,
+        id: Uuid,
+        number: i32,
+        version: &RepositoryRuleVersion<'_>,
+    ) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            r#"
+            INSERT INTO context_item_version (org_id, item_id, version, description, selector,
+                load_mode, enabled, body, source_commit)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "#,
+            org_id,
+            id,
+            number,
+            version.description,
+            version.selector,
+            version.load_mode,
+            version.enabled,
+            version.body,
+            version.commit,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 }

@@ -28,11 +28,20 @@ combined `binaries-macos` and `desktop-macos` artifacts are available for
 diagnostics. Assembly requires both archives for every target selected by
 the trigger and the desktop ZIP when macOS is enabled. Both macOS binary
 architectures build in one job on Apple Silicon: arm64 runs natively and
-Intel runs under Rosetta for its `--help` check. The Linux jobs also execute
-both binaries with `--help` and start the built amd64 image against
-Postgres 17 to check that `/healthz` returns HTTP 200. To inspect the binary
-release plan without compiling, put dist 0.34.0 on your PATH and run
-`just release-plan`.
+Intel runs under Rosetta. All binary jobs run both executables with
+`--help` and check that `--version` ends with the expected source commit.
+The image job starts the built amd64 image against Postgres 17 and checks
+that `/healthz` returns HTTP 200 and reports the same source commit.
+To inspect the binary release plan without compiling, put dist 0.34.0 on
+your PATH and run `just release-plan`.
+
+The Release workflow stamps the binaries and image with the first 12
+hexadecimal characters of the checked-out commit. For stamped builds,
+`gremlet --version` and `gremlet-server --version` print
+`<binary> <version> (<commit>)`. The server that serves the embedded web app
+reports `version` and `commit` in `GET /healthz`, on both HTTP 200 and 503.
+In builds without a stamp, the binaries print only their name and version,
+and the health response has `"commit": null`.
 
 ## Cut a release
 

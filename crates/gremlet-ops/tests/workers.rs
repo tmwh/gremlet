@@ -140,6 +140,62 @@ async fn a_member_looks_at_a_pairing_code_before_confirming_it() {
     assert_eq!(error.code, ErrorCode::NotFound, "{error}");
 }
 
+/// TMW-163 (WRK-3): the member names the worker when confirming its pairing. The name is stored
+/// trimmed and listed; a worker confirmed without one goes by its host name; a blank name, one
+/// over 100 characters, or one with a control character is refused and leaves the code open.
+#[tokio::test]
+async fn a_member_names_the_worker_when_confirming_its_pairing() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    let alice = member(&test, &org, "alice", Role::Member).await;
+    test.open_worker_pairing("NAME2345", "alices-laptop").await;
+    for name in [json!("   "), json!("x".repeat(101)), json!("Build\nbox")] {
+        let error = call(
+            &test,
+            &alice,
+            "worker_pairing.confirm",
+            json!({ "code": "NAME2345", "name": name }),
+        )
+        .await
+        .expect_err("the name is refused");
+        assert_eq!(error.code, ErrorCode::InvalidInput, "{error}");
+    }
+    let named = call(
+        &test,
+        &alice,
+        "worker_pairing.confirm",
+        json!({ "code": "NAME2345", "name": "  Alice's laptop  " }),
+    )
+    .await
+    .expect("the code is still open and confirms with a name");
+    assert_eq!(named["name"], "Alice's laptop");
+    assert_eq!(named["hostname"], "alices-laptop");
+
+    let unnamed = paired(&test, &alice, "BARE2345", "me").await;
+    assert_eq!(unnamed["name"], "bare2345-host");
+    assert_eq!(unnamed["hostname"], "bare2345-host");
+
+    let listed = call(&test, &alice, "worker.list", json!({}))
+        .await
+        .expect("the workers are listed");
+    let names: Vec<(&str, &str)> = listed["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|w| (w["name"].as_str().unwrap(), w["hostname"].as_str().unwrap()))
+        .collect();
+    assert!(
+        names.contains(&("Alice's laptop", "alices-laptop")),
+        "{listed}"
+    );
+    assert!(
+        names.contains(&("bare2345-host", "bare2345-host")),
+        "{listed}"
+    );
+}
+
 /// TMW-104, cross-tenant: a pairing another organization confirmed, an expired code, and an
 /// unknown code all read as not found and say nothing of the machine.
 #[tokio::test]

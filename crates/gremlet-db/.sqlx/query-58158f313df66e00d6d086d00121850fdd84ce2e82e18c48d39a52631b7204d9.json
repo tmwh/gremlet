@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM oauth_token\n            WHERE org_id = $1\n              AND least(\n                  greatest(refresh_expires_at, access_expires_at),\n                  family_expires_at,\n                  coalesce(revoked_at, 'infinity')\n              ) < now() - interval '7 days'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58158f313df66e00d6d086d00121850fdd84ce2e82e18c48d39a52631b7204d9"
+}

@@ -203,6 +203,22 @@ pub struct InstallationToken {
     pub expires_at: OffsetDateTime,
 }
 
+/// Whether `signature`, a webhook's `X-Hub-Signature-256` header (`sha256=<hex>`), is the
+/// HMAC-SHA256 of `body` under the webhook secret. Compared in constant time.
+pub fn signature_matches(secret: &[u8], body: &[u8], signature: &str) -> bool {
+    let Some(hex) = signature.strip_prefix("sha256=") else {
+        return false;
+    };
+    if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return false;
+    }
+    let tag: Vec<u8> = (0..32)
+        .filter_map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).ok())
+        .collect();
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, secret);
+    ring::hmac::verify(&key, body, &tag).is_ok()
+}
+
 /// The manifest GitHub creates the App from (architecture section 14.2).
 pub fn manifest(name: &str, public_url: &Url) -> Value {
     let at = |path: &str| {
@@ -214,7 +230,7 @@ pub fn manifest(name: &str, public_url: &Url) -> Value {
     json!({
         "name": name,
         "url": public_url.as_str(),
-        "hook_attributes": {"url": at("v1/github/webhook"), "active": false},
+        "hook_attributes": {"url": at("v1/github/webhook"), "active": true},
         "redirect_url": at("v1/github/app/created"),
         "callback_urls": [at("v1/github/app/installed")],
         "setup_url": at("v1/github/app/installed"),
@@ -227,7 +243,9 @@ pub fn manifest(name: &str, public_url: &Url) -> Value {
             "checks": "read",
             "statuses": "read",
             "issues": "read",
+            "actions": "read",
             "metadata": "read",
+            "members": "read",
         },
         "default_events": [
             "pull_request", "pull_request_review", "pull_request_review_comment",
@@ -266,6 +284,10 @@ impl GitHub {
 
     pub fn urls(&self) -> &GitHubUrls {
         &self.urls
+    }
+
+    pub(crate) fn http(&self) -> &reqwest::Client {
+        &self.http
     }
 
     /// Exchanges the code GitHub gave the manifest flow for the new App and its secrets.
@@ -352,6 +374,45 @@ impl GitHub {
         Ok(ids)
     }
 
+    /// Whether the person behind `user` administers the account `installation` is on: is that
+    /// account, for a User, or one of its owners, for an Organization. No other kind of account,
+    /// such as an enterprise or one GitHub names no type for, is administered this way. Reading a person's role in an
+    /// organization needs the App's `members: read` permission; without it GitHub answers 403.
+    pub async fn administers(
+        &self,
+        user: &Secret,
+        installation: &Installation,
+    ) -> Result<bool, GitHubError> {
+        let account = &installation.account_login;
+        if account.is_empty()
+            || !account
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(GitHubError::Malformed("the installation's account"));
+        }
+        match installation.account_type.as_str() {
+            "Organization" => {}
+            "User" => {
+                let request = self.api(Method::GET, "user")?.bearer_auth(user.expose());
+                let body: Value = self.send(request).await?;
+                let login = body["login"]
+                    .as_str()
+                    .ok_or(GitHubError::Malformed("the person's login"))?;
+                return Ok(login.eq_ignore_ascii_case(account));
+            }
+            _ => return Ok(false),
+        }
+        let request = self
+            .api(Method::GET, &format!("user/memberships/orgs/{account}"))?
+            .bearer_auth(user.expose());
+        match self.send::<Value>(request).await {
+            Ok(membership) => Ok(membership["state"] == "active" && membership["role"] == "admin"),
+            Err(GitHubError::Status { status: 404, .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// One installation of the App.
     pub async fn installation(&self, app: &AppKey, id: i64) -> Result<Installation, GitHubError> {
         let jwt = app.jwt(OffsetDateTime::now_utc())?;
@@ -371,11 +432,25 @@ impl GitHub {
         repositories: &[&str],
         contents: Option<ContentsPermission>,
     ) -> Result<InstallationToken, GitHubError> {
+        let contents = contents.map(|contents| ("contents", contents.as_str()));
+        self.scoped_installation_token(app, installation_id, repositories, contents.as_slice())
+            .await
+    }
+
+    /// An installation token for `repositories` with `metadata: read` and the given permissions.
+    pub async fn scoped_installation_token(
+        &self,
+        app: &AppKey,
+        installation_id: i64,
+        repositories: &[&str],
+        permissions: &[(&str, &str)],
+    ) -> Result<InstallationToken, GitHubError> {
         let jwt = app.jwt(OffsetDateTime::now_utc())?;
-        let mut permissions = json!({"metadata": "read"});
-        if let Some(contents) = contents {
-            permissions["contents"] = json!(contents.as_str());
+        let mut scope = json!({"metadata": "read"});
+        for (name, level) in permissions {
+            scope[*name] = json!(level);
         }
+        let permissions = scope;
         let mut body = json!({"permissions": permissions});
         if !repositories.is_empty() {
             body["repositories"] = json!(repositories);
@@ -453,7 +528,7 @@ impl GitHub {
         Ok(repositories)
     }
 
-    fn api(&self, method: Method, path: &str) -> Result<RequestBuilder, GitHubError> {
+    pub(crate) fn api(&self, method: Method, path: &str) -> Result<RequestBuilder, GitHubError> {
         let url = self
             .urls
             .api
@@ -466,7 +541,31 @@ impl GitHub {
             .header("X-GitHub-Api-Version", "2022-11-28"))
     }
 
-    async fn send<T: for<'de> Deserialize<'de>>(
+    /// A GET of an absolute URL GitHub sent us to, such as a log's signed address, without
+    /// the token.
+    pub(crate) async fn plain_get(&self, url: &str) -> Result<reqwest::Response, GitHubError> {
+        let url = Url::parse(url).map_err(|_| GitHubError::Malformed("a URL GitHub sent"))?;
+        self.http
+            .get(url)
+            .send()
+            .await
+            .map_err(|error| GitHubError::Transport(error.without_url().to_string()))
+    }
+
+    /// GitHub's GraphQL endpoint: beside the REST API on github.com, and at `/api/graphql`
+    /// on GitHub Enterprise Server, whose REST API is at `/api/v3`.
+    pub(crate) fn graphql_url(&self) -> Result<Url, GitHubError> {
+        let api = &self.urls.api;
+        let path = if api.path().trim_end_matches('/').ends_with("/api/v3") {
+            "../graphql"
+        } else {
+            "graphql"
+        };
+        api.join(path)
+            .map_err(|_| GitHubError::Malformed("the GitHub API URL"))
+    }
+
+    pub(crate) async fn send<T: for<'de> Deserialize<'de>>(
         &self,
         request: RequestBuilder,
     ) -> Result<T, GitHubError> {
@@ -490,7 +589,7 @@ impl GitHub {
 }
 
 /// GitHub's own explanation of an error, without the rest of the body.
-fn message_of(status: StatusCode, body: &[u8]) -> String {
+pub(crate) fn message_of(status: StatusCode, body: &[u8]) -> String {
     serde_json::from_slice::<Value>(body)
         .ok()
         .and_then(|v| v["message"].as_str().map(|m| m.chars().take(200).collect()))
@@ -503,7 +602,7 @@ pub(crate) fn installation_of(body: &Value) -> Option<Installation> {
         account_login: body["account"]["login"].as_str()?.to_owned(),
         account_type: body["account"]["type"]
             .as_str()
-            .unwrap_or("User")
+            .unwrap_or_default()
             .to_owned(),
         repository_selection: body["repository_selection"]
             .as_str()

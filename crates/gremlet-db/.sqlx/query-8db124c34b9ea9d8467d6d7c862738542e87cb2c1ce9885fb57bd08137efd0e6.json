@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE relocation SET state = 'cutting', hold_id = $2, cut_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8db124c34b9ea9d8467d6d7c862738542e87cb2c1ce9885fb57bd08137efd0e6"
+}

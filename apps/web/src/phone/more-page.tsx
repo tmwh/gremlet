@@ -3,11 +3,11 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import {
   Bell,
-  BellOff,
   ChartNoAxesColumn,
   ChevronRight,
   Component,
   FolderKanban,
+  FolderOpen,
   KeyRound,
   LogOut,
   type LucideIcon,
@@ -52,21 +52,24 @@ export function MorePage() {
       </h1>
       <Group label={t`Workspace`}>
         <LinkRow to="/projects" icon={FolderKanban} label={t`Projects`} />
+        <LinkRow to="/drive" icon={FolderOpen} label={t`Drive`} />
         <LinkRow to="/usage" icon={ChartNoAxesColumn} label={t`Usage`} />
-        <Row icon={BellOff} label={t`Notifications`}>
-          <Trans>
-            Not available yet: this instance has no notification service, so there are no
-            notification rules to set.
-          </Trans>
-        </Row>
         <LinkRow
-          to="/settings"
-          icon={KeyRound}
-          label={t`Accounts`}
-          note={t`Harness sign-ins and API keys, in Settings`}
+          to="/settings/notifications"
+          icon={Bell}
+          label={t`Notifications`}
+          note={t`What is pushed to you, and push on this device, in Settings`}
         />
+        {admin && (
+          <LinkRow
+            to="/settings/api-keys"
+            icon={KeyRound}
+            label={t`API keys`}
+            note={t`The organization’s keys for each harness, in Settings`}
+          />
+        )}
         <LinkRow to="/settings" icon={Settings} label={t`Settings`} />
-        <LinkRow to="/design" icon={Component} label={t`Design system`} />
+        {admin && <LinkRow to="/design" icon={Component} label={t`Design system`} />}
       </Group>
       {company.scope && (
         <Group label={t`All teams`}>
@@ -83,12 +86,6 @@ export function MorePage() {
       )}
       <Group label={t`This device`}>
         <InstallRow />
-        <Row icon={Bell} label={t`Push notifications`}>
-          <Trans>
-            Not available yet: this instance cannot send push. When it can, a push that needs you
-            opens its issue. On an iPhone, add Gremlet to the Home Screen first.
-          </Trans>
-        </Row>
         <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
           <span className="text-sm font-medium">
             <Trans>Theme</Trans>
@@ -120,7 +117,14 @@ function LinkRow({
   label,
   note,
 }: {
-  to: "/projects" | "/usage" | "/settings" | "/design";
+  to:
+    | "/projects"
+    | "/drive"
+    | "/usage"
+    | "/settings"
+    | "/settings/notifications"
+    | "/settings/api-keys"
+    | "/design";
   icon: LucideIcon;
   label: string;
   note?: string;
@@ -137,26 +141,6 @@ function LinkRow({
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </Link>
-  );
-}
-
-function Row({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex min-h-11 items-start gap-3 px-4 py-2.5">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs leading-5 text-muted-foreground">{children}</p>
-      </div>
-    </div>
   );
 }
 

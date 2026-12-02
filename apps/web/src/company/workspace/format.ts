@@ -1,11 +1,13 @@
+// A repository's name from its remote: host and path, or the last two folders of a local path.
 export function repositoryLabel(remote: string, fallback: string) {
+  const folders = (path: string) => path.split("/").filter(Boolean).slice(-2).join("/") || fallback;
   if (!remote.includes("://")) {
     const scp = /^(?:[^@/\s]+@)?([\w.-]+):([^?#\s]+)$/.exec(remote);
-    return scp ? `${scp[1]}/${scp[2]}` : fallback;
+    return scp ? `${scp[1]}/${scp[2]}` : folders(remote);
   }
   try {
     const { host, pathname } = new URL(remote);
-    return host ? host + pathname : fallback;
+    return host ? host + pathname : folders(pathname);
   } catch {
     return fallback;
   }

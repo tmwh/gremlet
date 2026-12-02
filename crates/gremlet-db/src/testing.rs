@@ -1,7 +1,15 @@
 //! Throwaway databases for tests. Each test gets its own database, created from
 //! `DATABASE_URL`. Without `DATABASE_URL` the tests skip locally and fail in CI.
+//!
+//! A test database is dropped when the test ends, also when it panics. The first test database
+//! a process creates also drops what earlier runs left behind on the server: test databases
+//! older than `STALE_AFTER` with no connection, from processes that were killed or interrupted.
+//! Leftover databases are not free: the server keeps statistics for every table of every
+//! database in shared memory.
 
 use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
@@ -9,10 +17,18 @@ use uuid::Uuid;
 
 use crate::Db;
 
+/// How old a test database with no connection must be before another test process drops it. A
+/// live one is never without a connection after its first second: its pool keeps one open.
+const STALE_AFTER: Duration = Duration::from_secs(60);
+
+/// Whether this process has dropped the leftovers on the server yet.
+static SWEPT: AtomicBool = AtomicBool::new(false);
+
 pub struct TestDatabase {
     pub db: Db,
     admin: PgConnectOptions,
     name: String,
+    dropped: bool,
 }
 
 impl TestDatabase {
@@ -43,6 +59,9 @@ impl TestDatabase {
             .connect()
             .await
             .expect("Postgres accepts a connection");
+        if !SWEPT.swap(true, Ordering::Relaxed) {
+            sweep(&mut conn).await;
+        }
         sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {name}")))
             .execute(&mut conn)
             .await
@@ -50,6 +69,7 @@ impl TestDatabase {
         conn.close().await.ok();
         let pool = PgPoolOptions::new()
             .max_connections(4)
+            .min_connections(1)
             .connect_with(admin.clone().database(&name))
             .await
             .expect("the test database accepts connections");
@@ -57,6 +77,7 @@ impl TestDatabase {
             db: Db::from_pool(pool),
             admin,
             name,
+            dropped: false,
         })
     }
 
@@ -68,6 +89,16 @@ impl TestDatabase {
             .execute(self.db.pool())
             .await
             .expect("an instance administrator");
+    }
+
+    /// Makes a worker the personal worker of a member, as enrolling it with a personal token does.
+    pub async fn make_personal(&self, worker_id: Uuid, member_id: Uuid) {
+        sqlx::query("UPDATE worker SET owner_member_id = $2 WHERE id = $1")
+            .bind(worker_id)
+            .bind(member_id)
+            .execute(self.db.pool())
+            .await
+            .expect("a personal worker");
     }
 
     /// The URL of this database, for a second connection pool or another process.
@@ -83,20 +114,81 @@ impl TestDatabase {
         }
     }
 
-    /// Drops the database. A test that panics leaves its database behind.
-    pub async fn drop(self) {
+    /// Drops the database.
+    pub async fn drop(mut self) {
         self.db.close().await;
-        let mut conn: PgConnection = self
-            .admin
-            .connect()
+        drop_database(&self.admin, &self.name)
             .await
-            .expect("Postgres accepts a connection");
-        sqlx::query(AssertSqlSafe(format!(
-            "DROP DATABASE IF EXISTS {} WITH (FORCE)",
-            self.name
-        )))
-        .execute(&mut conn)
-        .await
-        .expect("the test database can be dropped");
+            .expect("the test database can be dropped");
+        self.dropped = true;
+    }
+}
+
+impl Drop for TestDatabase {
+    /// Drops the database of a test that panicked or ended without `drop`, on a thread of its
+    /// own, because the test's runtime may be the one unwinding.
+    fn drop(&mut self) {
+        if self.dropped {
+            return;
+        }
+        let (admin, name) = (self.admin.clone(), self.name.clone());
+        std::thread::spawn(move || {
+            if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                runtime.block_on(drop_database(&admin, &name)).ok();
+            }
+        })
+        .join()
+        .ok();
+    }
+}
+
+async fn drop_database(admin: &PgConnectOptions, name: &str) -> Result<(), sqlx::Error> {
+    let mut conn: PgConnection = admin.connect().await?;
+    sqlx::query(AssertSqlSafe(format!(
+        "DROP DATABASE IF EXISTS {name} WITH (FORCE)"
+    )))
+    .execute(&mut conn)
+    .await?;
+    conn.close().await
+}
+
+/// Drops the test databases that earlier runs left behind: those older than `STALE_AFTER`, by
+/// the time in their name, that nobody is connected to. One that someone connects to meanwhile
+/// stays.
+async fn sweep(conn: &mut PgConnection) {
+    let Ok(idle) = sqlx::query_scalar::<_, String>(
+        "SELECT datname FROM pg_database d WHERE datname LIKE 'gremlet\\_test\\_%' \
+         AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datid = d.oid)",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    else {
+        return;
+    };
+    let now = SystemTime::now();
+    for id in idle
+        .iter()
+        .filter_map(|name| name.strip_prefix("gremlet_test_"))
+        .filter_map(|id| Uuid::try_parse(id).ok())
+    {
+        let created = id.get_timestamp().map(|at| {
+            let (seconds, nanos) = at.to_unix();
+            UNIX_EPOCH + Duration::new(seconds, nanos)
+        });
+        if created.is_some_and(|created| {
+            now.duration_since(created)
+                .is_ok_and(|age| age > STALE_AFTER)
+        }) {
+            sqlx::query(AssertSqlSafe(format!(
+                "DROP DATABASE IF EXISTS gremlet_test_{}",
+                id.simple()
+            )))
+            .execute(&mut *conn)
+            .await
+            .ok();
+        }
     }
 }

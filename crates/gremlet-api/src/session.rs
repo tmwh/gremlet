@@ -9,8 +9,10 @@ use axum::body::Bytes;
 use axum::extract::{ConnectInfo, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use gremlet_core::id::OrganizationId;
 use gremlet_core::model::ClientKind;
-use gremlet_core::{Error, Result};
+use gremlet_core::{Error, ErrorCode, Result};
+use gremlet_ops::credentials::{Audience, Caller};
 use gremlet_ops::schema::{CLIENT_HEADER, SESSION_COOKIE};
 use gremlet_ops::{Platform, SessionGrant};
 use serde::de::DeserializeOwned;
@@ -39,6 +41,41 @@ pub(crate) fn credential(headers: &HeaderMap) -> Option<Credential> {
         .filter_map(|pair| pair.trim().split_once('='))
         .find(|(name, _)| *name == SESSION_COOKIE)
         .map(|(_, token)| Credential::Cookie(token.to_owned()))
+}
+
+/// The member behind a request's credential on the surface it reached, and what the credential
+/// lets them call.
+pub(crate) async fn authenticate(
+    platform: &Platform,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+    token: &str,
+    org: Option<OrganizationId>,
+    audience: Audience,
+) -> Result<Caller> {
+    let caller = platform.authenticate(token, org, audience).await;
+    limit_failures(platform, headers, extensions, caller)
+}
+
+/// Counts a bearer credential the check refused against the client's address, and answers
+/// `rate_limited` instead once the address sent too many. The credential is checked first, so a
+/// valid one is never refused, and a session cookie never counts.
+fn limit_failures<T>(
+    platform: &Platform,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+    checked: Result<T>,
+) -> Result<T> {
+    if checked
+        .as_ref()
+        .is_err_and(|error| error.code == ErrorCode::Unauthenticated)
+        && headers.contains_key(header::AUTHORIZATION)
+    {
+        let address = client_address(headers, extensions);
+        platform.check_bearer_failures(&address)?;
+        platform.bearer_failed(&address);
+    }
+    checked
 }
 
 /// The session token of a request that must be signed in. A state-changing
@@ -103,7 +140,7 @@ fn same_origin(origin: &HeaderValue, headers: &HeaderMap) -> bool {
 
 /// The address sign-in failures are counted against: the peer, or, when the peer
 /// is a proxy on a private network, the address it appended to `X-Forwarded-For`.
-fn client_address(headers: &HeaderMap, extensions: &Extensions) -> String {
+pub(crate) fn client_address(headers: &HeaderMap, extensions: &Extensions) -> String {
     let peer = extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(address)| address.ip());
@@ -205,11 +242,17 @@ pub(crate) async fn sign_in(
     )
 }
 
-pub(crate) async fn current(State(platform): State<Arc<Platform>>, headers: HeaderMap) -> Response {
+pub(crate) async fn current(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+) -> Response {
     respond(
         async {
             let token = session_token(&headers, &Method::GET)?;
-            Ok(axum::Json(platform.current_session(&token).await?).into_response())
+            let info = platform.current_session(&token).await;
+            let info = limit_failures(&platform, &headers, &extensions, info)?;
+            Ok(axum::Json(info).into_response())
         }
         .await,
     )

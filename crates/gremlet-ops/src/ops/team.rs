@@ -12,23 +12,28 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::agent::{Agent, AgentSpec, insert_agent, member_of};
+use super::issue::issue_view;
 use super::project::load_project;
 use super::structure::{
     check_slug, decode_cursor, encode_cursor, managers_only, optional, patch, required,
     sees_private, settings, slugify,
 };
 use super::worker::{limit, pool};
+use crate::guards;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
+use crate::orchestration::release_outlived_pauses;
 use crate::platform::internal;
 
-const NAME_MAX_CHARS: usize = 200;
-const PURPOSE_MAX_CHARS: usize = 2000;
-const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
-/// The range of a team's compaction threshold, in tokens (D69).
-const COMPACTION_THRESHOLD_TOKENS: std::ops::RangeInclusive<u64> = 10_000..=10_000_000;
+pub(super) const NAME_MAX_CHARS: usize = 200;
+pub(super) const PURPOSE_MAX_CHARS: usize = 2000;
+pub(super) const INSTRUCTIONS_MAX_CHARS: usize = 50_000;
+/// The range of a team's compaction threshold, in tokens (D69). The floor stays above every
+/// harness's own fixed context (about 18,600 tokens on Codex), below which the harness compacts
+/// before every request.
+const COMPACTION_THRESHOLD_TOKENS: std::ops::RangeInclusive<u64> = 30_000..=10_000_000;
 const MAX_DISCIPLINES: usize = 20;
 
 /// The capability groups a team can be granted beyond the defaults every team has (section 9.2).
@@ -53,6 +58,18 @@ pub struct TeamGrant {
     /// Narrows the grant, for example to a subtree. Empty for the whole of it.
     #[serde(default)]
     pub scope: String,
+}
+
+/// The template version a team was instantiated from.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct TeamTemplate {
+    /// The template's slug.
+    pub template: String,
+    /// The version it was instantiated from. A later version does not reach the team.
+    pub version: u32,
+    /// The child entry of its parent's template the team fills. Null for the root of an
+    /// instantiation.
+    pub child_key: Option<String>,
 }
 
 /// A team: a lead and a roster on one harness, in one project.
@@ -102,6 +119,8 @@ pub struct Team {
     pub grants: Vec<TeamGrant>,
     /// The roster that is not archived: the lead first, then the subagents by position.
     pub agents: Vec<Agent>,
+    /// The template version the team was instantiated from. Null for a team made from scratch.
+    pub template: Option<TeamTemplate>,
     /// When the team was created.
     pub created_at: Timestamp,
     /// When the team last changed.
@@ -140,6 +159,16 @@ fn check_compaction(harness: Harness, settings: &Value) -> Result<()> {
     }
     match fields.get("threshold_tokens") {
         None | Some(Value::Null) => Ok(()),
+        Some(tokens)
+            if tokens
+                .as_u64()
+                .is_some_and(|t| t < *COMPACTION_THRESHOLD_TOKENS.start()) =>
+        {
+            Err(Error::invalid_input(format!(
+                "settings.compaction.threshold_tokens must be at least {}: below a harness's own fixed context a team would compact before every request",
+                COMPACTION_THRESHOLD_TOKENS.start()
+            )))
+        }
         Some(tokens)
             if !tokens
                 .as_u64()
@@ -180,6 +209,14 @@ impl Team {
             config_revision: row.config_revision,
             grants,
             agents,
+            template: match (row.template_slug, row.template_version) {
+                (Some(template), Some(version)) => Some(TeamTemplate {
+                    template,
+                    version: u32::try_from(version).map_err(internal)?,
+                    child_key: row.template_child_key,
+                }),
+                _ => None,
+            },
             created_at: row.created_at.into(),
             updated_at: row.updated_at.into(),
             dismissed_at: row.dismissed_at.map(Into::into),
@@ -263,7 +300,7 @@ async fn store_revision(cx: &mut Cx, team: &Team, revision: i64, kind: ChangeKin
     team.changed(cx, kind)
 }
 
-fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
+pub(super) fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
     let mut checked: Vec<String> = Vec::new();
     for value in values {
         let value = check_slug("disciplines", &value)?.to_owned();
@@ -279,7 +316,7 @@ fn disciplines(values: Vec<String>) -> Result<Vec<String>> {
     Ok(checked)
 }
 
-fn grants(values: Vec<TeamGrant>) -> Result<Vec<(String, String)>> {
+pub(super) fn grants(values: Vec<TeamGrant>) -> Result<Vec<(String, String)>> {
     let mut checked: Vec<(String, String)> = Vec::new();
     for grant in values {
         if !GRANTABLE.contains(&grant.capability.as_str()) {
@@ -310,7 +347,7 @@ fn structure_conflict(error: gremlet_db::Error) -> Error {
     }
 }
 
-async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
+pub(super) async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
     if cx
         .tenant()
         .member_exists(id.uuid())
@@ -324,7 +361,7 @@ async fn require_member(cx: &mut Cx, field: &str, id: MemberId) -> Result<()> {
     )))
 }
 
-async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
+pub(super) async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
     if cx
         .tenant()
         .worker_exists(id.uuid())
@@ -338,7 +375,7 @@ async fn require_worker(cx: &mut Cx, id: WorkerId) -> Result<()> {
     ))
 }
 
-async fn require_parent(cx: &mut Cx, id: TeamId) -> Result<()> {
+pub(super) async fn require_parent(cx: &mut Cx, id: TeamId) -> Result<()> {
     let parent = load_team(cx, id).await.map_err(|error| match error.code {
         gremlet_core::ErrorCode::NotFound => Error::not_found("parent_team_id is not a team"),
         _ => error,
@@ -387,7 +424,8 @@ pub struct TeamCreateInput {
     pub responsible_member_id: Option<MemberId>,
     /// Who can see the team. Defaults to organization.
     pub visibility: Option<Visibility>,
-    /// Settings, a JSON object.
+    /// Settings, a JSON object. `guards` narrows the organization's run guards for the team
+    /// (RUN-16): the same values as organization_settings.update takes, and the smaller one holds.
     pub settings: Option<Value>,
     /// The capability groups the team gets beyond the defaults.
     pub grants: Option<Vec<TeamGrant>>,
@@ -420,6 +458,25 @@ impl Operation for TeamCreate {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        create_team(cx, input, &[], None).await
+    }
+}
+
+/// The template version a new team is instantiated from, and the child entry it fills.
+pub(super) struct TemplateLink {
+    pub(super) version_id: uuid::Uuid,
+    pub(super) child_id: Option<uuid::Uuid>,
+}
+
+/// Creates a team with its lead and roster, linked to the template version it comes from, and
+/// records its first revision.
+pub(super) async fn create_team(
+    cx: &mut Cx,
+    input: TeamCreateInput,
+    roster: &[AgentSpec],
+    template: Option<TemplateLink>,
+) -> Result<Team> {
+    {
         let name = required("name", &input.name, NAME_MAX_CHARS)?;
         let slug = match input.slug.as_deref() {
             Some(slug) => check_slug("slug", slug)?.to_owned(),
@@ -443,6 +500,7 @@ impl Operation for TeamCreate {
         let grants = grants(input.grants.unwrap_or_default())?;
         let settings = settings(input.settings)?.unwrap_or_else(|| serde_json::json!({}));
         check_compaction(input.harness, &settings)?;
+        guards::check_guards(&settings["guards"])?;
         let target_pool = pool(input.target_pool.as_deref())?;
         if input.target_worker_id.is_some() && target_pool.is_some() {
             return Err(Error::invalid_input(
@@ -512,7 +570,16 @@ impl Operation for TeamCreate {
             .replace_team_grants(id.uuid(), &grants)
             .await
             .map_err(internal)?;
+        if let Some(link) = template {
+            cx.tenant()
+                .set_team_template(id.uuid(), link.version_id, link.child_id)
+                .await
+                .map_err(internal)?;
+        }
         insert_agent(cx, id, repo_access, AgentKind::Lead, &input.lead).await?;
+        for agent in roster {
+            insert_agent(cx, id, repo_access, AgentKind::Subagent, agent).await?;
+        }
         let team = load_team(cx, id).await?;
         store_revision(cx, &team, revision, ChangeKind::Created).await?;
         Ok(team)
@@ -679,7 +746,8 @@ pub struct TeamUpdateInput {
     pub responsible_member_id: Option<MemberId>,
     /// Who can see the team.
     pub visibility: Option<Visibility>,
-    /// Settings, a JSON object. Replaces the settings as a whole.
+    /// Settings, a JSON object. Replaces the settings as a whole. `guards` narrows the
+    /// organization's run guards for the team (RUN-16): the smaller value holds.
     pub settings: Option<Value>,
     /// The capability groups granted to the team. Replaces the list.
     pub grants: Option<Vec<TeamGrant>>,
@@ -739,6 +807,7 @@ impl Operation for TeamUpdate {
             input.harness.unwrap_or(current.harness),
             settings.as_ref().unwrap_or(&current.settings),
         )?;
+        guards::check_guards(&settings.as_ref().unwrap_or(&current.settings)["guards"])?;
         let pool_change = match &input.target_pool {
             Some(Some(value)) => Some(pool(Some(value))?),
             Some(None) => Some(None),
@@ -859,8 +928,20 @@ impl Operation for TeamMove {
             .await
             .map_err(structure_conflict)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
+        release_and_report_outlived_pauses(cx).await?;
         record_revision(cx, input.team_id).await
     }
+}
+
+/// Releases the pauses a team no longer has authority over after a team moved or left, and
+/// reports them.
+async fn release_and_report_outlived_pauses(cx: &mut Cx) -> Result<()> {
+    let mut changes = Vec::new();
+    release_outlived_pauses(cx.tenant(), &mut changes).await?;
+    for change in changes {
+        cx.changed(change);
+    }
+    Ok(())
 }
 
 /// The team to archive.
@@ -880,10 +961,12 @@ impl Operation for TeamArchive {
     const DEF: OperationDef = OperationDef {
         name: "team.archive",
         summary: "Archive a team",
-        description: "Archives a team and its agents: it leaves the lists and takes no new work, \
-            and its history stays. A team with teams reporting to it that are not archived cannot be \
-            archived; move or archive those first. Archiving an archived team changes nothing. \
-            Owners and admins only.",
+        description: "Archives a team and its agents for good: it leaves the lists and takes no new \
+            work, and its history stays. Its open issues become unassigned, so that they can be \
+            assigned or routed again. A team with a run that has not ended cannot be archived; \
+            stop the run or let it end first. A team with teams reporting to it that are not \
+            archived cannot be archived either; move or archive those first. Archiving an archived \
+            team changes nothing. Owners and admins only.",
         http: HttpBinding::post("/v1/teams/{team_id}/archive"),
         capability: Capability::Teams,
         effect: Effect::Write,
@@ -897,6 +980,17 @@ impl Operation for TeamArchive {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         load_team(cx, input.team_id).await?;
+        if cx
+            .tenant()
+            .active_run_of_team(input.team_id.uuid())
+            .await
+            .map_err(internal)?
+            .is_some()
+        {
+            return Err(Error::conflict(
+                "the team has a run that has not ended; stop it or let it end first",
+            ));
+        }
         let reporting = cx
             .tenant()
             .count_active_subteams(input.team_id.uuid())
@@ -912,6 +1006,18 @@ impl Operation for TeamArchive {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
+        let unassigned = cx
+            .tenant()
+            .unassign_open_issues_of_team(input.team_id.uuid())
+            .await
+            .map_err(internal)?;
+        let viewer = member_of(cx).uuid();
+        for issue in unassigned {
+            if let Some(issue) = issue_view(cx.tenant(), issue, viewer).await? {
+                cx.changed(issue.change(ChangeKind::Updated)?);
+            }
+        }
+        release_and_report_outlived_pauses(cx).await?;
         record_revision(cx, input.team_id).await
     }
 }

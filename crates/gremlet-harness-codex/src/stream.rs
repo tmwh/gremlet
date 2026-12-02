@@ -38,8 +38,6 @@ pub(crate) struct Shared {
     pub(crate) steers: Vec<String>,
     /// The message to start a new turn with once the interrupted one has ended.
     pub(crate) after_interrupt: Option<String>,
-    /// `thread/compact/start` was sent and its compaction has not arrived yet.
-    pub(crate) compact_requested: bool,
 }
 
 /// The standing context to steer to the lead after a compaction, and the event that reports it
@@ -242,17 +240,12 @@ impl Mapper {
     }
 
     fn on_compaction(&mut self, agent: AgentRef, id: Option<String>) {
-        let manual = std::mem::take(&mut lock(&self.shared).compact_requested);
         let lead = agent.is_lead();
         self.event(
             agent,
             id,
             EventKind::Compaction {
-                trigger: if manual && lead {
-                    CompactionTrigger::Manual
-                } else {
-                    CompactionTrigger::Auto
-                },
+                trigger: CompactionTrigger::Auto,
                 tokens_before: if lead { self.lead_context } else { None },
                 tokens_after: None,
                 summary: None,
@@ -535,7 +528,7 @@ impl Mapper {
             cost_usd: None,
         };
         self.totals.add(&usage);
-        if lead {
+        if lead && usage.input_tokens + usage.cached_input_tokens > 0 {
             self.lead_context = last["inputTokens"].as_u64();
         }
         if let Some(child) = self.children.get_mut(thread) {
@@ -750,13 +743,14 @@ mod tests {
     }
 
     /// D69: a `contextCompaction` item on the lead is the compaction, sized from the lead's last
-    /// request; the always text and the restore text are steered into the running turn, and the
-    /// steer comes back as the steer and not as a trigger.
+    /// request and not from the compaction's own empty usage; the always text and the restore text
+    /// are steered into the running turn, and the steer comes back as the steer and not as a
+    /// trigger.
     #[test]
     fn a_compaction_is_reported_and_the_standing_context_is_steered_again() {
         use gremlet_harness::{ContextRestore, RestoreOutcome};
         let dir = tempfile::tempdir().unwrap();
-        let (mut m, shared, mut rx) = mapper(dir.path());
+        let (mut m, _, mut rx) = mapper(dir.path());
         m.restore = Some((
             ContextRestore {
                 hash: "ab12".into(),
@@ -772,7 +766,10 @@ mod tests {
             "thread/tokenUsage/updated",
             &json!({"threadId": "lead", "tokenUsage": {"last": {"inputTokens": 150_000, "outputTokens": 10}}}),
         );
-        lock(&shared).compact_requested = true;
+        m.on_notification(
+            "thread/tokenUsage/updated",
+            &json!({"threadId": "lead", "tokenUsage": {"last": {"inputTokens": 0, "outputTokens": 0}}}),
+        );
         m.on_notification(
             "item/completed",
             &completed("lead", json!({"type": "contextCompaction", "id": "c1"})),
@@ -797,14 +794,13 @@ mod tests {
             kinds.iter().any(|k| matches!(
                 k,
                 EventKind::Compaction {
-                    trigger: CompactionTrigger::Manual,
+                    trigger: CompactionTrigger::Auto,
                     tokens_before: Some(150_000),
                     ..
                 }
             )),
             "{kinds:?}"
         );
-        assert!(!lock(&shared).compact_requested);
         m.on_notification(
             "item/started",
             &completed("lead", json!({"type": "userMessage", "id": "u2", "content": [{"type": "text", "text": text}]})),

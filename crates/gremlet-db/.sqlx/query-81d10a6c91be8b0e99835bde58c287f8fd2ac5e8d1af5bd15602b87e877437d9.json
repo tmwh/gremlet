@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE relocation_issue ri SET restored_at = now()\n            FROM run r JOIN run_attempt a ON a.run_id = r.id\n            WHERE r.id = $1 AND a.attempt = $2 AND ri.issue_id = r.issue_id\n              AND ri.state = 'moved' AND ri.restored_at IS NULL\n              AND ri.source_released_at IS NULL\n              AND ri.source_worker_id IS DISTINCT FROM a.worker_id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "81d10a6c91be8b0e99835bde58c287f8fd2ac5e8d1af5bd15602b87e877437d9"
+}

@@ -189,8 +189,8 @@ async fn check_visible(cx: &mut Cx, scope: SecretScope) -> Result<()> {
 }
 
 /// An environment variable name: a letter or underscore, then letters, digits, and
-/// underscores, up to 128 characters. PATH, HOME, and names starting with GREMLET_
-/// belong to the worker.
+/// underscores, up to 128 characters, and none the worker or a harness relies on
+/// ([`gremlet_core::secret_name::reserved`]).
 pub(super) fn check_name(name: &str) -> Result<&str> {
     let valid = name.len() <= NAME_MAX_CHARS
         && name
@@ -204,11 +204,10 @@ pub(super) fn check_name(name: &str) -> Result<&str> {
              digits, and underscores, up to 128 characters",
         ));
     }
-    let upper = name.to_ascii_uppercase();
-    if upper == "PATH" || upper == "HOME" || upper.starts_with("GREMLET_") {
-        return Err(Error::invalid_input(
-            "PATH, HOME, and names starting with GREMLET_ are set by the worker",
-        ));
+    if let Some(reason) = gremlet_core::secret_name::reserved(name) {
+        return Err(Error::invalid_input(format!(
+            "a secret cannot be named {name}: {reason}"
+        )));
     }
     Ok(name)
 }

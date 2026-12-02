@@ -47,6 +47,7 @@ const blockedLabels = {
   provider_key_missing: msg`The lead model’s provider needs an organization key`,
   provider_login_only: msg`The lead model’s provider works only with a worker’s login`,
   login_provider_mismatch: msg`A model’s provider is not the worker’s oh-my-pi login`,
+  backoff: msg`Trying again after a failed start`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const triggerLabels = {
@@ -58,6 +59,7 @@ const triggerLabels = {
   sub_issue: msg`Sub-issue update`,
   timer: msg`Timer`,
   command_exit: msg`Command finished`,
+  ci_result: msg`CI result`,
   resume: msg`Resume`,
 } satisfies Record<Schemas["TriggerKind"], ReturnType<typeof msg>>;
 
@@ -74,6 +76,7 @@ const holdReasonLabels = {
   paused: msg`Paused`,
   budget: msg`Budget limit reached`,
   no_progress: msg`No progress`,
+  moving: msg`Moving to another worker`,
 } satisfies Record<Schemas["HoldReason"], ReturnType<typeof msg>>;
 
 const waitLabels = {

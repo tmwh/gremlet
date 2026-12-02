@@ -1,21 +1,32 @@
 //! Every operation definition.
 
 mod agent;
+mod api_token;
 mod attachment;
+mod change;
+pub(crate) mod deliverable;
+mod drive;
+mod drive_workspace;
 mod enrollment;
 mod github;
 mod guardrail;
 mod intake;
 mod issue;
 mod memory;
+mod notification;
+mod oauth;
 mod orchestration;
 mod organization;
 mod organization_key;
 mod project;
+mod pull_request;
+mod relocation;
 mod rule;
 mod secret;
+mod staffing;
 mod structure;
 mod team;
+mod template;
 mod toolset;
 mod transcript;
 mod usage;
@@ -25,7 +36,24 @@ pub(crate) mod workspace;
 mod workspace_terminal;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
+pub use api_token::{
+    ApiTokenCreate, ApiTokenList, ApiTokenRevoke, ApiTokenScopesList, MemberRevokeCredentials,
+};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
+pub use change::{
+    ChangeDiff, ChangeDocument, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState,
+    DocumentTexts, FileChange, FileStatus, IssueChangeDiff, IssueChangeDocument, IssueChanges,
+    IssueChangesGet, REPORT_DIFF_LIMIT_BYTES, ReportedChanges, RepositoryChanges, WorkspaceState,
+};
+pub use deliverable::{
+    DeliverableGet, DeliverableList, DeliverableReviewDecide, DeliverableSubmit,
+    DeliverableWithdraw,
+};
+pub use drive::{
+    DriveDelete, DriveHistoryGet, DriveList, DriveRead, DriveRestore, DriveUsageGet, DriveWrite,
+};
+pub(crate) use drive_workspace::run_drives;
+pub use drive_workspace::{DriveOutcome, ReportedDriveChange, ReportedDriveChanges};
 pub use enrollment::{EnrollmentTokenCreate, EnrollmentTokenList, EnrollmentTokenRevoke};
 pub use github::{
     GitHubAppCreate, GitHubAppGet, GitHubInstallationConnect, GitHubInstallationList,
@@ -45,9 +73,20 @@ pub use issue::{
     IssueRelationRemove, IssueUpdate, LabelList,
 };
 pub use memory::{MemoryDelete, MemoryGet, MemoryList, MemoryRestore, MemoryWrite};
+pub use notification::{
+    NotificationCount, NotificationCountGet, NotificationList, NotificationListFilter,
+    NotificationMarkAllRead, NotificationMarkRead, NotificationPage, NotificationRules,
+    NotificationRulesGet, NotificationRulesUpdate, PushPublicKey, PushPublicKeyGet,
+    PushSubscription, PushSubscriptionCreate, PushSubscriptionDelete, PushSubscriptionList,
+};
+pub(crate) use oauth::device_lookups;
+pub use oauth::{
+    DeviceRequestApprove, DeviceRequestDeny, DeviceRequestLookup, OAuthAuthorizationList,
+    OAuthAuthorizationRevoke, OAuthRequestApprove, OAuthRequestDeny, OAuthRequestGet,
+};
 pub use orchestration::{
-    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunGet, RunList, RunStop,
-    RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
+    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,
+    RunList, RunStop, RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
 pub use organization::{MemberList, Organization, OrganizationGet, OrganizationSettingsUpdate};
 pub use organization_key::{
@@ -58,14 +97,35 @@ pub use project::{
     ProjectRepository, ProjectRepositoryAdd, ProjectRepositoryList, ProjectRepositoryRemove,
     ProjectUpdate,
 };
+pub use pull_request::{
+    PullRequestCheckLog, PullRequestChecksGet, PullRequestCommentCreate, PullRequestCommentList,
+    PullRequestCreate, PullRequestGet, PullRequestMerge, PullRequestThreadResolve,
+    PullRequestUpdate,
+};
+pub use relocation::{
+    RelocationCancel, RelocationGet, RelocationList, RelocationPreflight, RelocationStart,
+};
 pub(crate) use rule::rule_base;
 pub use rule::{ContextEffective, RuleArchive, RuleGet, RuleList, RuleRollback, RuleUpsert};
 pub use secret::{Secret, SecretDelete, SecretList, SecretSet};
+pub(crate) use staffing::dismiss_if_idle;
+pub use staffing::{
+    EffectiveHiringPolicy, HireDraft, HireExecute, HireGet, HireList, HirePreview, HireRequest,
+    HireSubmit, HireUpdate, HireWithdraw, HiringPolicy, HiringPolicyEffective, HiringPolicyList,
+    HiringPolicySet, TeamDismiss, TeamDismissal, TeamKeep,
+};
 pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
+pub use template::{
+    TemplateArchive, TemplateCreate, TemplateExport, TemplateGet, TemplateImportApply,
+    TemplateImportPreview, TemplateInstantiate, TemplateInstantiatePreview, TemplateList,
+    TemplatePublish, TemplateRestore, TemplateSaveTeam,
+};
 pub use toolset::{ReportRun, WaitCancel, WaitCommand, WaitTimer};
 pub(crate) use transcript::session_run_change;
-pub use transcript::{IssueSessionGet, TranscriptEvent, TranscriptList, TranscriptPage};
+pub use transcript::{
+    IssueSessionGet, LeftoverDiscard, LeftoverTake, TranscriptEvent, TranscriptList, TranscriptPage,
+};
 pub use usage::{
     Budget, BudgetArchive, BudgetList, BudgetSet, ModelPrice, ModelPriceList, ModelPriceSet,
     UsageSum, UsageSummary, UsageSummaryGet,

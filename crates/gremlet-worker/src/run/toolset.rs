@@ -176,8 +176,15 @@ async fn connection(inner: Arc<Inner>, workspace: Arc<Workspace>, stream: tokio:
             .and_then(|request| request.get("url"))
             .and_then(Value::as_str)
             .unwrap_or_default();
+        let read_only = request
+            .as_ref()
+            .and_then(|request| request.get("read_only"))
+            .and_then(Value::as_bool)
+            .unwrap_or_default();
         let reply = match workspace.current() {
-            Some(attempt) if !url.is_empty() => inner.git_credential(&attempt, url).await,
+            Some(attempt) if !url.is_empty() => {
+                inner.git_credential(&attempt, url, read_only).await
+            }
             Some(_) => json!({"refused": "git asked for a credential without naming the remote"}),
             None => {
                 json!({"refused": "no run is active in this workspace, so git gets no credential"})
@@ -260,6 +267,12 @@ fn tool_list(workspace: &Workspace) -> Vec<Value> {
                 },
             }));
         }
+        if attempt.web_fetch {
+            tools.push(super::web_fetch::definition());
+        }
+        if !attempt.readable.is_empty() {
+            tools.extend(super::repo_read::definitions(&attempt.readable));
+        }
         tools.extend(attempt.toolset.iter().map(|name| {
             match attempt
                 .tool_definitions
@@ -336,6 +349,16 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
             true,
         );
     };
+    if name == super::web_fetch::TOOL && attempt.web_fetch {
+        return inner
+            .config
+            .web_fetch
+            .call(&attempt.key.0, &arguments)
+            .await;
+    }
+    if super::repo_read::TOOLS.contains(&name) && !attempt.readable.is_empty() {
+        return super::repo_read::call(inner, &attempt, workspace.socket(), name, &arguments).await;
+    }
     if !attempt.toolset.iter().any(|tool| tool == name) {
         return text_result(&format!("There is no tool {name} for this team."), true);
     }
@@ -384,12 +407,13 @@ async fn call(inner: &Arc<Inner>, workspace: &Workspace, params: &Value) -> Valu
 impl Inner {
     /// Ask the platform for a credential for `url` on behalf of `attempt`: what the helper
     /// hands to git, or why there is none.
-    async fn git_credential(&self, attempt: &Attempt, url: &str) -> Value {
+    async fn git_credential(&self, attempt: &Attempt, url: &str, read_only: bool) -> Value {
         let request = v1::GitCredentialRequest {
             request_id: uuid::Uuid::now_v7().to_string(),
             run_id: attempt.key.0.clone(),
             attempt: attempt.key.1,
             url: url.to_owned(),
+            read_only,
         };
         let id = request.request_id.clone();
         let (reply, answer) = oneshot::channel();
@@ -407,6 +431,7 @@ impl Inner {
             Ok(Ok(credential))
                 if credential.refused.is_empty() && !credential.password.is_empty() =>
             {
+                attempt.keep_secret("git-credential", &credential.password);
                 json!({
                     "username": credential.username,
                     "password": credential.password,
@@ -436,9 +461,14 @@ impl Inner {
 /// repository the platform brokers (section 14.2). For `get` it reads git's request from
 /// standard input, asks the worker over the workspace's socket, and writes the credential, or
 /// `quit=1` with the reason on standard error so that git asks nobody else. `store` and
-/// `erase` do nothing: the credential is kept nowhere.
+/// `erase` do nothing: the credential is kept nowhere. With `read_only` it asks for a
+/// credential that may only fetch.
 #[cfg(unix)]
-pub fn git_credential_helper(socket: &Path, operation: &str) -> std::io::Result<()> {
+pub fn git_credential_helper(
+    socket: &Path,
+    operation: &str,
+    read_only: bool,
+) -> std::io::Result<()> {
     use std::io::{BufRead as _, Write as _};
 
     if operation != "get" {
@@ -465,7 +495,7 @@ pub fn git_credential_helper(socket: &Path, operation: &str) -> std::io::Result<
     let request = format!(
         "{}\n{}\n",
         json!({"server": GIT_CREDENTIAL_SERVER}),
-        json!({"url": url})
+        json!({"url": url, "read_only": read_only})
     );
     stream.write_all(request.as_bytes())?;
     let mut line = String::new();
@@ -490,7 +520,11 @@ pub fn git_credential_helper(socket: &Path, operation: &str) -> std::io::Result<
 }
 
 #[cfg(not(unix))]
-pub fn git_credential_helper(_socket: &Path, _operation: &str) -> std::io::Result<()> {
+pub fn git_credential_helper(
+    _socket: &Path,
+    _operation: &str,
+    _read_only: bool,
+) -> std::io::Result<()> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "the toolset socket needs Unix domain sockets",

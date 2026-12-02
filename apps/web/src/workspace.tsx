@@ -39,6 +39,7 @@ import {
   LogOut,
   Pause,
   Plus,
+  Rocket,
   Search,
   Users,
 } from "lucide-react";
@@ -46,19 +47,26 @@ import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "r
 import { ApiSessionContext } from "./api-session";
 import { result, type Team, useCompany, useProjects, useTeams } from "./company/queries";
 import { reportingOrder } from "./company/tree";
+import { DesktopAttention } from "./desktop/attention";
 import { hostBridge } from "./host-bridge";
 import { NeedsCount } from "./inbox/needs-count";
+import { useNotificationCount } from "./inbox/notifications-api";
 import { useMembers } from "./issue-view/queries";
-import { useMyRequests } from "./issue-view/requests";
 import { CommandPalette } from "./issues/command-palette";
 import { NewIssueDialog, type NewIssueDraft } from "./issues/new-issue-dialog";
 import { BottomBar } from "./phone/bottom-bar";
 import { surfaces } from "./surfaces";
 import { ThemeMenu } from "./theme-menu";
 import { useWebAuth } from "./web-auth";
+import { useChecklist } from "./welcome/checklist-queries";
+
+const getStarted = { path: "/welcome", label: msg`Get started`, icon: Rocket };
 
 const groups = [
-  { label: msg`Work`, items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects] },
+  {
+    label: msg`Work`,
+    items: [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.projects, surfaces.drive],
+  },
   { label: msg`Manage`, items: [surfaces.workers, surfaces.usage, surfaces.settings] },
   ...(hostBridge.isDesktop()
     ? [
@@ -76,7 +84,10 @@ function WorkspaceNavigation() {
   const { setOpenMobile } = useSidebar();
   const { i18n, t } = useLingui();
   const closeMobile = () => setOpenMobile(false);
-  const needs = useMyRequests().requests.length;
+  const needs = useNotificationCount().data?.action_required ?? 0;
+  const checklist = useChecklist();
+  const showGetStarted = checklist.applies && checklist.loaded && !checklist.complete;
+  const role = useCompany().role;
 
   return (
     <Sidebar className="border-sidebar-border">
@@ -96,29 +107,34 @@ function WorkspaceNavigation() {
         </Link>
       </SidebarHeader>
       <SidebarContent className="gap-5">
-        <nav aria-label={t`Workspace navigation`}>
+        <nav aria-label={t`Workspace navigation`} className="flex min-h-0 flex-1 flex-col">
           {groups.map(({ label, items }, index) => (
-            <SidebarGroup key={label.id} className="px-4 not-first:mt-3">
+            <SidebarGroup
+              key={label.id}
+              className={`px-4 not-first:mt-3 ${index === 0 ? "min-h-0" : "shrink-0"}`}
+            >
               <SidebarGroupLabel className="h-7 px-2 font-mono text-[0.6875rem] tracking-[0.13em] text-muted-foreground uppercase">
                 {i18n._(label)}
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-1">
-                  {items.map(({ path, label, icon: Icon }) => (
-                    <SidebarMenuItem key={path}>
-                      <SidebarMenuButton
-                        className="h-9 gap-3 px-2.5"
-                        isActive={pathname === path || pathname.startsWith(`${path}/`)}
-                        render={<Link to={path} onClick={closeMobile} />}
-                      >
-                        <Icon aria-hidden />
-                        <span>{i18n._(label)}</span>
-                        {path === surfaces.inbox.path && needs > 0 && (
-                          <NeedsCount count={needs} className="ml-auto" />
-                        )}
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
+                  {(index === 0 && showGetStarted ? [getStarted, ...items] : items).map(
+                    ({ path, label, icon: Icon }) => (
+                      <SidebarMenuItem key={path}>
+                        <SidebarMenuButton
+                          className="h-9 gap-3 px-2.5"
+                          isActive={pathname === path || pathname.startsWith(`${path}/`)}
+                          render={<Link to={path} onClick={closeMobile} />}
+                        >
+                          <Icon aria-hidden />
+                          <span>{i18n._(label)}</span>
+                          {path === surfaces.inbox.path && needs > 0 && (
+                            <NeedsCount count={needs} className="ml-auto" />
+                          )}
+                        </SidebarMenuButton>
+                      </SidebarMenuItem>
+                    ),
+                  )}
                 </SidebarMenu>
               </SidebarGroupContent>
               {index === 0 && <ProjectNavigation pathname={pathname} closeMobile={closeMobile} />}
@@ -128,18 +144,20 @@ function WorkspaceNavigation() {
       </SidebarContent>
       <SidebarFooter className="mx-4 mb-4 gap-2 border-t border-sidebar-border px-0 pt-3">
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              className="h-9 gap-3 px-2.5"
-              isActive={pathname === "/design"}
-              render={<Link to="/design" onClick={closeMobile} />}
-            >
-              <Component aria-hidden />
-              <span>
-                <Trans>Design system</Trans>
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {(role === "owner" || role === "admin") && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                className="h-9 gap-3 px-2.5"
+                isActive={pathname === "/design"}
+                render={<Link to="/design" onClick={closeMobile} />}
+              >
+                <Component aria-hidden />
+                <span>
+                  <Trans>Design system</Trans>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           {hostBridge.isDesktop() ? null : auth?.state.kind === "signed-in" ? (
             <SignOutItem signOut={auth.signOut} />
           ) : (
@@ -180,7 +198,10 @@ function ProjectNavigation({
   }
   if (!projects.data?.length) return null;
   return (
-    <SidebarGroupContent className="mt-2 border-t border-sidebar-border pt-2">
+    <SidebarGroupContent
+      className="mt-2 min-h-0 overflow-y-auto border-t border-sidebar-border pt-2"
+      data-project-navigation
+    >
       <SidebarMenu>
         {projects.data.map((project) => {
           const rows = reportingOrder(projectTeams.get(project.id) ?? []);
@@ -332,8 +353,8 @@ export function Workspace() {
         tabIndex={-1}
         className="min-w-0 max-[760px]:pb-[calc(3.5rem+env(safe-area-inset-bottom))]"
       >
-        <header className="flex h-13 items-center justify-between gap-4 border-b bg-card/55 px-4 min-[760px]:h-15 sm:px-7">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="flex h-13 items-center justify-between gap-4 border-b bg-card/55 px-4 max-[760px]:gap-2 max-[760px]:px-3 min-[760px]:h-15 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3 max-[760px]:gap-2">
             <PhoneBack />
             <SidebarTrigger className="max-[760px]:hidden" />
             <div className="h-4 w-px bg-border max-[760px]:hidden" aria-hidden />
@@ -341,7 +362,7 @@ export function Workspace() {
               {organization?.name ?? <Trans>Workspace</Trans>}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 max-[760px]:gap-1">
             {session && (
               <>
                 <Button
@@ -375,6 +396,7 @@ export function Workspace() {
         <Outlet />
       </SidebarInset>
       <BottomBar />
+      {session && hostBridge.isDesktop() && <DesktopAttention />}
       {session && dialog === "palette" && (
         <CommandPalette
           onClose={closeDialog}
@@ -398,6 +420,7 @@ function backTarget(pathname: string, issue: unknown) {
   if (pathname.startsWith("/teams/")) return "/teams";
   if (pathname.startsWith("/workers/")) return "/workers";
   if (pathname.startsWith("/projects/")) return "/projects";
+  if (pathname.startsWith("/drive")) return "/more";
   if (["/projects", "/usage", "/settings", "/design"].includes(pathname)) return "/more";
   return undefined;
 }
@@ -471,7 +494,7 @@ function PausedBanner() {
       className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-muted px-4 py-2.5 text-sm sm:px-7"
     >
       <Pause aria-hidden className="size-4 shrink-0" />
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 max-[760px]:basis-[calc(100%-1.75rem)]">
         <Trans>
           All teams are paused. {who} paused them on {when}. Nothing new starts until someone
           resumes them.
@@ -481,6 +504,7 @@ function PausedBanner() {
         <Button
           size="sm"
           variant="outline"
+          className="max-[760px]:ms-7"
           disabled={resume.isPending}
           onClick={() => resume.mutate(hold.id)}
         >

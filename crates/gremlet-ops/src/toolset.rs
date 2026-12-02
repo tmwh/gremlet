@@ -18,6 +18,7 @@ use schemars::generate::SchemaSettings;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::operation::{Capability, Effect, OperationDef};
 use crate::platform::{Platform, internal};
@@ -111,14 +112,23 @@ pub(crate) fn lead_tools(
         .collect()
 }
 
-/// The capability groups a team holds: the defaults and its grants.
-pub(crate) fn team_groups(grants: impl IntoIterator<Item = String>) -> BTreeSet<String> {
+/// The capability groups a team holds: the defaults, `pull_requests` for a team with access to
+/// its project's repositories (a reader gets only its reading operations), and its grants.
+pub(crate) fn team_groups(
+    repo_access: &str,
+    grants: impl IntoIterator<Item = String>,
+) -> BTreeSet<String> {
+    let repositories = matches!(repo_access, "write" | "read").then_some(PULL_REQUESTS);
     DEFAULT_GROUPS
         .iter()
+        .chain(repositories.iter())
         .map(|group| (*group).to_owned())
         .chain(grants)
         .collect()
 }
+
+/// The group of the pull request operations (MCP-9).
+const PULL_REQUESTS: &str = "pull_requests";
 
 /// The team grant that gives an operation's capability (section 9.2). A team is never granted
 /// secrets or accounts, so those groups name no grant a team can hold.
@@ -158,7 +168,15 @@ pub(crate) async fn admit(
         .team_grants(&[caller.team_id.uuid()])
         .await
         .map_err(internal)?;
-    let groups = team_groups(grants.into_iter().map(|grant| grant.capability));
+    let team = tenant
+        .get_team(caller.team_id.uuid(), true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::forbidden("this team does not exist"))?;
+    let groups = team_groups(
+        &team.repo_access,
+        grants.into_iter().map(|grant| grant.capability),
+    );
     let needed = group(def.capability);
     if !groups.contains(needed) {
         return Err(Error::forbidden(format!(
@@ -174,22 +192,23 @@ pub(crate) async fn admit(
     Ok(())
 }
 
-/// Refuses a write past the limits of the run or the team.
+/// Refuses a write of `operation` by the run `run` of the team `team` past the limits of the
+/// run or the team.
 pub(crate) async fn within_limits(
     tenant: &mut Tenant,
-    caller: &TeamCaller,
-    def: &OperationDef,
+    run: Uuid,
+    team: Uuid,
+    operation: &str,
     limits: &WriteLimits,
 ) -> Result<()> {
-    let run = caller.run_id.uuid();
-    let per_operation = match def.name {
+    let per_operation = match operation {
         "issue.create" => Some((limits.issues_per_run, "issues")),
         "comment.add" => Some((limits.comments_per_run, "comments")),
         _ => None,
     };
     if let Some((limit, what)) = per_operation
         && tenant
-            .count_run_writes(run, Some(def.name))
+            .count_run_writes(run, Some(operation))
             .await
             .map_err(internal)?
             >= limit
@@ -214,7 +233,7 @@ pub(crate) async fn within_limits(
     }
     let now = OffsetDateTime::now_utc();
     let (count, oldest) = tenant
-        .count_team_writes(caller.team_id.uuid(), now - Duration::HOUR)
+        .count_team_writes(team, now - Duration::HOUR)
         .await
         .map_err(internal)?;
     if count >= limits.writes_per_team_hour {
@@ -344,7 +363,7 @@ impl ToolCallHandler for ToolRouter {
 /// An error as the agent reads it: the stable code, and a message that says what to do.
 fn error_answer(error: &Error) -> ToolAnswer {
     let retryable = match error.code {
-        ErrorCode::Internal => true,
+        ErrorCode::Internal | ErrorCode::TryAgain => true,
         ErrorCode::RateLimited => error.retry_after.is_some_and(|seconds| seconds > 0),
         _ => false,
     };

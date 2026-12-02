@@ -29,6 +29,7 @@ pub struct WorkerRow {
     pub owner_member_id: Option<Uuid>,
     pub pool: Option<String>,
     pub labels: serde_json::Value,
+    pub name: Option<String>,
     pub hostname: String,
     pub os: String,
     pub arch: String,
@@ -59,6 +60,8 @@ pub struct WorkerHarnessRow {
 pub struct WorkerPlacement<'a> {
     /// Set for a personal worker.
     pub owner_member_id: Option<Uuid>,
+    /// The name the member gave it. None: it goes by its host name.
+    pub name: Option<&'a str>,
     pub pool: Option<&'a str>,
     pub labels: &'a serde_json::Value,
     pub created_by_member_id: Option<Uuid>,
@@ -143,15 +146,17 @@ impl Tenant {
         sqlx::query!(
             r#"
             INSERT INTO worker (
-                id, org_id, owner_member_id, pool, labels, hostname, os, arch, created_by_member_id
+                id, org_id, owner_member_id, pool, labels, name, hostname, os, arch,
+                created_by_member_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
             worker_id,
             org_id,
             placement.owner_member_id,
             placement.pool,
             placement.labels,
+            placement.name,
             pairing.hostname,
             pairing.os,
             pairing.arch,
@@ -182,7 +187,7 @@ impl Tenant {
             WorkerRow,
             r#"
             SELECT
-                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
+                w.id, w.owner_member_id, w.pool, w.labels, w.name, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
                 w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
                 w.features, w.max_attempts
@@ -214,6 +219,15 @@ impl Tenant {
         .execute(self.conn())
         .await?;
         Ok(revoked.rows_affected() == 1)
+    }
+
+    /// The minor of the protocol version the worker's connection negotiated; None before it
+    /// first connected.
+    pub async fn worker_protocol_minor(&mut self, id: Uuid) -> Result<Option<i32>, Error> {
+        sqlx::query_scalar!("SELECT protocol_minor FROM worker WHERE id = $1", id)
+            .fetch_optional(self.conn())
+            .await
+            .map(Option::flatten)
     }
 
     /// Whether a worker's key is revoked. A worker this organization does not have counts as
@@ -260,7 +274,7 @@ impl Tenant {
             WorkerRow,
             r#"
             SELECT
-                w.id, w.owner_member_id, w.pool, w.labels, w.hostname, w.os, w.arch,
+                w.id, w.owner_member_id, w.pool, w.labels, w.name, w.hostname, w.os, w.arch,
                 k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,
                 w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,
                 w.features, w.max_attempts
@@ -293,7 +307,7 @@ impl Db {
 
     /// A transaction as `gremlet_app` with no organization: instance-level
     /// tables only.
-    async fn instance_tx(&self) -> Result<Transaction<'static, Postgres>, Error> {
+    pub(crate) async fn instance_tx(&self) -> Result<Transaction<'static, Postgres>, Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT set_config('role', 'gremlet_app', true)")
             .execute(&mut *tx)
@@ -614,7 +628,7 @@ impl WorkerStore for Db {
             UPDATE worker
             SET status = 'online', connection_id = $2, gateway_replica = $3, worker_version = $4,
                 connected_at = $5, last_seen_at = $5, disconnected_at = NULL, availability = $6,
-                features = $7
+                features = $7, protocol_minor = $8
             WHERE id = $1
             "#,
             worker.worker_id.uuid(),
@@ -624,6 +638,7 @@ impl WorkerStore for Db {
             at(connection.at),
             connection.availability.as_str(),
             &connection.features,
+            i32::try_from(connection.protocol_minor).unwrap_or(i32::MAX),
         )
         .execute(tenant.conn())
         .await

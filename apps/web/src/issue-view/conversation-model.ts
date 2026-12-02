@@ -1,5 +1,5 @@
 import type { components } from "@gremlet/api-client";
-import { type FileChange, fileChangesOf } from "./file-changes";
+import { codexChanges, type FileChange, fileChangesOf } from "./file-changes";
 import type { LiveItem, TranscriptEvent } from "./transcript-feed";
 
 type Schemas = components["schemas"];
@@ -55,6 +55,15 @@ export type Entry =
     }
   | { type: "comment"; id: string; comment: Comment; readAt?: { runId: string; source: string } }
   | { type: "notice"; id: string; level: string; code: string; text: string; at: string }
+  | {
+      type: "compaction";
+      id: string;
+      trigger: "auto" | "manual" | null;
+      tokensBefore: number | null;
+      tokensAfter: number | null;
+      summary: string;
+      at: string;
+    }
   | {
       type: "permission";
       id: string;
@@ -264,6 +273,11 @@ export function buildConversation({
         step.status =
           status === "error" || status === "denied" || status === "interrupted" ? status : "ok";
         step.text = text(payload.output) || undefined;
+        const reported = Array.isArray(payload.changes) ? codexChanges(payload.changes) : [];
+        if (reported.length > 0) {
+          step.changes = reported;
+          step.target = reported.map((file) => file.path).join(", ");
+        }
         step.durationMs =
           typeof payload.duration_ms === "number"
             ? payload.duration_ms
@@ -341,6 +355,21 @@ export function buildConversation({
           at: event.occurred_at,
         });
         break;
+      case "compaction": {
+        work = undefined;
+        const count = (value: unknown) => (typeof value === "number" ? value : null);
+        entries.push({
+          type: "compaction",
+          id: `event-${event.seq}`,
+          trigger:
+            payload.trigger === "auto" || payload.trigger === "manual" ? payload.trigger : null,
+          tokensBefore: count(payload.tokens_before),
+          tokensAfter: count(payload.tokens_after),
+          summary: text(payload.summary),
+          at: event.occurred_at,
+        });
+        break;
+      }
       case "usage": {
         const run = runs.get(event.run_id);
         if (run) {

@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use time::{Date, Duration, Month, OffsetDateTime, Time};
 use uuid::Uuid;
 
+use crate::notifications;
 use crate::operation::{Change, ChangeKind};
 use crate::ops::Hold;
 use crate::orchestration::{Source, add_trigger, stop_run};
@@ -231,6 +232,19 @@ pub(crate) async fn charge(
                 .await
                 .map_err(internal)?;
             changes.push(budget_change(&budget, usage.used_value, &crossed)?);
+            if let Some(threshold) = crossed.iter().copied().max()
+                && usage.used_value < budget.limit_value
+            {
+                notifications::budget_crossed(
+                    tenant,
+                    changes,
+                    &budget,
+                    start,
+                    threshold,
+                    usage.used_value,
+                )
+                .await?;
+            }
         }
         if usage.used_value >= budget.limit_value {
             hold(tenant, changes, &budget, metric).await?;
@@ -263,11 +277,13 @@ async fn hold(
             reason: HoldReason::Budget.as_str(),
             note: Some("the budget is used up"),
             set_by_member_id: None,
+            set_by_team_id: None,
         })
         .await
         .map_err(internal)?;
     let hold_id = row.id;
     changes.push(Hold::from_row(row)?.change(ChangeKind::Created)?);
+    notifications::budget_exhausted(tenant, changes, budget, hold_id).await?;
     if metric == BudgetMetric::Runs {
         return Ok(());
     }
@@ -289,7 +305,7 @@ pub(crate) async fn release(
     member: Option<Uuid>,
 ) -> Result<()> {
     let Some(row) = tenant
-        .release_hold(hold.id, member)
+        .release_hold(hold.id, member, None)
         .await
         .map_err(internal)?
     else {
@@ -315,6 +331,14 @@ pub(crate) async fn release(
         )
         .await?;
     }
+    notifications::resolve(
+        tenant,
+        changes,
+        &notifications::hold_reference(row.id),
+        member,
+        None,
+    )
+    .await?;
     changes.push(Hold::from_row(row)?.change(ChangeKind::Updated)?);
     Ok(())
 }
@@ -340,21 +364,6 @@ pub(crate) async fn reconcile(
         None if exhausted => hold(tenant, changes, budget, metric).await,
         _ => Ok(()),
     }
-}
-
-/// Releases the holds of budgets whose period has rolled over or that ended since.
-pub(crate) async fn sweep(
-    tenant: &mut Tenant,
-    changes: &mut Vec<Change>,
-    at: OffsetDateTime,
-) -> Result<()> {
-    for hold in tenant.budget_holds().await.map_err(internal)? {
-        let Some(budget) = tenant.budget(hold.scope_id).await.map_err(internal)? else {
-            continue;
-        };
-        reconcile(tenant, changes, &budget, None, at).await?;
-    }
-    Ok(())
 }
 
 /// What a run of this issue, team, and project may still use before a budget runs out: tokens

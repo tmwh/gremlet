@@ -1,12 +1,15 @@
 use std::fmt::Display;
 use std::sync::Arc;
 
-use gremlet_core::id::{ApprovalId, MemberId, OrganizationId, SessionId, UserId};
+use gremlet_core::id::{
+    ApiTokenId, ApprovalId, MemberId, OAuthAuthorizationId, OrganizationId, SessionId, UserId,
+};
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
 use gremlet_core::{Error, Result};
 use gremlet_db::{Db, FirstAdministrator, MasterKeyCheck, SessionRow, SetupOutcome, UserRow};
+use gremlet_integrations::client_metadata::MetadataFetcher;
 use gremlet_store::BlobStore;
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -17,10 +20,13 @@ use crate::auth::{
     self, RateLimiter, SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
 };
 use crate::blobs::BlobService;
+use crate::credentials::{self, Audience, Caller, Grant, Throttle, TokenKind, TokenView};
 use crate::feed::{self, FeedBatch, FeedStart};
 use crate::github::{GitHubService, GitHubSettings};
 use crate::guardrails;
+use crate::isolation::Step;
 use crate::keys::Keyring;
+use crate::notifications::{PushService, PushSettings};
 use crate::operation::{Effect, Operation};
 use crate::ops::{ApprovalDecide, ApprovalGet};
 use crate::registry::{Registry, Services};
@@ -29,10 +35,55 @@ use crate::sessions::SessionService;
 use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
 
+/// Ends `tenant`'s transaction before the caller goes on: commits it when `result` is a value
+/// and rolls it back when it is an error, so no early return leaves it open and holding its
+/// locks. A failed commit becomes the caller's error through `failed`.
+pub(crate) async fn ended<T, E>(
+    tenant: gremlet_db::Tenant,
+    result: std::result::Result<T, E>,
+    failed: impl FnOnce(gremlet_db::Error) -> E,
+) -> std::result::Result<T, E> {
+    match result {
+        Ok(value) => tenant.commit().await.map(|()| value).map_err(failed),
+        Err(error) => {
+            if let Err(rollback) = tenant.rollback().await {
+                tracing::warn!(%rollback, "cannot roll back a transaction; its connection is dropped");
+            }
+            Err(error)
+        }
+    }
+}
+
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
-pub(crate) fn internal(error: impl Display) -> Error {
+pub(crate) fn internal(error: impl Display + 'static) -> Error {
+    if transient(&error) {
+        tracing::warn!(%error, "a transaction ran into another one");
+        return Error::transient(error.to_string()).logged();
+    }
     tracing::error!(%error, "internal error");
-    Error::internal(error.to_string())
+    Error::internal(error.to_string()).logged()
+}
+
+/// Whether a deadlock or a serialization failure in the database is anywhere in this error's
+/// chain of sources, so that a new transaction can get past it.
+fn transient(error: &dyn std::any::Any) -> bool {
+    let error: &(dyn std::error::Error + 'static) =
+        if let Some(error) = error.downcast_ref::<gremlet_db::Error>() {
+            error
+        } else if let Some(error) = error.downcast_ref::<crate::keys::KeyringError>() {
+            error
+        } else if let Some(error) = error.downcast_ref::<crate::blobs::BlobServiceError>() {
+            error
+        } else {
+            return false;
+        };
+    std::iter::successors(Some(error), |error| error.source()).any(|error| {
+        error
+            .downcast_ref::<gremlet_db::Error>()
+            .and_then(gremlet_db::Error::as_database_error)
+            .and_then(|error| error.code())
+            .is_some_and(|code| code == "40P01" || code == "40001")
+    })
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -60,15 +111,32 @@ pub struct Platform {
     limits: WriteLimits,
     pub(crate) terminals: TerminalSettings,
     github: Option<GitHubService>,
+    push: PushService,
+    drive_quota: Option<i64>,
     sign_in_failures: RateLimiter,
+    bearer_failures: Throttle,
+    /// Device sign-ins started, per address.
+    pub(crate) device_starts: Throttle,
+    /// Token requests refused for a bad code or token, per address.
+    pub(crate) token_failures: Throttle,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
+    device_lookups: std::sync::Arc<Throttle>,
+    /// Reads the metadata documents of MCP clients named by an address; None when no HTTP
+    /// client could be built, and then such clients are refused.
+    client_documents: Option<MetadataFetcher>,
+    /// Client metadata documents that could not be used, per client id, kept for a minute.
+    pub(crate) failed_documents: Throttle,
+    /// Client metadata documents read, per requesting address.
+    pub(crate) metadata_fetches: Throttle,
     changes: watch::Sender<u64>,
+    pub(crate) failing: crate::isolation::Failing,
 }
 
 impl Platform {
     /// A platform whose secrets and objects are sealed under the keyring's master key.
     pub fn new(db: Db, registry: Registry, keys: Keyring) -> Self {
         let changes = watch::Sender::new(0);
+        let push = PushService::new(db.clone(), keys.clone(), PushSettings::default());
         Self {
             runs: RunService::new(
                 db.clone(),
@@ -84,9 +152,36 @@ impl Platform {
             limits: WriteLimits::default(),
             terminals: TerminalSettings::default(),
             github: None,
+            push,
+            drive_quota: None,
             sign_in_failures: RateLimiter::default(),
+            bearer_failures: Throttle::bearer_failures(),
+            device_starts: Throttle::new(
+                10,
+                std::time::Duration::from_secs(60),
+                "too many sign-ins started from this address; try again in a minute",
+            ),
+            token_failures: Throttle::new(
+                30,
+                std::time::Duration::from_secs(60),
+                "too many token requests with a code or token that is not valid; try again later",
+            ),
             pairing_lookups: std::sync::Arc::default(),
+            device_lookups: std::sync::Arc::new(crate::ops::device_lookups()),
+            client_documents: MetadataFetcher::new(crate::authorization::METADATA_TIMEOUT, false)
+                .ok(),
+            failed_documents: Throttle::new(
+                1,
+                crate::authorization::FAILED_METADATA_LIFETIME,
+                crate::authorization::UNREADABLE_DOCUMENT,
+            ),
+            metadata_fetches: Throttle::new(
+                crate::authorization::METADATA_FETCHES_PER_MINUTE,
+                std::time::Duration::from_secs(60),
+                crate::authorization::UNREADABLE_DOCUMENT,
+            ),
             changes,
+            failing: crate::isolation::Failing::default(),
         }
     }
 
@@ -115,9 +210,57 @@ impl Platform {
         Ok(self)
     }
 
+    /// Read MCP clients' metadata documents from loopback addresses, and over plain http.
+    /// Tests only: a test serves its documents on its own machine. Every other address inside
+    /// the instance's network is still refused.
+    #[cfg(feature = "testing")]
+    pub fn with_loopback_client_documents(mut self) -> Self {
+        self.client_documents =
+            MetadataFetcher::new(crate::authorization::METADATA_TIMEOUT, true).ok();
+        self
+    }
+
+    pub(crate) fn client_documents(&self) -> Option<&MetadataFetcher> {
+        self.client_documents.as_ref()
+    }
+
+    /// The address the instance is reached at, when it is configured.
+    pub fn public_url(&self) -> Option<&url::Url> {
+        self.github.as_ref().and_then(GitHubService::public_url)
+    }
+
     /// The instance's GitHub App, when the platform serves one.
     pub fn github(&self) -> Option<&GitHubService> {
         self.github.as_ref()
+    }
+
+    /// Push with `settings` instead of the defaults (section 12.3).
+    pub fn with_push(mut self, settings: PushSettings) -> Self {
+        self.push = PushService::new(self.db.clone(), self.keys.clone(), settings);
+        self
+    }
+
+    /// The instance's web push.
+    pub fn push(&self) -> &PushService {
+        &self.push
+    }
+
+    /// Limit what every organization's Drives hold, in MiB over every version they keep. None
+    /// sets no limit.
+    pub fn with_drive_quota(mut self, mib: Option<u64>) -> Self {
+        self.drive_quota =
+            mib.map(|mib| i64::try_from(mib.saturating_mul(1024 * 1024)).unwrap_or(i64::MAX));
+        self
+    }
+
+    /// The most bytes an organization's Drives may hold in every version they keep.
+    /// What a team may write through the toolset, and a run's write-back with it.
+    pub(crate) fn write_limits(&self) -> &WriteLimits {
+        &self.limits
+    }
+
+    pub(crate) fn drive_quota(&self) -> Option<i64> {
+        self.drive_quota
     }
 
     /// Limit workspace terminals by `settings` instead of the defaults.
@@ -332,7 +475,9 @@ impl Platform {
         let bearer = kind != ClientKind::Web;
         Ok(SessionGrant {
             signed_in: SignedIn {
-                session: info.session,
+                session: info
+                    .session
+                    .ok_or_else(|| Error::internal("a new session read back as a token"))?,
                 user: info.user,
                 organizations: info.organizations,
                 token: bearer.then(|| token.token.clone()),
@@ -349,15 +494,71 @@ impl Platform {
             .ok_or_else(|| Error::unauthenticated("the session is missing, expired, or revoked"))
     }
 
-    /// The session a token belongs to, its person, and their organizations.
+    /// The session a credential belongs to, its person, and their organizations. For a personal
+    /// access token: the token, and only the organization it is bound to.
     pub async fn current_session(&self, token: &str) -> Result<SessionInfo> {
+        if credentials::is_token(token) {
+            return self.current_token(token).await;
+        }
         let (session, user) = self.live_session(token).await?;
         let memberships = self.db.memberships(user.id).await.map_err(internal)?;
         auth::session_info(session, user, memberships)
     }
 
+    async fn current_token(&self, token: &str) -> Result<SessionInfo> {
+        let (caller, user) = self.live_token(token, None, Audience::Api).await?;
+        let view = match caller.grant {
+            Grant::Session => return Err(Error::internal("a token authenticated as a session")),
+            Grant::Token {
+                id,
+                audiences,
+                scopes,
+                expires_at,
+            } => TokenView {
+                kind: TokenKind::PersonalAccessToken,
+                id: Some(id),
+                authorization: None,
+                client: None,
+                audiences,
+                scopes,
+                expires_at,
+            },
+            Grant::OAuth {
+                authorization,
+                client_id,
+                audiences,
+                scopes,
+                expires_at,
+            } => TokenView {
+                kind: TokenKind::Oauth,
+                id: None,
+                authorization: Some(authorization),
+                client: Some(client_id),
+                audiences,
+                scopes,
+                expires_at,
+            },
+        };
+        let org_id = caller.principal.org_id().uuid();
+        let memberships = self
+            .db
+            .memberships(user.id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|membership| membership.org_id == org_id)
+            .collect();
+        auth::token_info(view, user, memberships)
+    }
+
     /// Revokes the session a token belongs to; the next request with it fails.
     pub async fn sign_out(&self, token: &str) -> Result<()> {
+        if credentials::is_token(token) {
+            return Err(Error::forbidden(
+                "a token is not a session: revoke a personal access token with api_token.revoke, \
+                 and a CLI sign-in with oauth_authorization.revoke",
+            ));
+        }
         let revoked = self
             .db
             .revoke_session(&auth::token_hash(token))
@@ -429,10 +630,154 @@ impl Platform {
         self.changes.subscribe()
     }
 
+    /// The member behind a credential, and what the credential lets them call: the one check of
+    /// every surface (section 10.1). A session names the organization with `org`; a personal
+    /// access token is bound to one and may leave it out. The member's role is read now, so a
+    /// revoked, expired, or demoted credential counts from the next request. A credential that is
+    /// not live, or a token without the surface's audience, is `unauthenticated`; an organization
+    /// the user is not a member of is `not_found`, so its existence is not revealed.
+    pub async fn authenticate(
+        &self,
+        token: &str,
+        org: Option<OrganizationId>,
+        audience: Audience,
+    ) -> Result<Caller> {
+        if credentials::is_token(token) {
+            return Ok(self.live_token(token, org, audience).await?.0);
+        }
+        let org_id = org.ok_or_else(|| {
+            Error::invalid_input("a session names the organization the request is for")
+        })?;
+        Ok(Caller {
+            principal: self.session_member(token, org_id).await?,
+            grant: Grant::Session,
+        })
+    }
+
+    /// Refuses an address that sent too many credentials that were not valid.
+    pub fn check_bearer_failures(&self, address: &str) -> Result<()> {
+        self.bearer_failures.check(address)
+    }
+
+    /// Counts a credential from this address that was not valid.
+    pub fn bearer_failed(&self, address: &str) {
+        self.bearer_failures.failed(address);
+    }
+
+    async fn live_token(
+        &self,
+        token: &str,
+        org: Option<OrganizationId>,
+        audience: Audience,
+    ) -> Result<(Caller, UserRow)> {
+        let dead = || Error::unauthenticated("the token is missing, expired, or revoked");
+        let bound = credentials::token_organization(token).ok_or_else(dead)?;
+        if org.is_some_and(|org| org != bound) {
+            return Err(Error::forbidden(
+                "this token belongs to another organization than the one the request names",
+            ));
+        }
+        let mut tenant = self.db.begin_tenant(bound.uuid()).await.map_err(internal)?;
+        if token.starts_with(credentials::ACCESS_TOKEN_PREFIX) {
+            let live = tenant
+                .live_oauth_token(&auth::token_hash(token))
+                .await
+                .map_err(internal)?
+                .ok_or_else(dead)?;
+            let audiences = credentials::audiences(&live.audiences)?;
+            if !audiences.contains(&audience) {
+                return Err(Error::unauthenticated(
+                    "this token is for the CLI and the REST API, not for MCP clients",
+                ));
+            }
+            tenant.commit().await.map_err(internal)?;
+            let caller = Caller {
+                principal: Principal::Member {
+                    org_id: bound,
+                    member_id: MemberId::from_uuid(live.member_id),
+                    user_id: UserId::from_uuid(live.user_id),
+                    role: live.role.parse::<Role>().map_err(internal)?,
+                },
+                grant: Grant::OAuth {
+                    authorization: OAuthAuthorizationId::from_uuid(live.family_id),
+                    client_id: live.client_id,
+                    audiences,
+                    scopes: live.scopes,
+                    expires_at: live.access_expires_at.into(),
+                },
+            };
+            let user = UserRow {
+                id: live.user_id,
+                email: live.email,
+                name: live.name,
+                is_instance_admin: live.is_instance_admin,
+            };
+            return Ok((caller, user));
+        }
+        let live = tenant
+            .live_api_token(&auth::token_hash(token))
+            .await
+            .map_err(internal)?
+            .ok_or_else(dead)?;
+        let audiences = credentials::audiences(&live.audiences)?;
+        if !audiences.contains(&audience) {
+            return Err(Error::unauthenticated(match audience {
+                Audience::Api => "this token is for MCP clients, not for the CLI and the REST API",
+                Audience::Mcp => "this token is for the CLI and the REST API, not for MCP clients",
+            }));
+        }
+        tenant.touch_api_token(live.id).await.map_err(internal)?;
+        tenant.commit().await.map_err(internal)?;
+        let caller = Caller {
+            principal: Principal::Member {
+                org_id: bound,
+                member_id: MemberId::from_uuid(live.member_id),
+                user_id: UserId::from_uuid(live.user_id),
+                role: live.role.parse::<Role>().map_err(internal)?,
+            },
+            grant: Grant::Token {
+                id: ApiTokenId::from_uuid(live.id),
+                audiences,
+                scopes: live.scopes,
+                expires_at: live.expires_at.into(),
+            },
+        };
+        let user = UserRow {
+            id: live.user_id,
+            email: live.email,
+            name: live.name,
+            is_instance_admin: live.is_instance_admin,
+        };
+        Ok((caller, user))
+    }
+
+    /// A call held to what the caller's credential allows: a token calls only an operation
+    /// tokens may call, and only within its scopes.
+    pub async fn call_as(
+        &self,
+        caller: &Caller,
+        via: Via,
+        name: &str,
+        input: Value,
+    ) -> Result<Value> {
+        if let Some(def) = self.registry.definition(name) {
+            caller.grant.allows(&def)?;
+        }
+        self.call(caller.principal.clone(), via, name, input).await
+    }
+
+    /// The person a live session signs in, or None for anything else: a browser coming back
+    /// from GitHub is matched to the person who started the flow by its session cookie.
+    pub async fn session_user(&self, token: &str) -> Option<UserId> {
+        if credentials::is_token(token) {
+            return None;
+        }
+        let (_, user) = self.live_session(token).await.ok()?;
+        Some(UserId::from_uuid(user.id))
+    }
+
     /// The member behind a session token, in the organization the request names.
-    /// A token that is not live is `unauthenticated`; an organization the user is
-    /// not a member of is `not_found`, so its existence is not revealed.
-    pub async fn authenticate(&self, token: &str, org_id: OrganizationId) -> Result<Principal> {
+    async fn session_member(&self, token: &str, org_id: OrganizationId) -> Result<Principal> {
         let (_, user) = self.live_session(token).await?;
         let user_id = user.id;
         let mut tenant = self
@@ -526,7 +871,10 @@ impl Platform {
             limits: &self.limits,
             terminals: self.terminals,
             pairing_lookups: &self.pairing_lookups,
+            device_lookups: &self.device_lookups,
             github: self.github.as_ref(),
+            push: &self.push,
+            drive_quota: self.drive_quota,
         }
     }
 
@@ -538,6 +886,32 @@ impl Platform {
         self.notify_changes();
         self.runs.wake();
         Ok(())
+    }
+
+    /// Dismisses the teams hired on demand that have been idle for their managing team's
+    /// idle_dismiss_after (section 9.11). Returns how many it dismissed.
+    pub async fn sweep_idle_teams(&self, org: OrganizationId) -> Result<usize> {
+        let idle = self
+            .tenant(org.uuid())
+            .await?
+            .idle_on_demand_teams()
+            .await
+            .map_err(internal)?;
+        let mut dismissed = 0;
+        for team in &idle {
+            let done = self
+                .own_item(org, Step::IdleTeams, team.id, async || {
+                    self.registry
+                        .dismiss_idle_team(self.services(), org, team)
+                        .await
+                })
+                .await;
+            dismissed += usize::from(done == Some(true));
+        }
+        if dismissed > 0 {
+            self.notify_changes();
+        }
+        Ok(dismissed)
     }
 
     pub(crate) fn database(&self) -> &Db {
@@ -555,7 +929,6 @@ impl Platform {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    #[cfg(feature = "testing")]
     pub(crate) fn db(&self) -> &Db {
         &self.db
     }

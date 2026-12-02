@@ -3,8 +3,10 @@ import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
 import { freePort, host, release } from "./install.mjs";
+import { checkMemberCli } from "./member-cli.mjs";
 import { registry } from "./registry.mjs";
 import { createIssue, pairWorker, runs, signIn, startRunWorker } from "./runs.mjs";
+import { checkPreviousWorker } from "./worker-compatibility.mjs";
 
 async function fillSetup(page, code) {
   await page.getByLabel("Setup code").fill(code);
@@ -137,8 +139,12 @@ test("smoke/config rejects missing and malformed settings at startup", async ({
     expect(result.code).toBe(2);
     expect(result.stderr).toMatch(diagnostic);
   }
-  await rejects({}, /missing field .*database_url/i);
-  const diagnostic = /database_url must be a postgres:\/\/ or postgresql:\/\/ URL/;
+  await rejects(
+    {},
+    /DATABASE_URL \(or GREMLET_DATABASE_URL.*\) is not set: expected a URL of the form postgres:\/\/user:password@host:5432\/database/,
+  );
+  const diagnostic =
+    /DATABASE_URL \(or GREMLET_DATABASE_URL.*\): expected a URL of the form postgres:\/\/user:password@host:5432\/database/;
   await rejects({ GREMLET_DATABASE_URL: "sqlite://invalid" }, diagnostic);
   const file = resolve(scratch, "invalid.toml");
   await writeFile(file, 'database_url = "sqlite://invalid"\n');
@@ -501,12 +507,16 @@ acceptance(
     await expect(issueLinks.nth(1)).toBeFocused();
     await page.keyboard.press("k");
     await expect(issueLinks.first()).toBeFocused();
-    await main.getByRole("combobox", { name: "Project", exact: true }).selectOption(atlas.id);
+    const group = (name) => main.getByRole("radiogroup", { name, exact: true });
+    const chip = (name, option) => group(name).getByRole("radio", { name: option, exact: true });
+    const tap = (name, option) => group(name).getByText(option, { exact: true }).click();
+    await tap("Project", atlas.name);
+    await expect(chip("Project", atlas.name)).toBeChecked();
     await expect(row(other)).toHaveCount(0);
-    await main.getByRole("combobox", { name: "Team", exact: true }).selectOption(core.id);
+    await tap("Team", core.name);
     await expect(row(issues[1])).toHaveCount(0);
     await expect(row(issues[0])).toBeVisible();
-    await main.getByRole("combobox", { name: "Team", exact: true }).selectOption("");
+    await tap("Team", "All teams");
     await main.getByText("Advanced filters", { exact: true }).click();
     const apply = main.getByRole("button", { name: "Apply filters", exact: true });
     await main.getByRole("combobox", { name: "Assigned member", exact: true }).selectOption("me");
@@ -1240,8 +1250,10 @@ acceptance(
     expect(
       Date.parse(stopped.occurred_at) - Date.parse(byComment.get("interrupt-mark").created_at),
     ).toBeLessThan(2_000);
-    expect(byComment.get("steer-mark").delivery_state).toBe("accepted");
-    expect(byComment.get("interrupt-mark").delivery_state).toBe("accepted");
+    for (const mark of ["steer-mark", "interrupt-mark"])
+      await expect
+        .poll(async () => (await comments()).find((c) => c.body === mark)?.delivery_state)
+        .toBe("accepted");
 
     await expect(strip).toHaveCount(0, { timeout: 30_000 });
     await expect(
@@ -2208,6 +2220,178 @@ acceptance(
       .click();
     await expect(ruleRow(own, "handback")).toContainText("Archived");
   },
+);
+
+acceptance(
+  "US-20.6",
+  "a team's compaction threshold is set on its page, refused below the minimum, and cleared back to the harness's own",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Shop", key: "SHOP" },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Core team",
+        harness: "codex",
+        lead: { name: "Rivet", role_description: "Core team lead" },
+      },
+    });
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/teams/${team.id}`);
+    await page.getByRole("main").getByRole("tab", { name: "Settings", exact: true }).click();
+    const block = page.locator("[data-compaction]");
+    await expect(block).toContainText("Compact the context at");
+    await expect(block.locator("[data-compaction-source=default]")).toContainText(
+      "The harness’s own",
+    );
+
+    await block.getByLabel("Tokens").fill("29999");
+    await block.getByRole("button", { name: "Set threshold" }).click();
+    await expect(block.getByRole("alert")).toHaveText(
+      "The least it can be is 30,000 tokens: below that, a harness compacts before every request.",
+    );
+    expect((await api(`/v1/teams/${team.id}`)).settings.compaction).toBeUndefined();
+
+    await block.getByLabel("Tokens").fill("45000");
+    await block.getByRole("button", { name: "Set threshold" }).click();
+    await expect(block.locator("[data-compaction-source=set]")).toContainText("45,000 tokens");
+    await expect
+      .poll(async () => (await api(`/v1/teams/${team.id}`)).settings.compaction?.threshold_tokens)
+      .toBe(45_000);
+    await page.reload();
+    await page.getByRole("main").getByRole("tab", { name: "Settings", exact: true }).click();
+    await expect(page.locator("[data-compaction-source=set]")).toContainText("45,000 tokens");
+
+    await page.getByRole("button", { name: "Use the harness’s own" }).click();
+    await expect(page.locator("[data-compaction-source=default]")).toBeVisible();
+    await expect
+      .poll(async () => (await api(`/v1/teams/${team.id}`)).settings.compaction?.threshold_tokens)
+      .toBeNull();
+  },
+);
+
+acceptance(
+  "US-21.1",
+  "the inbox lists an ask, a failed run and a mention, and a read mark follows its member to every client and no one else",
+  async ({ browser, page, platform, stub, scratch }) => {
+    test.setTimeout(240_000);
+    const api = await platform.setup();
+    const organization = await api("/v1/organization");
+    const owner = (await api("/v1/members")).items.find((member) => member.role === "owner");
+    const member = await platform.addMember(organization.id);
+    const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Tune the cache",
+        steps: [
+          gremlet("comment_add", {
+            issue: "SHOP-1",
+            body: "Both of you, look at the eviction numbers.",
+            mentions: [owner.id, member.memberId],
+          }),
+          gremlet("ask_question", {
+            prompt: "Which eviction policy?",
+            options: [
+              { label: "LRU", effect: "Evicts the least recently used entry" },
+              { label: "LFU", effect: "Evicts the least frequently used entry" },
+            ],
+          }),
+          { do: "say", text: "asked" },
+        ],
+      },
+      {
+        when: "Port the parser",
+        steps: [
+          gremlet("run_report", { outcome: "failed", note: "The grammar is ambiguous" }),
+          { do: "say", text: "cannot" },
+        ],
+      },
+    ]);
+    const cache = await createIssue(api, { title: "Tune the cache", assignee_team_id: team.id });
+    const parser = await createIssue(api, { title: "Port the parser", assignee_team_id: team.id });
+    for (const issue of [cache, parser]) {
+      await expect
+        .poll(async () => (await runs(api, issue))[0]?.state, { timeout: 60_000 })
+        .toBe("ended");
+    }
+
+    await signIn(page, platform);
+    const other = await browser.newContext();
+    const second = await other.newPage();
+    await signIn(second, platform);
+    const theirs = await browser.newContext();
+    const memberPage = await theirs.newPage();
+    await signIn(memberPage, platform, member);
+
+    const cards = (client) => ({
+      ask: client.getByRole("list", { name: "Needs you" }).locator('[data-notification="ask"]'),
+      failed: client
+        .getByRole("list", { name: "Needs you" })
+        .locator('[data-notification="run_failed"]'),
+      mention: client.locator('[data-notification="mention"]'),
+    });
+    for (const client of [page, second]) {
+      await client.goto(`${platform.origin}/inbox`);
+      await expect(cards(client).ask).toContainText("Which eviction policy?");
+      await expect(cards(client).failed).toContainText("A run failed");
+      await expect(cards(client).failed).toContainText(parser.key);
+      await client
+        .getByRole("navigation", { name: "Inbox lists" })
+        .getByRole("link", { name: /^Updates/ })
+        .click();
+      await expect(cards(client).mention).toContainText(
+        "Both of you, look at the eviction numbers.",
+      );
+      await expect(cards(client).mention).toHaveAttribute("data-unread", "true");
+    }
+    await memberPage.goto(`${platform.origin}/inbox?tab=updates`);
+    await expect(cards(memberPage).mention).toHaveAttribute("data-unread", "true");
+    const memberCount = () =>
+      memberPage.evaluate(
+        async (org) =>
+          (
+            await fetch("/v1/notifications/count", { headers: { "Gremlet-Organization": org } })
+          ).json(),
+        organization.id,
+      );
+    const before = await memberCount();
+
+    await cards(page).mention.getByRole("button", { name: "Mark as read" }).click();
+    await expect(cards(page).mention).not.toHaveAttribute("data-unread", /.*/);
+    await expect(cards(second).mention).not.toHaveAttribute("data-unread", /.*/, {
+      timeout: 10_000,
+    });
+    await second.reload();
+    await expect(cards(second).mention).not.toHaveAttribute("data-unread", /.*/);
+
+    await expect(cards(memberPage).mention).toHaveAttribute("data-unread", "true");
+    await memberPage.reload();
+    await expect(cards(memberPage).mention).toHaveAttribute("data-unread", "true");
+    expect(await memberCount()).toEqual(before);
+
+    await cards(second).mention.getByRole("button", { name: "Mark as unread" }).click();
+    await expect(cards(page).mention).toHaveAttribute("data-unread", "true", { timeout: 10_000 });
+    expect(await memberCount()).toEqual(before);
+    await other.close();
+    await theirs.close();
+  },
+);
+
+acceptance(
+  "US-27.2",
+  "signs in from the browser and follows and steers a live run from the CLI",
+  checkMemberCli,
+);
+
+acceptance(
+  "US-28.2",
+  "the pinned 1.0 worker pairs, finishes work and checkpoints on the 1.1 platform",
+  checkPreviousWorker,
 );
 
 assert.deepEqual(

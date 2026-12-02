@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, scope_type, scope_id, metric, period, limit_value, thresholds,\n                set_by_member_id, created_at, updated_at, archived_at, carved_from_budget_id\n            FROM budget WHERE id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "metric",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "metric"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "limit_value",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "limit_value"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "thresholds",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "thresholds"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "set_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "set_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "carved_from_budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "carved_from_budget_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "fadd0b139de89299a60ed363e6e8535e8e2a8d0135a18a14f7737c329d0e5cc0"
+}

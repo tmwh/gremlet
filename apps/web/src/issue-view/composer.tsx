@@ -31,6 +31,7 @@ import { useId, useRef, useState } from "react";
 import { PauseControls } from "../company/orchestration/controls";
 import { type Team, useCompany } from "../company/queries";
 import { harnessLabels } from "../company/teams/fields";
+import { MovingSentence } from "../relocation/move-entry";
 import type { Issue } from "../use-issue-list";
 import { ChangeProviderLink } from "../workers/change-provider-link";
 import { deliveryLabels, LiveClock, Time } from "./conversation";
@@ -43,7 +44,7 @@ type Delivery = Schemas["CommentDelivery"];
 
 export const maxAttachmentBytes = 10 * 1024 * 1024;
 
-const blockedSentences = {
+export const blockedSentences = {
   no_worker: msg`No worker can take this team’s runs right now.`,
   worker_offline: msg`The team’s worker is offline. The run starts when it comes back.`,
   account_missing: msg`Nobody is signed in to the team’s harness on its worker.`,
@@ -61,6 +62,7 @@ const blockedSentences = {
   provider_key_missing: msg`The organization has no key for the provider of the lead’s model. Add an organization key for that provider, or sign the worker in.`,
   provider_login_only: msg`This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used.`,
   login_provider_mismatch: msg`A model of this team is of another provider than the worker’s oh-my-pi login. Choose that provider’s login on the worker, or change the team’s models.`,
+  backoff: msg`The last attempt failed to start; the run tries again after a short wait.`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const holdWords = {
@@ -68,6 +70,7 @@ const holdWords = {
   stopped: msg`Stopped`,
   budget: msg`Held by a budget`,
   no_progress: msg`Held: no progress`,
+  moving: msg`Held: moving to another worker`,
 } satisfies Record<Schemas["HoldReason"], ReturnType<typeof msg>>;
 
 const holdScopes = {
@@ -189,14 +192,17 @@ export function StatusLine({
       break;
     }
     case "held":
-      word = i18n._(holdWords[status.hold.reason]);
-      sentence = (
-        <>
-          {i18n._(holdScopes[status.hold.scope_type])}{" "}
-          <Trans>Nothing runs until someone resumes it.</Trans>
-          {status.hold.note && <> · {status.hold.note}</>}
-        </>
-      );
+      word = status.hold.reason === "moving" ? t`Moving` : i18n._(holdWords[status.hold.reason]);
+      sentence =
+        status.hold.reason === "moving" ? (
+          <MovingSentence issue={issue} />
+        ) : (
+          <>
+            {i18n._(holdScopes[status.hold.scope_type])}{" "}
+            <Trans>Nothing runs until someone resumes it.</Trans>
+            {status.hold.note && <> · {status.hold.note}</>}
+          </>
+        );
       break;
     case "stopped":
       word = t`Run stopped`;
@@ -674,7 +680,7 @@ export function Composer({
               void submit();
             }
           }}
-          className="block max-h-60 min-h-16 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground"
+          className="block max-h-60 min-h-16 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground max-[760px]:text-base"
         />
         {files.length > 0 && (
           <ul aria-label={t`Files to attach`} className="flex flex-wrap gap-1.5 px-3 pb-2">

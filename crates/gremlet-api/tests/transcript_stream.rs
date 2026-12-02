@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
@@ -17,7 +17,8 @@ use gremlet_core::model::{Harness, PresenceState, Role, Via, WorkerAvailability}
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{AccountReport, Connection, WorkerCredential};
 use gremlet_ops::AnyOnlineWorker;
-use gremlet_ops::feed::format_cursor;
+use gremlet_ops::credentials::Audience;
+use gremlet_ops::feed::{FeedChange, format_cursor};
 use gremlet_ops::runs::{
     BatchOutcome, EndReport, HeldAttempt, IncomingDelta, IncomingEvent, ReportedPhase, StatusReport,
 };
@@ -136,6 +137,320 @@ struct Running {
     connection_id: Uuid,
 }
 
+struct CliSession {
+    origin: String,
+    organization: String,
+    token: String,
+}
+
+impl gremlet_cli::client::CredentialSource for CliSession {
+    fn credential(
+        &self,
+        _: Option<&str>,
+        _: Option<&str>,
+    ) -> Result<Option<gremlet_cli::client::Credential>, gremlet_cli::client::ClientError> {
+        Ok(Some(gremlet_cli::client::Credential::new(
+            self.origin.clone(),
+            self.organization.clone(),
+            self.token.clone(),
+        )))
+    }
+}
+
+async fn member_command(
+    source: &dyn gremlet_cli::client::CredentialSource,
+    argv: &[&str],
+) -> (u8, Value) {
+    let command = gremlet_cli::client::commands(clap::Command::new("gremlet"));
+    let matches = command.try_get_matches_from(argv).unwrap();
+    let mut output = Vec::new();
+    let mut errors = Vec::new();
+    let code = gremlet_cli::client::run(
+        &matches,
+        source,
+        &mut output,
+        &mut errors,
+        &tokio_util::sync::CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    let data = if code == 0 {
+        assert!(errors.is_empty());
+        output
+    } else {
+        assert!(output.is_empty());
+        errors
+    };
+    (code, serde_json::from_slice(&data).unwrap())
+}
+
+#[tokio::test]
+async fn wp_32_cli_foundation_dispatches_on_the_real_api_and_recovers_follow() {
+    use axum::middleware::{self, Next};
+    use std::io::Write as _;
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::Notify;
+    use tokio_util::sync::CancellationToken;
+
+    let test = TestPlatform::new()
+        .await
+        .expect("Postgres for the CLI integration test");
+    let setup = test.platform.prepare_setup().await.unwrap().unwrap();
+    let cursors = Arc::new(Mutex::new(Vec::new()));
+    let live = Arc::new(Notify::new());
+    let app = gremlet_api::router(test.platform.clone()).layer(middleware::from_fn({
+        let cursors = cursors.clone();
+        let live = live.clone();
+        move |request: Request<Body>, next: Next| {
+            let cursors = cursors.clone();
+            let live = live.clone();
+            async move {
+                if request.uri().path() != "/v1/stream" {
+                    return next.run(request).await;
+                }
+                let cursor = request
+                    .headers()
+                    .get("last-event-id")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned);
+                let mut response = next.run(request).await;
+                if response.status() != StatusCode::OK {
+                    return response;
+                }
+                let index = {
+                    let mut log = cursors.lock().unwrap();
+                    log.push(cursor);
+                    log.len()
+                };
+                match index {
+                    1 => {
+                        let mut frame = Vec::new();
+                        while !frame
+                            .windows(b"event: transcript".len())
+                            .any(|s| s == b"event: transcript")
+                        {
+                            let chunk = response
+                                .body_mut()
+                                .frame()
+                                .await
+                                .unwrap()
+                                .unwrap()
+                                .into_data()
+                                .unwrap();
+                            frame.write_all(&chunk).unwrap();
+                        }
+                        *response.body_mut() = Body::from(frame);
+                    }
+                    2 => *response.body_mut() = Body::from("event: reset\ndata: {}\n\n"),
+                    _ => live.notify_one(),
+                }
+                response
+            }
+        }
+    }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let post = |path, body: Value| {
+        app.clone().oneshot(
+            Request::post(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+    };
+    let password = Uuid::now_v7().to_string();
+    let created = post(
+        "/v1/setup",
+        json!({
+            "setup_code": setup, "client": "cli", "name": "CLI Fixture",
+            "email": "cli@example.test", "password": password,
+            "organization": { "name": "Fixture", "slug": "fixture", "issue_prefix": "CLI" }
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let session = post(
+        "/v1/sessions",
+        json!({
+            "client": "cli", "email": "cli@example.test", "password": password,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(session.status(), StatusCode::CREATED);
+    let session: Value =
+        serde_json::from_slice(&session.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let source = CliSession {
+        origin,
+        organization: session["organizations"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+        token: session["token"].as_str().unwrap().to_owned(),
+    };
+    let (code, project) = member_command(
+        &source,
+        &[
+            "gremlet",
+            "project",
+            "create",
+            "--name",
+            "Generated command",
+            "--key",
+            "GEN",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(code, 0, "{project}");
+    assert_eq!(project["key"], "GEN");
+    assert_eq!(
+        member_command(
+            &gremlet_cli::client::NoCredentials,
+            &["gremlet", "issue", "list", "--json"]
+        )
+        .await
+        .0,
+        3
+    );
+    let invalid_session = CliSession {
+        origin: source.origin.clone(),
+        organization: source.organization.clone(),
+        token: "not-a-session".to_owned(),
+    };
+    let (code, unauthorized) =
+        member_command(&invalid_session, &["gremlet", "issue", "list", "--json"]).await;
+    assert_eq!(code, 3);
+    assert_eq!(unauthorized["status"], 401);
+    let (code, problem) = member_command(
+        &source,
+        &[
+            "gremlet",
+            "deliverable",
+            "review",
+            "--id",
+            "dlv_019ad6a0c3e47b2a9f1d5e8c4b7a6d30",
+            "--decision",
+            "approve",
+            "--json",
+        ],
+    )
+    .await;
+    assert_eq!(code, 1, "{problem}");
+    assert!(
+        problem["detail"].as_str().unwrap().contains("deliverable"),
+        "{problem}"
+    );
+    let id = source.organization.parse().unwrap();
+    let alpha = TestOrganization {
+        id,
+        principal: test
+            .platform
+            .authenticate(&source.token, Some(id), Audience::Api)
+            .await
+            .unwrap()
+            .principal,
+        token: source.token.clone(),
+    };
+    let active = running(&test, &alpha).await;
+    let issue = active.issue_id.to_string();
+    let steer = [
+        "gremlet",
+        "issue",
+        "steer",
+        &issue,
+        "--body",
+        "Also add a regression test.",
+        "--client-key",
+        "same-cli-send",
+        "--json",
+    ];
+    let (code, receipt) = member_command(&source, &steer).await;
+    assert_eq!(code, 0, "{receipt}");
+    assert_eq!(receipt["comment"]["delivery"], "steer");
+    let (_, duplicate) = member_command(&source, &steer).await;
+    assert_eq!(duplicate["duplicate"], true);
+    assert_eq!(duplicate["comment"]["id"], receipt["comment"]["id"]);
+
+    let runs = test.platform.runs();
+    runs.store_events(
+        &active.credential,
+        &active.run_id,
+        1,
+        &[event(1, "cli-replayed")],
+    )
+    .await
+    .unwrap();
+    let parser = gremlet_cli::client::commands(clap::Command::new("gremlet"));
+    let matches = parser
+        .try_get_matches_from(["gremlet", "issue", "follow", &issue, "--json"])
+        .unwrap();
+    let stop = CancellationToken::new();
+    struct Capture(Vec<u8>, CancellationToken);
+    impl std::io::Write for Capture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            if self
+                .0
+                .windows(b"cli-new-live".len())
+                .any(|s| s == b"cli-new-live")
+            {
+                self.1.cancel();
+            }
+            Ok(())
+        }
+    }
+    let mut output = Capture(Vec::new(), stop.clone());
+    let mut errors = Vec::new();
+    let follow = gremlet_cli::client::run(&matches, &source, &mut output, &mut errors, &stop);
+    let append_live = async {
+        live.notified().await;
+        runs.store_events(
+            &active.credential,
+            &active.run_id,
+            1,
+            &[event(2, "cli-new-live")],
+        )
+        .await
+        .unwrap();
+    };
+    let (outcome, ()) = tokio::time::timeout(Duration::from_secs(15), async {
+        tokio::join!(follow, append_live)
+    })
+    .await
+    .unwrap();
+    assert_eq!(outcome, Some(130), "{}", String::from_utf8_lossy(&errors));
+    let frames: Vec<Value> = String::from_utf8(output.0)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let cursor_prefix = format!("issue:{issue}:");
+    assert_eq!(
+        *cursors.lock().unwrap(),
+        [
+            None,
+            Some(format!("{cursor_prefix}1")),
+            Some(format!("{cursor_prefix}2"))
+        ]
+    );
+    let transcript: Vec<_> = frames
+        .iter()
+        .filter(|frame| frame["event"] == "transcript")
+        .map(|frame| frame["data"]["seq"].as_i64().unwrap())
+        .collect();
+    assert_eq!(transcript, [1, 2, 3]);
+    assert!(frames.iter().any(|frame| frame["event"] == "reset"));
+    server.abort();
+    let _ = server.await;
+    test.drop().await;
+}
+
 async fn running(test: &TestPlatform, alpha: &TestOrganization) -> Running {
     let project = call(
         test,
@@ -187,6 +502,7 @@ async fn running(test: &TestPlatform, alpha: &TestOrganization) -> Running {
                 worker_version: "0.0.0".to_owned(),
                 availability: WorkerAvailability::Accepting,
                 features: Vec::new(),
+                protocol_minor: 1,
             },
         )
         .await
@@ -354,6 +670,54 @@ async fn us_13_1_an_issue_stream_replays_resumes_from_its_cursor_and_goes_live()
         Some(StatusCode::BAD_REQUEST),
         "an issue topic names the issue by its id"
     );
+    test.drop().await;
+}
+
+/// A token a run prints split across two streamed deltas reaches watching clients, and the
+/// item's text so far, redacted, and neither delta shows any part of its secret.
+#[tokio::test]
+async fn a_token_split_across_two_deltas_is_streamed_redacted() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let Running {
+        issue_id,
+        run_id,
+        credential,
+        ..
+    } = running(&test, &alpha).await;
+    let runs = test.platform.runs();
+    let mut live = runs.live();
+    let secret = "s3cretS3cretS3cretS3cretS3cretS3cretS3cr";
+    let token = format!("gremlet_pat_{}_{secret}", alpha.id.uuid().simple());
+    let (first, second) = token.split_at(token.len() - 30);
+    let delta = |text: String| IncomingDelta {
+        agent: "lead".to_owned(),
+        item_id: "item-9".to_owned(),
+        kind: "message".to_owned(),
+        text,
+    };
+    runs.deltas(
+        &credential,
+        &run_id,
+        1,
+        &[
+            delta(format!("use {first}")),
+            delta(format!("{second} now")),
+        ],
+    )
+    .await
+    .unwrap();
+    let mut shown = String::new();
+    while let Ok(delta) = live.try_recv() {
+        assert!(!delta.text.contains(&secret[..10]), "{}", delta.text);
+        shown.push_str(&delta.text);
+    }
+    assert_eq!(shown, "use gremlet_pat_[redacted] now");
+    let items = runs.live_items(alpha.id, issue_id);
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].text, "use gremlet_pat_[redacted] now");
     test.drop().await;
 }
 
@@ -629,6 +993,30 @@ async fn colleague(test: &TestPlatform, alpha: &TestOrganization) -> Principal {
     }
 }
 
+/// What `principal` reads of the feed from `from` on, read until `done` holds or ten seconds
+/// pass, and the position reached. One read can stop short: the feed releases nothing above a
+/// transaction that may still be running, and one it cannot place in another database holds
+/// it back for a moment (architecture section 11.3). A stream reads on by itself; a test that
+/// reads the feed once must too.
+async fn read_feed_until(
+    test: &TestPlatform,
+    principal: &Principal,
+    from: i64,
+    done: impl Fn(&[FeedChange], i64) -> bool,
+) -> (Vec<FeedChange>, i64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let (mut changes, mut position) = (Vec::new(), from);
+    while !done(&changes, position) && Instant::now() < deadline {
+        let batch = test.platform.feed(principal, position).await.unwrap();
+        changes.extend(batch.changes);
+        position = batch.position;
+        if !batch.more {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    (changes, position)
+}
+
 /// A worker's login changes when the worker reports it signed in, reach every member's
 /// stream, and replay when a member reconnects from an earlier cursor (D67, D70).
 #[tokio::test]
@@ -693,20 +1081,17 @@ async fn a_worker_s_login_changes_reach_every_member_and_replay_on_reconnect() {
     change_of(&mut replay, "harness_account", login_in("signed_in")).await;
     drop(replay);
 
-    let theirs = test
-        .platform
-        .feed(&colleague, start.position)
-        .await
-        .unwrap();
     let signed_in = login_in("signed_in");
-    assert!(
-        theirs
-            .changes
-            .iter()
-            .any(|change| change.change.entity_type == "harness_account"
-                && signed_in(&change.change.data)),
-        "every member sees a worker's logins"
-    );
+    let seen = |changes: &[FeedChange]| {
+        changes.iter().any(|change| {
+            change.change.entity_type == "harness_account" && signed_in(&change.change.data)
+        })
+    };
+    let (theirs, _) = read_feed_until(&test, &colleague, start.position, |changes, _| {
+        seen(changes)
+    })
+    .await;
+    assert!(seen(&theirs), "every member sees a worker's logins");
     test.drop().await;
 }
 
@@ -744,29 +1129,26 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
     change_of(&mut replay, "secret", is_it).await;
     drop(replay);
 
-    let theirs = test
-        .platform
-        .feed(&colleague, start.position)
-        .await
-        .unwrap();
+    let has_it = |changes: &[FeedChange]| {
+        changes
+            .iter()
+            .any(|change| change.change.entity_type == "secret" && is_it(&change.change.data))
+    };
+    let (owners, reached) =
+        read_feed_until(&test, &alpha.principal, start.position, |changes, _| {
+            has_it(changes)
+        })
+        .await;
+    assert!(has_it(&owners), "the owner's feed has it");
+    let (theirs, _) = read_feed_until(&test, &colleague, start.position, |_, position| {
+        position >= reached
+    })
+    .await;
     assert!(
         theirs
-            .changes
             .iter()
             .all(|change| change.change.entity_type != "secret"),
         "another member's secret is not in a colleague's feed"
-    );
-    let owners = test
-        .platform
-        .feed(&alpha.principal, start.position)
-        .await
-        .unwrap();
-    assert!(
-        owners
-            .changes
-            .iter()
-            .any(|change| change.change.entity_type == "secret" && is_it(&change.change.data)),
-        "the owner's feed has it"
     );
     test.drop().await;
 }

@@ -1,0 +1,257 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                w.id, w.owner_member_id, w.pool, w.labels, w.name, w.hostname, w.os, w.arch,\n                k.public_key, w.created_by_member_id, w.created_at, k.revoked_at, w.status,\n                w.availability, w.worker_version, w.connected_at, w.last_seen_at, w.disconnected_at,\n                w.features, w.max_attempts\n            FROM worker w\n            JOIN worker_key k ON k.worker_id = w.id\n            WHERE w.org_id = $1 AND w.id = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "owner_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "pool",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "pool"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "labels",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "labels"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "hostname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "hostname"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "os",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "os"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "arch",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "arch"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "public_key",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "worker_key",
+            "name": "public_key"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "created_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker_key",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "availability",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "availability"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "worker_version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "worker_version"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "connected_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "last_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "last_seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "disconnected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "disconnected_at"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "features",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "features"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "max_attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "max_attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "59e1c453f1f99930b734085031af1fd55522146a206a43469637d10ad7791338"
+}

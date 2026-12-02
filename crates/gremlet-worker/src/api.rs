@@ -9,13 +9,14 @@ use reqwest::{Method, StatusCode};
 
 use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_proto::v1::{
-    ChallengeRequest, ChallengeResponse, CheckpointReady, CheckpointReceipt, EnrollRequest,
-    EnrollResponse, ManifestReceipt, MissingChunks, PairingStatus, ServerInfo, SessionDivergence,
-    SessionManifest, StartPairingRequest, StartPairingResponse, TokenRequest, TokenResponse,
+    ChallengeRequest, ChallengeResponse, CheckpointReady, CheckpointReceipt, DriveChanges,
+    DriveChangesResult, EnrollRequest, EnrollResponse, ManifestReceipt, MissingChunks,
+    PairingStatus, ServerInfo, SessionDivergence, SessionManifest, StartPairingRequest,
+    StartPairingResponse, TokenRequest, TokenResponse, WorkspaceChanges,
 };
 use gremlet_proto::{
     CONTENT_TYPE as PROTOBUF,
-    paths::{self, BLOB_PREFIX, SESSION_PREFIX, WORKSPACE_PREFIX},
+    paths::{self, BLOB_PREFIX, RUN_PREFIX, SESSION_PREFIX, WORKSPACE_PREFIX},
 };
 
 /// What the platform said to a session manifest or a workspace checkpoint.
@@ -63,7 +64,7 @@ pub struct Api {
 }
 
 /// TLS with the operating system's trust store and the ring provider.
-fn tls_config() -> Result<rustls::ClientConfig, ApiError> {
+pub(crate) fn tls_config() -> Result<rustls::ClientConfig, ApiError> {
     use rustls_platform_verifier::BuilderVerifierExt as _;
     let failed = |error: rustls::Error| ApiError::Transport(error.to_string());
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -349,6 +350,111 @@ impl Api {
             StatusCode::NO_CONTENT => Ok(()),
             status => Err(blob_status(status)),
         }
+    }
+
+    /// Send what a run changed in its workspace (section 6.5).
+    pub async fn put_changes(
+        &self,
+        access_token: &str,
+        changes: &WorkspaceChanges,
+    ) -> Result<(), ApiError> {
+        let url = format!(
+            "{}{WORKSPACE_PREFIX}{}/changes",
+            self.origin, changes.workspace_id
+        );
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, PROTOBUF)
+            .body(changes.encode_to_vec())
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::NO_CONTENT => Ok(()),
+            status => Err(blob_status(status)),
+        }
+    }
+
+    /// Write back what a run changed in its workspace's Drives (section 8.8), after the content
+    /// was uploaded; the answer says what the platform did with each file.
+    /// Upload content a run's write-back uses, recorded for the run's attempt.
+    pub async fn put_drive_content(
+        &self,
+        access_token: &str,
+        run_id: &str,
+        attempt: u32,
+        hash: BlobHash,
+        body: &[u8],
+    ) -> Result<(), ApiError> {
+        if !run_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(ApiError::Malformed);
+        }
+        if body.len() > MAX_WORKER_BLOB_BYTES {
+            return Err(ApiError::BlobTooLarge);
+        }
+        if BlobHash::digest(body) != hash {
+            return Err(ApiError::BlobHashMismatch);
+        }
+        let url = format!("{}{RUN_PREFIX}{run_id}/drive/{attempt}/{hash}", self.origin);
+        let response = self
+            .http
+            .put(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, "application/octet-stream")
+            .body(body.to_vec())
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        let status = response.status();
+        if status == StatusCode::NO_CONTENT {
+            return Ok(());
+        }
+        let message = response.text().await.unwrap_or_default();
+        if message.is_empty() {
+            return Err(blob_status(status));
+        }
+        Err(ApiError::Status {
+            status: status.as_u16(),
+            message: message.chars().take(500).collect(),
+        })
+    }
+
+    pub async fn put_drive_changes(
+        &self,
+        access_token: &str,
+        changes: &DriveChanges,
+    ) -> Result<DriveChangesResult, ApiError> {
+        if !changes
+            .run_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(ApiError::Malformed);
+        }
+        let url = format!("{}{RUN_PREFIX}{}/drive", self.origin, changes.run_id);
+        let response = self
+            .http
+            .post(url)
+            .bearer_auth(access_token)
+            .header(CONTENT_TYPE, PROTOBUF)
+            .body(changes.encode_to_vec())
+            .timeout(std::time::Duration::from_secs(120))
+            .send()
+            .await
+            .map_err(blob_transport)?;
+        match response.status() {
+            StatusCode::OK => {}
+            status => return Err(blob_status(status)),
+        }
+        let body = response.bytes().await.map_err(blob_transport)?;
+        DriveChangesResult::decode(body).map_err(|_| ApiError::Malformed)
     }
 
     /// Send a workspace checkpoint (section 6.5).

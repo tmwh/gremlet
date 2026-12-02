@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE oauth_client SET last_used_at = now()\n            WHERE client_id = $1\n              AND (last_used_at IS NULL OR last_used_at < now() - interval '1 hour')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3bf3111ddbb9bc99ec6f259cf438a382bbf6549d72d581ae1d703802ae5c53a8"
+}

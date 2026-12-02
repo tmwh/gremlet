@@ -1,5 +1,6 @@
 import { hostBridge } from "../host-bridge";
 import { setDesktopInstanceUrl } from "../instance-config";
+import type { AttentionReport } from "./attention-report";
 
 export type WorkerPhase =
   | "not_paired"
@@ -36,6 +37,9 @@ export const desktop = {
   },
   storeApiToken: (token: string) => hostBridge.invoke<null>("store_api_token", { token }),
   clearApiToken: () => hostBridge.invoke<null>("clear_api_token"),
+  reportAttention: (report: AttentionReport) =>
+    hostBridge.invoke<null>("report_attention", { report }),
+  quitApp: () => hostBridge.invoke<null>("quit_app"),
   async saveInstanceUrl(url: string): Promise<string> {
     const origin = await hostBridge.invoke<string>("set_instance_url", { url });
     if (origin === undefined) throw new Error("The instance can only be set in the desktop app.");

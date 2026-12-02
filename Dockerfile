@@ -31,6 +31,7 @@ COPY --from=plan /src/recipe.json recipe.json
 RUN cargo chef cook --release --locked --package gremlet-server --recipe-path recipe.json
 COPY . .
 COPY --from=web /src/apps/web/dist apps/web/dist
+ARG GREMLET_BUILD_COMMIT
 RUN cargo build --release --locked --package gremlet-server
 
 FROM debian:trixie-slim

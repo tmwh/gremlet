@@ -8,9 +8,10 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, Folder, UsersRound } from "lucide-react";
 import { PauseControls } from "../orchestration/controls";
 import { type Team, useProject, useProjects, useTeam, useTeams } from "../queries";
-import { AddTeamDialog, useCanAddTeam } from "./add-team-dialog";
+import { OnDemandBanner } from "../staffing/on-demand-banner";
 import { accessLabels, harnessLabels } from "./fields";
 import { Gremlin } from "./gremlin";
+import { HireDialog, useCanAddTeam } from "./hire-dialog";
 import { TeamChat } from "./team-chat";
 import { TeamContext } from "./team-context";
 import { TeamQueue } from "./team-queue";
@@ -49,7 +50,7 @@ export function TeamsPage() {
               </h2>
               {canAddTeam && projects.data?.some((project) => !project.archived_at) ? (
                 <div className="mt-2">
-                  <AddTeamDialog />
+                  <HireDialog />
                 </div>
               ) : (
                 <Link to="/projects" className="text-sm text-primary underline underline-offset-4">
@@ -129,7 +130,7 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
         <Link
           to="/projects/$projectId"
           params={{ projectId: team.project_id }}
-          className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline"
+          className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline max-[760px]:mb-1 max-[760px]:min-h-11"
         >
           <Folder className="size-4" aria-hidden />
           {project.data?.name || team.key.split("/")[0] || t`Project`}
@@ -175,6 +176,7 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
           )}
         </div>
       </header>
+      <OnDemandBanner team={team} />
       <Tabs
         value={tab}
         onValueChange={(value) => {

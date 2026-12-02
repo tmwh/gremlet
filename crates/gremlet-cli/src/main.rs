@@ -12,9 +12,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use tokio_util::sync::CancellationToken;
 
+use gremlet_cli::client;
 use gremlet_harness::HarnessAdapter;
 use gremlet_harness::stub::StubAdapter;
 use gremlet_harness_claude_code::ClaudeCode;
@@ -22,16 +23,16 @@ use gremlet_harness_codex::Codex;
 use gremlet_harness_omp::Omp;
 use gremlet_worker::{
     Accounts, Api, ApiRemote, CodexSandbox, ContainerConfig, ContainerLimits, ControlClient,
-    ControlError, KeyStore, Outcome, RunError, RunOptions, SessionRemote, Snapshot, StateDir,
-    Status, Supervisor, SupervisorConfig, Worker, doctor, doctor_runtime, enroll,
-    git_credential_helper, mcp_shim, pair, probe_docker, register_checkout, registered_checkouts,
-    unregister_checkout,
+    ControlError, KeyStore, Outcome, PrivateAllowance, RunError, RunOptions, SessionRemote,
+    Snapshot, StateDir, Status, Supervisor, SupervisorConfig, WebFetchSettings, Worker, doctor,
+    doctor_runtime, enroll, git_credential_helper, mcp_shim, pair, probe_docker, register_checkout,
+    registered_checkouts, unregister_checkout,
 };
 
 #[derive(Parser)]
 #[command(
     name = "gremlet",
-    version,
+    version = gremlet_core::build_info::version_with_commit(),
     about = "Gremlet: a company of AI agents, self-hosted."
 )]
 struct Cli {
@@ -57,6 +58,9 @@ enum Command {
     GitCredential {
         /// The workspace's toolset socket.
         socket: PathBuf,
+        /// Ask for a credential that may only fetch.
+        #[arg(long)]
+        read_only: bool,
         /// What git asks: `get`, `store`, or `erase`.
         operation: String,
     },
@@ -118,6 +122,14 @@ enum WorkerCommand {
         /// The script the stub harness plays instead of a model.
         #[arg(long, env = "GREMLET_WORKER_STUB_SCRIPT", hide = true)]
         stub_script: Option<PathBuf>,
+        /// Private networks, addresses, or host names web_fetch may reach on this machine's
+        /// network, such as 10.20.0.0/16 or docs.internal; none by default.
+        #[arg(
+            long = "web-fetch-allow-private",
+            env = "GREMLET_WORKER_WEB_FETCH_ALLOW_PRIVATE",
+            value_delimiter = ','
+        )]
+        web_fetch_allow_private: Vec<PrivateAllowance>,
         #[command(flatten)]
         runtime: RuntimeArgs,
     },
@@ -248,24 +260,78 @@ fn main() -> ExitCode {
         )
         .with_writer(std::io::stderr)
         .init();
-    let cli = Cli::parse();
+    let matches = client::commands(Cli::command()).get_matches();
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => return fail(&format!("cannot start the async runtime: {error}")),
     };
+    if client::handles(&matches) {
+        let code = runtime.block_on(async {
+            let stop = CancellationToken::new();
+            let signal = (matches.subcommand_matches("login").is_some()
+                || matches
+                    .subcommand_matches("issue")
+                    .and_then(|issue| issue.subcommand_matches("follow"))
+                    .is_some())
+            .then(|| {
+                let stop = stop.clone();
+                tokio::spawn(async move {
+                    if tokio::signal::ctrl_c().await.is_ok() {
+                        stop.cancel();
+                    }
+                })
+            });
+            let result = client::run_system(
+                &matches,
+                &mut std::io::stdout(),
+                &mut std::io::stderr(),
+                &stop,
+            )
+            .await;
+            if let Some(signal) = signal {
+                signal.abort();
+            }
+            result
+        });
+        return ExitCode::from(code.expect("selected a member client command"));
+    }
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     match cli.command {
         Command::Worker(args) => runtime.block_on(worker(args)),
         Command::McpShim { socket, server } => match runtime.block_on(mcp_shim(&socket, &server)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
         },
-        Command::GitCredential { socket, operation } => {
-            match git_credential_helper(&socket, &operation) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
-            }
-        }
+        Command::GitCredential {
+            socket,
+            read_only,
+            operation,
+        } => match git_credential_helper(&socket, &operation, read_only) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
+        },
     }
+}
+
+#[test]
+fn member_commands_share_the_binary_without_shadowing_local_workers() {
+    let root = client::commands(Cli::command());
+    root.clone().debug_assert();
+    let member = root
+        .clone()
+        .try_get_matches_from(["gremlet", "worker", "list"])
+        .expect("platform worker list");
+    assert!(client::handles(&member));
+    let local = root
+        .try_get_matches_from(["gremlet", "worker", "status"])
+        .expect("local worker status");
+    assert!(!client::handles(&local));
+    assert!(matches!(
+        Cli::from_arg_matches(&local)
+            .expect("local dispatch")
+            .command,
+        Command::Worker(_)
+    ));
 }
 
 /// The run supervisor of `gremlet worker run`: workspaces and spool under the state directory,
@@ -276,6 +342,7 @@ fn supervisor(
     stub: Option<(PathBuf, PathBuf)>,
     sessions: Option<Arc<dyn SessionRemote>>,
     container: Option<ContainerConfig>,
+    web_fetch: WebFetchSettings,
 ) -> Result<Supervisor, String> {
     let shim = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
     let base_env: BTreeMap<String, String> = [
@@ -313,6 +380,7 @@ fn supervisor(
     if let Some(remote) = sessions {
         config = config.with_sessions(remote);
     }
+    config = config.with_web_fetch(web_fetch);
     Supervisor::new(config).map_err(|e| e.to_string())
 }
 
@@ -448,6 +516,7 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             max_attempts,
             stub_harness,
             stub_script,
+            web_fetch_allow_private,
             runtime,
         } => {
             let container = runtime.container();
@@ -466,7 +535,16 @@ async fn worker(args: WorkerArgs) -> ExitCode {
             let stub = stub_harness.zip(stub_script);
             let accounts = accounts(dir.path(), stub.clone());
             let sessions = session_remote(&dir);
-            let supervisor = match supervisor(dir.path(), stub, sessions, container) {
+            let web_fetch = WebFetchSettings {
+                allow_private: web_fetch_allow_private,
+                platform: dir
+                    .load()
+                    .ok()
+                    .flatten()
+                    .and_then(|state| state.server_url.parse().ok()),
+                ..WebFetchSettings::default()
+            };
+            let supervisor = match supervisor(dir.path(), stub, sessions, container, web_fetch) {
                 Ok(supervisor) => supervisor,
                 Err(error) => return fail(&error),
             };

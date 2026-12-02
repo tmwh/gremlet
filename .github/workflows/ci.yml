@@ -6,8 +6,8 @@ on:
     branches: [master]
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +19,8 @@ env:
 jobs:
   rust:
     name: Rust (fmt, clippy, tests)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,10 +58,13 @@ jobs:
 
   stub:
     name: M1 acceptance (browser)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright:v1.61.1-noble@sha256:5b8f294aff9041b7191c34a4bab3ac270157a28774d4b0660e9743297b697e48
+      PREVIOUS_WORKER_REVISION: eb5a5bcdf5bc2ff4fc5da5bd36c3136a8aa81335
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,10 +76,46 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      - name: Check out the pinned worker fixture
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.PREVIOUS_WORKER_REVISION }}
+          path: target/previous-worker-src
+          persist-credentials: false
+      - name: Identify the pinned worker toolchain
+        id: previous-worker-toolchain
+        working-directory: target/previous-worker-src
+        shell: bash
+        run: |
+          fingerprint="$(rustc -Vv | sha256sum | cut -d' ' -f1)"
+          echo "rustc=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Cache pinned worker executables
+        id: previous-worker-cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/previous-worker-bin
+          key: previous-worker-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.PREVIOUS_WORKER_REVISION }}-${{ steps.previous-worker-toolchain.outputs.rustc }}-${{ hashFiles('target/previous-worker-src/Cargo.lock') }}
+      - name: Build the pinned worker and its stub harness
+        if: steps.previous-worker-cache.outputs.cache-hit != 'true'
+        working-directory: target/previous-worker-src
+        env:
+          GREMLET_BUILD_COMMIT: ${{ env.PREVIOUS_WORKER_REVISION }}
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/previous-worker-target"
+          cargo build --locked -p gremlet-cli --bin gremlet -p gremlet-harness --bin gremlet-stub-harness
+          mkdir -p "$RUNNER_TEMP/previous-worker-bin"
+          cp "$CARGO_TARGET_DIR/debug/gremlet" "$CARGO_TARGET_DIR/debug/gremlet-stub-harness" "$RUNNER_TEMP/previous-worker-bin/"
       - name: Run browser acceptance with the pinned Playwright image
         shell: bash
         run: |
           just install
+          export GREMLET_COMPAT_WORKER_BIN="$RUNNER_TEMP/previous-worker-bin/gremlet"
+          export GREMLET_COMPAT_STUB_BIN="$RUNNER_TEMP/previous-worker-bin/gremlet-stub-harness"
+          test -x "$GREMLET_COMPAT_WORKER_BIN"
+          test -x "$GREMLET_COMPAT_STUB_BIN"
+          worker_version="$("$GREMLET_COMPAT_WORKER_BIN" --version)"
+          [[ "$worker_version" == "gremlet "*" ($PREVIOUS_WORKER_REVISION)" ]]
           version="$(node -p 'require("./package.json").devDependencies["@playwright/test"]')"
           if [[ "$PLAYWRIGHT_IMAGE" != "mcr.microsoft.com/playwright:v$version-noble@"* ]]; then
             echo "::error::Update PLAYWRIGHT_IMAGE to match @playwright/test $version."
@@ -91,17 +132,26 @@ jobs:
             exit 1
           fi
           PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:30777/ just e2e
+          node -e 'const result = require("./target/e2e/browser-results.json")["US-28.2"]; if (result !== "passed") throw new Error("US-28.2 did not pass")'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: browser-acceptance-results
           path: target/e2e/browser-results.json
           retention-days: 7
+      - name: Upload browser failure traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failure-traces
+          path: target/e2e/playwright
+          if-no-files-found: ignore
+          retention-days: 3
 
   acceptance:
     name: M1 acceptance (stub)
-    needs: [rust, stub]
-    if: always()
+    needs: [changes, rust, stub]
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -129,6 +179,8 @@ jobs:
 
   deny:
     name: Dependencies (cargo-deny, crate rules)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -144,6 +196,8 @@ jobs:
 
   proto:
     name: Protocol (buf)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -158,6 +212,8 @@ jobs:
 
   generated:
     name: Generated files
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -191,6 +247,8 @@ jobs:
 
   web:
     name: Web (biome, tsc, vitest, build)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -210,14 +268,32 @@ jobs:
     name: Changes (desktop app paths)
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       desktop: ${{ steps.filter.outputs.desktop }}
+      reuse: ${{ steps.tested.outputs.reuse }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: node --test e2e/ci-tested-revision.test.mjs e2e/real-cases/US-15.8.test.mjs
+      - name: Check or record the tested revision
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+        run: node e2e/ci-tested-revision.mjs ci.yml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.tested.outputs.recorded == 'true'
+        continue-on-error: true
+        with:
+          name: tested-revision-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/tested-revision.json
+          retention-days: 7
       - uses: dorny/paths-filter@v3
         id: filter
+        if: steps.tested.outputs.reuse != 'true'
         with:
           filters: |
             desktop:
@@ -228,7 +304,7 @@ jobs:
   desktop:
     name: Desktop (Linux clippy and tests)
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.reuse != 'true' && needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

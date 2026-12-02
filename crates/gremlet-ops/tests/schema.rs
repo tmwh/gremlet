@@ -2,7 +2,7 @@
 //! every operation, schema, property, and enum value carries a description
 //! (architecture section 9.1), and every tool is a valid MCP tool definition.
 
-use gremlet_ops::{Registry, schema};
+use gremlet_ops::{Registry, credentials, schema};
 use serde_json::Value;
 
 fn check_described(path: &str, schema: &Value, problems: &mut Vec<String>) {
@@ -102,6 +102,42 @@ fn every_definition_and_schema_is_described() {
 }
 
 #[test]
+fn every_cli_exposure_has_exactly_one_rest_command_including_person_only_operations() {
+    let registry = Registry::standard();
+    let catalog = schema::tools(&registry);
+    let openapi = schema::openapi(&registry);
+    let cli = catalog["cli"].as_array().expect("CLI catalogue");
+    let expected: Vec<_> = registry
+        .definitions()
+        .filter(|def| def.exposure.cli)
+        .collect();
+    assert_eq!(cli.len(), expected.len());
+    for def in expected {
+        let operation = cli
+            .iter()
+            .find(|entry| entry["operation"] == def.name)
+            .expect(def.name);
+        assert_eq!(operation["path"], def.http.path);
+        assert_eq!(operation["method"], def.http.method.as_str());
+        assert_eq!(
+            openapi["paths"][def.http.path][def.http.method.as_str()]["operationId"],
+            operation["operationId"]
+        );
+    }
+    assert!(
+        cli.iter()
+            .any(|entry| entry["operation"] == "deliverable.review")
+    );
+    assert!(
+        !catalog["tools"]
+            .as_array()
+            .expect("MCP catalogue")
+            .iter()
+            .any(|tool| tool["_meta"]["gremlet/operation"] == "deliverable.review")
+    );
+}
+
+#[test]
 fn every_tool_is_an_mcp_tool() {
     let registry = Registry::standard();
     let tools = schema::tools(&registry);
@@ -150,4 +186,35 @@ fn routes_are_unique() {
         count,
         "no two operations share a method and path"
     );
+}
+
+#[test]
+fn every_scope_the_api_description_names_is_a_scope() {
+    let openapi = schema::openapi(&Registry::standard());
+    let mut named = Vec::new();
+    for schema in openapi["components"]["schemas"]
+        .as_object()
+        .expect("schemas")
+        .values()
+    {
+        if let Some(text) = schema["properties"]["scopes"]["description"].as_str() {
+            named.extend(text.split('`').skip(1).step_by(2).map(str::to_owned));
+        }
+    }
+    for path in openapi["paths"].as_object().expect("paths").values() {
+        for operation in path.as_object().expect("operations").values() {
+            let example = &operation["requestBody"]["content"]["application/json"]["example"];
+            if let Some(scopes) = example["scopes"].as_array() {
+                named.extend(
+                    scopes
+                        .iter()
+                        .map(|scope| scope.as_str().expect("a scope").to_owned()),
+                );
+            }
+        }
+    }
+    assert!(named.len() >= 4, "{named:?}");
+    for name in named {
+        assert!(credentials::scope(&name).is_some(), "{name} is not a scope");
+    }
 }

@@ -46,6 +46,7 @@ A new decision gets the next number. A decision that replaces an earlier one say
 | [0038](0038-key-versions-master-key-binding-and-secret-scopes.md) | Data key versions, the master key bound to the database, and who manages secrets in each scope |
 | [0039](0039-container-per-process.md) | A container per process through the Docker command line, and the personal or shared rule on both sides |
 | [0040](0040-database-local-change-feed-horizon.md) | A change feed horizon local to the database, so another database's long transaction does not stall the feed |
+| [0041](0041-credentials-audiences-scopes-opaque-hashed-tokens.md) | Credentials: one check for every surface, opaque hashed tokens bound to a member, audiences and scopes, and what only a session may do |
 
 ## Template
 

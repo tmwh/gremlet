@@ -116,6 +116,7 @@ pub(crate) async fn run(
                 worker_version: hello.worker_version.clone(),
                 availability: availability(hello.availability()),
                 features: accepted(&hello.features),
+                protocol_minor: protocol.minor,
             },
         )
         .await;

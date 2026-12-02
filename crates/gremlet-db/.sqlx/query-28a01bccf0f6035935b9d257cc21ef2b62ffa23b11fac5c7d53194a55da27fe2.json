@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                m.id AS member_id,\n                (SELECT count(*) FROM api_token t\n                 WHERE t.org_id = m.org_id AND t.member_id = m.id\n                   AND t.revoked_at IS NULL AND t.expires_at > now()) AS \"tokens!\",\n                (SELECT count(*) FROM oauth_token o\n                 WHERE o.org_id = m.org_id AND o.member_id = m.id\n                   AND o.rotated_at IS NULL AND o.revoked_at IS NULL\n                   AND o.refresh_expires_at > now() AND o.family_expires_at > now())\n                    AS \"authorizations!\"\n            FROM member m\n            WHERE m.org_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "member",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "authorizations!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "28a01bccf0f6035935b9d257cc21ef2b62ffa23b11fac5c7d53194a55da27fe2"
+}

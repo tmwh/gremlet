@@ -90,6 +90,7 @@ async fn connect(test: &TestPlatform, worker: WorkerId, features: &[&str]) -> Wo
             worker_version: "0.0.0".to_owned(),
             availability: WorkerAvailability::Accepting,
             features: features.iter().map(|f| (*f).to_owned()).collect(),
+            protocol_minor: 1,
         },
     )
     .await

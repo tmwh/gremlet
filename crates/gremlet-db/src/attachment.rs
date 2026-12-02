@@ -28,7 +28,8 @@ pub struct NewAttachment<'a> {
     pub filename: &'a str,
     pub media_type: &'a str,
     pub size: i64,
-    pub uploaded_by_member_id: Uuid,
+    pub uploaded_by_member_id: Option<Uuid>,
+    pub uploaded_by_agent_id: Option<Uuid>,
 }
 
 impl Tenant {
@@ -42,8 +43,8 @@ impl Tenant {
             AttachmentRow,
             r#"
             INSERT INTO attachment (id, org_id, issue_id, comment_id, blob_hash, filename,
-                media_type, size, uploaded_by_member_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                media_type, size, uploaded_by_member_id, uploaded_by_agent_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             RETURNING id, issue_id, comment_id, blob_hash, filename, media_type, size,
                 uploaded_by_member_id, uploaded_by_agent_id, created_at
             "#,
@@ -56,6 +57,7 @@ impl Tenant {
             attachment.media_type,
             attachment.size,
             attachment.uploaded_by_member_id,
+            attachment.uploaded_by_agent_id,
         )
         .fetch_one(self.conn())
         .await

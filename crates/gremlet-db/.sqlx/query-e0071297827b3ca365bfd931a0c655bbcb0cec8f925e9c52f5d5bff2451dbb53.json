@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE hold SET no_progress_runs = $2 WHERE id = $1 AND reason = 'no_progress'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e0071297827b3ca365bfd931a0c655bbcb0cec8f925e9c52f5d5bff2451dbb53"
+}

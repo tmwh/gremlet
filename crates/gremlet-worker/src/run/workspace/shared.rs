@@ -202,7 +202,7 @@ fn checkout_key(project_id: &str, mode: Mode) -> String {
 }
 
 /// The operation a checkout is in the middle of, if any.
-async fn unfinished(dir: &Path) -> Option<&'static str> {
+pub(crate) async fn unfinished(dir: &Path) -> Option<&'static str> {
     for (name, operation) in [
         ("MERGE_HEAD", "merge"),
         ("rebase-merge", "rebase"),
@@ -290,7 +290,7 @@ async fn set_sparse(dir: &Path, paths: &[String]) -> Result<(), PrepareError> {
         }
         return Ok(());
     }
-    let mut args = vec!["sparse-checkout", "set", "--cone", "--"];
+    let mut args = vec!["sparse-checkout", "set", "--cone", "--sparse-index", "--"];
     args.extend(paths.iter().map(String::as_str));
     git(dir, &args).await
 }
@@ -580,7 +580,7 @@ impl PlainWorktrees {
                 target
             };
             if let Some(commit) = checkout.parked.take() {
-                restore(&dir, &commit, &self.root.join(format!("restore-{id}.idx"))).await?;
+                restore(&dir, &commit).await?;
                 let name = format!("{PARKED_REFS}/{id}/{index}");
                 let _ = git(&dir, &["update-ref", "-d", &name]).await;
             }
@@ -854,15 +854,7 @@ async fn clear_saved(dir: &Path, commit: &str) -> Result<usize, PrepareError> {
     if !added.is_empty() {
         run_git(
             dir,
-            &[
-                "--literal-pathspecs",
-                "rm",
-                "--cached",
-                "--quiet",
-                "--ignore-unmatch",
-                "--pathspec-from-file=-",
-                "--pathspec-file-nul",
-            ],
+            &["update-index", "-z", "--force-remove", "--stdin"],
             &[],
             Some(&list(&added)),
         )
@@ -1028,6 +1020,91 @@ mod tests {
             "new",
             "the saved commit has everything"
         );
+    }
+
+    /// Whether the repository at `dir` lacks the object, without fetching it.
+    fn absent(dir: &std::path::Path, object: &str) -> bool {
+        !std::process::Command::new("git")
+            .args(["cat-file", "-e", object])
+            .current_dir(dir)
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    }
+
+    /// In a blobless clone with a sparse checkout, the save takes only what the checkout changed
+    /// and fetches nothing: the blobs the checkout leaves out stay promised, and their entries
+    /// keep their object ids.
+    #[tokio::test]
+    async fn a_sparse_blobless_checkout_is_saved_without_fetching_what_it_left_out() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source");
+        std::fs::create_dir_all(source.join("in")).unwrap();
+        std::fs::create_dir_all(source.join("out")).unwrap();
+        for (path, text) in [
+            ("in/a.txt", "a\n"),
+            ("out/b.txt", "b\n"),
+            ("out/c.txt", "c\n"),
+        ] {
+            std::fs::write(source.join(path), text).unwrap();
+        }
+        git(&source, &["init", "--quiet", "-b", "main"]);
+        git(&source, &["config", "uploadpack.allowFilter", "true"]);
+        git(
+            &source,
+            &["config", "uploadpack.allowAnySHA1InWant", "true"],
+        );
+        git(&source, &["add", "--all"]);
+        git(&source, &["commit", "--quiet", "-m", "first"]);
+
+        let url = format!("file://{}", source.display());
+        git(
+            temp.path(),
+            &[
+                "clone",
+                "--quiet",
+                "--filter=blob:none",
+                "--no-checkout",
+                &url,
+                "repo",
+            ],
+        );
+        let dir = temp.path().join("repo");
+        git(&dir, &["sparse-checkout", "set", "--cone", "in"]);
+        git(&dir, &["checkout", "--quiet", "main"]);
+        let left_out = git(&dir, &["rev-parse", "HEAD:out/b.txt"]);
+        assert!(absent(&dir, &left_out), "the clone promises out/b.txt");
+        git(&dir, &["remote", "set-url", "origin", "file:///nowhere"]);
+
+        std::fs::write(dir.join("in/a.txt"), "a changed\n").unwrap();
+        std::fs::write(dir.join("in/new.txt"), "new\n").unwrap();
+        let commit = snapshot(&dir, &temp.path().join("scratch.idx"))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            git(
+                &dir,
+                &[
+                    "diff-tree",
+                    "-r",
+                    "--name-only",
+                    "--no-renames",
+                    "HEAD",
+                    &commit
+                ]
+            ),
+            "in/a.txt\nin/new.txt"
+        );
+        assert_eq!(git(&dir, &["show", &format!("{commit}:in/new.txt")]), "new");
+        assert_eq!(
+            git(&dir, &["rev-parse", &format!("{commit}:out/b.txt")]),
+            left_out,
+            "an entry the checkout leaves out keeps its object id"
+        );
+        assert!(absent(&dir, &left_out), "and is not fetched");
     }
 
     #[test]

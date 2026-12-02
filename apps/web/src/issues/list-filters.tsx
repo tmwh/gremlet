@@ -1,9 +1,11 @@
 import { Button } from "@gremlet/ui/components/button";
 import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { type ComponentProps, type FormEvent, type ReactNode, useId, useState } from "react";
-import type { Project, Team } from "../company/queries";
+import { type Project, result, type Team, useCompany } from "../company/queries";
+import { useMembers } from "../issue-view/queries";
 import type { IssueFilters } from "../use-issue-list";
 import { statuses, statusLabels, statusType, statusTypeLabels } from "./list-status";
 
@@ -16,8 +18,10 @@ const priorityLabels = {
 } satisfies Record<NonNullable<IssueFilters["priority"]>, ReturnType<typeof msg>>;
 
 const fieldClass = "grid min-w-0 gap-1.5 text-xs font-medium";
+const chipClass =
+  "relative inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 text-sm outline-offset-2 has-focus-visible:outline-2 has-focus-visible:outline-ring has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground max-[760px]:min-h-11";
 const selectClass =
-  "h-9 w-full min-w-0 rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring";
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring max-[760px]:h-11 max-[760px]:text-base";
 
 export function IssueListFilters({
   filters,
@@ -25,67 +29,52 @@ export function IssueListFilters({
   projects,
   teams,
   memberId,
+  issues = [],
 }: {
   filters: IssueFilters;
   onChange: (filters: IssueFilters) => void;
   projects: Project[];
   teams: Team[];
   memberId: string;
+  issues?: { key: string; title: string }[];
 }) {
   const { i18n, t } = useLingui();
   const { project_id, assignee_team_id, status, ...advanced } = filters;
   const advancedCount = Object.values(advanced).filter(Boolean).length;
-  const projectTeams = project_id ? teams.filter((team) => team.project_id === project_id) : teams;
+  const chosenTeam = teams.find(({ id }) => id === assignee_team_id);
+  const projectTeams = project_id
+    ? teams.filter((team) => team.project_id === project_id)
+    : chosenTeam
+      ? [chosenTeam]
+      : [];
   const [reset, setReset] = useState(0);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   return (
     <section aria-label={t`Issue filters`} className="mb-4 space-y-3">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <FilterSelect
-          label={t`Project`}
-          value={project_id ?? ""}
-          onChange={(event) => {
-            const project = event.target.value || undefined;
-            const team = teams.find(({ id }) => id === assignee_team_id);
-            onChange({
-              ...filters,
-              project_id: project,
-              assignee_team_id:
-                !project || team?.project_id === project ? assignee_team_id : undefined,
-            });
-          }}
-        >
-          <option value="">{t`All projects`}</option>
-          {project_id && !projects.some(({ id }) => id === project_id) && (
-            <option value={project_id}>{project_id}</option>
-          )}
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </FilterSelect>
-        <FilterSelect
+      <Chips
+        label={t`Project`}
+        value={project_id}
+        all={t`All projects`}
+        options={projects.map((project) => ({ id: project.id, name: project.name }))}
+        onChange={(project) =>
+          onChange({
+            ...filters,
+            project_id: project,
+            assignee_team_id: chosenTeam?.project_id === project ? assignee_team_id : undefined,
+          })
+        }
+      />
+      {projectTeams.length > 0 && (
+        <Chips
           label={t`Team`}
-          value={assignee_team_id ?? ""}
-          onChange={(event) =>
-            onChange({ ...filters, assignee_team_id: event.target.value || undefined })
-          }
-        >
-          <option value="">{t`All teams`}</option>
-          {assignee_team_id && !projectTeams.some(({ id }) => id === assignee_team_id) && (
-            <option value={assignee_team_id}>{assignee_team_id}</option>
-          )}
-          {projectTeams.map((team) => (
-            <option key={team.id} value={team.id}>
-              {project_id
-                ? team.name
-                : [projects.find(({ id }) => id === team.project_id)?.key, team.name]
-                    .filter(Boolean)
-                    .join(" / ")}
-            </option>
-          ))}
-        </FilterSelect>
+          value={assignee_team_id}
+          all={t`All teams`}
+          options={projectTeams.map((team) => ({ id: team.id, name: team.name }))}
+          onChange={(team) => onChange({ ...filters, assignee_team_id: team })}
+        />
+      )}
+      <div className="grid gap-3 sm:grid-cols-3">
         <FilterSelect
           label={t`Status`}
           value={status ?? ""}
@@ -108,8 +97,11 @@ export function IssueListFilters({
         </FilterSelect>
       </div>
       <div className="relative">
-        <details className="group rounded-lg border bg-card">
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <details
+          className="group rounded-lg border bg-card"
+          onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
+        >
+          <summary className="flex min-h-9 cursor-pointer max-[760px]:min-h-11 list-none items-center gap-2 rounded-lg px-3 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronDown
               aria-hidden
               className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -117,7 +109,15 @@ export function IssueListFilters({
             <Trans>Advanced filters</Trans>
             {advancedCount > 0 && <span className="text-muted-foreground">({advancedCount})</span>}
           </summary>
-          <AdvancedFilters key={reset} filters={filters} memberId={memberId} onChange={onChange} />
+          {advancedOpen && (
+            <AdvancedFilters
+              key={reset}
+              filters={filters}
+              memberId={memberId}
+              issues={issues}
+              onChange={onChange}
+            />
+          )}
         </details>
         {(project_id || assignee_team_id || status || advancedCount > 0) && (
           <Button
@@ -125,7 +125,7 @@ export function IssueListFilters({
             size="sm"
             className="mt-1"
             onClick={(event) => {
-              event.currentTarget.closest("section")?.querySelector("select")?.focus();
+              event.currentTarget.closest("section")?.querySelector("input")?.focus();
               setReset(reset + 1);
               onChange({});
             }}
@@ -138,23 +138,76 @@ export function IssueListFilters({
   );
 }
 
+// The project and team filters: one tap each, the chosen one pressed.
+function Chips({
+  label,
+  value,
+  all,
+  options,
+  onChange,
+}: {
+  label: string;
+  value?: string | null;
+  all: string;
+  options: { id: string; name: string }[];
+  onChange: (id: string | undefined) => void;
+}) {
+  const group = useId();
+  const chip = (id: string | undefined, name: string) => (
+    <label key={id ?? ""} className={chipClass}>
+      <input
+        type="radio"
+        name={group}
+        className="sr-only"
+        checked={(value ?? undefined) === id}
+        onChange={() => onChange(id)}
+      />
+      {name}
+    </label>
+  );
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      {chip(undefined, all)}
+      {options.map((option) => chip(option.id, option.name))}
+    </div>
+  );
+}
+
+function useLabels() {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("labels"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(await client.GET("/v1/labels", { params: { header }, signal })).items;
+    },
+  });
+}
+
 function AdvancedFilters({
   filters,
   onChange,
   memberId,
+  issues,
 }: {
   filters: IssueFilters;
   onChange: (filters: IssueFilters) => void;
   memberId: string;
+  issues: { key: string; title: string }[];
 }) {
   const { i18n, t } = useLingui();
+  const members = useMembers().data ?? [];
+  const labels = useLabels().data ?? [];
+  const parentsId = useId();
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
     const text = (field: string) => String(values.get(field) ?? "").trim() || undefined;
     const member = (field: string) => {
-      const option = values.get(field);
-      return option === "me" ? memberId : option === "id" ? text(`${field}_id`) : undefined;
+      const option = text(field);
+      return option === "me" ? memberId : option;
     };
     const type = text("status_type") as IssueFilters["status_type"];
     onChange({
@@ -178,15 +231,15 @@ function AdvancedFilters({
         name="assignee_member"
         value={filters.assignee_member_id}
         memberId={memberId}
+        members={members}
         label={t`Assigned member`}
-        idLabel={t`Assigned member ID`}
       />
       <MemberFilter
         name="responsible_member"
         value={filters.responsible_member_id}
         memberId={memberId}
+        members={members}
         label={t`Responsible member`}
-        idLabel={t`Responsible member ID`}
       />
       <FilterSelect
         key={filters.status_type ?? ""}
@@ -206,18 +259,43 @@ function AdvancedFilters({
           </option>
         ))}
       </FilterSelect>
-      <label className={fieldClass}>
-        <Trans>Label</Trans>
-        <input name="label" className={selectClass} defaultValue={filters.label ?? ""} />
-      </label>
-      <label className={fieldClass}>
-        <Trans>Parent issue key or ID</Trans>
+      <FilterSelect
+        key={labels.length}
+        label={t`Label`}
+        name="label"
+        defaultValue={filters.label ?? ""}
+      >
+        <option value="">{t`Any label`}</option>
+        {filters.label && !labels.includes(filters.label) && (
+          <option value={filters.label}>{filters.label}</option>
+        )}
+        {labels.map((label) => (
+          <option key={label} value={label}>
+            {label}
+          </option>
+        ))}
+      </FilterSelect>
+      <div className={fieldClass}>
+        <label htmlFor={`${parentsId}-input`}>
+          <Trans>Parent issue</Trans>
+        </label>
         <input
+          id={`${parentsId}-input`}
           name="parent_issue"
+          list={parentsId}
           className={selectClass}
           defaultValue={filters.parent_issue ?? ""}
+          placeholder={t`Its key or title`}
+          autoComplete="off"
         />
-      </label>
+        <datalist id={parentsId}>
+          {issues.map((issue) => (
+            <option key={issue.key} value={issue.key}>
+              {issue.title}
+            </option>
+          ))}
+        </datalist>
+      </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:col-span-2 lg:col-span-3">
         <FilterCheckbox name="unread" checked={filters.unread}>
           <Trans>Unread only</Trans>
@@ -237,46 +315,35 @@ function MemberFilter({
   name,
   value,
   memberId,
+  members,
   label,
-  idLabel,
 }: {
   name: string;
   value?: string | null;
   memberId: string;
+  members: { id: string; name: string }[];
   label: string;
-  idLabel: string;
 }) {
   const { t } = useLingui();
-  const [mode, setMode] = useState(value === memberId ? "me" : value ? "id" : "");
-  const [id, setId] = useState(value && value !== memberId ? value : "");
+  const others = members.filter((member) => member.id !== memberId);
   return (
-    <div className="grid content-start gap-2">
-      <FilterSelect
-        label={label}
-        name={name}
-        value={mode}
-        onChange={(event) => setMode(event.target.value)}
-      >
-        <option value="">{t`Any member`}</option>
-        <option value="me">{t`Current member (me)`}</option>
-        <option value="id">{t`Another member by ID`}</option>
-      </FilterSelect>
-      {mode === "id" && (
-        <label className={fieldClass}>
-          {idLabel}
-          <input
-            name={`${name}_id`}
-            className={selectClass}
-            value={id}
-            onChange={(event) => setId(event.target.value)}
-            required
-            placeholder="mem_…"
-            spellCheck={false}
-            autoCapitalize="none"
-          />
-        </label>
+    <FilterSelect
+      key={members.length}
+      label={label}
+      name={name}
+      defaultValue={value === memberId ? "me" : (value ?? "")}
+    >
+      <option value="">{t`Any member`}</option>
+      <option value="me">{t`Current member (me)`}</option>
+      {value && value !== memberId && !others.some((member) => member.id === value) && (
+        <option value={value}>{t`A former member`}</option>
       )}
-    </div>
+      {others.map((member) => (
+        <option key={member.id} value={member.id}>
+          {member.name}
+        </option>
+      ))}
+    </FilterSelect>
   );
 }
 
@@ -300,7 +367,7 @@ function FilterCheckbox({
   children: ReactNode;
 }) {
   return (
-    <label className="flex min-h-9 items-center gap-2 text-sm">
+    <label className="flex min-h-9 items-center gap-2 text-sm max-[760px]:min-h-11">
       <input
         name={name}
         type="checkbox"

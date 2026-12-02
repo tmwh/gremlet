@@ -3,15 +3,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { SecretSettings } from "../../secrets/secret-settings";
 import { PauseControls } from "../orchestration/controls";
 import { useProject, useTeams } from "../queries";
-import { AddTeamDialog, useCanAddTeam } from "../teams/add-team-dialog";
+import { ProjectHiring } from "../staffing/hiring-policy";
+import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
+import { ProjectContext } from "./project-context";
+import { ProjectIntake } from "./project-intake";
+import { ProjectIssues } from "./project-issues";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeams } from "./team-tree";
 
-export type ProjectTab = "teams" | "workspace" | "settings";
+export type ProjectTab = "teams" | "issues" | "context" | "workspace" | "settings";
+
+const tabs: ProjectTab[] = ["teams", "issues", "context", "workspace", "settings"];
 
 export function ProjectPage({
   projectId,
@@ -26,6 +33,14 @@ export function ProjectPage({
   const project = useProject(projectId);
   const teams = useTeams(projectId);
   const canAddTeam = useCanAddTeam();
+  const tabRow = useRef<HTMLDivElement>(null);
+  const loaded = Boolean(project.data);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the row is read again when the tab or the project's arrival changes
+  useEffect(() => {
+    tabRow.current
+      ?.querySelector('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [tab, loaded]);
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-8 px-5 py-9 sm:px-9 sm:py-12 lg:px-12">
@@ -38,7 +53,7 @@ export function ProjectPage({
           <header className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <ProjectSummary project={project.data} teamCount={teams.data?.length}>
-                <h1 className="font-display text-4xl tracking-tight wrap-anywhere sm:text-5xl">
+                <h1 className="font-display text-4xl tracking-tight wrap-anywhere max-[760px]:text-3xl sm:text-5xl">
                   {project.data.name}
                 </h1>
               </ProjectSummary>
@@ -59,34 +74,34 @@ export function ProjectPage({
             key={projectId}
             value={tab}
             onValueChange={(value) => {
-              if (value === "teams" || value === "workspace" || value === "settings") {
-                onTabChange(value);
-              }
+              const next = tabs.find((tab) => tab === value);
+              if (next) onTabChange(next);
             }}
             className="gap-5"
           >
-            <div className="border-b">
+            <div
+              ref={tabRow}
+              data-scrolls-sideways
+              className="overflow-x-auto border-b [scrollbar-width:none]"
+            >
               <TabsList
                 variant="line"
                 aria-label={t`Project sections`}
-                className="max-w-full max-[430px]:w-full"
+                className="w-max min-w-full justify-start"
               >
-                <TabsTrigger
-                  value="teams"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="teams" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Teams</Trans>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="workspace"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="issues" className="shrink-0 px-3 max-[430px]:flex-1">
+                  <Trans>Issues</Trans>
+                </TabsTrigger>
+                <TabsTrigger value="context" className="shrink-0 px-3 max-[430px]:flex-1">
+                  <Trans>Context</Trans>
+                </TabsTrigger>
+                <TabsTrigger value="workspace" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Workspace</Trans>
                 </TabsTrigger>
-                <TabsTrigger
-                  value="settings"
-                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
-                >
+                <TabsTrigger value="settings" className="shrink-0 px-3 max-[430px]:flex-1">
                   <Trans>Settings</Trans>
                 </TabsTrigger>
               </TabsList>
@@ -104,14 +119,22 @@ export function ProjectPage({
                     </Trans>
                   </p>
                 </div>
-                {canAddTeam && !project.data.archived_at && <AddTeamDialog projectId={projectId} />}
+                {canAddTeam && !project.data.archived_at && <HireDialog projectId={projectId} />}
               </div>
               <ProjectTeams projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="issues">
+              <ProjectIssues projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="context">
+              <ProjectContext project={project.data} />
             </TabsContent>
             <TabsContent value="workspace">
               <ProjectWorkspace project={project.data} />
             </TabsContent>
-            <TabsContent value="settings">
+            <TabsContent value="settings" className="grid gap-5">
+              <ProjectIntake projectId={project.data.id} />
+              <ProjectHiring project={project.data} />
               <SecretSettings scope={{ kind: "project", id: project.data.id }} />
             </TabsContent>
           </Tabs>

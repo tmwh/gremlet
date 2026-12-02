@@ -1,8 +1,7 @@
-import { Input } from "@gremlet/ui/components/input";
-import { Label } from "@gremlet/ui/components/label";
 import { Trans } from "@lingui/react/macro";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
-import { AuthForm, AuthPage, AuthStatus } from "../auth-page";
+import { AuthPage, AuthStatus } from "../auth-page";
+import { SignInForm } from "../sign-in-form";
 import { useWebAuth } from "../web-auth";
 
 export const Route = createFileRoute("/sign-in")({ component: SignIn });
@@ -29,35 +28,7 @@ function SignIn() {
 
   return (
     <AuthPage title={<Trans>Sign in</Trans>}>
-      <AuthForm
-        action={<Trans>Sign in</Trans>}
-        onSubmit={(fields) =>
-          auth.signIn({
-            email: String(fields.get("email") ?? "").trim(),
-            password: String(fields.get("password") ?? ""),
-          })
-        }
-      >
-        <div className="space-y-2">
-          <Label htmlFor="sign-in-email">
-            <Trans>Email</Trans>
-          </Label>
-          <Input id="sign-in-email" name="email" type="email" autoComplete="username" required />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="sign-in-password">
-            <Trans>Password</Trans>
-          </Label>
-          <Input
-            id="sign-in-password"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            maxLength={1024}
-            required
-          />
-        </div>
-      </AuthForm>
+      <SignInForm />
     </AuthPage>
   );
 }

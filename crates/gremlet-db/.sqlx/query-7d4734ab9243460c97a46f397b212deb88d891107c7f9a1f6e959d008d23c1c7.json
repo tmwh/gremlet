@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE relocation_issue\n            SET state = $3, checkpoint_id = COALESCE($4, checkpoint_id), detail = COALESCE($5, detail)\n            WHERE relocation_id = $1 AND issue_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7d4734ab9243460c97a46f397b212deb88d891107c7f9a1f6e959d008d23c1c7"
+}

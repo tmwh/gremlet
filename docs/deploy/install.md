@@ -131,6 +131,16 @@ The desktop app embeds the worker. The first builds are unsigned, so macOS block
 
 The app is built for Apple Silicon; there is no Intel build yet.
 
+## 6. Connect GitHub (optional)
+
+Skip this unless teams will clone and push through GitHub. It needs the address people open the instance at, set on the server:
+
+1. In `~/gremlet/.env` add `GREMLET_PUBLIC_URL=https://gremlet.example.com` (your address, with `https://` when you set up TLS in step 2). The compose file passes it to the server.
+2. Run `docker compose up --detach` in `~/gremlet` to restart the server.
+3. Sign in as an administrator and open Settings → GitHub to create the App and install it. Install it as the GitHub account itself or as an owner of the GitHub organization, and finish in the same browser you started from, still signed in to Gremlet: the installation is connected only then. What the App may do, and what to do with an App created before it asked to read organization members, is in [GitHub App](../../deploy/README.md#github-app).
+
+Leave `GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` unset for github.com. For GitHub Enterprise Server set both in `.env`, to its web address and its API (usually `https://<host>/api/v3`); the server refuses to start when only one is set. What each setting does is in [GitHub App](../../deploy/README.md#github-app).
+
 ## Where things are
 
 | What | Where |

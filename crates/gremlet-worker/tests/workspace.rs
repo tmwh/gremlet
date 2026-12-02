@@ -286,6 +286,86 @@ async fn us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restore
     assert!(!parked_refs.contains("ws-2"), "{parked_refs}");
 }
 
+/// US-08.4: with two waiting workspaces that could be parked, the one used least recently goes,
+/// not the oldest or the first by name.
+#[tokio::test]
+async fn us_08_4_of_two_waiting_workspaces_the_least_recently_used_is_parked() {
+    let fixture = Fixture::new();
+    let policy = v1::WorkspacePolicy {
+        max_workspaces: 3,
+        ..Default::default()
+    };
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(5));
+    for id in ["ws-1", "ws-2", "ws-3"] {
+        fixture.ready(&fixture.spec(id, policy), &[]).await;
+        pause().await;
+    }
+    fixture.ready(&fixture.spec("ws-1", policy), &[]).await;
+    pause().await;
+    let gone = |id: &str| !fixture.root.join("ws").join(id).exists();
+
+    fixture.ready(&fixture.spec("ws-4", policy), &[]).await;
+    assert!(gone("ws-2"));
+    assert!(!gone("ws-1") && !gone("ws-3") && !gone("ws-4"));
+    pause().await;
+
+    fixture.ready(&fixture.spec("ws-5", policy), &[]).await;
+    assert!(gone("ws-3"));
+    assert!(!gone("ws-1") && !gone("ws-4") && !gone("ws-5"));
+    let report = fixture.preparer.report(&BTreeSet::new()).await;
+    let mut parked: Vec<&str> = report.projects[0]
+        .parts
+        .iter()
+        .filter(|p| p.kind() == v1::DiskPartKind::Parked)
+        .map(|p| p.workspace_id.as_str())
+        .collect();
+    parked.sort_unstable();
+    assert_eq!(parked, ["ws-2", "ws-3"]);
+}
+
+/// US-08.4, worker side: a refusal for a low disk says so in words a person reads on the issue,
+/// with the sizes in MB or GB and what to do; sizes the worker does not know are left out.
+#[test]
+fn us_08_4_a_low_disk_refusal_reads_in_plain_words() {
+    let low = |needed_bytes| PrepareError::DiskPressure {
+        project_id: "prj_1".to_owned(),
+        needed_bytes,
+        used_bytes: 0,
+        budget_bytes: 0,
+        free_bytes: 646_029_312,
+        min_free_bytes: 1 << 30,
+        parts: Vec::new(),
+    };
+    assert_eq!(
+        low(0).to_string(),
+        "the computer running the worker is low on disk space: 646 MB is free, and the worker \
+         needs at least 1.1 GB free before it starts a run. Free up space on that computer; the \
+         run starts again once there is room."
+    );
+    assert_eq!(
+        low(2_400_000_000).to_string(),
+        "the computer running the worker is low on disk space: 646 MB is free, and the worker \
+         needs 3.5 GB free before it starts this run: about 2.4 GB for the run's workspace and \
+         1.1 GB kept free. Free up space on that computer; the run starts again once there is \
+         room."
+    );
+    let budget = PrepareError::DiskPressure {
+        project_id: "prj_1".to_owned(),
+        needed_bytes: 300_000_000,
+        used_bytes: 4_960_000_000,
+        budget_bytes: 5_000_000_000,
+        free_bytes: 0,
+        min_free_bytes: 0,
+        parts: Vec::new(),
+    };
+    assert_eq!(
+        budget.to_string(),
+        "this project has used its disk budget on the worker: its workspaces there hold 5.0 GB \
+         of 5.0 GB, and this run's workspace needs about 300 MB more. Raise the project's disk \
+         budget, or wait until its other runs finish; the run starts again once there is room."
+    );
+}
+
 /// US-08.4, worker side: when the budget is used up and every workspace is in use, the
 /// refusal names its cause and what holds the space; at the workspace limit it names that.
 #[tokio::test]
@@ -318,7 +398,12 @@ async fn us_08_4_disk_pressure_and_the_workspace_limit_are_named_causes() {
             && p.workspace_id == "ws-1"
             && p.in_use)
     );
-    assert!(error.to_string().starts_with("disk_pressure"), "{error}");
+    assert!(
+        error
+            .to_string()
+            .starts_with("this project has used its disk budget on the worker"),
+        "{error}"
+    );
     assert!(fixture.checkout("ws-1").exists());
 
     let one = v1::WorkspacePolicy {

@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id FROM context_item\n            WHERE owner_type = $1\n              AND project_id IS NOT DISTINCT FROM $2\n              AND team_id IS NOT DISTINCT FROM $3\n              AND member_id IS NOT DISTINCT FROM $4\n              AND kind = $5 AND key = $6 AND source = 'platform'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fa21f273987b88ce0734ae5c034764c3d3c1f18197062850350ca821bee40ff1"
+}

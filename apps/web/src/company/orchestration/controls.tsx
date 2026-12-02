@@ -51,6 +51,7 @@ const holdLabels = {
   stopped: msg`Stopped`,
   budget: msg`Held by a budget`,
   no_progress: msg`Held because runs made no progress`,
+  moving: msg`Moving to another worker`,
 };
 
 const runLabels = {
@@ -79,6 +80,7 @@ const blockingLabels = {
   provider_key_missing: msg`The lead model’s provider needs an organization key`,
   provider_login_only: msg`The lead model’s provider works only with a worker’s login`,
   login_provider_mismatch: msg`A model’s provider is not the worker’s oh-my-pi login`,
+  backoff: msg`Trying again after a failed start`,
 };
 
 export function IssueRunControls({ issue }: { issue: Issue }) {
@@ -223,7 +225,7 @@ export function PauseControls({
     [],
   );
 
-  const resumable = holds.data?.find(({ reason }) => reason !== "budget");
+  const resumable = holds.data?.find(({ reason }) => reason !== "budget" && reason !== "moving");
   const labels = scopeLabels[kind];
   const stop = dialog?.type === "stop";
   const everything = kind === "organization";

@@ -75,6 +75,7 @@ test("a login shows its share of the limit window, an unofficial client is at ow
   });
   const worker = {
     id: "wkr_test",
+    name: "atlas",
     hostname: "atlas",
     status: "online",
     owner_member_id: null,
@@ -123,6 +124,7 @@ test("on a container worker oh-my-pi's login is never used, so its row says what
   });
   const worker = {
     id: "wkr_test",
+    name: "atlas",
     hostname: "atlas",
     status: "online",
     owner_member_id: null,

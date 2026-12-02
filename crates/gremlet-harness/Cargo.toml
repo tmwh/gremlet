@@ -19,6 +19,7 @@ path = "src/bin/gremlet-stub-harness.rs"
 anyhow.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
+gremlet-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true

@@ -10,6 +10,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use ed25519_dalek::SigningKey;
 use gremlet_core::blob::BlobHash;
+use gremlet_core::session_shape::{self, SessionRoot};
 use gremlet_harness::{
     Bundle, BundleFile, BundleRoot, HarnessAdapter, ImportReport, Origin, SessionCx,
 };
@@ -50,6 +51,9 @@ pub enum SyncError {
     Corrupt(String),
     #[error("the platform did not store every chunk the copy lists")]
     Incomplete,
+    /// The copy lists a file outside its harness's session store; nothing of it was written.
+    #[error("the platform's copy was refused: {0}")]
+    Refused(String),
     /// A checkpoint cannot be restored on this worker; nothing was changed.
     #[error("the checkpoint cannot be restored: {0}")]
     Unrestorable(String),
@@ -91,6 +95,35 @@ pub trait SessionRemote: Send + Sync {
         workspace_id: &str,
         checkpoint_id: &str,
     ) -> Result<Option<CheckpointReady>, ApiError>;
+    /// What a run changed in its workspace (section 6.5). A remote that keeps no changes
+    /// accepts and drops them.
+    async fn put_changes(&self, changes: &v1::WorkspaceChanges) -> Result<(), ApiError> {
+        let _ = changes;
+        Ok(())
+    }
+    /// Content a run's write-back uses, uploaded for the run's attempt even when the platform
+    /// already has it, because the write-back takes only content this attempt uploaded (section
+    /// 8.8). A remote that keeps no Drives takes nothing.
+    async fn put_drive_content(
+        &self,
+        run_id: &str,
+        attempt: u32,
+        hash: BlobHash,
+        bytes: &[u8],
+    ) -> Result<(), ApiError> {
+        let _ = (run_id, attempt, hash, bytes);
+        Ok(())
+    }
+
+    /// What a run changed in its workspace's Drives, written back at its end (section 8.8). A
+    /// remote that keeps no Drives accepts them and writes nothing.
+    async fn put_drive_changes(
+        &self,
+        changes: &v1::DriveChanges,
+    ) -> Result<v1::DriveChangesResult, ApiError> {
+        let _ = changes;
+        Ok(v1::DriveChangesResult::default())
+    }
 }
 
 enum Tokens {
@@ -153,6 +186,34 @@ fn unauthorized<T>(result: &Result<T, ApiError>) -> bool {
     matches!(result, Err(ApiError::Status { status: 401, .. }))
 }
 
+/// How long an upload the platform keeps answering as busy is tried again: long enough for every
+/// run of a worker that end at once to upload their files a few at a time. It stops sooner once
+/// the platform answers anything else, as it does when the attempt no longer holds its run.
+const BUSY_RETRY_FOR: Duration = Duration::from_secs(10 * 60);
+
+/// The longest wait between two tries of a busy upload.
+const BUSY_WAIT_MAX: Duration = Duration::from_secs(5);
+
+/// Calls `call` again while the platform answers it as busy, waiting longer each time, until
+/// `retry_for` has passed.
+async fn while_busy<T, F, Fut>(retry_for: Duration, mut call: F) -> Result<T, ApiError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, ApiError>>,
+{
+    let deadline = tokio::time::Instant::now() + retry_for;
+    let mut wait = Duration::from_millis(250);
+    loop {
+        let result = call().await;
+        let busy = matches!(result, Err(ApiError::Status { status: 429, .. }));
+        if !busy || tokio::time::Instant::now() + wait > deadline {
+            return result;
+        }
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(BUSY_WAIT_MAX);
+    }
+}
+
 /// Calls the API with the current token, and once more with a fresh one when it was refused.
 macro_rules! authorized {
     ($self:ident, |$token:ident| $call:expr) => {{
@@ -174,7 +235,10 @@ impl SessionRemote for ApiRemote {
     }
 
     async fn put_chunk(&self, hash: BlobHash, bytes: &[u8]) -> Result<(), ApiError> {
-        authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await)
+        while_busy(BUSY_RETRY_FOR, || async {
+            authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await)
+        })
+        .await
     }
 
     async fn get_chunk(&self, hash: BlobHash, size: usize) -> Result<Option<Vec<u8>>, ApiError> {
@@ -226,6 +290,36 @@ impl SessionRemote for ApiRemote {
         authorized!(self, |token| self
             .api
             .get_checkpoint(&token, workspace_id, checkpoint_id)
+            .await)
+    }
+
+    async fn put_changes(&self, changes: &v1::WorkspaceChanges) -> Result<(), ApiError> {
+        authorized!(self, |token| self.api.put_changes(&token, changes).await)
+    }
+
+    async fn put_drive_content(
+        &self,
+        run_id: &str,
+        attempt: u32,
+        hash: BlobHash,
+        bytes: &[u8],
+    ) -> Result<(), ApiError> {
+        while_busy(BUSY_RETRY_FOR, || async {
+            authorized!(self, |token| self
+                .api
+                .put_drive_content(&token, run_id, attempt, hash, bytes)
+                .await)
+        })
+        .await
+    }
+
+    async fn put_drive_changes(
+        &self,
+        changes: &v1::DriveChanges,
+    ) -> Result<v1::DriveChangesResult, ApiError> {
+        authorized!(self, |token| self
+            .api
+            .put_drive_changes(&token, changes)
             .await)
     }
 }
@@ -528,6 +622,27 @@ pub(crate) async fn download(
     Ok(())
 }
 
+/// Refuses a manifest unless every file it lists belongs to the session store of `harness`,
+/// before anything of it is downloaded or written (TMW-141).
+fn check_shape(
+    harness: &str,
+    manifest: &v1::SessionManifest,
+    session_id: &str,
+) -> Result<(), SyncError> {
+    let mut files = Vec::with_capacity(manifest.files.len());
+    for file in &manifest.files {
+        let root = match file.root() {
+            v1::BundleRoot::AccountHome => SessionRoot::AccountHome,
+            v1::BundleRoot::Meta => SessionRoot::Meta,
+            v1::BundleRoot::Unspecified => {
+                return Err(SyncError::Refused(format!("{:?} names no root", file.path)));
+            }
+        };
+        files.push((root, file.path.as_str()));
+    }
+    session_shape::check_manifest(harness, files, session_id).map_err(SyncError::Refused)
+}
+
 /// Restore the platform's current copy through the adapter's import, into `cx`. Returns the
 /// version restored and what the import did, or `None` when the platform has no copy this
 /// worker may read.
@@ -545,6 +660,11 @@ pub async fn restore_session(
         return Ok(None);
     };
     let origin = manifest.origin.clone().unwrap_or_default();
+    check_shape(
+        &adapter.descriptor().name,
+        &manifest,
+        &origin.harness_session_id,
+    )?;
     start_in(cx, &safe_relative(&origin.start_dir).unwrap_or_default())?;
     let dir = scratch.join(format!(
         "restore-{}-{}",
@@ -771,5 +891,55 @@ impl LiveSync {
     pub(crate) async fn stop(self) {
         self.stop.cancel();
         let _ = self.task.await;
+    }
+}
+
+#[cfg(test)]
+mod busy_tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    fn busy_answer() -> ApiError {
+        ApiError::Status {
+            status: 429,
+            message: "busy".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_busy_upload_is_tried_again_until_it_is_taken() {
+        let tries = AtomicU32::new(0);
+        let result = while_busy(Duration::from_secs(60), || async {
+            if tries.fetch_add(1, Ordering::SeqCst) < 3 {
+                Err(busy_answer())
+            } else {
+                Ok("taken")
+            }
+        })
+        .await;
+        assert_eq!(result.unwrap(), "taken");
+        assert_eq!(tries.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn a_busy_upload_gives_up_at_its_deadline_and_any_other_answer_ends_it() {
+        let started = tokio::time::Instant::now();
+        let result: Result<(), _> =
+            while_busy(Duration::from_secs(1), || async { Err(busy_answer()) }).await;
+        assert!(matches!(result, Err(ApiError::Status { status: 429, .. })));
+        assert!(started.elapsed() < Duration::from_secs(3));
+
+        let tries = AtomicU32::new(0);
+        let result: Result<(), _> = while_busy(Duration::from_secs(60), || async {
+            tries.fetch_add(1, Ordering::SeqCst);
+            Err(ApiError::Status {
+                status: 412,
+                message: "this worker does not hold the run's current attempt".into(),
+            })
+        })
+        .await;
+        assert!(matches!(result, Err(ApiError::Status { status: 412, .. })));
+        assert_eq!(tries.load(Ordering::SeqCst), 1);
     }
 }

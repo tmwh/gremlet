@@ -24,6 +24,10 @@ pub struct RunRow {
     pub outcome_detail: Option<String>,
     pub note: Option<String>,
     pub compactions: i32,
+    pub not_before: Option<OffsetDateTime>,
+    pub failed_attempts: i32,
+    pub made_progress: Option<bool>,
+    pub needs_recovery_since: Option<OffsetDateTime>,
     pub started_at: OffsetDateTime,
     pub ended_at: Option<OffsetDateTime>,
 }
@@ -93,6 +97,8 @@ pub struct HoldRow {
     pub created_at: OffsetDateTime,
     pub released_by_member_id: Option<Uuid>,
     pub released_at: Option<OffsetDateTime>,
+    pub set_by_team_id: Option<Uuid>,
+    pub released_by_team_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -103,6 +109,7 @@ pub struct NewHold<'a> {
     pub reason: &'a str,
     pub note: Option<&'a str>,
     pub set_by_member_id: Option<Uuid>,
+    pub set_by_team_id: Option<Uuid>,
 }
 
 /// One issue in a team's queue: assigned to the team, with pending triggers, not held, and not
@@ -240,7 +247,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold
             WHERE released_at IS NULL
               AND ((scope_type = 'team' AND scope_id = $1)
@@ -251,6 +258,8 @@ impl Tenant {
                     WHERE b.id = hold.scope_id
                       AND ((b.scope_type = 'team' AND b.scope_id = $1)
                         OR (b.scope_type = 'project' AND b.scope_id = $2)
+                        OR (b.scope_type = 'subtree'
+                            AND b.scope_id IN (SELECT l.id FROM team_lineage($1) l))
                         OR b.scope_type = 'organization'))))
             ORDER BY created_at, id
             "#,
@@ -263,7 +272,8 @@ impl Tenant {
     }
 
     /// A team's queue in the order it will take the issues: priority, then the age of the
-    /// oldest pending trigger (section 5.3).
+    /// oldest pending trigger (section 5.3). An issue a live move took waits for that move,
+    /// whichever team has it now (section 6.6).
     pub async fn team_queue(
         &mut self,
         team_id: Uuid,
@@ -291,6 +301,7 @@ impl Tenant {
                     AND b.scope_type = 'issue' AND b.scope_id = i.id
               )
               AND NOT EXISTS (SELECT 1 FROM run r WHERE r.issue_id = i.id AND r.state <> 'ended')
+              AND NOT EXISTS (SELECT 1 FROM relocation_issue ri WHERE ri.issue_id = i.id AND ri.live)
             ORDER BY
                 CASE i.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
                 p.oldest, i.id
@@ -319,7 +330,8 @@ impl Tenant {
             INSERT INTO run (id, org_id, issue_id, team_id, responsible_member_id)
             VALUES ($1, $2, $3, $4, $5)
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
             org_id,
@@ -367,7 +379,8 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE id = $1
             "#,
             id,
@@ -382,7 +395,8 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE id = $1 FOR UPDATE
             "#,
             id,
@@ -397,7 +411,8 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE issue_id = $1 AND state <> 'ended'
             "#,
             issue_id,
@@ -412,7 +427,8 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE team_id = $1 AND state <> 'ended'
             "#,
             team_id,
@@ -432,7 +448,8 @@ impl Tenant {
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run
             WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)
             ORDER BY started_at DESC, id DESC
@@ -467,7 +484,8 @@ impl Tenant {
                 ended_at = CASE WHEN state = 'queued' THEN clock_timestamp() ELSE ended_at END
             WHERE id = $1 AND state <> 'ended'
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
             reason,
@@ -500,6 +518,8 @@ impl Tenant {
                             WHEN 'project' THEN t.project_id = b.scope_id
                             WHEN 'team' THEN r.team_id = b.scope_id
                             WHEN 'issue' THEN r.issue_id = b.scope_id
+                            WHEN 'subtree' THEN EXISTS (
+                                SELECT 1 FROM team_lineage(r.team_id) l WHERE l.id = b.scope_id)
                             ELSE false
                         END)
                   ELSE false
@@ -513,17 +533,21 @@ impl Tenant {
         .await
     }
 
-    /// Queued runs that may be placed on a worker: not stopping, oldest first.
-    pub async fn runs_to_place(&mut self, limit: i64) -> Result<Vec<RunRow>, Error> {
+    /// Queued runs that may be placed on a worker: not stopping, not waiting out a backoff, not
+    /// in `skip`, oldest first.
+    pub async fn runs_to_place(&mut self, skip: &[Uuid], limit: i64) -> Result<Vec<RunRow>, Error> {
         sqlx::query_as!(
             RunRow,
             r#"
             SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run WHERE state = 'queued' AND stop_reason IS NULL
+              AND (not_before IS NULL OR not_before <= now()) AND id <> ALL($1)
             ORDER BY started_at, id
-            LIMIT $1
+            LIMIT $2
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())
@@ -537,10 +561,11 @@ impl Tenant {
             RunRow,
             r#"
             UPDATE run SET state = 'starting', current_attempt = current_attempt + 1, blocked_reason = NULL,
-                blocked_by_issue_id = NULL
+                blocked_by_issue_id = NULL, not_before = NULL
             WHERE id = $1 AND state = 'queued' AND stop_reason IS NULL
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
         )
@@ -666,25 +691,38 @@ impl Tenant {
         Ok(updated > 0)
     }
 
-    /// Claims the cancels to send: runs asked to stop that a worker may still be running.
-    pub async fn claim_cancels(&mut self, limit: i64) -> Result<Vec<RunRow>, Error> {
+    /// The runs asked to stop that a worker may still be running and that no cancel was sent
+    /// for yet, leaving out those in `skip`.
+    pub async fn cancels_due(&mut self, skip: &[Uuid], limit: i64) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT id FROM run
+            WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
+              AND cancel_sent_at IS NULL AND current_attempt > 0 AND id <> ALL($1)
+            ORDER BY id LIMIT $2
+            "#,
+            skip,
+            limit,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Claims the cancel to send for one run, if it is still due.
+    pub async fn claim_cancel(&mut self, run_id: Uuid) -> Result<Option<RunRow>, Error> {
         sqlx::query_as!(
             RunRow,
             r#"
             UPDATE run SET cancel_sent_at = clock_timestamp()
-            WHERE id IN (
-                SELECT id FROM run
-                WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
-                  AND cancel_sent_at IS NULL AND current_attempt > 0
-                ORDER BY id LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            )
+            WHERE id = $1 AND stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
+              AND cancel_sent_at IS NULL AND current_attempt > 0
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
-            limit,
+            run_id,
         )
-        .fetch_all(self.conn())
+        .fetch_optional(self.conn())
         .await
     }
 
@@ -700,10 +738,11 @@ impl Tenant {
             RunRow,
             r#"
             UPDATE run SET state = 'ended', outcome = $2, outcome_detail = $3, note = coalesce($4, note),
-                ended_at = clock_timestamp()
+                ended_at = clock_timestamp(), needs_recovery_since = NULL
             WHERE id = $1
             RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions, started_at, ended_at
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             "#,
             id,
             outcome,
@@ -808,19 +847,24 @@ impl Tenant {
     }
 
     /// Open waits that are due or past their maximum age, locked so that only one sweep
-    /// resolves each (section 5.8).
-    pub async fn lock_due_waits(&mut self, limit: i64) -> Result<Vec<WaitRow>, Error> {
+    /// resolves each (section 5.8), leaving out those in `skip`.
+    pub async fn lock_due_waits(
+        &mut self,
+        skip: &[Uuid],
+        limit: i64,
+    ) -> Result<Vec<WaitRow>, Error> {
         sqlx::query_as!(
             WaitRow,
             r#"
             SELECT id, issue_id, created_by_run_id, kind, waited_issue_id, reference, note, due_at,
                 expires_at, resolved_at, resolution, created_at
             FROM wait
-            WHERE resolved_at IS NULL AND least(due_at, expires_at) <= now()
+            WHERE resolved_at IS NULL AND least(due_at, expires_at) <= now() AND id <> ALL($1)
             ORDER BY least(due_at, expires_at), id
-            LIMIT $1
+            LIMIT $2
             FOR UPDATE SKIP LOCKED
             "#,
+            skip,
             limit,
         )
         .fetch_all(self.conn())
@@ -892,10 +936,11 @@ impl Tenant {
         sqlx::query_as!(
             HoldRow,
             r#"
-            INSERT INTO hold (id, org_id, scope_type, scope_id, reason, note, set_by_member_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO hold (id, org_id, scope_type, scope_id, reason, note, set_by_member_id,
+                set_by_team_id)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             "#,
             new.id,
             org_id,
@@ -904,6 +949,7 @@ impl Tenant {
             new.reason,
             new.note,
             new.set_by_member_id,
+            new.set_by_team_id,
         )
         .fetch_one(self.conn())
         .await
@@ -914,7 +960,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold WHERE id = $1
             "#,
             id,
@@ -929,19 +975,48 @@ impl Tenant {
         &mut self,
         id: Uuid,
         member_id: Option<Uuid>,
+        team_id: Option<Uuid>,
     ) -> Result<Option<HoldRow>, Error> {
         sqlx::query_as!(
             HoldRow,
             r#"
-            UPDATE hold SET released_at = clock_timestamp(), released_by_member_id = $2
+            UPDATE hold SET released_at = clock_timestamp(), released_by_member_id = $2,
+                released_by_team_id = $3
             WHERE id = $1 AND released_at IS NULL
             RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             "#,
             id,
             member_id,
+            team_id,
         )
         .fetch_optional(self.conn())
+        .await
+    }
+
+    /// Releases the pauses a team placed that it no longer has authority over: the issue or
+    /// team paused is no longer below it, or the team was archived or dismissed (US-18.5).
+    /// Neither a member nor a team is recorded as releasing them: the change that moved the work
+    /// did.
+    pub async fn release_outlived_team_holds(&mut self) -> Result<Vec<HoldRow>, Error> {
+        sqlx::query_as!(
+            HoldRow,
+            r#"
+            UPDATE hold h SET released_at = clock_timestamp()
+            WHERE h.released_at IS NULL AND h.set_by_team_id IS NOT NULL
+              AND (EXISTS (SELECT 1 FROM team t
+                      WHERE t.id = h.set_by_team_id AND t.archived_at IS NOT NULL)
+                  OR NOT coalesce(subtree_allows(h.set_by_team_id,
+                      CASE h.scope_type
+                          WHEN 'team' THEN h.scope_id
+                          WHEN 'issue' THEN
+                              (SELECT i.assignee_team_id FROM issue i WHERE i.id = h.scope_id)
+                      END, 'run.resume'), false))
+            RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
+            "#,
+        )
+        .fetch_all(self.conn())
         .await
     }
 
@@ -957,7 +1032,7 @@ impl Tenant {
             HoldRow,
             r#"
             SELECT id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
-                released_by_member_id, released_at
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
             FROM hold
             WHERE ($1::text IS NULL OR (scope_type = $1 AND scope_id = $2))
               AND ($3 OR released_at IS NULL)
@@ -983,10 +1058,15 @@ impl Tenant {
         .await
     }
 
-    /// Whether the organization has queued runs no worker took yet.
+    /// Whether the organization has queued runs no worker took yet that may be placed now.
     pub async fn has_unplaced_runs(&mut self) -> Result<bool, Error> {
         sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM run WHERE state = 'queued' AND stop_reason IS NULL) AS "exists!""#
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM run WHERE state = 'queued' AND stop_reason IS NULL
+                  AND (not_before IS NULL OR not_before <= now())
+            ) AS "exists!"
+            "#
         )
         .fetch_one(self.conn())
         .await
@@ -1000,6 +1080,12 @@ impl Tenant {
     }
 
     /// An issue's status, for the orchestrator.
+    pub async fn issue_responsible(&mut self, id: Uuid) -> Result<Option<Uuid>, Error> {
+        sqlx::query_scalar!("SELECT responsible_member_id FROM issue WHERE id = $1", id)
+            .fetch_optional(self.conn())
+            .await
+    }
+
     pub async fn issue_status(&mut self, id: Uuid) -> Result<Option<String>, Error> {
         sqlx::query_scalar!("SELECT status FROM issue WHERE id = $1", id)
             .fetch_optional(self.conn())

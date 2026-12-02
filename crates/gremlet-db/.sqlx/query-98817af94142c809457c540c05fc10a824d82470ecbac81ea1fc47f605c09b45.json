@@ -1,0 +1,151 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                t.id, t.member_id, t.client_id, t.family_id, t.audiences, t.scopes,\n                t.signed_in_at, t.family_expires_at, t.rotated_at, t.revoked_at,\n                t.refresh_expires_at > now() AND t.family_expires_at > now() AS \"open!\",\n                u.disabled_at IS NULL AS \"enabled!\"\n            FROM oauth_token t\n            JOIN member m ON m.org_id = t.org_id AND m.id = t.member_id\n            JOIN app_user u ON u.id = m.user_id\n            WHERE t.org_id = $1 AND t.refresh_hash = $2\n            FOR UPDATE OF t\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "client_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "client_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "family_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "family_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "audiences",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "audiences"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "scopes",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "signed_in_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "signed_in_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "family_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "family_expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "rotated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "rotated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "revoked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "oauth_token",
+            "name": "revoked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "open!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "enabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "98817af94142c809457c540c05fc10a824d82470ecbac81ea1fc47f605c09b45"
+}

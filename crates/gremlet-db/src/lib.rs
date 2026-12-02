@@ -7,24 +7,36 @@
 //! module for work that is not a request.
 
 mod account;
+mod api_token;
 mod attachment;
+mod authorization;
 mod blob;
+mod change;
 mod context;
+mod deliverable;
+mod drive;
 mod enrollment;
 mod github;
 mod guardrail;
+mod guards;
 mod identity;
 mod intake;
 mod issue;
+mod notification;
+mod oauth;
 mod orchestration;
 mod organization;
 mod placement;
+mod pull_request;
 mod registry;
+mod relocation;
 mod run;
 mod secret;
 mod session;
+mod staffing;
 mod structure;
 mod system;
+mod template;
 mod terminal;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -45,16 +57,30 @@ pub use account::{
     NewAcknowledgement, NewHarnessKey, NewLogin, NewSignInTerminal, OpenedSignInTerminal,
     ReportedLogins, SignInWorkerRow,
 };
+pub use api_token::{ApiTokenRow, LiveApiTokenRow, NewApiToken};
 pub use attachment::{AttachmentRow, NewAttachment};
+pub use authorization::{
+    ApprovedAuthorizationRow, AuthorizationCodeRow, AuthorizationRequestRow,
+    NewAuthorizationRequest, NewRegisteredClient, OAuthClientRow,
+};
 pub use blob::BlobRow;
-pub use context::{NewRuleVersion, RuleFilter, RuleOwner, RuleRow, RuleViewer};
+pub use change::{CHANGE_REPORTS_KEPT, NewChangeDiff, NewWorkspaceChange, WorkspaceChangeRow};
+pub use context::{
+    NewRuleVersion, RepositoryRuleSyncRow, RepositoryRuleVersion, RuleFilter, RuleOwner, RuleRow,
+    RuleViewer,
+};
+pub use deliverable::{
+    DeliverableFill, DeliverableReviewRow, DeliverableRow, NewDeliverable, NewDeliverableReview,
+};
+pub use drive::{DriveDeleter, DriveFileRow, DriveReader, DriveRow, DriveScope, NewDriveVersion};
 pub use enrollment::{EnrollmentTokenRow, NewEnrollmentToken};
 pub use github::{
     GitCredentialGrantRow, GitHubAppRow, GitHubInstallationRow, InstallationClaim,
     InstanceSecretRow, NewGitCredentialGrant, NewGitHubApp, NewGitHubInstallation, SetupStateRow,
 };
 pub use guardrail::{
-    ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk, NewGatePolicy,
+    ApprovalFilter, ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewApproval, NewAsk,
+    NewGatePolicy,
 };
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use intake::{AssignmentRow, IntakeRow, NewAssignment, RoutingRuleRow};
@@ -62,13 +88,23 @@ pub use issue::{
     CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,
     issue_tree_violation,
 };
+pub use notification::{
+    NewNotification, NewPushSubscription, NotificationCounts, NotificationFilter, NotificationRow,
+    PushDeliveryRow, PushResult, PushSubscriptionRow,
+};
+pub use oauth::{
+    ApprovedDeviceRow, CredentialCountRow, DevicePoll, DeviceRequestRow, LiveOAuthTokenRow,
+    NewDeviceRequest, NewOAuthToken, OAuthAuthorizationRow, Refresh, RefreshedRow,
+};
 pub use orchestration::{
     HoldRow, LockedTeam, NewHold, NewTrigger, NewWait, OrchestrationSignals, QueueEntryRow, RunRow,
     TriggerRow, WaitRow,
 };
 pub use organization::{ColleagueRow, MemberRow, OrganizationRow};
 pub use placement::{LostAttemptRow, PlacementRunRow, PlacementWorkerRow, WorkerPoolRow};
-pub use registry::{AuditLink, ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use pull_request::{NewPullRequest, PullRequestClaim, PullRequestRow, PullRequestState};
+pub use registry::{ChangeRow, NewAuditEvent, NewChangeEvent, audit_hash};
+pub use relocation::{NewRelocation, RelocationIssueRow, RelocationRow, SourceCopyRow};
 pub use run::{
     AttemptRow, CommandRow, FINISHED_PHASES, NewCommand, NewEvent, PendingAnswer, SessionAgentRow,
     TeamSessionRow, TranscriptFilter, TranscriptRow,
@@ -78,17 +114,25 @@ pub use secret::{
     SecretScope,
 };
 pub use session::{
-    CheckpointRow, HarnessSessionRow, ManifestRow, NewCheckpoint, NewManifest, RunHolder,
-    WorkspaceRow,
+    CheckpointRow, HarnessSessionRow, LeftoverRow, ManifestRow, NewCheckpoint, NewManifest,
+    RunHolder, WorkspaceRow,
 };
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
+pub use staffing::{
+    HireOutcome, HireRequestRow, HiringPolicyRow, IdleTeamRow, NewHireRequest, NewHiringPolicy,
+    SubtreeTeamRow, TeamSlotRow,
+};
 pub use structure::{
     AgentChanges, AgentRow, NewAgent, NewProject, NewProjectRepository, NewTeam, ProjectChanges,
     ProjectRepositoryRow, ProjectRow, TeamChanges, TeamFilter, TeamGrantRow, TeamRow,
-    team_tree_violation, unique_violation,
+    lock_not_available, team_tree_violation, unique_violation,
 };
 pub use system::{FirstAdministrator, SetupOutcome, System};
+pub use template::{
+    NewTemplate, NewTemplateChild, NewTemplateVersion, TemplateChildRow, TemplateRow,
+    TemplateVersionRow, TemplateVersionSummaryRow, template_tree_violation,
+};
 pub use terminal::{AttachedTerminalRow, NewWorkspaceTerminal, TerminalRow, TerminalTargetRow};
 pub use toolset::ToolWriteClaim;
 pub use usage::{
@@ -148,7 +192,11 @@ impl Db {
             .bind(org_id.to_string())
             .execute(&mut *tx)
             .await?;
-        Ok(Tenant { tx, org_id })
+        Ok(Tenant {
+            tx,
+            org_id,
+            audit: Vec::new(),
+        })
     }
 
     /// Work that is not a request: onboarding and fixtures. Each call is confined to
@@ -164,6 +212,13 @@ impl Db {
 pub struct Tenant {
     tx: Transaction<'static, Postgres>,
     org_id: Uuid,
+    audit: Vec<registry::AuditEntry>,
+}
+
+/// One item of a batch begun with [`Tenant::begin_item`].
+#[must_use]
+pub struct Item {
+    audit: usize,
 }
 
 impl Tenant {
@@ -171,8 +226,81 @@ impl Tenant {
         self.org_id
     }
 
-    pub async fn commit(self) -> Result<(), Error> {
+    /// Writes the audit events this transaction appended, then commits.
+    pub async fn commit(mut self) -> Result<(), Error> {
+        self.write_audit().await?;
         self.tx.commit().await
+    }
+
+    /// Ends this transaction without its changes and audit events, releasing its row locks
+    /// before it returns. Dropping a transaction only queues the rollback, which the pool
+    /// sends later, so until then another transaction's SKIP LOCKED passes over those rows.
+    pub async fn rollback(self) -> Result<(), Error> {
+        self.tx.rollback().await
+    }
+
+    /// Marks a point this transaction can go back to, keeping the row locks taken before it.
+    /// The name is fixed, so a second savepoint replaces the first for `roll_back_to` and the
+    /// audit events it keeps: there is one caller, the runner of approved calls.
+    pub async fn savepoint(&mut self) -> Result<Savepoint, Error> {
+        sqlx::query("SAVEPOINT attempt")
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(Savepoint {
+            audit: self.audit.len(),
+        })
+    }
+
+    /// Undoes what this transaction did after the savepoint, the audit events it queued
+    /// included. It also clears a statement that failed there, a deadlock included, so the
+    /// transaction can go on.
+    pub async fn roll_back_to(&mut self, savepoint: Savepoint) -> Result<(), Error> {
+        sqlx::query("ROLLBACK TO SAVEPOINT attempt")
+            .execute(&mut *self.tx)
+            .await?;
+        self.audit.truncate(savepoint.audit);
+        Ok(())
+    }
+
+    /// Marks where one item of a batch starts, so that [`Self::rollback_item`] can undo that
+    /// item alone, an error included, and leave the rest of the transaction usable.
+    pub async fn begin_item(&mut self) -> Result<Item, Error> {
+        sqlx::query("SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await?;
+        Ok(Item {
+            audit: self.audit.len(),
+        })
+    }
+
+    /// Keeps what the item since [`Self::begin_item`] did.
+    pub async fn keep_item(&mut self, _item: Item) -> Result<(), Error> {
+        sqlx::query("RELEASE SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await
+            .map(drop)
+    }
+
+    /// Undoes what the item since [`Self::begin_item`] did, the audit events it appended
+    /// included.
+    pub async fn rollback_item(&mut self, item: Item) -> Result<(), Error> {
+        sqlx::query("ROLLBACK TO SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await?;
+        self.audit.truncate(item.audit);
+        sqlx::query("RELEASE SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await
+            .map(drop)
+    }
+
+    /// Fails the transaction with an error from the database, as a broken row would.
+    #[cfg(feature = "testing")]
+    pub async fn fail(&mut self) -> Result<(), Error> {
+        sqlx::query("SELECT 1 / 0")
+            .execute(self.conn())
+            .await
+            .map(drop)
     }
 
     /// The raw connection, for tests that probe row-level security directly.
@@ -184,4 +312,10 @@ impl Tenant {
     fn conn(&mut self) -> &mut PgConnection {
         &mut self.tx
     }
+}
+
+/// A point a `Tenant` transaction can go back to.
+#[derive(Debug)]
+pub struct Savepoint {
+    audit: usize,
 }

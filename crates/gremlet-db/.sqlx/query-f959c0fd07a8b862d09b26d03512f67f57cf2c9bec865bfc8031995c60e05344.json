@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (SELECT 1 FROM tool_write WHERE run_id = $1 AND operation = ANY($2))\n                OR EXISTS (SELECT 1 FROM deliverable WHERE run_id = $1)\n                OR EXISTS (SELECT 1 FROM ask WHERE run_id = $1)\n                OR EXISTS (SELECT 1 FROM approval WHERE run_id = $1)\n                OR EXISTS (\n                    SELECT 1 FROM workspace_checkpoint c\n                    WHERE c.run_id = $1 AND c.kind IN ('auto', 'run_end')\n                      AND c.tree_id IS DISTINCT FROM (\n                          SELECT p.tree_id FROM workspace_checkpoint p\n                          WHERE p.workspace_id = c.workspace_id AND p.seq < c.seq\n                            AND p.run_id IS DISTINCT FROM $1\n                          ORDER BY p.seq DESC LIMIT 1))\n                AS \"progress!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "progress!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f959c0fd07a8b862d09b26d03512f67f57cf2c9bec865bfc8031995c60e05344"
+}

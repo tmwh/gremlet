@@ -8,6 +8,7 @@ import { getInstanceUrl } from "../instance-config";
 type Schemas = components["schemas"];
 export type Harness = Schemas["Harness"];
 export type WorkerLogin = Schemas["WorkerLogin"];
+type WorkerLoginListing = Schemas["WorkerLoginListing"];
 export type Notice = Schemas["Notice"];
 export type OrganizationKey = Schemas["OrganizationKey"];
 export type UnofficialLogins = Schemas["UnofficialClientLogins"];
@@ -30,7 +31,7 @@ export const providerNames: Record<string, string> = {
   openai: "OpenAI",
 };
 
-export function useWorkerLogins(workerId: string) {
+function useWorkerLoginListing<T>(workerId: string, select: (listing: WorkerLoginListing) => T) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("worker-logins", workerId),
@@ -38,23 +39,32 @@ export function useWorkerLogins(workerId: string) {
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
-      const { items } = result(
+      return result(
         await client.GET("/v1/workers/logins", {
           params: { header, query: { worker_id: workerId } },
           signal,
           cache: "no-store",
         }),
       );
-      return items;
     },
+    select,
   });
 }
 
-export function useAllWorkerLogins() {
+export function useWorkerLogins(workerId: string) {
+  return useWorkerLoginListing(workerId, (listing) => listing.items);
+}
+
+/** For a worker the member may see, which harnesses the organization has a key for. */
+export function useOrganizationKeyCoverage(workerId: string) {
+  return useWorkerLoginListing(workerId, (listing) => listing.organization_keys ?? undefined);
+}
+
+export function useAllWorkerLogins(enabled = true) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("worker-logins", "all"),
-    enabled: Boolean(company.scope),
+    enabled: Boolean(company.scope) && enabled,
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
@@ -83,7 +93,7 @@ export function workersOnKey(
   harness: Harness,
   workers: Pick<
     Schemas["Worker"],
-    "id" | "hostname" | "harnesses" | "revoked_at" | "container_runtime"
+    "id" | "name" | "harnesses" | "revoked_at" | "container_runtime"
   >[],
   logins: WorkerLogin[],
 ) {
@@ -97,14 +107,15 @@ export function workersOnKey(
             logins.find((login) => login.worker_id === worker.id && login.harness === harness),
           )),
     )
-    .map((worker) => worker.hostname);
+    .map((worker) => worker.name);
 }
 
-export function useOrganizationKeys() {
+export function useOrganizationKeys(enabled = true) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("organization-keys"),
-    enabled: Boolean(company.scope),
+    enabled:
+      Boolean(company.scope) && enabled && (company.role === "owner" || company.role === "admin"),
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();

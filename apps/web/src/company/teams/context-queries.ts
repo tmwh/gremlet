@@ -26,11 +26,11 @@ type RuleQuery = {
 export const contextKey = (company: Company, teamId: string, ...parts: unknown[]) =>
   company.key("context", teamId, ...parts);
 
-export function useEffectiveContext(teamId: string, labels: string[]) {
+export function useEffectiveContext(teamId: string | undefined, labels: string[]) {
   const company = useCompany();
   return useQuery({
-    queryKey: contextKey(company, teamId, "effective", labels),
-    enabled: Boolean(company.scope),
+    queryKey: contextKey(company, teamId ?? "", "effective", labels),
+    enabled: Boolean(company.scope && teamId),
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
@@ -38,7 +38,10 @@ export function useEffectiveContext(teamId: string, labels: string[]) {
         await client.GET("/v1/context/effective", {
           params: {
             header,
-            query: { team_id: teamId, labels: labels.length > 0 ? labels.join(",") : undefined },
+            query: {
+              team_id: teamId as string,
+              labels: labels.length > 0 ? labels.join(",") : undefined,
+            },
           },
           signal,
         }),
@@ -74,6 +77,36 @@ export function useTeamRules(teamId: string) {
 }
 
 // The organization's rules and the project's: what the team inherits and may replace or switch off.
+export function useOrganizationRules() {
+  const company = useCompany();
+  return useQuery({
+    queryKey: contextKey(company, "organization", "rules"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: ({ signal }) =>
+      listRules(
+        company.request(),
+        { owner_type: "organization", kind: "rule", include_archived: true },
+        signal,
+      ),
+  });
+}
+
+export function useProjectRules(projectId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: contextKey(company, `project:${projectId}`, "rules"),
+    enabled: Boolean(company.scope && projectId),
+    retry: false,
+    queryFn: ({ signal }) =>
+      listRules(
+        company.request(),
+        { owner_type: "project", project_id: projectId, kind: "rule", include_archived: true },
+        signal,
+      ),
+  });
+}
+
 export function useBroaderRules(teamId: string, projectId: string) {
   const company = useCompany();
   return useQuery({

@@ -4,7 +4,7 @@ import {
   type EventSourceFactory,
   EventSourceResponseError,
 } from "@gremlet/sync";
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
 import type { ApiSession } from "./api-session";
 import { companyKey } from "./company/scope";
@@ -72,6 +72,15 @@ const browserCursors: CursorStore = {
   },
 };
 
+function isCount(value: unknown): value is Schemas["NotificationCount"] {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as Record<string, unknown>).unread === "number" &&
+    typeof (value as Record<string, unknown>).action_required === "number"
+  );
+}
+
 function isOrgCursor(cursor: unknown): cursor is string {
   return typeof cursor === "string" && cursor.startsWith("org:") && cursor.length > 4;
 }
@@ -115,6 +124,16 @@ export async function runIssueStream({
   const invalidateCompany = refresh({ queryKey: companyKey(instance, session) });
   const invalidateOrchestration = refresh({
     queryKey: [...companyKey(instance, session), "orchestration"],
+  });
+  const notifications = [...companyKey(instance, session), "notifications"];
+  const countKey = [...notifications, "count"];
+  const invalidateNotifications = refresh({ queryKey: notifications });
+  const invalidateCount = refresh({ queryKey: countKey });
+  const invalidateRules = refresh({
+    queryKey: [...companyKey(instance, session), "notification-rules"],
+  });
+  const invalidateSubscriptions = refresh({
+    queryKey: [...companyKey(instance, session), "push-subscriptions"],
   });
   const storageKey = JSON.stringify([instance.origin, session.organizationId, session.memberId]);
   const url = new URL("/v1/stream?topics=org", instance.origin);
@@ -212,6 +231,33 @@ export async function runIssueStream({
                   ].includes(payload.entity_type)
                 ) {
                   void invalidateCompany();
+                }
+                if (payload.entity_type === "notification_rules") {
+                  void invalidateRules();
+                } else if (payload.entity_type === "push_subscription") {
+                  void invalidateSubscriptions();
+                } else if (payload.entity_type === "notification_count") {
+                  if (isCount(payload.data)) queryClient.setQueryData(countKey, payload.data);
+                } else if (payload.entity_type === "notification") {
+                  const changed = payload.data as Schemas["Notification"] | null;
+                  if (payload.operation !== "updated" || changed?.id !== payload.entity_id) {
+                    void invalidateNotifications();
+                  } else {
+                    queryClient.setQueriesData<InfiniteData<Schemas["NotificationPage"]>>(
+                      { queryKey: [...notifications, "list"] },
+                      (data) =>
+                        data && {
+                          ...data,
+                          pages: data.pages.map((page) => ({
+                            ...page,
+                            items: page.items.map((item) =>
+                              item.id === changed.id ? changed : item,
+                            ),
+                          })),
+                        },
+                    );
+                    void invalidateCount();
+                  }
                 }
                 if (
                   [

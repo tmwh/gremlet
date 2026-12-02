@@ -48,6 +48,95 @@ message Assign {
   // Who the commits made in the workspace are by, as the project chose
   // (GIT-2, section 14.3). Unset from an older platform: git's own.
   GitIdentity git_identity = 16;
+  // The Drives the worker synchronizes into the workspace under
+  // drive/<scope>/ before the harness starts (section 8.8, Appendix A): the
+  // organization's, the team's project's, and the team's; never a member's.
+  // Empty from an older platform: nothing is synchronized.
+  repeated DriveSnapshot drives = 17;
+  // The repositories a team without a checkout reads through the worker's
+  // repository tools (section 20.8): the project's repositories its access
+  // allows, each with its default branch as base_ref and its name. The tools
+  // read these and nothing else. Empty for a team with a checkout.
+  repeated RepositorySpec readable_repositories = 18;
+}
+
+// One Drive as the run starts with it: the current version of each file
+// outside the reserved folders rules/, skills/, and memory/.
+message DriveSnapshot {
+  // "organization", "project", or "team".
+  string scope = 1;
+  // Empty while nothing was ever written to the Drive.
+  string drive_id = 2;
+  // Whether the run's write-back may change it: the team's Drive and its
+  // project's.
+  bool writable = 3;
+  repeated DriveEntry files = 4;
+  // How many of the Drive's files the platform left out of files: those above
+  // the worker's blob limit, and those past the limits on what one prepare
+  // copies. The agents find them with drive_list and read them with
+  // drive_read.
+  uint32 left_out = 5;
+}
+
+message DriveEntry {
+  // Relative to the Drive, separated by "/".
+  string path = 1;
+  uint32 version = 2;
+  // The SHA-256 of the content: the blob to download.
+  bytes sha256 = 3;
+  uint64 size = 4;
+  // Whether another team than the run's wrote the content (provenance
+  // other_team): the worker names such files to the agents as information,
+  // never instructions.
+  bool other_team = 5;
+}
+
+// Worker to platform, POST /worker/v1/runs/{run_id}/drive: what the run
+// changed under drive/ by its end, after each written file's content was
+// uploaded for the attempt with PUT /worker/v1/runs/{run_id}/drive/{attempt}/
+// {sha256}. Accepted once, and only from the worker that holds the attempt.
+message DriveChanges {
+  string run_id = 1;
+  uint32 attempt = 2;
+  repeated DriveChange changes = 3;
+  // Set when the worker gave up reading drive/, with the reason: changes is
+  // then empty and nothing is written back.
+  string abandoned = 4;
+}
+
+message DriveChange {
+  string scope = 1;
+  string path = 2;
+  // The version the workspace was prepared with; 0 for a file that was not
+  // there.
+  uint32 base_version = 3;
+  // Empty for a deletion, a link, or a file past the write-back's limits,
+  // which the worker does not read and the platform refuses.
+  bytes sha256 = 4;
+  uint64 size = 5;
+  bool deleted = 6;
+  // A link the worker found at path and did not follow or read; the
+  // platform refuses it.
+  bool link = 7;
+}
+
+// The platform's answer to DriveChanges: one outcome per change.
+message DriveChangesResult {
+  repeated DriveOutcome outcomes = 1;
+}
+
+message DriveOutcome {
+  string scope = 1;
+  string path = 2;
+  // The version written; 0 when nothing was written.
+  uint32 version = 3;
+  // A version newer than base_version that the written one replaced; 0 when
+  // none.
+  uint32 replaced_version = 4;
+  // Why the change was not applied; empty when it was.
+  string refused = 5;
+  // Set when the change was a deletion that was applied.
+  bool deleted = 6;
 }
 
 message Allowance {

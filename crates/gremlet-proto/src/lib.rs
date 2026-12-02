@@ -15,8 +15,8 @@ pub mod v1 {
 
 use v1::ProtocolVersion;
 
-/// The protocol version this build speaks.
-pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
+/// The protocol version this build speaks. 1.1 adds `CheckpointReady.git_operation` (field 13).
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 1 };
 
 /// The content type of the worker protocol's protobuf bodies (bulk blobs are raw bytes).
 pub const CONTENT_TYPE: &str = "application/x-protobuf";
@@ -43,6 +43,9 @@ pub mod paths {
     pub const SESSION_PREFIX: &str = "/worker/v1/sessions/";
     /// The prefix for a workspace's checkpoints, by workspace id.
     pub const WORKSPACE_PREFIX: &str = "/worker/v1/workspaces/";
+    /// The prefix for a run's reports by run id, such as `{RUN_PREFIX}{run_id}/drive` for the
+    /// write-back of its Drives.
+    pub const RUN_PREFIX: &str = "/worker/v1/runs/";
 }
 
 /// Feature strings exchanged in Hello and Welcome (section 4.3, rule 2).

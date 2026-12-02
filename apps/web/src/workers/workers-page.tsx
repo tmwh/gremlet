@@ -25,7 +25,10 @@ export function WorkersPage() {
     >
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
-          <h1 id="workers-title" className="font-display text-5xl tracking-tight">
+          <h1
+            id="workers-title"
+            className="font-display text-5xl tracking-tight max-[760px]:text-3xl"
+          >
             <Trans>Workers</Trans>
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -48,13 +51,14 @@ export function WorkersPage() {
                   <WorkerIcon worker={worker} />
                   <span className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
                     <span className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold">{worker.hostname}</span>
+                      <span className="font-semibold">{worker.name}</span>
                       <WorkerStatus worker={worker} />
                     </span>
                     <span className="text-xs text-muted-foreground">
                       <WorkerOwnership worker={worker} />
                     </span>
                     <span className="text-xs text-muted-foreground">
+                      {worker.name !== worker.hostname && `${worker.hostname} · `}
                       {worker.os} · {worker.arch}
                       {worker.worker_version && (
                         <>
@@ -98,12 +102,13 @@ export function WorkersPage() {
                         <WorkerIcon worker={worker} />
                         <span className="grid max-w-60 gap-0.5 wrap-anywhere">
                           <span className="font-semibold group-hover/worker:underline">
-                            {worker.hostname}
+                            {worker.name}
                           </span>
                           <span className="text-xs text-muted-foreground">
                             <WorkerOwnership worker={worker} />
                           </span>
                           <span className="text-xs text-muted-foreground">
+                            {worker.name !== worker.hostname && `${worker.hostname} · `}
                             {worker.os} · {worker.arch}
                             {worker.worker_version && (
                               <>

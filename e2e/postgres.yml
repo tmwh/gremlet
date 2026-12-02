@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:17
+    command: [postgres, -c, min_dynamic_shared_memory=256MB]
     environment:
       POSTGRES_USER: gremlet
       POSTGRES_PASSWORD: e2e-only

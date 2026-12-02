@@ -4,7 +4,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use gremlet_ops::HttpMethod;
-use gremlet_ops::testing::TestPlatform;
+use gremlet_ops::testing::{EXAMPLE_ORGANIZATION, TestPlatform};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -12,6 +12,7 @@ use tower::ServiceExt;
 struct Reply {
     status: StatusCode,
     content_type: String,
+    headers: axum::http::HeaderMap,
     text: String,
 }
 
@@ -49,6 +50,7 @@ async fn send(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_owned();
+    let headers = response.headers().clone();
     let bytes = response
         .into_body()
         .collect()
@@ -58,8 +60,38 @@ async fn send(
     Reply {
         status,
         content_type,
+        headers,
         text: String::from_utf8_lossy(&bytes).into_owned(),
     }
+}
+
+#[tokio::test]
+async fn health_reports_build_identity_even_when_the_database_is_unavailable() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let app = gremlet_api::health_router(test.platform.clone());
+    let expected = |status| {
+        json!({
+            "status": status,
+            "version": env!("CARGO_PKG_VERSION"),
+            "commit": option_env!("GREMLET_BUILD_COMMIT").filter(|commit| !commit.is_empty()),
+        })
+    };
+
+    let health = send(&app, Method::GET, "/healthz", None, None).await;
+    assert_eq!(
+        (health.status, health.json()),
+        (StatusCode::OK, expected("ok"))
+    );
+
+    test.database().pool().close().await;
+    let health = send(&app, Method::GET, "/healthz", None, None).await;
+    assert_eq!(
+        (health.status, health.json()),
+        (StatusCode::SERVICE_UNAVAILABLE, expected("unavailable"))
+    );
+    test.drop().await;
 }
 
 #[tokio::test]
@@ -71,14 +103,7 @@ async fn the_generated_routes_serve_the_operations() {
     let bravo = test.organization("bravo", "BRV").await;
     let alpha_org = alpha.id.to_string();
     let auth = Some((alpha.token.as_str(), alpha_org.as_str()));
-    let app = gremlet_api::health_router(test.platform.clone())
-        .merge(gremlet_api::router(test.platform.clone()));
-
-    let health = send(&app, Method::GET, "/healthz", None, None).await;
-    assert_eq!(
-        (health.status, health.json()),
-        (StatusCode::OK, json!({ "status": "ok" }))
-    );
+    let app = gremlet_api::router(test.platform.clone());
 
     let created = send(
         &app,
@@ -112,23 +137,49 @@ async fn the_generated_routes_serve_the_operations() {
     // The token whose id enrollment_token.revoke's example revokes.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
+    // The token whose id api_token.revoke's example revokes.
+    test.api_token_fixture(&alpha, "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
     // The projects, teams, and agents the structure operations' examples name.
     test.structure_fixtures(&alpha).await;
     test.context_fixtures(&alpha).await;
+    // The files the Drive operations' examples name.
+    test.drive_fixtures(&alpha).await;
     test.secret_fixtures(&alpha).await;
     test.guardrail_fixtures(&alpha).await;
+    // The notification and push subscription the notification operations' examples name.
+    test.notification_fixtures(&alpha).await;
     // The worker and accounts the account operations' examples name.
     test.account_fixtures(&alpha).await;
+    // The teams, worker, and move the relocation operations' examples name.
+    test.relocation_fixtures(&alpha).await;
     // The terminal the workspace terminal operations' examples name, in the workspace of the
     // structure fixtures' first issue on the login fixtures' worker.
     test.terminal_fixtures(&alpha).await;
+    // The leftovers the leftover operations' examples take and discard, in that workspace.
+    test.leftover_fixtures(&alpha).await;
+    // The change report the issue change operations' examples read.
+    test.change_fixtures(&alpha).await;
     // The worker worker.remove's example removes.
     test.worker_remove_fixture(&alpha).await;
     // The instance's GitHub App and the installation the GitHub operations' examples name.
     test.github_fixtures(&alpha, None).await;
+    // The template and member the template operations' examples name.
+    test.template_fixtures(&alpha).await;
+    // The CLI sign-ins the device request operations' examples name, the MCP client's requests
+    // the oauth_request operations' examples name, and the sign-in oauth_authorization.revoke's
+    // example ends.
+    test.device_request_fixtures().await;
+    test.authorization_request_fixtures().await;
+    test.oauth_authorization_fixture(&alpha, "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
     let registry = gremlet_ops::Registry::standard();
     for def in registry.definitions().filter(|def| def.exposure.api) {
-        let mut example: Value = serde_json::from_str(def.example).expect("example");
+        let mut example: Value = serde_json::from_str(
+            &def.example
+                .replace(EXAMPLE_ORGANIZATION, &alpha.id.to_string()),
+        )
+        .expect("example");
         let mut path = def.http.path.to_owned();
         for name in def.http.path_parameters() {
             let value = example
@@ -279,6 +330,51 @@ async fn the_generated_routes_serve_the_operations() {
         "{}",
         page.content_type
     );
+    for (what, reply) in [
+        ("the index page", &page),
+        ("an API reply", &created),
+        (
+            "a refusal",
+            &send(&app, Method::GET, "/v1/issues", None, None).await,
+        ),
+    ] {
+        assert_eq!(
+            reply
+                .headers
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .map(|v| v.as_bytes()),
+            Some(&b"nosniff"[..]),
+            "{what}"
+        );
+        let policy = reply
+            .headers
+            .get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        for directive in [
+            "script-src 'self'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "frame-ancestors 'none'",
+            "img-src 'self' blob: data:",
+            "connect-src 'self'",
+        ] {
+            assert!(
+                policy.contains(directive),
+                "{what}: {directive} in {policy}"
+            );
+        }
+        assert!(
+            !policy.contains("unsafe-inline'; img")
+                || policy.contains("style-src 'self' 'unsafe-inline'")
+        );
+        assert!(
+            !policy
+                .split(';')
+                .any(|part| part.trim().starts_with("script-src") && part.contains("unsafe")),
+            "{what}: no unsafe script source in {policy}"
+        );
+    }
     let deep_link = send(&app, Method::GET, "/issues/ALP-1", None, None).await;
     assert_eq!(
         deep_link.text, page.text,

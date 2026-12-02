@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id FROM approval\n            WHERE state = 'approved' AND gate IS DISTINCT FROM 'harness_permission'\n              AND decided_at < $1 AND id <> ALL($2)\n            ORDER BY decided_at\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "approval",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fd33116511d52edd8120486167c2029f80aeec3a936413a07541edc1a8151ed5"
+}

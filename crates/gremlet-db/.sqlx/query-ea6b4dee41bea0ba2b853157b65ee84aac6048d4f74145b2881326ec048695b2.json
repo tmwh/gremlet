@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT key FROM context_item\n            WHERE owner_type = 'organization' AND kind = 'rule' AND archived_at IS NULL\n            ORDER BY key\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ea6b4dee41bea0ba2b853157b65ee84aac6048d4f74145b2881326ec048695b2"
+}

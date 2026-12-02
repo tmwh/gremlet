@@ -8,12 +8,17 @@ pub fn problem(error: &Error) -> Response {
     let status = match error.code {
         ErrorCode::InvalidInput => StatusCode::BAD_REQUEST,
         ErrorCode::Unauthenticated => StatusCode::UNAUTHORIZED,
-        ErrorCode::Forbidden => StatusCode::FORBIDDEN,
+        ErrorCode::Forbidden | ErrorCode::SessionRequired => StatusCode::FORBIDDEN,
         ErrorCode::NotFound => StatusCode::NOT_FOUND,
         ErrorCode::Conflict => StatusCode::CONFLICT,
         ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+        ErrorCode::TryAgain => StatusCode::SERVICE_UNAVAILABLE,
+        ErrorCode::OutcomeUnknown => StatusCode::CONFLICT,
         ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
     };
+    if error.code == ErrorCode::Internal && !error.is_logged() {
+        tracing::error!(error = %error.message, "a request failed inside the server");
+    }
     let detail = match error.code {
         ErrorCode::Internal => "The server failed to handle the request.",
         _ => error.message.as_str(),

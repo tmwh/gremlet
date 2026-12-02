@@ -1,0 +1,163 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT b.id, b.scope_type, b.scope_id, b.metric, b.period, b.limit_value,\n                b.thresholds, b.set_by_member_id, b.created_at, b.updated_at, b.archived_at,\n                b.carved_from_budget_id\n            FROM budget b\n            LEFT JOIN team_lineage($1) l ON b.scope_type = 'subtree' AND l.id = b.scope_id\n            WHERE b.archived_at IS NULL AND b.metric = $3 AND b.period = $4\n              AND (l.id IS NOT NULL OR (b.scope_type = 'project' AND b.scope_id = $2))\n            ORDER BY l.depth NULLS LAST\n            LIMIT 1\n            FOR UPDATE OF b\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "metric",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "metric"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "period",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "period"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "limit_value",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "limit_value"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "thresholds",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "thresholds"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "set_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "set_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "carved_from_budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "carved_from_budget_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "065cff28f3a94a9ae107dc7ee92a1f30868f047a7342b5a677e2214ddeb95087"
+}

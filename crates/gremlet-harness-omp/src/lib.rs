@@ -124,6 +124,7 @@ impl HarnessAdapter for Omp {
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Kept,
                 },
+                native_fetch: true,
                 stated_limits: vec![
                     "oh-my-pi is not an official client of any provider: a subscription login is used at the member's own risk, and the provider may restrict the account (D28).".into(),
                     "Every tool call, reads included, of the lead and of every subagent is asked about through Gremlet's gate extension; a run whose gate does not announce itself ends before its first prompt.".into(),

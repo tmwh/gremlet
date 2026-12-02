@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*) AS \"files!\", coalesce(sum(b.size), 0)::bigint AS \"bytes!\"\n            FROM drive_upload u JOIN blob b ON b.org_id = u.org_id AND b.hash = u.hash\n            WHERE u.run_id = $1 AND u.attempt = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "files!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "1079587da815611c2a12306f132cd6cbbb12af61e3c1ca6113ffb5c8eb963a97"
+}

@@ -3,15 +3,17 @@
 //! for that repository alone, with the permission its team's repository access gives, minted
 //! once per attempt and refused to a stale attempt, another worker, another repository, and
 //! another organization's installation. Test names carry the story and acceptance test of
-//! docs/m1-specification.md section 4 whose platform side they check.
+//! docs/m1-specification.md section 4 whose platform side they check. The project reads no
+//! repository rules, so every token the fake mints is a git credential.
 
 #![allow(clippy::unwrap_used)]
 
 use gremlet_core::id::RunId;
 use gremlet_core::model::{RunBlockedReason, Via};
+use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::RunReport;
-use gremlet_ops::runs::{GitCredentialAnswer, GitCredentialRequest};
+use gremlet_ops::runs::{AssignCommand, Command, GitCredentialAnswer, GitCredentialRequest};
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
 
@@ -44,7 +46,8 @@ async fn world() -> Option<World> {
         .ok(
             "project.create",
             json!({ "name": "App", "key": "APP", "repository": {
-                "provider": "github", "remote_url": w.url, "default_branch": "main" } }),
+                "provider": "github", "remote_url": w.url, "default_branch": "main" },
+                "settings": { "repository_rules": "off" } }),
         )
         .await;
     w.ok(
@@ -81,11 +84,16 @@ impl World {
 
     /// A team with this repository access, an issue for it, and the run that starts on it.
     async fn run(&self, name: &str, access: &str) -> RunId {
+        self.run_in(name, access, json!([])).await
+    }
+
+    /// The same, for a team of these disciplines.
+    async fn run_in(&self, name: &str, access: &str, disciplines: Value) -> RunId {
         let team = self
             .ok(
                 "team.create",
                 json!({ "project_id": self.project, "name": name, "harness": "codex",
-                    "repo_access": access, "lead": { "name": "Pip" } }),
+                    "repo_access": access, "disciplines": disciplines, "lead": { "name": "Pip" } }),
             )
             .await;
         let issue = self
@@ -107,6 +115,17 @@ impl World {
         attempt: u32,
         url: &str,
     ) -> GitCredentialAnswer {
+        self.ask_with(worker, run, attempt, url, false).await
+    }
+
+    async fn ask_with(
+        &self,
+        worker: &WorkerCredential,
+        run: RunId,
+        attempt: u32,
+        url: &str,
+        read_only: bool,
+    ) -> GitCredentialAnswer {
         self.test
             .platform
             .runs()
@@ -116,10 +135,27 @@ impl World {
                     run_id: run.to_string(),
                     attempt,
                     url: url.to_owned(),
+                    read_only,
                 },
             )
             .await
             .unwrap()
+    }
+
+    /// The assignment the worker was sent for `run`.
+    async fn assignment(&self, run: RunId) -> AssignCommand {
+        self.test
+            .platform
+            .runs()
+            .outbox(&self.worker)
+            .await
+            .unwrap()
+            .into_iter()
+            .find_map(|outgoing| match outgoing.command {
+                Command::Assign(assign) if assign.run_id == run.to_string() => Some(*assign),
+                _ => None,
+            })
+            .expect("the run's assignment")
     }
 
     async fn end(&self, run: RunId, attempt: u32) {
@@ -154,6 +190,53 @@ impl World {
         tenant.commit().await.unwrap();
         rows
     }
+}
+
+fn user_of(org: &TestOrganization) -> uuid::Uuid {
+    match &org.principal {
+        Principal::Member { user_id, .. } => user_id.uuid(),
+        Principal::Team(_) => unreachable!("an organization's owner is a member"),
+    }
+}
+
+/// The state in the link to GitHub that `org`'s owner gets from `github_installation.connect`.
+async fn connect_state(test: &TestPlatform, org: &TestOrganization) -> String {
+    let link = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "github_installation.connect",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    url::Url::parse(link["install_url"].as_str().unwrap())
+        .unwrap()
+        .query_pairs()
+        .find(|(key, _)| key == "state")
+        .unwrap()
+        .1
+        .into_owned()
+}
+
+async fn accounts(test: &TestPlatform, org: &TestOrganization) -> Vec<String> {
+    let listed = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "github_installation.list",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["account_login"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 fn granted(answer: GitCredentialAnswer) -> (String, String) {
@@ -375,11 +458,18 @@ async fn another_organization_s_installation_is_neither_used_nor_claimed() {
         .unwrap()
         .1
         .into_owned();
+    let started_by = Some(user_of(&w.other));
     fake.user_code("sees", "octo");
-    let claimed = github.installed(&state, 7, "sees").await.unwrap_err();
+    let claimed = github
+        .installed(&state, 7, "sees", started_by)
+        .await
+        .unwrap_err();
     assert_eq!(claimed.code, gremlet_core::ErrorCode::Conflict, "{claimed}");
     fake.user_code("again", "octo");
-    let reused = github.installed(&state, 7, "again").await.unwrap_err();
+    let reused = github
+        .installed(&state, 7, "again", started_by)
+        .await
+        .unwrap_err();
     assert_eq!(reused.code, gremlet_core::ErrorCode::Forbidden, "{reused}");
     let listed = w
         .test
@@ -428,5 +518,231 @@ async fn no_token_is_stored() {
         .unwrap();
         assert!(!found, "{table} holds the token");
     }
+    w.test.drop().await;
+}
+
+/// WP-19, platform side (section 20.8): a team without a checkout is sent no checkout and the
+/// list of the repositories it may read, its project's repositories under its access and nothing
+/// of another project; a team without access is sent none, and a team with a checkout reads
+/// through its checkout instead. The worker's fetch for the repository tools asks for a
+/// credential that may only fetch and gets a read token even for a team that may write, and a
+/// repository outside the project gets none.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_19_a_team_without_a_checkout_is_sent_only_its_project_s_repositories_to_read() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    fake.create_repository("acme", "secret");
+    let secret = fake.clone_url("acme", "secret");
+    w.ok(
+        "project.create",
+        json!({ "name": "Secret", "key": "SEC", "repository": {
+            "provider": "github", "remote_url": secret, "default_branch": "main" } }),
+    )
+    .await;
+
+    let managers = w.run_in("Managers", "write", json!(["management"])).await;
+    let sent = w.assignment(managers).await;
+    assert!(sent.workspace.repositories.is_empty(), "no checkout");
+    let readable: Vec<(&str, &str, &str, bool)> = sent
+        .readable_repositories
+        .iter()
+        .map(|r| {
+            (
+                r.name.as_str(),
+                r.url.as_str(),
+                r.base_ref.as_str(),
+                r.brokered,
+            )
+        })
+        .collect();
+    assert_eq!(readable, [("acme/app", w.url.as_str(), "main", true)]);
+
+    granted(w.ask_with(&w.worker, managers, 1, &w.url, true).await);
+    assert_eq!(
+        fake.minted().last().unwrap().contents.as_deref(),
+        Some("read")
+    );
+    assert!(
+        refused(w.ask_with(&w.worker, managers, 1, &secret, true).await)
+            .contains("is not a GitHub repository of this run's project")
+    );
+    assert_eq!(w.grants(&w.org).await, [(1, "read".to_owned())]);
+    w.end(managers, 1).await;
+
+    let outsiders = w.run_in("Watchers", "none", json!(["management"])).await;
+    assert!(
+        w.assignment(outsiders)
+            .await
+            .readable_repositories
+            .is_empty()
+    );
+    w.end(outsiders, 1).await;
+
+    let builders = w.run_in("Builders", "write", json!(["engineering"])).await;
+    let sent = w.assignment(builders).await;
+    assert!(sent.readable_repositories.is_empty());
+    assert_eq!(sent.workspace.repositories.len(), 1, "a checkout instead");
+    w.test.drop().await;
+}
+
+/// An installation nobody connected yet goes to the organization whose owner started the flow
+/// only when that browser comes back signed in as them and their GitHub authorization shows
+/// them as the account or one of its owners. Another organization's owner who can see one of
+/// its repositories cannot claim it first, and neither can a link carrying their state that
+/// someone else follows.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_owner_of_the_account_in_the_browser_that_started_it_connects_an_installation() {
+    use gremlet_core::ErrorCode;
+    use gremlet_integrations::testing::FakeInstallation;
+
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    let github = w.test.platform.github().unwrap();
+    for (id, account, account_type, users) in [
+        (70, "charlie-gh", "Organization", vec!["octo", "carol"]),
+        (71, "Dana", "User", vec!["octo", "dana"]),
+    ] {
+        fake.add_installation(FakeInstallation {
+            id,
+            account: account.to_owned(),
+            account_type: account_type.to_owned(),
+            repositories: vec!["app".to_owned()],
+            users: users.into_iter().map(str::to_owned).collect(),
+            suspended: false,
+        });
+    }
+    fake.add_org_admin("charlie-gh", "carol");
+    let (ours, theirs) = (Some(user_of(&w.org)), Some(user_of(&w.other)));
+
+    let state = connect_state(&w.test, &w.other).await;
+    fake.user_code("collaborator", "octo");
+    let first = github
+        .installed(&state, 70, "collaborator", theirs)
+        .await
+        .unwrap_err();
+    assert_eq!(first.code, ErrorCode::Forbidden, "{first}");
+    assert!(first.message.contains("owner of the charlie-gh"), "{first}");
+
+    for browser in [ours, None] {
+        let state = connect_state(&w.test, &w.other).await;
+        fake.user_code("handed", "carol");
+        let handed = github
+            .installed(&state, 70, "handed", browser)
+            .await
+            .unwrap_err();
+        assert_eq!(handed.code, ErrorCode::Forbidden, "{handed}");
+        assert!(
+            handed.message.contains("browser you started it from"),
+            "{handed}"
+        );
+    }
+
+    let state = connect_state(&w.test, &w.other).await;
+    fake.user_code("not-dana", "octo");
+    let user_account = github
+        .installed(&state, 71, "not-dana", theirs)
+        .await
+        .unwrap_err();
+    assert_eq!(user_account.code, ErrorCode::Forbidden, "{user_account}");
+    assert_eq!(accounts(&w.test, &w.other).await, ["bravo-gh"]);
+
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("owner", "carol");
+    github
+        .installed(&state, 70, "owner", ours)
+        .await
+        .expect("the account's owner connects it from the browser that started the flow");
+    let state = connect_state(&w.test, &w.other).await;
+    fake.user_code("dana", "dana");
+    github
+        .installed(&state, 71, "dana", theirs)
+        .await
+        .expect("a person's own account is theirs to connect, whatever the case of its login");
+    let mut acme = accounts(&w.test, &w.org).await;
+    acme.sort();
+    assert_eq!(acme, ["acme", "charlie-gh"]);
+    let mut bravo = accounts(&w.test, &w.other).await;
+    bravo.sort();
+    assert_eq!(bravo, ["Dana", "bravo-gh"]);
+    w.test.drop().await;
+}
+
+/// When GitHub refuses to say who owns an organization, the installation is not connected.
+/// Only a refusal for the App's missing members permission names that permission; a rate limit
+/// does not. An installation on an account that is neither a person nor an organization, such as
+/// an enterprise or one GitHub names no type for, is refused even to an account of the same name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_membership_check_names_the_permission_only_when_it_is_missing() {
+    use gremlet_core::ErrorCode;
+
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    let github = w.test.platform.github().unwrap();
+    w.test
+        .unclaimed_installation(72, "golf-gh", "Organization", &["carol"], "carol");
+    w.test
+        .unclaimed_installation(73, "hotel-ent", "Enterprise", &["hotel-ent"], "hotel-ent");
+    w.test
+        .unclaimed_installation(74, "india", "", &["india"], "india");
+    let ours = Some(user_of(&w.org));
+
+    fake.refuse_memberships(Some("Resource not accessible by integration"));
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("missing", "carol");
+    let missing = github
+        .installed(&state, 72, "missing", ours)
+        .await
+        .unwrap_err();
+    assert_eq!(missing.code, ErrorCode::Forbidden, "{missing}");
+    assert!(
+        missing
+            .message
+            .contains("Organization permissions → Members to Read-only"),
+        "{missing}"
+    );
+
+    fake.refuse_memberships(Some("API rate limit exceeded for user ID 1."));
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("limited", "carol");
+    let limited = github
+        .installed(&state, 72, "limited", ours)
+        .await
+        .unwrap_err();
+    assert!(limited.message.contains("rate limit"), "{limited}");
+    assert!(!limited.message.contains("Members"), "{limited}");
+
+    fake.refuse_memberships(None);
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("enterprise", "hotel-ent");
+    let enterprise = github
+        .installed(&state, 73, "enterprise", ours)
+        .await
+        .unwrap_err();
+    assert_eq!(enterprise.code, ErrorCode::Forbidden, "{enterprise}");
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("untyped", "india");
+    let untyped = github
+        .installed(&state, 74, "untyped", ours)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        untyped.code,
+        ErrorCode::Forbidden,
+        "an account GitHub names no type for is not taken for a person's: {untyped}"
+    );
+    assert_eq!(accounts(&w.test, &w.org).await, ["acme"]);
+
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("answered", "carol");
+    github
+        .installed(&state, 72, "answered", ours)
+        .await
+        .expect("once GitHub answers, the owner connects it");
     w.test.drop().await;
 }

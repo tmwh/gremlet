@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE pull_request\n            SET title = $2, head_ref = $3, head_sha = $4, base_ref = $5, state = $6, draft = $7,\n                mergeable_state = $8, merged_at = $9,\n                next_poll_at = CASE WHEN $6 = 'open' THEN next_poll_at END, updated_at = now()\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5cde2822950638dfd949b1fc8fe046e8f28dd054705fd431d4c0c7d6276e9dd1"
+}

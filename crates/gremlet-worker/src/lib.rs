@@ -42,6 +42,9 @@ pub use pairing::{PairError, PairingCode, pair};
 pub use run::checkpoint::{self, Checkpointer};
 pub use run::sync;
 pub use run::sync::{ApiRemote, CHUNK_BYTES, SessionRemote, SyncError};
+pub use run::web_fetch::{
+    Lookup, PrivateAllowance, SystemLookup, WebFetch, WebFetchLimits, WebFetchSettings,
+};
 pub use run::{
     ADAPTER_CONTRACT, PlainWorktrees, PrepareError, ReaderWorkspace, RegisteredCheckout,
     Supervisor, SupervisorConfig, SupervisorError, WorkspacePreparer, WorkspaceReport,

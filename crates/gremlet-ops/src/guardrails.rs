@@ -16,6 +16,8 @@ use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::isolation::Step;
+use crate::notifications;
 use crate::operation::{Change, ChangeKind, Cx, OperationDef};
 use crate::ops::{Approval, ApprovalRequired, approval_change};
 use crate::orchestration::{WaitSpec, insert_wait, resolve_waits_on};
@@ -40,6 +42,7 @@ const BATCH: i64 = 100;
 pub(crate) fn gate_of(operation: &str, input: &Value) -> Option<Gate> {
     match operation {
         "team.create" => Some(Gate::Hire),
+        "pull_request.merge" => Some(Gate::Merge),
         "rule.upsert" | "rule.archive" | "rule.rollback" => Some(Gate::ContextChange),
         "team.update" if changes_permissions(input) => Some(Gate::PermissionChange),
         "team.archive" | "project.archive" | "agent.archive" | "project_repository.remove" => {
@@ -62,6 +65,51 @@ const OWN_FIELDS: &[&str] = &[
     "target_worker_id",
     "target_pool",
 ];
+
+/// Fields of another team that a team changes only through a request a person approves
+/// (US-18.5): what bounds the team's permissions, its harness, and where its runs go.
+const OTHER_TEAM_FIELDS: &[&str] = &[
+    "grants",
+    "repo_access",
+    "responsible_member_id",
+    "harness",
+    "harness_version_pin",
+    "target_worker_id",
+    "target_pool",
+];
+
+/// Why a team's own call is refused when only a person makes the change, or None (US-18.5):
+/// another team's grants, harness, or worker target, and any team's reporting line, its own
+/// included, since a team that leaves its managing team leaves that team's pause, reassignment
+/// and dismissal. The team asks for approval instead, and the change runs once a person
+/// approves it.
+pub(crate) fn change_only_a_person_makes(
+    caller: &TeamCaller,
+    operation: &str,
+    input: &Value,
+) -> Option<String> {
+    let target = input
+        .get("team_id")
+        .and_then(Value::as_str)?
+        .parse::<TeamId>()
+        .ok()?;
+    let refused = match operation {
+        "team.update" => {
+            target != caller.team_id
+                && OTHER_TEAM_FIELDS
+                    .iter()
+                    .any(|field| input.get(field).is_some())
+        }
+        "team.move" => true,
+        _ => false,
+    };
+    refused.then(|| {
+        "a team cannot change another team's grants, repository access, member, harness, or \
+         worker target, or move a team, by its own call: ask for approval, and the change runs \
+         once a person approves it"
+            .to_owned()
+    })
+}
 
 fn changes_permissions(input: &Value) -> bool {
     PERMISSION_FIELDS
@@ -184,7 +232,14 @@ pub(crate) async fn escalation(
                 .to_owned(),
         ));
     }
+    let own_access = tenant
+        .get_team(own, true)
+        .await
+        .map_err(internal)?
+        .map(|team| team.repo_access)
+        .unwrap_or_default();
     let held = team_groups(
+        &own_access,
         tenant
             .team_grants(&[own])
             .await
@@ -231,6 +286,8 @@ pub(crate) struct CallRequest {
     pub definition_hash: String,
     /// What the call changes as it stands now, for the person's diff.
     pub base: Option<Value>,
+    /// Who decides it, when not the issue's responsible member: a hiring policy's approver.
+    pub approver: Option<MemberId>,
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -275,6 +332,7 @@ pub(crate) async fn request_approval(
             summary: &summary,
             expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
             base: request.base.as_ref(),
+            approver_member_id: request.approver.map(MemberId::uuid),
         })
         .await
         .map_err(internal)?;
@@ -290,8 +348,12 @@ pub(crate) async fn request_approval(
             ChangeKind::Updated
         },
     )?);
+    let approver = row.approver_member_id;
     let approval = Approval::from_row(row, None)?;
-    let next = if created {
+    let next = if created && approver.is_some() {
+        "Stored for the hiring policy's approver to approve. End your turn now: the issue wakes \
+         with the decision, and an approved call runs once, exactly as stored, as this team."
+    } else if created {
         "Stored for the issue's responsible member to approve. End your turn now: the issue \
          wakes with the decision, and an approved call runs once, exactly as stored, as this \
          team."
@@ -308,7 +370,8 @@ pub(crate) async fn request_approval(
     .map_err(internal)
 }
 
-/// The wait a new approval holds on its issue, so the run ends needing a person.
+/// The wait a new approval holds on its issue, so the run ends needing a person, and the card
+/// for the person who decides.
 async fn hold_wait(
     tenant: &mut Tenant,
     row: &ApprovalRow,
@@ -342,7 +405,7 @@ async fn hold_wait(
         "approval wait",
         &wait,
     )?);
-    Ok(())
+    notifications::approval_raised(tenant, changes, row).await
 }
 
 /// Wakes an approval's issue with how it ended.
@@ -415,124 +478,154 @@ impl Platform {
     }
 
     async fn decide_prompt(&self, prompt: &PermissionPrompt) -> Result<PermissionAnswer> {
-        let mut work = self.work(prompt.org_id.uuid()).await?;
-        let run = work
-            .tenant
-            .get_run(prompt.run_id.uuid())
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| Error::not_found("the run of this prompt is gone"))?;
-        if !gate_on(&mut work.tenant, run.team_id, Gate::HarnessPermission).await? {
-            self.commit(work).await?;
-            return Ok(PermissionAnswer {
-                allow: true,
-                message: "Allowed: harness prompts are not gated for this team.".to_owned(),
-                decided_by: "rule".to_owned(),
-                rule: Some("harness_permission_gate_off".to_owned()),
-                approval_id: None,
-            });
-        }
-        let arguments_hash = digest(&canonical(&prompt.input));
-        let issue = prompt.issue_id.uuid();
-        if let Some(used) = work
-            .tenant
-            .use_approved_prompt(issue, &prompt.tool, &arguments_hash)
-            .await
-            .map_err(internal)?
-        {
-            let decider = used
-                .decided_by_member_id
-                .map(|member| MemberId::from_uuid(member).to_string())
-                .unwrap_or_default();
-            let id = ApprovalId::from_uuid(used.id);
-            work.changes
-                .push(approval_change(used, ChangeKind::Updated)?);
-            self.commit(work).await?;
-            return Ok(PermissionAnswer {
-                allow: true,
-                message: format!(
-                    "Allowed once: a person approved this exact call (approval {id})."
-                ),
-                decided_by: decider,
+        self.in_work(prompt.org_id, async |work| {
+            let run = work
+                .tenant
+                .get_run(prompt.run_id.uuid())
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| Error::not_found("the run of this prompt is gone"))?;
+            if !gate_on(&mut work.tenant, run.team_id, Gate::HarnessPermission).await? {
+                return Ok(PermissionAnswer {
+                    allow: true,
+                    message: "Allowed: harness prompts are not gated for this team.".to_owned(),
+                    decided_by: "rule".to_owned(),
+                    rule: Some("harness_permission_gate_off".to_owned()),
+                    approval_id: None,
+                });
+            }
+            let arguments_hash = digest(&canonical(&prompt.input));
+            let issue = prompt.issue_id.uuid();
+            if let Some(used) = work
+                .tenant
+                .use_approved_prompt(issue, &prompt.tool, &arguments_hash)
+                .await
+                .map_err(internal)?
+            {
+                let decider = used
+                    .decided_by_member_id
+                    .map(|member| MemberId::from_uuid(member).to_string())
+                    .unwrap_or_default();
+                let id = ApprovalId::from_uuid(used.id);
+                work.changes
+                    .push(approval_change(used, ChangeKind::Updated)?);
+                return Ok(PermissionAnswer {
+                    allow: true,
+                    message: format!(
+                        "Allowed once: a person approved this exact call (approval {id})."
+                    ),
+                    decided_by: decider,
+                    rule: None,
+                    approval_id: Some(id.to_string()),
+                });
+            }
+            let team = work
+                .tenant
+                .get_team(run.team_id, true)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| internal("a run's team is gone"))?;
+            let summary = truncate(
+                &format!("{} {}", prompt.tool, canonical(&prompt.input)),
+                SUMMARY_MAX_CHARS,
+            );
+            let agent = if prompt.agent.is_empty() {
+                "lead"
+            } else {
+                prompt.agent.as_str()
+            };
+            let (row, created) = work
+                .tenant
+                .insert_approval(&NewApproval {
+                    id: ApprovalId::new().uuid(),
+                    issue_id: issue,
+                    run_id: Some(run.id),
+                    requested_by_team_id: run.team_id,
+                    requested_by_agent_id: None,
+                    requested_by_agent: agent,
+                    gate: Some(Gate::HarnessPermission.as_str()),
+                    operation: &prompt.tool,
+                    arguments: &prompt.input,
+                    arguments_hash: &arguments_hash,
+                    definition_hash: &digest(&format!("{}:{}", team.harness, prompt.tool)),
+                    summary: &summary,
+                    expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
+                    base: None,
+                    approver_member_id: None,
+                })
+                .await
+                .map_err(internal)?;
+            let id = ApprovalId::from_uuid(row.id);
+            if created {
+                hold_wait(&mut work.tenant, &row, &mut work.changes).await?;
+                work.changes
+                    .push(approval_change(row.clone(), ChangeKind::Created)?);
+            }
+            Ok(PermissionAnswer {
+                allow: false,
+                message: denied_prompt(&row.summary, id),
+                decided_by: "gate".to_owned(),
                 rule: None,
                 approval_id: Some(id.to_string()),
-            });
-        }
-        let team = work
-            .tenant
-            .get_team(run.team_id, true)
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| internal("a run's team is gone"))?;
-        let summary = truncate(
-            &format!("{} {}", prompt.tool, canonical(&prompt.input)),
-            SUMMARY_MAX_CHARS,
-        );
-        let agent = if prompt.agent.is_empty() {
-            "lead"
-        } else {
-            prompt.agent.as_str()
-        };
-        let (row, created) = work
-            .tenant
-            .insert_approval(&NewApproval {
-                id: ApprovalId::new().uuid(),
-                issue_id: issue,
-                run_id: Some(run.id),
-                requested_by_team_id: run.team_id,
-                requested_by_agent_id: None,
-                requested_by_agent: agent,
-                gate: Some(Gate::HarnessPermission.as_str()),
-                operation: &prompt.tool,
-                arguments: &prompt.input,
-                arguments_hash: &arguments_hash,
-                definition_hash: &digest(&format!("{}:{}", team.harness, prompt.tool)),
-                summary: &summary,
-                expires_at: OffsetDateTime::now_utc() + APPROVAL_LIFETIME,
-                base: None,
             })
-            .await
-            .map_err(internal)?;
-        let id = ApprovalId::from_uuid(row.id);
-        if created {
-            hold_wait(&mut work.tenant, &row, &mut work.changes).await?;
-            work.changes
-                .push(approval_change(row.clone(), ChangeKind::Created)?);
-        }
-        self.commit(work).await?;
-        Ok(PermissionAnswer {
-            allow: false,
-            message: denied_prompt(&row.summary, id),
-            decided_by: "gate".to_owned(),
-            rule: None,
-            approval_id: Some(id.to_string()),
         })
+        .await
     }
 
     /// Expires the pending approvals whose time is up, waking their issues, and runs approved
     /// calls a restart interrupted.
     pub async fn sweep_approvals(&self, org: OrganizationId) -> Result<usize> {
-        let mut work = self.work(org.uuid()).await?;
-        let expired = work
-            .tenant
-            .expire_approvals(BATCH)
-            .await
-            .map_err(internal)?;
-        for row in &expired {
-            settle(&mut work.tenant, row, json!({})).await?;
-            work.changes
-                .push(approval_change(row.clone(), ChangeKind::Updated)?);
-        }
-        let stranded = work
-            .tenant
-            .approved_calls(OffsetDateTime::now_utc() - APPROVED_GRACE, BATCH)
-            .await
-            .map_err(internal)?;
-        self.commit(work).await?;
+        let (expired, stranded) = self
+            .in_work(org, async |work| {
+                let due = work
+                    .tenant
+                    .lock_expired_approvals(&self.backing_off(org, Step::Approvals), BATCH)
+                    .await
+                    .map_err(internal)?;
+                let mut expired = 0;
+                for id in due {
+                    let done = self
+                        .item(org, work, Step::Approvals, id, async |work| {
+                            let Some(row) =
+                                work.tenant.expire_approval(id).await.map_err(internal)?
+                            else {
+                                return Ok(false);
+                            };
+                            settle(&mut work.tenant, &row, json!({})).await?;
+                            notifications::resolve(
+                                &mut work.tenant,
+                                &mut work.changes,
+                                &notifications::approval_reference(row.id),
+                                None,
+                                None,
+                            )
+                            .await?;
+                            work.changes
+                                .push(approval_change(row, ChangeKind::Updated)?);
+                            Ok(true)
+                        })
+                        .await?;
+                    expired += usize::from(done == Some(true));
+                }
+                let stranded = work
+                    .tenant
+                    .approved_calls(
+                        OffsetDateTime::now_utc() - APPROVED_GRACE,
+                        &self.backing_off(org, Step::Approvals),
+                        BATCH,
+                    )
+                    .await
+                    .map_err(internal)?;
+                Ok((expired, stranded))
+            })
+            .await?;
         for id in stranded {
-            self.run_approved(org, ApprovalId::from_uuid(id)).await?;
+            self.own_item(org, Step::Approvals, id, async || {
+                self.run_approved(org, ApprovalId::from_uuid(id)).await
+            })
+            .await;
         }
-        Ok(expired.len())
+        Ok(expired)
     }
 }
 

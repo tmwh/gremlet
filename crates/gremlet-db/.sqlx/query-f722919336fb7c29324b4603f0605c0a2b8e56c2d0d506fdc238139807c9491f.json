@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hire_request SET dedupe_key = dedupe_key || '|' || id::text\n            WHERE dedupe_key = $1 AND state NOT IN ('draft', 'pending')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f722919336fb7c29324b4603f0605c0a2b8e56c2d0d506fdc238139807c9491f"
+}

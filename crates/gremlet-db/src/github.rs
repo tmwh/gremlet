@@ -159,6 +159,7 @@ impl System<'_> {
         .await?
         .rows_affected();
         if created == 0 {
+            let _ = tx.rollback().await;
             return Ok(false);
         }
         for (name, sealed) in &app.secrets {

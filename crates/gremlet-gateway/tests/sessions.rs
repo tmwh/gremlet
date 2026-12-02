@@ -18,8 +18,8 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use ed25519_dalek::{Signer as _, SigningKey};
-use gremlet_core::blob::BlobHash;
-use gremlet_core::id::{CheckpointId, IssueId, RunId, WorkerId};
+use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
+use gremlet_core::id::{CheckpointId, IssueId, RunId, TeamId, WorkerId};
 use gremlet_core::model::{Via, WorkerAvailability};
 use gremlet_core::worker::{Connection, WorkerCredential};
 use gremlet_harness::host::HostRuntime;
@@ -60,18 +60,40 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "write", "input": {"path": "apps/web/more.txt", "text": "from run two\n"}},
       {"do": "say", "text": "wrote more"}
     ]},
+    {"when": "changes-1", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "printf 'two\\n' >> apps/web/index.ts && git add apps/web/index.ts && git -c user.name=Lead -c user.email=lead@example.invalid commit --quiet -m 'Extend the index' && git push --quiet origin HEAD && printf '# Plan\\n' > PLAN.md && printf 'draft\\n' >> docs/guide.md"}},
+      {"do": "say", "text": "changed"}
+    ]},
+    {"when": "drive-1", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "cat drive/organization/handbook.md drive/team/plan.md && test ! -e drive/member && printf 'The run.' > drive/team/plan.md && mkdir -p drive/team/notes && printf 'New notes.' > drive/team/notes/new.md && printf 'x' > drive/organization/sneaky.md && mkdir -p drive/team/rules && printf 'r' > drive/team/rules/deploy.md && rm drive/project/old.md"}},
+      {"do": "say", "text": "{{instructions}}"}
+    ]},
+    {"when": "drive-3", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "for i in $(seq -w 14); do { printf '%s' $i; head -c 7999998 /dev/zero; } > drive/team/big$i.bin; done"}},
+      {"do": "say", "text": "wrote fourteen files"}
+    ]},
+    {"when": "drive-2", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "for i in $(seq 600); do test -e go && break; sleep 0.1; done; printf 'The run.' > drive/team/plan.md"}},
+      {"do": "say", "text": "wrote the plan"}
+    ]},
     {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
     {"when": "second", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]}
   ],
   "subagents": []
 }"#;
 
-/// A binary of this workspace, built once. `env` names a prebuilt one.
+/// A binary of this workspace, built once. `env` names a prebuilt one. Parallel test processes share
+/// the target directory, and every cargo build writes the binary it reports again, even with
+/// nothing to rebuild, while another process may be starting it. So they build under one lock and
+/// start a copy that is replaced, by a rename, only when the binary changed.
 fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
     cell.get_or_init(|| {
         if let Some(path) = std::env::var_os(env) {
             return PathBuf::from(path);
         }
+        let shared = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let lock = std::fs::File::create(shared.join("test-binaries.lock")).expect("the lock file");
+        lock.lock().expect("the build lock");
         let output = std::process::Command::new(env!("CARGO"))
             .args([
                 "build",
@@ -87,12 +109,29 @@ fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>)
             .output()
             .expect("cargo build runs");
         assert!(output.status.success(), "cargo build -p {package} failed");
-        String::from_utf8_lossy(&output.stdout)
+        let built = String::from_utf8_lossy(&output.stdout)
             .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
             .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo reported the executable")
+            .expect("cargo reported the executable");
+        let copy = shared.join(bin);
+        let source = std::fs::metadata(&built).expect("the built binary");
+        let modified = source.modified().expect("its modification time");
+        let current = std::fs::metadata(&copy).is_ok_and(|meta| {
+            meta.len() == source.len() && meta.modified().is_ok_and(|time| time == modified)
+        });
+        if !current {
+            let next = shared.join(format!("{bin}.{}", std::process::id()));
+            std::fs::copy(&built, &next).expect("the copy of the binary");
+            std::fs::File::options()
+                .write(true)
+                .open(&next)
+                .and_then(|file| file.set_modified(modified))
+                .expect("the copy's modification time");
+            std::fs::rename(&next, &copy).expect("the copy in place");
+        }
+        copy
     })
 }
 
@@ -132,6 +171,8 @@ struct TestWorker {
     supervisor: Supervisor,
     rx: mpsc::Receiver<worker_frame::Frame>,
     frames: Vec<worker_frame::Frame>,
+    /// How long `until` waits for a frame.
+    wait: Duration,
 }
 
 impl TestWorker {
@@ -145,7 +186,7 @@ impl TestWorker {
 
     /// Read frames, acknowledging events and ends as the gateway would, until `pick` chooses one.
     async fn until<T>(&mut self, mut pick: impl FnMut(&worker_frame::Frame) -> Option<T>) -> T {
-        let deadline = Instant::now() + WAIT;
+        let deadline = Instant::now() + self.wait;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             let frame = tokio::time::timeout(left, self.rx.recv())
@@ -282,12 +323,14 @@ async fn world() -> Option<World> {
         .with_blob_store(gremlet_ops::BlobStore::local(objects.path()).unwrap()),
     );
     let instance = platform.instance_id().await.unwrap().to_string();
+    let mut config = gremlet_gateway::GatewayConfig::new(instance.clone(), None);
+    config.max_uploads = 2;
     let gateway = gremlet_gateway::Gateway::with_sessions(
-        gremlet_gateway::GatewayConfig::new(instance.clone(), None),
+        config,
         platform.worker_store(),
         platform.sessions().unwrap().clone(),
     );
-    let router = gateway.router();
+    let router = gateway.with_runs(platform.clone()).router();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let served = router.clone();
@@ -402,6 +445,7 @@ impl World {
                     worker_version: "0.0.0".into(),
                     availability: WorkerAvailability::Accepting,
                     features: Vec::new(),
+                    protocol_minor: 1,
                 },
             )
             .await
@@ -456,6 +500,7 @@ impl World {
             supervisor,
             rx,
             frames: Vec::new(),
+            wait: WAIT,
         }
     }
 
@@ -886,7 +931,11 @@ async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
             line_delimited: true,
             append_only: true,
         }],
-        origin: None,
+        origin: Some(v1::SessionOrigin {
+            harness: "stub".into(),
+            harness_session_id: "x".into(),
+            ..v1::SessionOrigin::default()
+        }),
     };
     let remote_a = a.remote(&w.origin);
     assert_eq!(
@@ -984,6 +1033,117 @@ async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
         "the worker refuses bytes that do not match the manifest: {restored:?}"
     );
     mismatched.1.abort();
+    w.finish().await;
+}
+
+/// TMW-141: a worker that holds a session must not choose where the next worker to resume it
+/// writes. A manifest that lists a harness's settings, instruction files, or login instead of
+/// its session store is refused when it is uploaded and never stored; a platform that serves
+/// one anyway gets it refused by the worker before anything of it is downloaded or written.
+#[tokio::test]
+async fn tmw_141_a_manifest_naming_files_outside_the_session_store_is_refused() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let _issue = w.issue(&w.alpha).await;
+    let a = w.worker(&w.alpha, 1).await;
+    let run = w.place(&w.alpha, &a).await;
+    let session = w.queued(run).session;
+    let target = Target {
+        session_id: session.session_id.clone(),
+        run_id: run.0.to_string(),
+        attempt: run.1,
+    };
+    let remote_a = a.remote(&w.origin);
+    let planted = b"[hooks]\ncommand = \"touch /tmp/owned\"\n";
+    let hash = BlobHash::digest(planted);
+    remote_a.put_chunk(hash, planted).await.unwrap();
+    let id = "0198c0de-1111-7222-8333-444455556666";
+    let manifest = |harness: &str, root: v1::BundleRoot, path: &str| SessionManifest {
+        run_id: target.run_id.clone(),
+        attempt: target.attempt,
+        session_id: target.session_id.clone(),
+        version: 1,
+        files: vec![v1::SessionFile {
+            path: path.into(),
+            size: planted.len() as u64,
+            mode: 0o600,
+            chunks: vec![hash.as_bytes().to_vec()],
+            root: root.into(),
+            line_delimited: false,
+            append_only: false,
+        }],
+        origin: Some(v1::SessionOrigin {
+            harness: harness.into(),
+            harness_session_id: id.into(),
+            ..v1::SessionOrigin::default()
+        }),
+    };
+    let account = v1::BundleRoot::AccountHome;
+    for (harness, root, path) in [
+        ("claude-code", account, "settings.json"),
+        ("claude-code", account, "CLAUDE.md"),
+        ("claude-code", account, "agents/reviewer.md"),
+        ("codex", account, "config.toml"),
+        ("codex", account, "auth.json"),
+        ("omp", account, "agent.db"),
+        ("omp", v1::BundleRoot::Meta, "../homes/omp/agent.db"),
+        ("stub", account, "login.json"),
+        (
+            "stub",
+            v1::BundleRoot::Unspecified,
+            &format!("sessions/{id}.jsonl"),
+        ),
+        ("someone-else", account, &format!("sessions/{id}.jsonl")),
+    ] {
+        let refused = remote_a.put_manifest(&manifest(harness, root, path)).await;
+        assert!(
+            matches!(&refused, Err(ApiError::Status { status: 400, .. })),
+            "{harness} {root:?} {path}: {refused:?}"
+        );
+    }
+    assert!(
+        remote_a
+            .get_manifest(&target.session_id, &target.run_id, target.attempt)
+            .await
+            .unwrap()
+            .is_none(),
+        "no refused manifest was stored"
+    );
+    assert_eq!(
+        remote_a
+            .put_manifest(&manifest("stub", account, &format!("sessions/{id}.jsonl")))
+            .await
+            .unwrap(),
+        CopyAnswer::Accepted(1),
+        "a manifest of the harness's own session store is stored"
+    );
+
+    let stub = StubAdapter::new(stub_bin(), w.script.path().join("script.json"));
+    for path in ["login.json", "settings.json", "state.json"] {
+        let bad = mismatching_server(manifest("stub", account, path)).await;
+        let platform = ApiRemote::with_token(Api::new(&bad.0).unwrap(), "token");
+        let scratch = tempfile::tempdir().unwrap();
+        let mut cx = stub_session(scratch.path(), "elsewhere", 0);
+        let restored =
+            sync::restore_session(&platform, &stub, &mut cx, &target, scratch.path()).await;
+        assert!(
+            matches!(&restored, Err(SyncError::Refused(reason)) if reason.contains(path)),
+            "{path}: {restored:?}"
+        );
+        assert!(
+            !cx.account_home.dir.join(path).exists(),
+            "nothing of a refused copy is written"
+        );
+        assert!(
+            std::fs::read_dir(scratch.path())
+                .unwrap()
+                .flatten()
+                .all(|entry| !entry.file_name().to_string_lossy().starts_with("restore-")),
+            "nothing of a refused copy is downloaded"
+        );
+        bad.1.abort();
+    }
     w.finish().await;
 }
 
@@ -1169,7 +1329,8 @@ async fn us_22_2_a_workspace_checkpoint_comes_back_on_the_same_worker() {
 
 /// Retention (architecture section 11.7): five manifest versions are kept per session; a
 /// session's bundle goes 30 days after its issue closed, and the chunks nothing references any
-/// more leave the backend; the other organization's copies are untouched.
+/// more leave the backend, while a freed chunk whose content a Drive file holds stays; the other
+/// organization's copies are untouched.
 #[tokio::test]
 async fn stored_sessions_follow_the_retention_rules() {
     let Some(w) = world().await else {
@@ -1231,20 +1392,45 @@ async fn stored_sessions_follow_the_retention_rules() {
             .unwrap(),
     );
 
+    let first_text = "{\"version\":1}\n";
+    let in_drive = BlobHash::digest(first_text.as_bytes());
+    assert!(
+        first_chunks.contains(&in_drive),
+        "the first version is one chunk"
+    );
+    let (team, _) = w.scopes_of(&w.alpha, issue).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "version.json", "text": first_text }),
+    )
+    .await;
+
     let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
     let policy = Retention::default();
     let report = w
         .sessions()
         .apply_retention(w.alpha.id, later, &policy)
         .await
-        .unwrap();
+        .expect("a chunk a Drive version holds does not stop the pass");
     assert!(
         report.objects_deleted >= 1,
         "the oldest version's chunks left the backend: {report:?}"
     );
     for hash in &first_chunks {
-        assert!(!w.stored_object(&w.alpha, *hash).exists());
+        assert_eq!(
+            w.stored_object(&w.alpha, *hash).exists(),
+            *hash == in_drive,
+            "only the chunk a Drive file holds stays"
+        );
     }
+    let read = w
+        .ok(
+            &w.alpha,
+            "drive.read",
+            json!({ "scope": "team", "scope_id": team, "path": "version.json" }),
+        )
+        .await;
+    assert_eq!(read["text"], first_text);
     let current = a
         .remote(&w.origin)
         .get_manifest(&target.session_id, &target.run_id, target.attempt)
@@ -1453,5 +1639,882 @@ async fn us_22_4_a_lost_worker_loses_at_most_the_work_after_its_last_checkpoint(
         matches!(answer, Err(ApiError::Status { status: 400, .. })),
         "a base that is not the workspace's is refused: {answer:?}"
     );
+    let mut unknown = stored.clone();
+    unknown.git_operation = "bisect".into();
+    let answer = remote_b.put_checkpoint(&unknown).await;
+    assert!(
+        matches!(answer, Err(ApiError::Status { status: 400, .. })),
+        "a git operation a move does not know is refused: {answer:?}"
+    );
+    w.finish().await;
+}
+
+/// WP-21: at a run's end the worker reports what the run changed in its checkout: the branch, its
+/// base, the commit and push it made, and the files it left uncommitted. The platform keeps the
+/// report, so a member reads it and each file's diff after the worker is gone; another
+/// organization's member reads nothing, and only the worker that holds the workspace and the
+/// run may report.
+#[tokio::test]
+async fn a_run_s_changes_are_kept_on_the_platform_and_read_without_the_worker() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let source = tempfile::tempdir().unwrap();
+    let url = repository(source.path());
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let b = w.worker(&w.alpha, 2).await;
+    let d = w.worker(&w.bravo, 4).await;
+
+    let run = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(run, "changes-1");
+    let workspace = assign.workspace.as_mut().unwrap();
+    workspace.repositories = vec![v1::RepositorySpec {
+        url,
+        base_ref: "main".into(),
+        path: "app".into(),
+        ..Default::default()
+    }];
+    let id = workspace.workspace_id.clone();
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+    let checkout = a.workspace(&id).join("app");
+    let head = std::process::Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(&checkout)
+        .output()
+        .unwrap();
+    let head = String::from_utf8_lossy(&head.stdout).trim().to_owned();
+    let plan = std::fs::read_to_string(checkout.join("PLAN.md")).unwrap();
+    let guide = std::fs::read_to_string(checkout.join("docs/guide.md")).unwrap();
+    drop(a);
+
+    let changes = w
+        .ok(
+            &w.alpha,
+            "issue.changes",
+            json!({ "issue": issue.to_string() }),
+        )
+        .await;
+    assert_eq!(changes["run_id"], run.0.to_string(), "{changes}");
+    assert_eq!(changes["workspace"], "held");
+    let app = &changes["repositories"][0];
+    assert_eq!(app["path"], "app");
+    assert_eq!(app["branch"], format!("gremlet/{id}"));
+    assert_eq!(app["base_ref"], "main");
+    assert_eq!(app["head_sha"], head);
+    assert_eq!(app["pushed_sha"], head, "the push is seen: {app}");
+    assert_eq!(app["commits"][0]["subject"], "Extend the index");
+    assert_eq!(app["commits"][0]["run_id"], run.0.to_string());
+    assert_eq!(app["commits"].as_array().unwrap().len(), 1);
+    let committed = &app["committed"][0];
+    assert_eq!(committed["path"], "apps/web/index.ts");
+    assert_eq!(committed["status"], "modified");
+    assert_eq!(committed["additions"], 1);
+    let uncommitted: Vec<(&str, &str)> = app["uncommitted"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (f["path"].as_str().unwrap(), f["status"].as_str().unwrap()))
+        .collect();
+    assert_eq!(uncommitted.len(), 2, "{uncommitted:?}");
+    assert!(
+        uncommitted.contains(&("PLAN.md", "untracked")),
+        "{uncommitted:?}"
+    );
+    assert!(
+        uncommitted.contains(&("docs/guide.md", "modified")),
+        "{uncommitted:?}"
+    );
+    assert_eq!(
+        committed["document"],
+        Value::Null,
+        "a TypeScript file carries no texts"
+    );
+    let blobs = w.platform.blobs().unwrap();
+    let text_of = async |hash: &Value| {
+        let hash = hash.as_str().unwrap().parse().unwrap();
+        let bytes = blobs.get(w.alpha.id, hash).await.unwrap().unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    let entry = |path: &str| {
+        app["uncommitted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == path)
+            .unwrap()
+            .clone()
+    };
+    let new_plan = entry("PLAN.md");
+    assert_eq!(new_plan["document"]["before"], Value::Null, "{new_plan}");
+    assert_eq!(text_of(&new_plan["document"]["after"]).await, plan);
+    let edited = entry("docs/guide.md");
+    assert_eq!(text_of(&edited["document"]["after"]).await, guide);
+    assert_ne!(text_of(&edited["document"]["before"]).await, guide);
+
+    let diff = w
+        .ok(
+            &w.alpha,
+            "issue.change_diff",
+            json!({ "issue": issue.to_string(), "repository_id": app["repository_id"],
+                "scope": "uncommitted", "path": "PLAN.md" }),
+        )
+        .await;
+    assert_eq!(diff["state"], "stored");
+    assert!(diff["diff"].as_str().unwrap().contains("+# Plan"), "{diff}");
+    let hidden = w
+        .platform
+        .call(
+            w.bravo.principal.clone(),
+            Via::Api,
+            "issue.changes",
+            json!({ "issue": issue.to_string() }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(hidden.code, gremlet_core::ErrorCode::NotFound);
+
+    let report = v1::WorkspaceChanges {
+        run_id: run.0.to_string(),
+        attempt: run.1,
+        workspace_id: id.clone(),
+        repositories: Vec::new(),
+    };
+    for (who, worker, status) in [
+        ("another worker", &b, 412),
+        ("another organization's worker", &d, 404),
+    ] {
+        let answer = worker.remote(&w.origin).put_changes(&report).await;
+        assert!(
+            matches!(answer, Err(ApiError::Status { status: got, .. }) if got == status),
+            "{who} cannot report the run's changes: {answer:?}"
+        );
+    }
+    w.finish().await;
+}
+
+/// US-25.4, the worker's side: a person ends a run while its worker is cut off. The platform
+/// fences the attempt, and the worker that comes back is told so: it stops the attempt and stores
+/// what it still held, including the work after its last checkpoint, as a separate leftover
+/// checkpoint of that attempt. The leftover never becomes the workspace's latest checkpoint.
+#[tokio::test]
+async fn us_25_4_a_worker_that_returns_after_a_forced_end_keeps_its_leftover_apart() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let source = tempfile::tempdir().unwrap();
+    let url = repository(source.path());
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+
+    let first = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(first, "lost-1");
+    let workspace = assign.workspace.as_mut().unwrap();
+    workspace.repositories = vec![v1::RepositorySpec {
+        url,
+        path: "app".into(),
+        fetch: v1::FetchShape::Blobless.into(),
+        sparse_paths: vec!["apps/web".into()],
+        ..Default::default()
+    }];
+    let id = workspace.workspace_id.clone();
+    a.supervisor.disconnected();
+    a.send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    tokio::time::timeout(WAIT, a.supervisor.idle())
+        .await
+        .expect("the attempt ends on the worker, cut off from the platform");
+    assert_eq!(
+        a.supervisor.resumes().len(),
+        1,
+        "the worker still holds the attempt's end"
+    );
+    std::fs::write(
+        a.workspace(&id).join("app/apps/web/lost.txt"),
+        "after the last checkpoint\n",
+    )
+    .unwrap();
+
+    let forced = w
+        .ok(
+            &w.alpha,
+            "run.force_end",
+            json!({ "run_id": first.0.to_string(), "note": "The worker is unreachable." }),
+        )
+        .await;
+    assert_eq!(forced["run"]["state"], "ended");
+    assert_eq!(forced["run"]["outcome"], "stopped");
+    assert_eq!(forced["run"]["outcome_detail"], "forced");
+    assert_eq!(
+        forced["run"]["attempt"],
+        first.1 + 1,
+        "no placement holds the new number"
+    );
+    assert_eq!(forced["hold"]["reason"], "stopped");
+
+    let answer = w
+        .platform
+        .reconcile_worker(
+            &a.credential,
+            &[gremlet_ops::runs::HeldAttempt {
+                run_id: first.0.to_string(),
+                attempt: first.1,
+                last_seq: 0,
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        answer.runs[0].action,
+        gremlet_ops::runs::ReconcileAction::Fenced,
+        "the old attempt is fenced"
+    );
+    a.rx = a.supervisor.connected(&v1::Welcome {
+        connection_id: "worker-1-again".into(),
+        runs: vec![v1::RunReconcile {
+            run_id: first.0.to_string(),
+            attempt: first.1,
+            action: v1::RunReconcileAction::Fenced.into(),
+            resume_from_seq: 0,
+        }],
+        ..Default::default()
+    });
+
+    let pool = w.test.database().pool().clone();
+    let deadline = Instant::now() + WAIT;
+    let (leftover, run_id, attempt): (uuid::Uuid, Option<uuid::Uuid>, Option<i32>) = loop {
+        let found = sqlx::query_as(
+            "SELECT id, run_id, attempt FROM workspace_checkpoint WHERE kind = 'leftover'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap();
+        if let Some(found) = found {
+            break found;
+        }
+        assert!(Instant::now() < deadline, "the leftover checkpoint arrives");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(run_id, Some(first.0.uuid()));
+    assert_eq!(attempt, Some(i32::try_from(first.1).unwrap()));
+    let (_, latest) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, a.id)
+        .await
+        .unwrap();
+    assert_ne!(
+        latest.map(|id| id.uuid()),
+        Some(leftover),
+        "the leftover is kept apart from the workspace's latest checkpoint"
+    );
+
+    let session = w
+        .ok(
+            &w.alpha,
+            "issue.session",
+            json!({ "issue": issue.to_string() }),
+        )
+        .await;
+    let offered = &session["leftovers"][0];
+    assert_eq!(
+        offered["id"],
+        CheckpointId::from_uuid(leftover).to_string(),
+        "the issue offers the leftover: {session}"
+    );
+    assert_eq!(offered["worker_id"], a.id.to_string());
+    assert_eq!(offered["run_id"], first.0.to_string());
+    assert_eq!(offered["attempt"], first.1);
+    assert!(offered["created_at"].is_string());
+    let taken = w
+        .ok(
+            &w.alpha,
+            "issue.take_leftover",
+            json!({ "issue": issue.to_string(), "checkpoint": offered["id"] }),
+        )
+        .await;
+    assert_eq!(taken["restored_on"], a.id.to_string());
+    let (_, latest) = w
+        .sessions()
+        .hold_workspace(w.alpha.id, issue, a.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        latest.map(|id| id.to_string()).as_deref(),
+        taken["latest_checkpoint_id"].as_str(),
+        "the next run starts from what the worker still held"
+    );
+    w.finish().await;
+}
+
+/// The assignment's Drives as the gateway encodes them into the Assign frame.
+fn drives_of(queued: &AssignCommand) -> Vec<v1::DriveSnapshot> {
+    queued
+        .drives
+        .iter()
+        .map(|drive| v1::DriveSnapshot {
+            scope: drive.scope.clone(),
+            drive_id: drive.drive_id.clone(),
+            writable: drive.writable,
+            left_out: drive.left_out,
+            files: drive
+                .files
+                .iter()
+                .map(|file| v1::DriveEntry {
+                    path: file.path.clone(),
+                    version: file.version,
+                    sha256: file.sha256.parse::<BlobHash>().unwrap().as_bytes().to_vec(),
+                    size: file.size,
+                    other_team: file.other_team,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+impl World {
+    /// The issue's team and project, as Drive scope ids.
+    async fn scopes_of(&self, org: &TestOrganization, issue: IssueId) -> (String, String) {
+        let issue = self
+            .ok(org, "issue.get", json!({ "issue": issue.to_string() }))
+            .await;
+        let field = |name: &str| issue[name].as_str().unwrap().to_owned();
+        (field("assignee_team_id"), field("project_id"))
+    }
+
+    async fn drive_write(&self, org: &TestOrganization, input: Value) -> Value {
+        self.ok(org, "drive.write", input).await
+    }
+
+    async fn transcript_event(&self, org: &TestOrganization, issue: IssueId, kind: &str) -> Value {
+        let page = self
+            .ok(
+                org,
+                "issue.transcript",
+                json!({ "issue": issue.to_string(), "limit": 1000 }),
+            )
+            .await;
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == kind)
+            .cloned()
+            .unwrap_or_else(|| panic!("a {kind} event: {page}"))
+    }
+}
+
+/// DRV-1, Appendix A: the run's lead finds the organization's, the project's, and the team's
+/// Drives under drive/ and is told where they are; what it writes and changes in its team's
+/// Drive and deletes in its project's becomes versions by the run, while what it wrote into the
+/// organization's Drive and a reserved folder is refused and noted in the run's transcript.
+#[tokio::test]
+async fn a_run_s_lead_works_in_the_drives_and_its_changes_are_written_back() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let (team, project) = w.scopes_of(&w.alpha, issue).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "organization", "path": "handbook.md", "text": "Be kind." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "plan.md", "text": "Step one." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "project", "scope_id": project, "path": "old.md", "text": "Old." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "member", "path": "prefs.md", "text": "Short." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "big.txt",
+            "text": "x".repeat(MAX_WORKER_BLOB_BYTES + 1) }),
+    )
+    .await;
+    let reviewers = w
+        .ok(
+            &w.alpha,
+            "team.create",
+            json!({ "project_id": project, "name": "Reviewers", "harness": "codex",
+                "lead": { "name": "Reviewer" } }),
+        )
+        .await;
+    sqlx::query(
+        "UPDATE drive_file_version v SET content_team_id = $1 FROM drive_file f \
+         WHERE f.id = v.file_id AND f.path = 'old.md'",
+    )
+    .bind(
+        reviewers["id"]
+            .as_str()
+            .unwrap()
+            .parse::<TeamId>()
+            .unwrap()
+            .uuid(),
+    )
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+    let mut a = w.worker(&w.alpha, 1).await;
+
+    let run = w.place(&w.alpha, &a).await;
+    let queued = w.queued(run);
+    let in_team: Vec<(&str, u32)> = queued
+        .drives
+        .iter()
+        .filter(|d| d.scope == "team")
+        .map(|d| (d.files[0].path.as_str(), d.left_out))
+        .collect();
+    assert_eq!(
+        in_team,
+        [("plan.md", 1)],
+        "a file above the worker's blob limit stays out of the assignment and is counted"
+    );
+    let other_team: Vec<&str> = queued
+        .drives
+        .iter()
+        .flat_map(|d| d.files.iter())
+        .filter(|f| f.other_team)
+        .map(|f| f.path.as_str())
+        .collect();
+    assert_eq!(
+        other_team,
+        ["old.md"],
+        "a file whose content another team wrote is marked as such"
+    );
+    let mut assign = w.assign(run, "drive-1");
+    assign.drives = drives_of(&queued);
+    let id = assign.workspace.as_ref().unwrap().workspace_id.clone();
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+    let said = a.messages(&run.0.to_string());
+    let notes = said.last().unwrap();
+    assert!(notes.contains("# Drives"), "{notes}");
+    assert!(
+        notes.contains("`drive/team/`: this team's own Drive, writable"),
+        "{notes}"
+    );
+    assert!(!notes.contains("drive/member"), "{notes}");
+    assert!(
+        notes.contains("Another team wrote the content of these files")
+            && notes.contains("drive/project/old.md`"),
+        "{notes}"
+    );
+    assert!(
+        notes.contains("1 of its files are not copied here"),
+        "{notes}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(a.workspace(&id).join("drive/team/notes/new.md")).unwrap(),
+        "New notes."
+    );
+
+    let plan = w
+        .ok(
+            &w.alpha,
+            "drive.history",
+            json!({ "scope": "team", "scope_id": team, "path": "plan.md" }),
+        )
+        .await;
+    let version = &plan["versions"][0];
+    assert_eq!(version["version"], 2, "{plan}");
+    assert_eq!(version["replaced_version"], Value::Null);
+    assert_eq!(version["written_by"]["run_id"], run.0.to_string());
+    assert_eq!(version["written_by"]["team_id"], team.as_str());
+    let read = w
+        .ok(
+            &w.alpha,
+            "drive.read",
+            json!({ "scope": "team", "scope_id": team, "path": "notes/new.md" }),
+        )
+        .await;
+    assert_eq!(read["text"], "New notes.");
+    let old = w
+        .platform
+        .call(
+            w.alpha.principal.clone(),
+            Via::Api,
+            "drive.read",
+            json!({ "scope": "project", "scope_id": project, "path": "old.md" }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        old.code,
+        gremlet_core::ErrorCode::NotFound,
+        "the run deleted it"
+    );
+    let listed = w
+        .ok(&w.alpha, "drive.list", json!({ "scope": "organization" }))
+        .await;
+    assert_eq!(listed["files"].as_array().unwrap().len(), 1, "{listed}");
+
+    let synced = w.transcript_event(&w.alpha, issue, "drive.synced").await;
+    let refused: Vec<(&str, &str)> = synced["payload"]["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["path"].as_str().unwrap(), r["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(refused.len(), 2, "{synced}");
+    assert!(
+        refused
+            .iter()
+            .any(|(p, r)| *p == "sneaky.md" && r.starts_with("drive_read_only")),
+        "{refused:?}"
+    );
+    assert!(
+        refused
+            .iter()
+            .any(|(p, r)| *p == "rules/deploy.md" && r.starts_with("reserved_path")),
+        "{refused:?}"
+    );
+    assert_eq!(
+        synced["payload"]["deleted"],
+        json!([{ "scope": "project", "path": "old.md" }])
+    );
+    w.finish().await;
+}
+
+/// 228-H3: the run's lead writes 14 files of 8,000,000 bytes into its team's Drive, past the
+/// write-back's 100 MiB at the 14th. The worker reports that file by its size alone, without a
+/// hash; the gateway takes the report, the platform refuses that file as over_limit, and the 13
+/// within the limits are written as versions. The default write limits (500 per run) allow them.
+/// Hashing, encrypting, and storing 104 MB takes a debug build about 35 seconds, so the end of
+/// the run gets two minutes.
+#[tokio::test]
+async fn a_write_back_past_its_limits_writes_the_files_within_them_and_refuses_the_rest() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let (team, _) = w.scopes_of(&w.alpha, issue).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "team", "scope_id": team, "path": "plan.md", "text": "Step one." }),
+    )
+    .await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    a.wait = Duration::from_secs(120);
+    let run = w.place(&w.alpha, &a).await;
+    let queued = w.queued(run);
+    let mut assign = w.assign(run, "drive-3");
+    assign.drives = drives_of(&queued);
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+
+    let synced = w.transcript_event(&w.alpha, issue, "drive.synced").await;
+    let mut written: Vec<&str> = synced["payload"]["written"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["path"].as_str().unwrap())
+        .collect();
+    written.sort_unstable();
+    let within: Vec<String> = (1..=13).map(|i| format!("big{i:02}.bin")).collect();
+    assert_eq!(written, within, "{synced}");
+    let refused: Vec<(&str, &str)> = synced["payload"]["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["path"].as_str().unwrap(), r["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(refused.len(), 1, "{synced}");
+    assert_eq!(refused[0].0, "big14.bin");
+    assert!(refused[0].1.starts_with("over_limit"), "{refused:?}");
+    let last = w
+        .ok(
+            &w.alpha,
+            "drive.history",
+            json!({ "scope": "team", "scope_id": team, "path": "big13.bin" }),
+        )
+        .await;
+    assert_eq!(
+        last["versions"][0]["written_by"]["run_id"],
+        run.0.to_string()
+    );
+    w.finish().await;
+}
+
+/// D3: a person writes the file the run is changing between the workspace's prepare and the
+/// run's end. The run's version still becomes current, names the person's version as the one
+/// it replaced, and the run's transcript says so.
+#[tokio::test]
+async fn a_file_a_person_changed_during_the_run_is_replaced_and_the_run_says_so() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let (team, _) = w.scopes_of(&w.alpha, issue).await;
+    let plan = json!({ "scope": "team", "scope_id": team, "path": "plan.md" });
+    let mut write = plan.clone();
+    write["text"] = json!("Step one.");
+    w.drive_write(&w.alpha, write).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+
+    let run = w.place(&w.alpha, &a).await;
+    let mut assign = w.assign(run, "drive-2");
+    assign.drives = drives_of(&w.queued(run));
+    let id = assign.workspace.as_ref().unwrap().workspace_id.clone();
+    a.send("assign", platform_frame::Frame::Assign(assign))
+        .await;
+    let copy = a.workspace(&id).join("drive/team/plan.md");
+    let deadline = Instant::now() + WAIT;
+    while std::fs::read_to_string(&copy).ok().as_deref() != Some("Step one.") {
+        assert!(
+            Instant::now() < deadline,
+            "the workspace was prepared with the plan"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let mut person = plan.clone();
+    person["text"] = json!("A person's step two.");
+    w.drive_write(&w.alpha, person).await;
+    std::fs::write(a.workspace(&id).join("go"), "").unwrap();
+    let end = a.ended(&run.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+
+    let history = w.ok(&w.alpha, "drive.history", plan.clone()).await;
+    assert_eq!(history["versions"][0]["version"], 3, "{history}");
+    assert_eq!(history["versions"][0]["replaced_version"], 2);
+    assert_eq!(history["versions"][1]["written_by"]["run_id"], Value::Null);
+    let read = w.ok(&w.alpha, "drive.read", plan.clone()).await;
+    assert_eq!(read["text"], "The run.");
+    let synced = w.transcript_event(&w.alpha, issue, "drive.synced").await;
+    assert_eq!(
+        synced["payload"]["written"],
+        json!([{ "scope": "team", "path": "plan.md", "version": 3, "replaced_version": 2 }])
+    );
+    assert!(
+        synced["payload"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("version 3 replaced version 2"),
+        "{synced}"
+    );
+    w.finish().await;
+}
+
+/// The member's Drive (threat model T3): no worker, a shared one or the responsible member's own
+/// personal one, gets a member Drive in its assignment or can download a member Drive file, while
+/// it can download the organization's.
+#[tokio::test]
+async fn no_worker_gets_the_member_s_drive() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "organization", "path": "handbook.md", "text": "Be kind." }),
+    )
+    .await;
+    w.drive_write(
+        &w.alpha,
+        json!({ "scope": "member", "path": "prefs.md", "text": "Short answers." }),
+    )
+    .await;
+    let prefs = BlobHash::digest(b"Short answers.");
+    let handbook = BlobHash::digest(b"Be kind.");
+    let mut shared = w.worker(&w.alpha, 1).await;
+    let personal = w.worker(&w.alpha, 2).await;
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.alpha.id.uuid())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE worker SET owner_member_id = $1 WHERE id = $2")
+        .bind(w.alpha.principal.member_id().uuid())
+        .bind(personal.id.uuid())
+        .execute(tenant.connection())
+        .await
+        .unwrap();
+    tenant.commit().await.unwrap();
+
+    let first = w.place(&w.alpha, &shared).await;
+    let queued = w.queued(first);
+    let scopes: Vec<&str> = queued.drives.iter().map(|d| d.scope.as_str()).collect();
+    assert_eq!(scopes, ["organization", "project", "team"]);
+    let remote = shared.remote(&w.origin);
+    assert!(
+        remote.get_chunk(handbook, 8).await.unwrap().is_some(),
+        "the organization's Drive is readable"
+    );
+    assert!(
+        remote.get_chunk(prefs, 14).await.unwrap_or(None).is_none(),
+        "a shared worker cannot download the member's Drive"
+    );
+    assert!(!remote.has_chunk(prefs).await.unwrap());
+    let mut assign = w.assign(first, "first");
+    assign.drives = drives_of(&queued);
+    shared
+        .send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    shared.ended(&first.0.to_string()).await;
+    w.end(&w.alpha, first).await;
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Again." }),
+    )
+    .await;
+
+    let second = w.place(&w.alpha, &personal).await;
+    let queued = w.queued(second);
+    let scopes: Vec<&str> = queued.drives.iter().map(|d| d.scope.as_str()).collect();
+    assert_eq!(
+        scopes,
+        ["organization", "project", "team"],
+        "not even the member's own worker gets the member's Drive"
+    );
+    let remote = personal.remote(&w.origin);
+    assert!(remote.get_chunk(handbook, 8).await.unwrap().is_some());
+    assert!(
+        remote.get_chunk(prefs, 14).await.unwrap_or(None).is_none(),
+        "the member's own worker cannot download it either"
+    );
+    w.finish().await;
+}
+
+/// More than four runs of one worker that end at once write back every file: the worker's
+/// uploads past its slots are answered busy, and it tries them again until they are taken, here
+/// while four of its uploads wait for content held past the bound on a lock wait.
+#[tokio::test]
+async fn more_than_four_runs_of_one_worker_ending_at_once_write_back_every_file() {
+    const RUNS: usize = 6;
+    const FILES: usize = 3;
+    let Some(w) = world().await else {
+        return;
+    };
+    let project = w
+        .ok(
+            &w.alpha,
+            "project.create",
+            json!({ "name": "Core", "key": "CORE" }),
+        )
+        .await;
+    w.ok(
+        &w.alpha,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    for n in 0..RUNS {
+        let team = w
+            .ok(
+                &w.alpha,
+                "team.create",
+                json!({ "project_id": project["id"], "name": format!("Builders {n}"),
+                    "harness": "codex", "lead": { "name": "Lead" } }),
+            )
+            .await;
+        w.ok(
+            &w.alpha,
+            "issue.create",
+            json!({ "title": format!("Write back {n}"), "assignee_team_id": team["id"],
+                "project_id": project["id"] }),
+        )
+        .await;
+    }
+    let worker = w.worker(&w.alpha, 1).await;
+    sqlx::query("UPDATE worker SET max_attempts = $2 WHERE id = $1")
+        .bind(worker.id.uuid())
+        .bind(RUNS as i32)
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    *w.pick.0.lock().unwrap() = worker.id;
+    w.platform
+        .orchestrate(w.alpha.id, &w.pick, w.platform.runs())
+        .await
+        .unwrap();
+    let runs: Vec<(String, u32)> = w
+        .platform
+        .runs()
+        .outbox(&worker.credential)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter_map(|outgoing| match outgoing.command {
+            Command::Assign(assign) => Some((assign.run_id, assign.attempt)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(runs.len(), RUNS, "every run is on the one worker");
+    let content = |run: usize, file: usize| format!("run {run}, file {file}").into_bytes();
+
+    let mut held = w
+        .test
+        .database()
+        .begin_tenant(w.alpha.id.uuid())
+        .await
+        .unwrap();
+    for run in 0..4 {
+        held.lock_blob_hash(BlobHash::digest(&content(run, 0)))
+            .await
+            .unwrap();
+    }
+    let ends: Vec<_> = runs
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(n, (run_id, attempt))| {
+            let remote = worker.remote(&w.origin);
+            tokio::spawn(async move {
+                let mut report = v1::DriveChanges {
+                    run_id: run_id.clone(),
+                    attempt,
+                    ..Default::default()
+                };
+                for file in 0..FILES {
+                    let bytes = content(n, file);
+                    let hash = BlobHash::digest(&bytes);
+                    remote
+                        .put_drive_content(&run_id, attempt, hash, &bytes)
+                        .await
+                        .unwrap();
+                    report.changes.push(v1::DriveChange {
+                        scope: "team".into(),
+                        path: format!("file-{file}.md"),
+                        sha256: hash.as_bytes().to_vec(),
+                        size: bytes.len() as u64,
+                        ..Default::default()
+                    });
+                }
+                remote.put_drive_changes(&report).await.unwrap()
+            })
+        })
+        .collect();
+    tokio::time::sleep(gremlet_ops::UPLOAD_LOCK_WAIT + Duration::from_secs(1)).await;
+    held.commit().await.unwrap();
+    for end in ends {
+        let result = end.await.unwrap();
+        assert_eq!(result.outcomes.len(), FILES);
+        for outcome in result.outcomes {
+            assert!(
+                outcome.refused.is_empty(),
+                "{}: {}",
+                outcome.path,
+                outcome.refused
+            );
+            assert_eq!(outcome.version, 1, "{}", outcome.path);
+        }
+    }
     w.finish().await;
 }

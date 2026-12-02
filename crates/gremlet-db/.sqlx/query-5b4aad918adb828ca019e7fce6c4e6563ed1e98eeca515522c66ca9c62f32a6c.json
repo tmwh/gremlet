@@ -1,0 +1,318 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT i.id, i.kind, i.owner_type, i.project_id, i.team_id, i.member_id, i.key,\n                i.source, i.current_version, i.created_at, i.updated_at, i.archived_at,\n                v.version, v.description, v.selector, v.load_mode, v.enabled, v.body,\n                v.restored_from_version, v.author_member_id, v.author_run_id,\n                i.project_repository_id, i.path, v.source_commit,\n                v.created_at AS version_created_at\n            FROM context_item i\n            JOIN context_item_version v ON v.item_id = i.id AND v.version = i.current_version\n            WHERE i.archived_at IS NULL\n              AND (i.owner_type = 'organization'\n                OR i.project_id = $1\n                OR i.team_id = $2\n                OR i.member_id = $3)\n            ORDER BY i.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "owner_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "current_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "current_version"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "selector",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "selector"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "load_mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "load_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "enabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "enabled"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "restored_from_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "restored_from_version"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "author_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "author_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "author_run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "author_run_id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "project_repository_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "project_repository_id"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 23,
+        "name": "source_commit",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "source_commit"
+          }
+        }
+      },
+      {
+        "ordinal": 24,
+        "name": "version_created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "context_item_version",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "5b4aad918adb828ca019e7fce6c4e6563ed1e98eeca515522c66ca9c62f32a6c"
+}

@@ -4,20 +4,29 @@
 
 pub mod accounts;
 mod auth;
+pub mod authorization;
 mod blobs;
 mod budgets;
 pub mod context;
+pub mod credentials;
 pub mod feed;
 pub mod github;
 mod guardrails;
+pub mod guards;
 mod intake;
+pub mod isolation;
 mod keys;
 pub mod lease;
+mod notifications;
+pub mod oauth;
 mod operation;
 mod ops;
 pub mod orchestration;
 mod platform;
+pub mod pull_requests;
 mod registry;
+pub mod relocation;
+mod repository_rules;
 pub mod runs;
 pub mod scheduler;
 pub mod schema;
@@ -32,12 +41,15 @@ pub use auth::{
     MembershipView, SessionGrant, SessionInfo, SessionToken, SessionView, SetupInput,
     SetupOrganization, SetupStatus, SignInInput, SignedIn, UserView, new_session_token,
 };
-pub use blobs::{BlobReadAuthorization, BlobService, BlobServiceError};
+pub use blobs::{BlobReadAuthorization, BlobService, BlobServiceError, UPLOAD_LOCK_WAIT};
 pub use budgets::Allowance;
 pub use gremlet_core::{Error, ErrorCode, Result};
 pub use gremlet_db::MasterKeyCheck;
 pub use gremlet_store::{BlobStore, EnvelopeError, MasterKey, S3Config};
 pub use keys::{Keyring, KeyringError};
+pub use notifications::{
+    Notification, NotificationIssue, NotificationKind, PushService, PushSettings,
+};
 pub use operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, HttpMethod,
     Operation, OperationDef,
@@ -60,10 +72,21 @@ pub use ops::{
 pub use ops::{Approval, Ask, GatePolicy};
 pub use ops::{Budget, ModelPrice, UsageSum, UsageSummary};
 pub use ops::{
+    ChangeDiff, ChangeDocument, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState,
+    DocumentTexts, FileChange, FileStatus, IssueChanges, REPORT_DIFF_LIMIT_BYTES, ReportedChanges,
+    RepositoryChanges, WorkspaceState,
+};
+pub use ops::{
     ClosedTerminal, OpenTerminal, TERMINAL_FEATURE, WORKSPACE_TERMINAL_PATH, WorkspaceTerminal,
     WorkspaceTerminalListing,
 };
+pub use ops::{DriveOutcome, ReportedDriveChange, ReportedDriveChanges};
+pub use ops::{EffectiveHiringPolicy, HirePreview, HireRequest, HiringPolicy, TeamDismissal};
 pub use ops::{Hold, QueueEntry, QueueState, Run, RunStopped, TeamQueue, Wait};
+pub use ops::{
+    NotificationCount, NotificationListFilter, NotificationPage, NotificationRules, PushPublicKey,
+    PushSubscription,
+};
 pub use orchestration::{
     AnyOnlineWorker, ChannelError, Placement, PlacementRequest, RunAssignment, RunCancel,
     RunChannel, RunReport, RunTrigger, WaitSpec, WorkerChooser,

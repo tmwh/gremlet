@@ -218,3 +218,80 @@ test("a file-writing tool call carries its changes, and a failed result keeps th
   expect(shell?.changes).toBeUndefined();
   expect(shell?.target).toBe("ls");
 });
+
+test("the changes a result reports replace the ones read from the call, including a move", () => {
+  seq = 0;
+  const [work] = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: [] }),
+      event(
+        "tool.call",
+        2,
+        { name: "edit", input: { input: "[/ws/a.ts#AB]\nPUT 2:\n+two" } },
+        "t1",
+      ),
+      event(
+        "tool.result",
+        3,
+        {
+          status: "ok",
+          changes: [
+            {
+              path: "/ws/a.ts",
+              kind: "update",
+              move_path: "/ws/b.ts",
+              diff: "@@ -1,2 +1,2 @@\n one\n-old\n+two\n",
+            },
+          ],
+        },
+        "t1",
+      ),
+    ],
+    comments: [],
+    live: [],
+    hasTeam: true,
+  }).filter((entry) => entry.type === "work");
+  if (work?.type !== "work") throw new Error("expected work");
+  const [edit] = work.steps;
+  expect(edit?.target).toBe("/ws/b.ts");
+  expect(edit?.changes).toMatchObject([
+    {
+      path: "/ws/b.ts",
+      from: "/ws/a.ts",
+      kind: "rename",
+      hunks: [
+        {
+          lines: [{ kind: "context" }, { kind: "del", text: "old" }, { kind: "add", text: "two" }],
+        },
+      ],
+    },
+  ]);
+});
+
+test("a compaction becomes its own line with the sizes the harness gave, and null where it gave none", () => {
+  seq = 0;
+  const entries = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: [] }),
+      event("compaction", 2, {
+        trigger: "auto",
+        tokens_before: 120000,
+        tokens_after: 18000,
+        summary: "The plan so far.",
+      }),
+      event("compaction", 3, {
+        trigger: null,
+        tokens_before: null,
+        tokens_after: null,
+        summary: null,
+      }),
+    ],
+    comments: [],
+    live: [],
+    hasTeam: true,
+  }).filter((entry) => entry.type === "compaction");
+  expect(entries).toMatchObject([
+    { trigger: "auto", tokensBefore: 120000, tokensAfter: 18000, summary: "The plan so far." },
+    { trigger: null, tokensBefore: null, tokensAfter: null, summary: "" },
+  ]);
+});

@@ -24,9 +24,15 @@ function showComposer({
   save?: (input: IssueCreateInput) => Promise<Response>;
 } = {}) {
   const create = vi.fn(save);
+  const requests: URL[] = [];
   vi.stubGlobal("fetch", async (input: Request) => {
     const url = new URL(input.url);
+    requests.push(url);
     switch (url.pathname) {
+      case `/v1/projects/${atlas.id}/intake`:
+        return Response.json({ project_id: atlas.id, intake_team_id: management.id, rules: [] });
+      case `/v1/projects/${editorial.id}/intake`:
+        return Response.json({ project_id: editorial.id, intake_team_id: null, rules: [] });
       case "/v1/projects":
         return Response.json({ items: projects });
       case "/v1/teams":
@@ -56,7 +62,7 @@ function showComposer({
       </QueryClientProvider>
     </I18nProvider>,
   );
-  return { create, onCreated };
+  return { create, onCreated, requests };
 }
 
 afterEach(() => {
@@ -143,4 +149,20 @@ test("invalid titles do not submit and a failed create retains the draft for one
   fireEvent.click(screen.getByRole("button", { name: "Create issue" }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledWith(issue));
   expect(save).toHaveBeenCalledTimes(2);
+});
+
+test("asks for a project's intake only once a project is chosen, and says the intake team passes the issue on", async () => {
+  const { requests } = showComposer();
+  const project = await screen.findByLabelText<HTMLSelectElement>("Project");
+  await waitFor(() => expect(requests.some((url) => url.pathname === "/v1/teams")).toBe(true));
+  fireEvent.change(project, { target: { value: atlas.id } });
+  expect(await screen.findByRole("option", { name: "Intake decides" })).toBeTruthy();
+  expect(
+    await screen.findByText("Nobody is picked. Management, the intake team, passes it on."),
+  ).toBeTruthy();
+  const emptyProject = requests.filter(
+    (url) => url.searchParams.has("project_id") && !url.searchParams.get("project_id"),
+  );
+  expect(emptyProject).toEqual([]);
+  expect(requests.map((url) => url.pathname)).not.toContain("/v1/projects//intake");
 });

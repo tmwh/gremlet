@@ -43,9 +43,12 @@ use gremlet_proto::v1::{
 };
 use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
 use gremlet_worker::{
-    Api, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig, Worker,
-    enroll, pair,
+    Api, ApiRemote, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig,
+    Worker, enroll, pair,
 };
+
+#[path = "runs/w7.rs"]
+mod w7;
 
 /// How long any condition may take. Generous: CI runners are small and busy.
 const WAIT: Duration = Duration::from_secs(60);
@@ -77,6 +80,11 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "git branch --show-current; echo b > b-notes.txt"}},
       {"do": "say", "text": "took"}
     ]},
+    {"when": "W7 hold", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "touch .w7-ready; while test ! -f .w7-release; do sleep 0.1; done; rm .w7-ready .w7-release"}},
+      {"do": "say", "text": "held"}
+    ]},
+    {"when": "W7 inspect", "steps": [{"do": "say", "text": "w7-ready"}]},
     {"when": "summarize", "steps": [{"do": "say", "text": "summary"}]},
     {"when": "look around", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "ls -A"}},
@@ -94,6 +102,10 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "sleep 1"}},
       {"do": "say", "text": "{{steers}}"}
     ]},
+    {"when": "show the secret", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "echo token=$DEPLOY_TOKEN length=${#DEPLOY_TOKEN}; echo key=$STUB_API_KEY; env"}},
+      {"do": "say", "text": "shown"}
+    ]},
     {"when": "where am i", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo home=$HOME; echo pwd=$(pwd); test -e /var/run/docker.sock && echo docker-socket || echo no-docker-socket"}},
       {"do": "say", "text": "contained"}
@@ -102,12 +114,18 @@ const SCRIPT: &str = r#"{
   "subagents": []
 }"#;
 
-/// A binary of this workspace, built once. `env` names a prebuilt one.
+/// A binary of this workspace, built once. `env` names a prebuilt one. Parallel test processes share
+/// the target directory, and every cargo build writes the binary it reports again, even with
+/// nothing to rebuild, while another process may be starting it. So they build under one lock and
+/// start a copy that is replaced, by a rename, only when the binary changed.
 fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
     cell.get_or_init(|| {
         if let Some(path) = std::env::var_os(env) {
             return PathBuf::from(path);
         }
+        let shared = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let lock = std::fs::File::create(shared.join("test-binaries.lock")).expect("the lock file");
+        lock.lock().expect("the build lock");
         let output = std::process::Command::new(env!("CARGO"))
             .args([
                 "build",
@@ -123,12 +141,29 @@ fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>)
             .output()
             .expect("cargo build runs");
         assert!(output.status.success(), "cargo build -p {package} failed");
-        String::from_utf8_lossy(&output.stdout)
+        let built = String::from_utf8_lossy(&output.stdout)
             .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
             .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo reported the executable")
+            .expect("cargo reported the executable");
+        let copy = shared.join(bin);
+        let source = std::fs::metadata(&built).expect("the built binary");
+        let modified = source.modified().expect("its modification time");
+        let current = std::fs::metadata(&copy).is_ok_and(|meta| {
+            meta.len() == source.len() && meta.modified().is_ok_and(|time| time == modified)
+        });
+        if !current {
+            let next = shared.join(format!("{bin}.{}", std::process::id()));
+            std::fs::copy(&built, &next).expect("the copy of the binary");
+            std::fs::File::options()
+                .write(true)
+                .open(&next)
+                .and_then(|file| file.set_modified(modified))
+                .expect("the copy's modification time");
+            std::fs::rename(&next, &copy).expect("the copy in place");
+        }
+        copy
     })
 }
 
@@ -179,12 +214,25 @@ impl Served {
 }
 
 async fn serve(platform: &Arc<Platform>, addr: SocketAddr) -> Served {
+    serve_gateway(platform, addr, false).await
+}
+
+async fn serve_gateway(platform: &Arc<Platform>, addr: SocketAddr, sessions: bool) -> Served {
     let instance = platform.instance_id().await.unwrap().to_string();
     let mut config = GatewayConfig::new(instance, Some(format!("http://{addr}")));
     config.heartbeat_interval = Duration::from_millis(200);
     config.command_poll_interval = Duration::from_millis(200);
     config.pairing_poll_interval = Duration::from_millis(20);
-    let gateway = Gateway::new(config, platform.worker_store()).with_runs(platform.clone());
+    let gateway = if sessions {
+        Gateway::with_sessions(
+            config,
+            platform.worker_store(),
+            platform.sessions().unwrap().clone(),
+        )
+    } else {
+        Gateway::new(config, platform.worker_store())
+    }
+    .with_runs(platform.clone());
     let listener = eventually("the address to be free", || async {
         tokio::net::TcpListener::bind(addr).await.ok()
     })
@@ -273,6 +321,7 @@ struct RealWorker {
     dir: tempfile::TempDir,
     id: WorkerId,
     stop: CancellationToken,
+    supervisor: Supervisor,
 }
 
 impl Drop for RealWorker {
@@ -284,6 +333,15 @@ impl Drop for RealWorker {
 /// A personal worker of the organization's owner, paired and confirmed, running attempts on the
 /// host.
 async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) -> RealWorker {
+    real_worker_with_sessions(platform, org, origin, false).await
+}
+
+async fn real_worker_with_sessions(
+    platform: &Platform,
+    org: &TestOrganization,
+    origin: &str,
+    sessions: bool,
+) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
     let (code_tx, code_rx) = tokio::sync::oneshot::channel();
@@ -306,7 +364,14 @@ async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) 
     .await;
     assert!(confirmed["owner_member_id"].is_string(), "{confirmed}");
     let registration = pairing.await.unwrap().unwrap();
-    start_worker(dir, state, registration.worker_id.parse().unwrap(), None).await
+    start_worker(
+        dir,
+        state,
+        registration.worker_id.parse().unwrap(),
+        None,
+        sessions,
+    )
+    .await
 }
 
 /// A shared worker of the organization, enrolled with a token, running every process in a
@@ -320,6 +385,7 @@ async fn container_worker(token: &str, origin: &str, container: ContainerConfig)
         state,
         registration.worker_id.parse().unwrap(),
         Some(container),
+        false,
     )
     .await
 }
@@ -329,6 +395,7 @@ async fn start_worker(
     state: StateDir,
     id: WorkerId,
     container: Option<ContainerConfig>,
+    sessions: bool,
 ) -> RealWorker {
     let root = dir.path().join("runs");
     let script = dir.path().join("script.json");
@@ -352,7 +419,7 @@ async fn start_worker(
         .unwrap();
     assert!(login.wait().await.unwrap().success());
     let path = std::env::var("PATH").unwrap_or_default();
-    let config = match container {
+    let mut config = match container {
         Some(container) => SupervisorConfig::container(&root, gremlet_bin(), container),
         None => SupervisorConfig::host(
             &root,
@@ -361,6 +428,12 @@ async fn start_worker(
         ),
     }
     .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)));
+    if sessions {
+        let registration = state.load().unwrap().unwrap();
+        let key = state.load_key(registration.key_store).unwrap();
+        let api = Api::new(&registration.server_url).unwrap();
+        config = config.with_sessions(Arc::new(ApiRemote::signed(api, registration, key)));
+    }
     let supervisor = Supervisor::new(config).unwrap();
     let options = RunOptions {
         reconnect_min: Duration::from_millis(50),
@@ -368,10 +441,15 @@ async fn start_worker(
     };
     let worker = Worker::load(state, options)
         .unwrap()
-        .with_supervisor(supervisor);
+        .with_supervisor(supervisor.clone());
     let stop = CancellationToken::new();
     tokio::spawn(worker.run(stop.clone()));
-    RealWorker { dir, id, stop }
+    RealWorker {
+        dir,
+        id,
+        stop,
+        supervisor,
+    }
 }
 
 /// Assigns the issue to the team and runs one orchestration pass: the dispatcher starts a run on
@@ -2490,6 +2568,99 @@ async fn a_target_worker_fetches_the_projects_repository_before_a_move() {
         "the mirror keeps the remote's branches as remote-tracking refs"
     );
     assert!(!root.join("ws").exists(), "a prefetch makes no workspace");
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}
+
+/// US-08.5 and TMW-147 (threat model H3, H4, M3): a project secret reaches the workspace as an
+/// environment variable and an issue secret of the same name overrides it. Neither value, nor the
+/// organization's key, comes back to a client: the run's shell prints all three, and the
+/// transcript carries `[secret NAME]` in their place. A name the worker or a harness relies on is
+/// refused when the secret is set.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_plain_text() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "secrets", "SEC", "show the secret").await;
+    let platform = test.platform.clone();
+    let issue = call(
+        &platform,
+        &company.org,
+        "issue.get",
+        json!({ "issue": company.issue.to_string() }),
+    )
+    .await;
+    let project = issue["project_id"].clone();
+    let (project_value, issue_value) = ("project-value-0001", "issue-value-0000000002");
+    call(
+        &platform,
+        &company.org,
+        "secret.set",
+        json!({ "name": "DEPLOY_TOKEN", "value": project_value, "project_id": project }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "secret.set",
+        json!({ "name": "DEPLOY_TOKEN", "value": issue_value, "issue_id": company.issue.to_string() }),
+    )
+    .await;
+    for name in [
+        "OPENAI_BASE_URL",
+        "GIT_CONFIG_COUNT",
+        "LD_PRELOAD",
+        "CODEX_HOME",
+    ] {
+        let refused = platform
+            .call(
+                company.org.principal.clone(),
+                Via::Api,
+                "secret.set",
+                json!({ "name": name, "value": "redirected-value", "project_id": project }),
+            )
+            .await;
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|error| error.to_string().contains(name)),
+            "{name}: {refused:?}"
+        );
+    }
+
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished", "{run}");
+    let events = transcript(&platform, &company).await;
+    assert_eq!(said(&events), ["shown"]);
+    let output = events
+        .iter()
+        .find(|e| e["kind"] == "tool.result")
+        .and_then(|e| e["payload"]["output"].as_str())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        output.contains(&format!(
+            "token=[secret DEPLOY_TOKEN] length={}",
+            issue_value.len()
+        )),
+        "the issue's value reached the shell and was scrubbed: {output}"
+    );
+    assert!(output.contains("key=[secret api-key]"), "{output}");
+    let everything = serde_json::to_string(&events).unwrap();
+    for value in [project_value, issue_value, "sk-test-not-a-real-key"] {
+        assert!(!everything.contains(value), "{value} is in the transcript");
+    }
     drop(worker);
     served.stop().await;
     test.drop().await;

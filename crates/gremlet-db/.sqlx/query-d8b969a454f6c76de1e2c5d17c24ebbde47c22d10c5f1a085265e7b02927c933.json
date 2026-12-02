@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent SET archived_at = NULL, updated_at = now() WHERE team_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8b969a454f6c76de1e2c5d17c24ebbde47c22d10c5f1a085265e7b02927c933"
+}

@@ -61,6 +61,18 @@ test("smoke/US-04.1 Settings → GitHub creates the instance's App and connects 
   const row = section.getByRole("listitem").filter({ hasText: "acme" });
   await expect(row).toContainText("selected repositories");
   await expect(row).toContainText("Connected");
+  await page.setViewportSize({ width: 320, height: 800 });
+  const lines = await row
+    .getByText(/selected repositories/)
+    .evaluate((el) =>
+      Math.round(
+        el.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(el).lineHeight),
+      ),
+    );
+  expect(
+    lines,
+    "the installation's details wrap in at most two lines at 320 px",
+  ).toBeLessThanOrEqual(2);
   const { items } = await api("/v1/github/installations");
   expect(items).toMatchObject([{ account_login: "acme", suspended: false }]);
 });

@@ -240,6 +240,7 @@ mod tests {
             load_mode: LoadMode::Always,
             enabled: true,
             body: String::new(),
+            origin: None,
         };
         let agent = |handle: &str| AgentFacts {
             handle: handle.to_owned(),

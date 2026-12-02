@@ -80,7 +80,7 @@ const numericFields = [
 ] as const;
 
 const controlClass =
-  "w-full min-w-0 rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "w-full min-w-0 rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-[760px]:min-h-11 max-[760px]:text-base";
 const helpClass = "text-xs leading-5 text-muted-foreground";
 const gb = 1_000_000_000n;
 
@@ -150,7 +150,7 @@ function FetchAndPaths({
   return (
     <>
       <div className="grid min-w-0 gap-2">
-        <Label htmlFor={`${id}-fetch`}>
+        <Label htmlFor={`${id}-fetch`} className="wrap-anywhere">
           {repository ? t`What is fetched for ${repository}` : t`What is fetched`}
         </Label>
         <select
@@ -186,7 +186,9 @@ function FetchAndPaths({
         </p>
       </div>
       <div className="grid min-w-0 gap-2">
-        <Label htmlFor={`${id}-paths`}>{repository ? t`Paths for ${repository}` : t`Paths`}</Label>
+        <Label htmlFor={`${id}-paths`} className="wrap-anywhere">
+          {repository ? t`Paths for ${repository}` : t`Paths`}
+        </Label>
         <textarea
           id={`${id}-paths`}
           className={controlClass}

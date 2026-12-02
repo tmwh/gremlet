@@ -27,7 +27,7 @@ var state = {
   logins: {},
   keys: {},
   took: {},
-  ompProvider: {},
+  ompProvider: {}, ompRead: {},
   askErr: null,
 };
 var Screens = {};
@@ -69,7 +69,7 @@ function href(path, extra) {
   ["theme", "mode", "chrome"].forEach(function (k) { if (state.q[k] != null) q[k] = state.q[k]; });
   Object.keys(extra || {}).forEach(function (k) { q[k] = extra[k]; });
   var qs = Object.keys(q).map(function (k) { return k + "=" + encodeURIComponent(q[k]); }).join("&");
-  return "#/" + path + (qs ? "?" + qs : "");
+  return "#/" + path + (qs ? (path.indexOf("?") < 0 ? "?" : "&") + qs : "");
 }
 function go(path, extra) { location.hash = href(path, extra); }
 function act(name, arg) { return ' data-act="' + name + '"' + (arg != null ? ' data-arg="' + esc(arg) + '"' : ""); }
@@ -106,9 +106,9 @@ function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);
 }
 
-function freshInstance() { return state.route.name === "welcome" && (state.wstep || 1) < 5; }
+function freshInstance() { return state.route.name === "welcome" && (state.wstep || Number(state.q.wstep) || 1) < 6; }
 function needsCount() {
-  return DATA.inbox.filter(function (n) { return !waitsOn(n) && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0); }).length;
+  return DATA.inbox.filter(function (n) { return !waitsOn(n) && !n.fyi && !state.answered[n.id] && (!n.runs || n.runs.indexOf(state.run) >= 0) && ntfListed(n) && !ntfSettled(n); }).length;
 }
 
 function Sidebar() {
@@ -124,16 +124,16 @@ function Sidebar() {
       "<time>" + esc(t.ago) + "</time></a>";
   };
   var n = needsCount();
-  var fresh = freshInstance(), ws = state.wstep || 1;
+  var fresh = freshInstance(), ws = state.wstep || Number(state.q.wstep) || 1;
   if (fresh) n = 0;
   // A project is a group; its teams live inside it. A team never appears outside its project.
   var keys = Object.keys(DATA.projects);
   if (fresh) keys = ws < 4 ? [] : keys.slice(0, 1);
   var projects = keys.map(function (k) {
     var p = DATA.projects[k], ids = projectTree(k), shut = !!state.shut[k];
-    if (fresh) ids = ids.slice(0, 2);
+    if (fresh) ids = ws < 5 ? [] : ids.slice(0, 2);
     return '<div class="proj"><div class="proj-h"><button class="proj-caret" aria-expanded="' + !shut + '" aria-label="' + (shut ? "Show" : "Hide") + " the teams of " + esc(p.name) + '"' + act("proj-toggle", k) + ">" + icon(shut ? "right" : "down", "sm") + "</button>" +
-      '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span></a>" +
+      '<a class="proj-a" href="' + href("project/" + k) + '"' + cur("project", k) + ">" + icon(p.repo ? "branch" : "folder") + '<span class="trunc">' + esc(p.name) + "</span>" + PrivateMark("project", k, true) + "</a>" +
       '<span class="count">' + (fresh ? 0 : p.open) + '</span><button class="btn btn-ghost btn-sm btn-icon" title="Hire a team into ' + esc(p.name) + '"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + '<span class="sr">Hire a team into ' + esc(p.name) + "</span></button></div>" +
       (shut ? "" : '<div class="proj-teams">' + (ids.length ? ids.map(function (x) { return teamRow(x[0], x[1]); }).join("") : '<div class="sb-none">No teams yet</div>') + "</div>") + "</div>";
   }).join("") || '<div class="sb-none">No projects yet</div>';
@@ -145,6 +145,7 @@ function Sidebar() {
     '<a class="nav" href="' + href("inbox") + '"' + cur("inbox") + ">" + icon("inbox") + "Inbox" + (n ? '<span class="count hot">' + n + "</span>" : "") + "</a>" +
     '<a class="nav" href="' + href("issues") + '"' + cur("issues") + ">" + icon("issues") + "Issues</a>" +
     '<a class="nav" href="' + href("org") + '"' + cur("org") + ">" + icon("teams") + "Organization</a>" +
+    '<a class="nav" href="' + href("drive") + '"' + cur("drive") + ">" + icon("drive") + "Drive</a>" +
     '<div class="sb-sec"><div class="sb-h"><a class="sb-ha" href="' + href("projects") + '"' + cur("projects") + '>Projects</a><button class="btn btn-ghost btn-sm btn-icon" title="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="sr">Add a project</span></button></div>' + projects + "</div>" +
     "</div>" +
     '<div class="sb-foot">' +
@@ -184,7 +185,7 @@ function BottomBar() {
     item("issues", "issues", "Issues", r === "issues" || r === "issue") +
     item("org", "teams", "Organization", r === "projects" || r === "project" || r === "teams" || r === "team" || r === "org") +
     item("workers", "server", "Workers", r === "workers" || r === "worker") +
-    item("more", "menu", "More", r === "more" || r === "usage" || r === "settings") + "</nav>";
+    item("more", "menu", "More", r === "more" || r === "usage" || r === "settings" || r === "drive") + "</nav>";
 }
 
 function DemoBar() {

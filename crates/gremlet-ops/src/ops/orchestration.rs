@@ -8,17 +8,16 @@ use gremlet_core::id::{
 };
 use gremlet_core::model::{
     HoldReason, HoldScope, IssuePriority, Role, RunBlockedReason, RunOutcome, RunState, StopReason,
-    TriggerKind, WaitKind, WaitResolution,
+    TriggerKind, UsageState, WaitKind, WaitResolution,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{HoldRow, NewHold, RunRow, Tenant, WaitRow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use uuid::Uuid;
 
-use super::issue::find_row;
+use super::issue::{Stuck, find_row};
 use super::structure::{optional, sees_private};
 use super::worker::limit;
 use crate::accounts::model_provider;
@@ -26,8 +25,9 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
-use crate::orchestration::{Source, add_trigger, stop_run};
+use crate::orchestration::{end_run, hold_released, run_change, stop_run};
 use crate::platform::internal;
+use crate::runs::notice;
 
 const NOTE_MAX_CHARS: usize = 500;
 
@@ -74,6 +74,20 @@ pub struct Run {
     pub note: Option<String>,
     /// How many times the harness compacted the conversation during the run (D69).
     pub compactions: u32,
+    /// With `backoff`: the run is not offered to a worker before this time (RUN-16).
+    pub not_before: Option<Timestamp>,
+    /// Attempts that failed to start or hit a transient harness error and were tried again.
+    pub failed_attempts: u32,
+    /// Whether the ended run changed anything: a status, a comment, a deliverable, a new issue,
+    /// ask, or approval, or the workspace. Null until it ends.
+    pub made_progress: Option<bool>,
+    /// Since when the run has stayed too long in a state that should be brief: starting or
+    /// ending past its timeout, or running with its worker away past the pool's grace period.
+    /// run.force_end ends it (RUN-17). Null while nothing is stuck.
+    pub needs_recovery_since: Option<Timestamp>,
+    /// What the platform knows of the run's usage: unknown when it ended without a report, until
+    /// a late one arrives (AGT-19).
+    pub usage_state: UsageState,
     /// When the team took the issue.
     pub started_at: Timestamp,
     /// When the run ended. Null while it has not.
@@ -113,6 +127,11 @@ impl Run {
             outcome_detail: row.outcome_detail,
             note: row.note,
             compactions: u32::try_from(row.compactions).map_err(internal)?,
+            not_before: row.not_before.map(Into::into),
+            failed_attempts: u32::try_from(row.failed_attempts).map_err(internal)?,
+            made_progress: row.made_progress,
+            needs_recovery_since: row.needs_recovery_since.map(Into::into),
+            usage_state: UsageState::Pending,
             started_at: row.started_at.into(),
             ended_at: row.ended_at.map(Into::into),
         })
@@ -139,6 +158,18 @@ impl Run {
                 Some(Self::from_row(row, key))
             })
             .collect::<Result<_>>()?;
+        let ids: Vec<Uuid> = runs.iter().map(|run| run.id.uuid()).collect();
+        let usage: BTreeMap<Uuid, String> = tenant
+            .runs_usage_state(&ids)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        for run in &mut runs {
+            if let Some(state) = usage.get(&run.id.uuid()) {
+                run.usage_state = state.parse().map_err(internal)?;
+            }
+        }
         let by_provider = |run: &Self| {
             matches!(
                 run.blocked_reason,
@@ -233,8 +264,8 @@ impl Wait {
     }
 }
 
-/// A person's stop or pause on a scope (section 5.7). A held scope starts no runs until a person
-/// releases the hold.
+/// A stop or pause on a scope (section 5.7), by a person, by a managing team on a scope below it
+/// (US-18.5), or by the platform. A held scope starts no runs until the hold is released.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Hold {
     /// The hold's identifier.
@@ -247,12 +278,18 @@ pub struct Hold {
     pub reason: HoldReason,
     /// What the person who placed it said.
     pub note: Option<String>,
-    /// Who placed it. Null when the platform did.
+    /// The person who placed it. Null when a team or the platform did.
     pub set_by_member_id: Option<MemberId>,
+    /// The managing team that placed it. Null when a person or the platform did.
+    pub set_by_team_id: Option<TeamId>,
     /// When it was placed.
     pub created_at: Timestamp,
-    /// Who released it.
+    /// The person who released it. Null, with released_by_team_id null too, when the platform
+    /// released it, or when the change that took what a team paused out from below that team
+    /// did.
     pub released_by_member_id: Option<MemberId>,
+    /// The managing team that released it.
+    pub released_by_team_id: Option<TeamId>,
     /// When it was released. Null while it holds.
     pub released_at: Option<Timestamp>,
 }
@@ -274,8 +311,10 @@ impl Hold {
             reason: row.reason.parse().map_err(internal)?,
             note: row.note,
             set_by_member_id: row.set_by_member_id.map(MemberId::from_uuid),
+            set_by_team_id: row.set_by_team_id.map(TeamId::from_uuid),
             created_at: row.created_at.into(),
             released_by_member_id: row.released_by_member_id.map(MemberId::from_uuid),
+            released_by_team_id: row.released_by_team_id.map(TeamId::from_uuid),
             released_at: row.released_at.map(Into::into),
         })
     }
@@ -294,6 +333,41 @@ impl Hold {
 fn member(cx: &Cx) -> (MemberId, Role) {
     let (member_id, role) = (cx.principal().member_id(), cx.principal().role());
     (member_id, role)
+}
+
+/// Who places or releases a hold: the person calling, or the team whose run calls.
+fn holder(cx: &Cx) -> (Option<Uuid>, Option<Uuid>) {
+    match cx.principal().team() {
+        Some(caller) => (None, Some(caller.team_id.uuid())),
+        None => (Some(cx.principal().member_id().uuid()), None),
+    }
+}
+
+/// A team pauses and resumes only issues and teams below it (US-18.5, TEAM-19); `target` is
+/// the team held, or the team an issue is assigned to.
+async fn below(
+    cx: &mut Cx,
+    caller: TeamId,
+    target: Option<Uuid>,
+    action: &str,
+) -> Result<Decision> {
+    let allowed = match target {
+        Some(target) => cx
+            .tenant()
+            .subtree_allows(caller.uuid(), target, action)
+            .await
+            .map_err(internal)?,
+        None => false,
+    };
+    Ok(if allowed {
+        Decision::Allow
+    } else {
+        Decision::Deny(
+            "a team pauses and resumes only issues and teams below it, never itself or a team \
+             above it"
+                .to_owned(),
+        )
+    })
 }
 
 /// Owners and admins hold or release the whole organization; any member holds a project, a
@@ -401,6 +475,21 @@ pub struct TeamQueue {
     /// the age of the oldest pending trigger. Held issues, issues another run holds, and issues
     /// the caller may not see are left out.
     pub entries: Vec<QueueEntry>,
+    /// The team's issues that wait on other issues and cannot move, oldest first, each with the
+    /// cause found along its chain of waits (TEAM-21). Issues the caller may not see are left
+    /// out.
+    pub stuck: Vec<StuckEntry>,
+}
+
+/// One of a team's waiting issues that cannot move.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct StuckEntry {
+    /// The waiting issue.
+    pub issue_id: IssueId,
+    /// The waiting issue's key.
+    pub issue_key: String,
+    /// What keeps it from moving.
+    pub stuck: Stuck,
 }
 
 /// The team whose queue to read.
@@ -488,6 +577,26 @@ impl Operation for TeamQueueGet {
                     .map_err(internal)?,
             });
         }
+        let waiting = tenant.team_stuck_issues(team.id).await.map_err(internal)?;
+        let waiting_keys: BTreeMap<Uuid, String> = tenant
+            .issue_keys(&waiting, see_private)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .collect();
+        let mut stuck = Vec::new();
+        for (issue, source, cause) in tenant.issues_stuck(&waiting).await.map_err(internal)? {
+            let Some(issue_key) = waiting_keys.get(&issue).cloned() else {
+                continue;
+            };
+            let cause = serde_json::from_value(cause).map_err(internal)?;
+            stuck.push(StuckEntry {
+                issue_id: IssueId::from_uuid(issue),
+                issue_key,
+                stuck: Stuck::new(tenant, see_private, source, cause).await?,
+            });
+        }
+        stuck.sort_by_key(|entry| waiting.iter().position(|id| *id == entry.issue_id.uuid()));
         let state = if active_run.is_some() {
             QueueState::Running
         } else if !holds.is_empty() {
@@ -503,6 +612,7 @@ impl Operation for TeamQueueGet {
             active_run,
             holds,
             entries,
+            stuck,
         })
     }
 }
@@ -656,7 +766,7 @@ impl Operation for RunStop {
         if row.state == RunState::Ended.as_str() {
             return Err(Error::conflict("the run has ended already"));
         }
-        let (member_id, _) = member(cx);
+        let by = holder(cx);
         let hold = place(
             cx,
             HoldScope::Issue,
@@ -664,7 +774,7 @@ impl Operation for RunStop {
             HoldReason::Stopped,
             StopReason::Stopped,
             note,
-            member_id,
+            by,
         )
         .await?;
         let stopped = cx
@@ -679,6 +789,111 @@ impl Operation for RunStop {
     }
 }
 
+pub struct RunForceEnd;
+
+impl Operation for RunForceEnd {
+    type Input = RunStopInput;
+    type Output = RunStopped;
+
+    const DEF: OperationDef = OperationDef {
+        name: "run.force_end",
+        summary: "End a run now, without its worker",
+        description: "Ends a run at once, whether or not its worker can be reached: the current \
+            attempt is marked lost and fenced, so nothing its worker sends later is accepted; the \
+            run ends as stopped with outcome_detail forced; the team and the issue are free; the \
+            issue's checkout on the worker is released; and the issue is held as run.stop holds \
+            it. When the worker comes back, what it still held of the attempt is stored as a \
+            separate leftover checkpoint. A queued run, which no worker holds, ends as run.stop \
+            ends it. Nothing on the platform is deleted. Whoever may stop the run may end it \
+            this way.",
+        http: HttpBinding::post("/v1/runs/{run_id}/force_end"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"run_id": "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d35", "note": "The worker is gone; ending it."}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let note = optional("note", input.note.as_deref(), NOTE_MAX_CHARS)?;
+        let (row, _) = visible_run(cx, input.run_id).await?;
+        if row.state == RunState::Ended.as_str() {
+            return Err(Error::conflict("the run has ended already"));
+        }
+        let by = holder(cx);
+        let hold = place(
+            cx,
+            HoldScope::Issue,
+            row.issue_id,
+            HoldReason::Stopped,
+            StopReason::Stopped,
+            note,
+            by,
+        )
+        .await?;
+        let mut changes = Vec::new();
+        let tenant = cx.tenant();
+        let locked = tenant
+            .lock_run(row.id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no run has this id"))?;
+        if locked.state != RunState::Ended.as_str() {
+            let lost = tenant
+                .force_attempt_lost(locked.id)
+                .await
+                .map_err(internal)?;
+            let current = tenant
+                .get_run(locked.id)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| Error::internal("the run is gone"))?;
+            end_run(tenant, &mut changes, &current, None, None).await?;
+            tenant
+                .set_outcome_detail(locked.id, FORCED)
+                .await
+                .map_err(internal)?;
+            tenant
+                .release_checkout_lease(locked.issue_id)
+                .await
+                .map_err(internal)?;
+            notice(
+                tenant,
+                &current,
+                "warning",
+                "run_forced",
+                &match lost {
+                    Some(attempt) if attempt > 0 => format!(
+                        "The run was ended without its worker. Attempt {attempt} is fenced; \
+                         what its worker still holds is kept as a separate checkpoint when it \
+                         returns."
+                    ),
+                    _ => "The run was ended before any worker took it.".to_owned(),
+                },
+            )
+            .await?;
+        }
+        let ended = tenant
+            .get_run(row.id)
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::internal("the run is gone"))?;
+        changes.push(run_change(tenant, &ended, ChangeKind::Updated).await?);
+        for change in changes {
+            cx.changed(change);
+        }
+        let see_private = sees_private(cx);
+        let run = Run::load(cx.tenant(), ended, see_private).await?;
+        Ok(RunStopped { run, hold })
+    }
+}
+
+/// The outcome detail of a run a person ended without its worker.
+const FORCED: &str = "forced";
+
 /// Places a hold and stops the active runs it covers.
 async fn place(
     cx: &mut Cx,
@@ -687,7 +902,7 @@ async fn place(
     reason: HoldReason,
     stop_reason: StopReason,
     note: &str,
-    member_id: MemberId,
+    (set_by_member_id, set_by_team_id): (Option<Uuid>, Option<Uuid>),
 ) -> Result<Hold> {
     let row = cx
         .tenant()
@@ -697,7 +912,8 @@ async fn place(
             scope_id,
             reason: reason.as_str(),
             note: Some(note).filter(|note| !note.is_empty()),
-            set_by_member_id: Some(member_id.uuid()),
+            set_by_member_id,
+            set_by_team_id,
         })
         .await
         .map_err(internal)?;
@@ -776,21 +992,35 @@ impl Operation for HoldPlace {
         name: "hold.place",
         summary: "Pause an issue, a team, a project, or the organization",
         description: "Places a hold: the held issue, team, project, or the whole organization \
-            starts no runs until a person releases it with hold.release. Runs it covers that are \
+            starts no runs until it is released with hold.release. Runs it covers that are \
             active are stopped, and their issues resume when the hold is released. Holding the \
-            organization is the global stop; only owners and admins place it.",
+            organization is the global stop; only owners and admins place it. A managing team \
+            pauses an issue or a team below it, never itself or a team above it.",
         http: HttpBinding::post("/v1/holds").created(),
         capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: PEOPLE,
+        exposure: Exposure::ALL,
         example: r#"{"team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d32", "note": "Pausing while we review the roster."}"#,
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
-        Ok(match input.scope() {
-            Ok(scope) => may_hold(cx, scope),
-            Err(_) => Decision::Allow,
-        })
+        let Ok(scope) = input.scope() else {
+            return Ok(Decision::Allow);
+        };
+        let Some(caller) = cx.principal().team().map(|caller| caller.team_id) else {
+            return Ok(may_hold(cx, scope));
+        };
+        let target = match scope {
+            HoldScope::Team => input.team_id.map(TeamId::uuid),
+            HoldScope::Issue => {
+                match find_row(cx, input.issue.as_deref().unwrap_or_default()).await {
+                    Ok(issue) => issue.assignee_team_id,
+                    Err(_) => return Ok(Decision::Allow),
+                }
+            }
+            _ => None,
+        };
+        below(cx, caller, target, "run.pause").await
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -821,7 +1051,7 @@ impl Operation for HoldPlace {
             }
             HoldScope::Organization | HoldScope::Budget => cx.principal().org_id().uuid(),
         };
-        let (member_id, _) = member(cx);
+        let by = holder(cx);
         place(
             cx,
             scope,
@@ -829,7 +1059,7 @@ impl Operation for HoldPlace {
             HoldReason::Paused,
             StopReason::Held,
             note,
-            member_id,
+            by,
         )
         .await
     }
@@ -841,6 +1071,10 @@ impl Operation for HoldPlace {
 pub struct HoldReleaseInput {
     /// The hold's identifier.
     pub hold_id: HoldId,
+    /// Only for a no_progress hold: how many runs in a row without progress the issue may make
+    /// before it is held again, 1 to 1000. Defaults to the guard's setting.
+    #[schemars(range(min = 1, max = 1000))]
+    pub no_progress_runs: Option<u32>,
 }
 
 pub struct HoldRelease;
@@ -852,28 +1086,50 @@ impl Operation for HoldRelease {
     const DEF: OperationDef = OperationDef {
         name: "hold.release",
         summary: "Release a hold",
-        description: "Releases a hold, whatever placed it: a person's stop or pause, a budget, or \
-            the no-progress guard. Issues whose runs the hold stopped, and a held issue itself, get \
+        description: "Releases a hold, whatever placed it: a person's stop or pause, a managing \
+            team's pause, a budget, or the no-progress guard. A team releases only a pause it placed \
+            itself, on an issue or a team still below it. Issues whose runs the hold stopped, and a held issue itself, get \
             a resume trigger and rejoin their team's queue. Releasing the organization's hold takes \
-            an owner or an admin.",
+            an owner or an admin. Releasing a no-progress hold starts the count again; \
+            no_progress_runs gives the issue a higher count than the guard's before it is held \
+            again.",
         http: HttpBinding::post("/v1/holds/{hold_id}/release"),
         capability: Capability::Issues,
         effect: Effect::Write,
-        exposure: PEOPLE,
+        exposure: Exposure::ALL,
         example: r#"{"hold_id": "hold_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"}"#,
     };
 
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
-        let scope = cx
+        let Some(hold) = cx
             .tenant()
             .get_hold(input.hold_id.uuid())
             .await
             .map_err(internal)?
-            .and_then(|hold| hold.scope_type.parse::<HoldScope>().ok());
-        Ok(match scope {
-            Some(scope) => may_hold(cx, scope),
-            None => Decision::Allow,
-        })
+        else {
+            return Ok(Decision::Allow);
+        };
+        let Ok(scope) = hold.scope_type.parse::<HoldScope>() else {
+            return Ok(Decision::Allow);
+        };
+        let Some(caller) = cx.principal().team().map(|caller| caller.team_id) else {
+            return Ok(may_hold(cx, scope));
+        };
+        if hold.set_by_team_id != Some(caller.uuid()) {
+            return Ok(Decision::Deny(
+                "a team releases only a pause it placed itself: a person releases the rest"
+                    .to_owned(),
+            ));
+        }
+        let target = match scope {
+            HoldScope::Team => Some(hold.scope_id),
+            HoldScope::Issue => find_row(cx, &IssueId::from_uuid(hold.scope_id).to_string())
+                .await
+                .ok()
+                .and_then(|issue| issue.assignee_team_id),
+            _ => None,
+        };
+        below(cx, caller, target, "run.resume").await
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -883,39 +1139,42 @@ impl Operation for HoldRelease {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no hold has this id"))?;
-        let (member_id, _) = member(cx);
+        if existing.reason == HoldReason::Moving.as_str() && existing.released_at.is_none() {
+            return Err(Error::conflict(
+                "a move to another worker holds this and releases it when its cut-over ends, \
+                 at the latest ten minutes after it began, when the move goes on with the last \
+                 checkpoint of any issue whose worker has not answered; run.force_end ends a \
+                 stopped run sooner, and a move that has not cut over yet is cancelled with \
+                 relocation.cancel",
+            ));
+        }
+        if let Some(runs) = input.no_progress_runs {
+            if existing.reason != HoldReason::NoProgress.as_str() {
+                return Err(Error::invalid_input(
+                    "no_progress_runs is only for a hold the no-progress guard placed",
+                ));
+            }
+            let runs = i32::try_from(runs)
+                .ok()
+                .filter(|runs| (1..=1000).contains(runs))
+                .ok_or_else(|| Error::invalid_input("no_progress_runs must be from 1 to 1000"))?;
+            cx.tenant()
+                .set_hold_no_progress_runs(existing.id, runs)
+                .await
+                .map_err(internal)?;
+        }
+        let (member_id, team_id) = holder(cx);
         let row = cx
             .tenant()
-            .release_hold(existing.id, Some(member_id.uuid()))
+            .release_hold(existing.id, member_id, team_id)
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::conflict("the hold was released already"))?;
-        let mut issues = cx
-            .tenant()
-            .issues_stopped_by_hold(row.id)
-            .await
-            .map_err(internal)?;
-        if row.scope_type == HoldScope::Issue.as_str() {
-            issues.push(row.scope_id);
+        let mut changes = Vec::new();
+        let hold = hold_released(cx.tenant(), &mut changes, row, member_id, team_id).await?;
+        for change in changes {
+            cx.changed(change);
         }
-        issues.sort();
-        issues.dedup();
-        for issue in issues {
-            add_trigger(
-                cx.tenant(),
-                issue,
-                TriggerKind::Resume,
-                json!({ "hold_id": HoldId::from_uuid(row.id) }),
-                Source {
-                    actor_member_id: Some(member_id.uuid()),
-                    ..Source::default()
-                },
-                &format!("resume:{}:{issue}", row.id),
-            )
-            .await?;
-        }
-        let hold = Hold::from_row(row)?;
-        cx.changed(hold.change(ChangeKind::Updated)?);
         Ok(hold)
     }
 }

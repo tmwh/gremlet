@@ -1,33 +1,49 @@
 import { Button } from "@gremlet/ui/components/button";
 import { Card } from "@gremlet/ui/components/card";
+import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, SquareTerminal, WifiOff, X } from "lucide-react";
+import { CircleAlert, Info, SquareTerminal, WifiOff, X } from "lucide-react";
 import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { useTeam } from "../company/queries";
 import { statusColors, statusLabels } from "../issues/list-status";
+import { LastMove, MoveBanner, MoveButton } from "../relocation/move-entry";
 import type { Issue } from "../use-issue-list";
+import { useAssignmentWords, useIssueAssignments, withAssignments } from "./assignment";
+import { changedFileCount } from "./changes-model";
+import { ChangesView } from "./changes-view";
 import { Composer, PendingStrip, StatusLine } from "./composer";
 import { Conversation, type Names, PersonMessage } from "./conversation";
 import { buildConversation, type Comment, isUnread } from "./conversation-model";
+import { awaitingReview, DeliverablesView } from "./deliverables-view";
+import { DocumentView } from "./document-view";
+import { LeftoverOffer } from "./leftover-offer";
 import {
   type Attachment,
   useActiveHolds,
+  useChangeDiff,
+  useChangeDocument,
+  useDecideLeftover,
+  useDeliverable,
+  useDeliverables,
   useIssueAttachments,
+  useIssueChanges,
   useIssueComments,
   useIssueSession,
   useIssueWaits,
   useLatestRun,
   useMembers,
+  useReviewDeliverable,
   useTranscript,
+  useWithdrawDeliverable,
   useWorkers,
 } from "./queries";
 import { Requests, requestElementId } from "./request-cards";
 import { requestId, requestNote, useOpenRequests } from "./requests";
 import { runStatus } from "./status";
-import { terminalAccess } from "./terminal-access";
+import { sentence, terminalAccess } from "./terminal-access";
 import { TerminalPanel } from "./terminal-panel";
 
 export type IssuePane = "terminal";
@@ -71,11 +87,26 @@ export function IssueView({
   const workers = useWorkers().data ?? [];
   const open = useOpenRequests(issue.id);
   const firstRequest = open.requests.at(0);
+  const [tab, setTab] = useState<"conversation" | "changes" | "deliverables">("conversation");
+  const deliverables = useDeliverables(issue.id);
+  const [reading, setReading] = useState<string>();
+  const readDocument = useDeliverable(issue.id, reading);
+  const reviewDeliverable = useReviewDeliverable(issue.id);
+  const withdrawDeliverable = useWithdrawDeliverable(issue.id);
+  const decideLeftover = useDecideLeftover(issue.id);
+  const waitingForReview = awaitingReview(deliverables.data ?? []).length;
+  const [changesRun, setChangesRun] = useState<string>();
+  const changes = useIssueChanges(issue.id, changesRun);
+  const loadDiff = useChangeDiff(issue.id);
+  const loadDocument = useChangeDocument(issue.id);
+  const changeCount = changedFileCount(changes.data);
   const [editing, setEditing] = useState<Comment>();
   const [draft, setDraft] = useState({ text: "", version: 0 });
   const [notice, setNotice] = useState<string>();
 
-  const entries = useMemo(
+  const assignments = useIssueAssignments(issue.id, issue.updated_at).data;
+  const assignmentWords = useAssignmentWords(comments.data ?? []);
+  const built = useMemo(
     () =>
       buildConversation({
         events: feed.events,
@@ -85,6 +116,7 @@ export function IssueView({
       }),
     [feed.events, feed.live, comments.data, hasTeam],
   );
+  const entries = withAssignments(built, assignments ?? [], assignmentWords.line);
 
   const roster = team.data?.agents ?? [];
   const lead = roster.find((agent) => agent.kind === "lead");
@@ -155,7 +187,7 @@ export function IssueView({
   });
   const attempt = issueSession?.runs.find((entry) => entry.id === run?.id)?.attempts.at(-1);
   const workerId = attempt?.worker_id ?? team.data?.target_worker_id;
-  const workerName = workers.find((worker) => worker.id === workerId)?.hostname;
+  const workerName = workers.find((worker) => worker.id === workerId)?.name;
   const workspaceWorkerId = issueSession?.runs
     .flatMap((entry) => entry.attempts)
     .findLast((entry) => entry.worker_id)?.worker_id;
@@ -174,7 +206,7 @@ export function IssueView({
     : issueSession && !workspaceWorkerId
       ? t`This issue has no workspace on a worker yet. It gets one at its first run.`
       : workspaceWorker && workspaceWorker.status !== "online"
-        ? t`${workspaceWorker.hostname} is not connected. A terminal opens once it is back.`
+        ? t`${workspaceWorker.name} is not connected. A terminal opens once it is back.`
         : undefined;
   const paneOpen = Boolean(access) && pane === "terminal";
   const [paneMounted, setPaneMounted] = useState(paneOpen);
@@ -227,10 +259,23 @@ export function IssueView({
           <Link
             to="/teams/$teamId"
             params={{ teamId: team.data.id }}
-            className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-accent/50"
+            className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs hover:bg-accent/50 max-[760px]:min-h-11 max-[760px]:px-3"
           >
             {team.data.name}
           </Link>
+        )}
+        {issue.assignee_team_id && team.isPending && (
+          <Skeleton
+            aria-hidden
+            className="inline-flex w-20 items-center rounded-full border border-transparent px-2 py-0.5 text-xs max-[760px]:min-h-11"
+          >
+            {"\u00a0"}
+          </Skeleton>
+        )}
+        {issue.assigned_by && (
+          <span className="text-xs text-muted-foreground" data-assigned-by>
+            {assignmentWords.short(issue.assigned_by)}
+          </span>
         )}
         {embedded && (
           <Link
@@ -241,20 +286,74 @@ export function IssueView({
             <Trans>Open issue</Trans>
           </Link>
         )}
-        {access && onPane && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-pressed={paneOpen}
-            aria-keyshortcuts="Meta+Backslash"
-            title={t`Show or hide the terminal (⌘\\)`}
-            onClick={() => onPane(paneOpen ? undefined : "terminal")}
+        <div
+          data-scrolls-sideways
+          className="contents max-[760px]:-mx-1 max-[760px]:flex max-[760px]:basis-full max-[760px]:gap-1 max-[760px]:overflow-x-auto max-[760px]:px-1"
+        >
+          <div
+            role="tablist"
+            aria-label={t`Show`}
+            className="flex flex-wrap gap-1 max-[760px]:shrink-0 max-[760px]:flex-nowrap"
           >
-            <SquareTerminal aria-hidden />
-            <Trans>Terminal</Trans>
-          </Button>
-        )}
+            {(["conversation", "changes", "deliverables"] as const).map((id) => (
+              <Button
+                key={id}
+                role="tab"
+                variant={tab === id ? "secondary" : "ghost"}
+                size="sm"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+              >
+                {id === "conversation"
+                  ? t`Conversation`
+                  : id === "changes"
+                    ? t`Changes`
+                    : t`Deliverables`}
+                {id === "changes" && changeCount > 0 && (
+                  <span className="ms-1 tabular-nums">{changeCount}</span>
+                )}
+                {id === "deliverables" && waitingForReview > 0 && (
+                  <span className="ms-1 tabular-nums">{waitingForReview}</span>
+                )}
+              </Button>
+            ))}
+          </div>
+          {access && onPane && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={paneOpen}
+              aria-keyshortcuts="Meta+Backslash"
+              title={t`Show or hide the terminal (⌘\\)`}
+              onClick={() => onPane(paneOpen ? undefined : "terminal")}
+            >
+              <SquareTerminal aria-hidden />
+              <Trans>Terminal</Trans>
+            </Button>
+          )}
+          {team.data && <MoveButton team={team.data} issue={issue} />}
+        </div>
       </header>
+      {team.data && <MoveBanner team={team.data} issue={issue} />}
+      <LastMove
+        issueId={issue.id}
+        className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground empty:hidden sm:px-5"
+      />
+      <LeftoverOffer
+        leftovers={issueSession?.leftovers ?? []}
+        workerName={(id) => workers.find((worker) => worker.id === id)?.name}
+        onDecide={decideLeftover}
+      />
+      {issue.unrouted && (
+        <p
+          role="status"
+          className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-2 text-sm sm:px-5"
+          data-unrouted
+        >
+          <Info aria-hidden className="size-4 shrink-0" />
+          {sentence(issue.unrouted)}
+        </p>
+      )}
       {(feed.status === "reconnecting" ||
         feed.status === "error" ||
         feed.status === "unauthorized") && (
@@ -274,7 +373,81 @@ export function IssueView({
               : t`This issue’s live conversation is not available to you.`}
         </p>
       )}
-      {feed.status === "loading" && feed.events.length === 0 ? (
+      {tab === "deliverables" ? (
+        deliverables.isError ? (
+          <p role="alert" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Could not load what was submitted for review.</Trans>
+          </p>
+        ) : reading ? (
+          readDocument.data ? (
+            <DocumentView
+              detail={readDocument.data}
+              items={deliverables.data ?? []}
+              review={reviewDeliverable}
+              onBack={() => setReading(undefined)}
+              onOpen={setReading}
+              memberName={names.member}
+              agentName={(id) => names.agent(id).name}
+            />
+          ) : (
+            <p
+              role={readDocument.isError ? "alert" : "status"}
+              className="px-5 py-10 text-center text-sm text-muted-foreground"
+            >
+              {readDocument.isError ? (
+                <Trans>Could not load this document.</Trans>
+              ) : (
+                <Trans>Loading the document…</Trans>
+              )}
+            </p>
+          )
+        ) : deliverables.data ? (
+          <DeliverablesView
+            onRead={setReading}
+            withdraw={withdrawDeliverable}
+            items={deliverables.data}
+            review={reviewDeliverable}
+            memberName={names.member}
+            agentName={(id) => names.agent(id).name}
+          />
+        ) : (
+          <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Loading the deliverables…</Trans>
+          </p>
+        )
+      ) : tab === "changes" ? (
+        changes.isError ? (
+          <p role="alert" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Could not load what this issue changed.</Trans>
+          </p>
+        ) : changes.data ? (
+          <ChangesView
+            report={changes.data}
+            load={loadDiff}
+            loadDocument={loadDocument}
+            workerName={workspaceWorker?.name}
+            workerOffline={
+              Boolean(workers.find((worker) => worker.id === changes.data.worker_id)) &&
+              workers.find((worker) => worker.id === changes.data.worker_id)?.status !== "online"
+            }
+            onRun={setChangesRun}
+            pullRequests={deliverables.data ?? []}
+            onOpenDeliverable={(id) => {
+              setReading(undefined);
+              setTab("deliverables");
+              requestAnimationFrame(() =>
+                window.document
+                  .getElementById(`deliverable-${id}`)
+                  ?.scrollIntoView({ block: "center" }),
+              );
+            }}
+          />
+        ) : (
+          <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
+            <Trans>Loading the changes…</Trans>
+          </p>
+        )
+      ) : feed.status === "loading" && feed.events.length === 0 ? (
         <p role="status" className="px-5 py-10 text-center text-sm text-muted-foreground">
           <Trans>Loading the conversation…</Trans>
         </p>
@@ -382,7 +555,7 @@ export function IssueView({
             <TerminalPanel
               issueId={issue.id}
               issueKey={issue.key}
-              workerName={workspaceWorker?.hostname ?? workerName}
+              workerName={workspaceWorker?.name ?? workerName}
               access={access}
               unavailable={unavailable}
             />

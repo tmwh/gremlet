@@ -35,6 +35,9 @@ pub struct Capabilities {
     pub native_files_hide: NativeFilesHide,
     /// What the harness tells and allows about compacting a session (D69, spike S14).
     pub compaction: CompactionSupport,
+    /// The harness fetches a web page with a tool of its own. Where it does not, the worker
+    /// answers `web_fetch` in the toolset instead (section 9.9).
+    pub native_fetch: bool,
     /// What the interface states plainly about this harness, beyond the flags above, in words a
     /// member reads on the team page (sections 3.10 and 20.6).
     pub stated_limits: Vec<String>,

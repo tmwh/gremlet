@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { type ApiSession, ApiSessionContext } from "./api-session";
 import { hostBridge } from "./host-bridge";
+import { forgetThisDevice } from "./inbox/push-device";
 import { getInstanceUrl } from "./instance-config";
 import { useIssueStream } from "./issue-stream";
 import {
@@ -68,7 +69,10 @@ function BrowserSession({ instance, children }: { instance: URL; children: React
     queryClient.removeQueries({ queryKey: ["company", instance.origin] });
   }, [instance, key, queryClient]);
 
-  useIssueStream(instance, apiSession, clearSession);
+  useIssueStream(instance, apiSession, () => {
+    if (apiSession) void forgetThisDevice(instance, apiSession);
+    clearSession();
+  });
 
   function setSession(result: SessionInfo) {
     queryClient.setQueryData<WebAuthState>(
@@ -92,6 +96,7 @@ function BrowserSession({ instance, children }: { instance: URL; children: React
       }
     },
     signOut: async () => {
+      if (apiSession) await forgetThisDevice(instance, apiSession);
       await api.signOut();
       clearSession();
     },

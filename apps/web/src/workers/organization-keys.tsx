@@ -124,7 +124,11 @@ export function OrganizationKeys() {
           </Trans>
         </p>
       </div>
-      {keys.isError ? (
+      {!editable ? (
+        <p className="text-sm text-muted-foreground">
+          <Trans>Only owners and admins see the organization's keys.</Trans>
+        </p>
+      ) : keys.isError ? (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm">
             <Trans>Could not load the organization's keys.</Trans>

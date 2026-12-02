@@ -1,6 +1,15 @@
 {
   "lead": [
     {
+      "when": "LARGE-INPUT.",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{conversation}}"
+        }
+      ]
+    },
+    {
       "when": "S1.",
       "steps": [
         {

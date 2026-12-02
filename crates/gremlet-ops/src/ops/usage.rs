@@ -1,8 +1,10 @@
 //! Usage and budget operations (GOV-1, GOV-2, AGT-9; architecture section 13): usage summed
 //! by any dimension the ledger records, the budgets that stop a scope when it runs out, and the
 //! organization's price table for the estimated cost. Every member may read usage, budgets,
-//! and prices; owners and admins set them. No team tool sets a budget, so a team never raises
+//! and prices, usage by account only for the logins they may list; owners and admins set them. No team tool sets a budget, so a team never raises
 //! one that applies to itself (section 9.5).
+
+use std::collections::BTreeSet;
 
 use gremlet_core::id::{
     AccountId, AgentId, BudgetId, IssueId, MemberId, ModelPriceId, OrganizationId,
@@ -21,6 +23,7 @@ use super::issue::find_row;
 use super::orchestration::visible_team;
 use super::structure::{managers_only, sees_private};
 use super::worker::MEMBERS_ONLY;
+use super::worker_login::{readable_logins, sees_credentials};
 use crate::budgets::{self, DEFAULT_THRESHOLDS};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
@@ -58,6 +61,20 @@ pub struct Budget {
     pub updated_at: Timestamp,
     /// When it ended, if it did.
     pub archived_at: Option<Timestamp>,
+    /// The budget it was carved from: a subtree ceiling above its team, or its project's
+    /// budget. Null unless carved.
+    pub carved_from_budget_id: Option<BudgetId>,
+    /// The budgets in force carved from this one.
+    pub carved: Carved,
+}
+
+/// The budgets carved from one budget.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Carved {
+    /// How many are in force.
+    pub count: i64,
+    /// Their limits, summed; at most this budget's own limit.
+    pub sum_of_limits: f64,
 }
 
 impl Budget {
@@ -77,13 +94,20 @@ impl Budget {
             .await
             .map_err(internal)?
             .is_some();
+        let (count, sum_of_limits) = cx
+            .tenant()
+            .carved_from(row.id, None)
+            .await
+            .map_err(internal)?;
         Ok(Self {
             id: BudgetId::from_uuid(row.id),
             scope,
             scope_id: match scope {
                 BudgetScope::Organization => OrganizationId::from_uuid(row.scope_id).to_string(),
                 BudgetScope::Project => ProjectId::from_uuid(row.scope_id).to_string(),
-                BudgetScope::Team => TeamId::from_uuid(row.scope_id).to_string(),
+                BudgetScope::Team | BudgetScope::Subtree => {
+                    TeamId::from_uuid(row.scope_id).to_string()
+                }
                 BudgetScope::Issue => IssueId::from_uuid(row.scope_id).to_string(),
             },
             metric: row.metric.parse().map_err(internal)?,
@@ -97,6 +121,11 @@ impl Budget {
             created_at: row.created_at.into(),
             updated_at: row.updated_at.into(),
             archived_at: row.archived_at.map(Into::into),
+            carved_from_budget_id: row.carved_from_budget_id.map(BudgetId::from_uuid),
+            carved: Carved {
+                count,
+                sum_of_limits,
+            },
         })
     }
 
@@ -111,45 +140,143 @@ impl Budget {
     }
 }
 
-/// Which scope an input names: exactly one of issue, team, and project, or none for the
-/// organization.
-fn scope_of(
-    issue: Option<&str>,
+/// The scope a budget input names.
+struct ScopeInput<'a> {
+    issue: Option<&'a str>,
     team_id: Option<TeamId>,
+    subtree_team_id: Option<TeamId>,
     project_id: Option<ProjectId>,
-) -> Result<BudgetScope> {
-    match (issue.is_some(), team_id.is_some(), project_id.is_some()) {
-        (false, false, false) => Ok(BudgetScope::Organization),
-        (true, false, false) => Ok(BudgetScope::Issue),
-        (false, true, false) => Ok(BudgetScope::Team),
-        (false, false, true) => Ok(BudgetScope::Project),
+}
+
+impl ScopeInput<'_> {
+    fn named(&self) -> bool {
+        self.issue.is_some()
+            || self.team_id.is_some()
+            || self.subtree_team_id.is_some()
+            || self.project_id.is_some()
+    }
+}
+
+/// Which scope an input names: exactly one of issue, team, subtree, and project, or none for
+/// the organization.
+fn scope_of(input: &ScopeInput<'_>) -> Result<BudgetScope> {
+    match (
+        input.issue.is_some(),
+        input.team_id.is_some(),
+        input.subtree_team_id.is_some(),
+        input.project_id.is_some(),
+    ) {
+        (false, false, false, false) => Ok(BudgetScope::Organization),
+        (true, false, false, false) => Ok(BudgetScope::Issue),
+        (false, true, false, false) => Ok(BudgetScope::Team),
+        (false, false, true, false) => Ok(BudgetScope::Subtree),
+        (false, false, false, true) => Ok(BudgetScope::Project),
         _ => Err(Error::invalid_input(
-            "name at most one of issue, team_id, and project_id",
+            "name at most one of issue, team_id, subtree_team_id, and project_id",
         )),
     }
 }
 
-async fn scope_id(
+async fn scope_id(cx: &mut Cx, scope: BudgetScope, input: &ScopeInput<'_>) -> Result<Uuid> {
+    Ok(
+        match (
+            scope,
+            input.issue,
+            input.team_id.or(input.subtree_team_id),
+            input.project_id,
+        ) {
+            (BudgetScope::Issue, Some(issue), _, _) => find_row(cx, issue).await?.id,
+            (BudgetScope::Team | BudgetScope::Subtree, _, Some(team), _) => {
+                visible_team(cx, team).await?.id
+            }
+            (BudgetScope::Project, _, _, Some(project)) => {
+                let see_private = sees_private(cx);
+                cx.tenant()
+                    .get_project(project.uuid(), see_private)
+                    .await
+                    .map_err(internal)?
+                    .ok_or_else(|| Error::not_found("no project has this id"))?
+                    .id
+            }
+            _ => cx.principal().org_id().uuid(),
+        },
+    )
+}
+
+/// Finds the budget a team's budget is carved from and checks it has room (ORG-14): the
+/// nearest subtree budget on a team above it, else its project's budget, of the same metric and
+/// period. The source row stays locked until the call ends, so two carves take turns.
+pub(crate) async fn carve(
     cx: &mut Cx,
-    scope: BudgetScope,
-    issue: Option<&str>,
-    team_id: Option<TeamId>,
-    project_id: Option<ProjectId>,
+    team_id: Uuid,
+    metric: BudgetMetric,
+    period: BudgetPeriod,
+    limit: f64,
 ) -> Result<Uuid> {
-    Ok(match (scope, issue, team_id, project_id) {
-        (BudgetScope::Issue, Some(issue), _, _) => find_row(cx, issue).await?.id,
-        (BudgetScope::Team, _, Some(team), _) => visible_team(cx, team).await?.id,
-        (BudgetScope::Project, _, _, Some(project)) => {
-            let see_private = sees_private(cx);
-            cx.tenant()
-                .get_project(project.uuid(), see_private)
-                .await
-                .map_err(internal)?
-                .ok_or_else(|| Error::not_found("no project has this id"))?
-                .id
-        }
-        _ => cx.principal().org_id().uuid(),
-    })
+    let team = cx
+        .tenant()
+        .get_team(team_id, true)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("no team has this id"))?;
+    let existing = cx
+        .tenant()
+        .budgets(Some((BudgetScope::Team.as_str(), team_id)))
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .find(|row| row.metric == metric.as_str() && row.period == period.as_str())
+        .map(|row| row.id);
+    carve_below(
+        cx,
+        team.parent_team_id,
+        team.project_id,
+        (metric, period, limit),
+        existing,
+    )
+    .await
+}
+
+/// Finds the budget a team below `parent` in `project` carves from and checks it has room for
+/// `limit` more, not counting the budget `except` that the carve replaces.
+pub(crate) async fn carve_below(
+    cx: &mut Cx,
+    parent: Option<Uuid>,
+    project: Uuid,
+    (metric, period, limit): (BudgetMetric, BudgetPeriod, f64),
+    except: Option<Uuid>,
+) -> Result<Uuid> {
+    let source = cx
+        .tenant()
+        .lock_carve_source(
+            parent.unwrap_or(Uuid::nil()),
+            project,
+            metric.as_str(),
+            period.as_str(),
+        )
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| {
+            Error::conflict(format!(
+                "budget_exceeds_parent: there is no {metric} budget per {period} above this team \
+                 to carve from: set one on a team above it, or on its project"
+            ))
+        })?;
+    let (_, carved) = cx
+        .tenant()
+        .carved_from(source.id, except)
+        .await
+        .map_err(internal)?;
+    if carved + limit > source.limit_value {
+        return Err(Error::conflict(format!(
+            "budget_exceeds_parent: {} is carved from budget {} already, and {limit} more would \
+             pass its limit of {}",
+            carved,
+            BudgetId::from_uuid(source.id),
+            source.limit_value
+        )));
+    }
+    Ok(source.id)
 }
 
 /// The budget to set.
@@ -160,8 +287,16 @@ pub struct BudgetSetInput {
     pub issue: Option<String>,
     /// Limit one team.
     pub team_id: Option<TeamId>,
+    /// Limit a team and every team below it together: the ceiling the budgets of teams hired
+    /// below it are carved from.
+    pub subtree_team_id: Option<TeamId>,
     /// Limit every team of a project.
     pub project_id: Option<ProjectId>,
+    /// With team_id: carve the budget from the nearest subtree budget above the team, else from
+    /// its project's budget, of the same metric and period. Refused with budget_exceeds_parent
+    /// when the budgets carved from it would sum above its limit.
+    #[serde(default)]
+    pub carve: bool,
     /// What to count.
     pub metric: BudgetMetric,
     /// The period the counter covers.
@@ -201,7 +336,16 @@ impl Operation for BudgetSet {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let scope = scope_of(input.issue.as_deref(), input.team_id, input.project_id)?;
+        let named = ScopeInput {
+            issue: input.issue.as_deref(),
+            team_id: input.team_id,
+            subtree_team_id: input.subtree_team_id,
+            project_id: input.project_id,
+        };
+        let scope = scope_of(&named)?;
+        if input.carve && scope != BudgetScope::Team {
+            return Err(Error::invalid_input("only a team's budget is carved"));
+        }
         budgets::check_limit(input.limit)?;
         let mut thresholds = input
             .thresholds
@@ -213,14 +357,12 @@ impl Operation for BudgetSet {
                 "thresholds are percentages from 1 to 100",
             ));
         }
-        let scope_id = scope_id(
-            cx,
-            scope,
-            input.issue.as_deref(),
-            input.team_id,
-            input.project_id,
-        )
-        .await?;
+        let scope_id = scope_id(cx, scope, &named).await?;
+        let carved_from_budget_id = if input.carve {
+            Some(carve(cx, scope_id, input.metric, input.period, input.limit).await?)
+        } else {
+            None
+        };
         let member = cx.principal().member_id().uuid();
         let row = cx
             .tenant()
@@ -233,6 +375,7 @@ impl Operation for BudgetSet {
                 limit_value: input.limit,
                 thresholds: &thresholds,
                 set_by_member_id: Some(member),
+                carved_from_budget_id,
             })
             .await
             .map_err(internal)?;
@@ -262,6 +405,8 @@ pub struct BudgetListInput {
     pub issue: Option<String>,
     /// Only the budgets of this team.
     pub team_id: Option<TeamId>,
+    /// Only the subtree budgets of this team.
+    pub subtree_team_id: Option<TeamId>,
     /// Only the budgets of this project.
     pub project_id: Option<ProjectId>,
 }
@@ -296,17 +441,15 @@ impl Operation for BudgetList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let named = input.issue.is_some() || input.team_id.is_some() || input.project_id.is_some();
-        let scope = scope_of(input.issue.as_deref(), input.team_id, input.project_id)?;
-        let filter = if named {
-            let id = scope_id(
-                cx,
-                scope,
-                input.issue.as_deref(),
-                input.team_id,
-                input.project_id,
-            )
-            .await?;
+        let named = ScopeInput {
+            issue: input.issue.as_deref(),
+            team_id: input.team_id,
+            subtree_team_id: input.subtree_team_id,
+            project_id: input.project_id,
+        };
+        let scope = scope_of(&named)?;
+        let filter = if named.named() {
+            let id = scope_id(cx, scope, &named).await?;
             Some((scope.as_str(), id))
         } else {
             None
@@ -623,6 +766,13 @@ fn usage_key(dimension: UsageDimension, key: Option<String>) -> Option<String> {
     Some(typed.unwrap_or(key))
 }
 
+fn add(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a + b),
+        (a, b) => a.or(b),
+    }
+}
+
 pub struct UsageSummaryGet;
 
 impl Operation for UsageSummaryGet {
@@ -637,7 +787,8 @@ impl Operation for UsageSummaryGet {
             project, team, issue, member's issues, or run: tokens, run time, the reported cost, \
             and the estimate from the price table. A run that has sent no usage report has no \
             group, so its usage is unknown rather than zero; a late report is counted when it \
-            arrives.",
+            arrives. By account, a member who is not an owner or admin sees a row only for each \
+            login worker_login.list shows them, and the rest summed in one row without a key.",
         http: HttpBinding::get("/v1/usage"),
         capability: Capability::Usage,
         effect: Effect::Read,
@@ -670,22 +821,49 @@ impl Operation for UsageSummaryGet {
             .usage_sums(group_by.as_str(), &filter, limit)
             .await
             .map_err(internal)?;
-        Ok(UsageSummary {
-            group_by,
-            items: rows
+        let mut items: Vec<UsageSum> = rows
+            .into_iter()
+            .map(|row: UsageSumRow| UsageSum {
+                key: usage_key(group_by, row.key),
+                records: row.records,
+                input_tokens: row.input_tokens,
+                cached_input_tokens: row.cached_input_tokens,
+                output_tokens: row.output_tokens,
+                duration_ms: row.duration_ms,
+                cost_reported: row.cost_reported,
+                cost_estimated: row.cost_estimated,
+                unpriced_records: row.unpriced_records,
+            })
+            .collect();
+        if group_by == UsageDimension::Account && !sees_credentials(cx) {
+            let readable: BTreeSet<String> = readable_logins(cx, None)
+                .await?
                 .into_iter()
-                .map(|row: UsageSumRow| UsageSum {
-                    key: usage_key(group_by, row.key),
-                    records: row.records,
-                    input_tokens: row.input_tokens,
-                    cached_input_tokens: row.cached_input_tokens,
-                    output_tokens: row.output_tokens,
-                    duration_ms: row.duration_ms,
-                    cost_reported: row.cost_reported,
-                    cost_estimated: row.cost_estimated,
-                    unpriced_records: row.unpriced_records,
-                })
-                .collect(),
-        })
+                .map(|login| login.id.to_string())
+                .collect();
+            let (mut named, rest): (Vec<UsageSum>, Vec<UsageSum>) = items
+                .into_iter()
+                .partition(|sum| sum.key.as_ref().is_some_and(|key| readable.contains(key)));
+            if let Some(rest) = rest.into_iter().reduce(|total, sum| UsageSum {
+                key: None,
+                records: total.records + sum.records,
+                input_tokens: total.input_tokens + sum.input_tokens,
+                cached_input_tokens: total.cached_input_tokens + sum.cached_input_tokens,
+                output_tokens: total.output_tokens + sum.output_tokens,
+                duration_ms: total.duration_ms + sum.duration_ms,
+                cost_reported: add(total.cost_reported, sum.cost_reported),
+                cost_estimated: add(total.cost_estimated, sum.cost_estimated),
+                unpriced_records: total.unpriced_records + sum.unpriced_records,
+            }) {
+                named.push(UsageSum { key: None, ..rest });
+                named.sort_by_key(|sum| {
+                    std::cmp::Reverse(
+                        sum.input_tokens + sum.cached_input_tokens + sum.output_tokens,
+                    )
+                });
+            }
+            items = named;
+        }
+        Ok(UsageSummary { group_by, items })
     }
 }

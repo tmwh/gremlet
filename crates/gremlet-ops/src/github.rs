@@ -16,6 +16,7 @@ use gremlet_db::{
 use gremlet_integrations::github::{
     AppKey, ContentsPermission, GitHub, GitHubError, GitHubUrls, InstallationToken, Secret,
 };
+use gremlet_integrations::pulls::PullAccess;
 use time::{Duration, OffsetDateTime};
 use url::Url;
 use uuid::Uuid;
@@ -67,6 +68,7 @@ pub(crate) struct App {
 }
 
 type TokenKey = (Uuid, i32, Uuid, ContentsPermission);
+type PullTokenKey = (i64, String, PullAccess);
 
 /// The platform's GitHub App.
 #[derive(Clone)]
@@ -87,9 +89,10 @@ struct Inner {
     public_url: Option<Url>,
     app: tokio::sync::Mutex<Option<Arc<App>>>,
     tokens: Mutex<HashMap<TokenKey, (Secret, OffsetDateTime)>>,
+    pull_tokens: Mutex<HashMap<PullTokenKey, (Secret, OffsetDateTime)>>,
 }
 
-fn github_error(error: GitHubError) -> Error {
+pub(crate) fn github_error(error: GitHubError) -> Error {
     match error {
         GitHubError::Status { status, message } if status < 500 => {
             Error::invalid_input(format!("GitHub refused: {message}"))
@@ -109,6 +112,7 @@ impl GitHubService {
                 public_url: settings.public_url,
                 app: tokio::sync::Mutex::new(None),
                 tokens: Mutex::new(HashMap::new()),
+                pull_tokens: Mutex::new(HashMap::new()),
             }),
         })
     }
@@ -286,10 +290,25 @@ impl GitHubService {
     }
 
     /// GitHub sent the browser back from installing the App: connects the installation to the
-    /// organization that started the flow, after the person proves through their own
-    /// authorization that they can see it. Returns where the browser goes next.
-    pub async fn installed(&self, state: &str, installation_id: i64, code: &str) -> Result<String> {
+    /// organization that started the flow. The browser must be signed in to Gremlet as the
+    /// person who started it (`signed_in`, the user of its session), so a link carrying one
+    /// organization's state does nothing in anyone else's browser; and the person's own GitHub
+    /// authorization must show them as the installation's account or one of its owners, so seeing
+    /// one of its repositories is not enough. Returns where the browser goes next.
+    pub async fn installed(
+        &self,
+        state: &str,
+        installation_id: i64,
+        code: &str,
+        signed_in: Option<Uuid>,
+    ) -> Result<String> {
         let state = self.take_state(Flow::Install, state).await?;
+        if signed_in != Some(state.user_id) {
+            return Err(Error::forbidden(
+                "finish connecting the installation in the browser you started it from, signed \
+                 in to Gremlet as the person who started it",
+            ));
+        }
         let app = self
             .app()
             .await?
@@ -312,6 +331,30 @@ impl GitHubService {
             .installation(&app.key, installation_id)
             .await
             .map_err(github_error)?;
+        let account = &installation.account_login;
+        let administers = client
+            .administers(&user, &installation)
+            .await
+            .map_err(|error| match error {
+                GitHubError::Status {
+                    status: 403,
+                    message,
+                } if message.contains("not accessible by integration") => {
+                    Error::forbidden(format!(
+                        "the GitHub App cannot read who owns {account}. In the App's settings on \
+                     GitHub, open Permissions & events, set Organization permissions → Members \
+                     to Read-only and save; then accept the new permission on {account}'s \
+                     installation (the organization's Settings → GitHub Apps) and connect again"
+                    ))
+                }
+                other => github_error(other),
+            })?;
+        if !administers {
+            return Err(Error::forbidden(format!(
+                "only {account} itself, or an owner of the {account} organization, can connect \
+                 its installation of the GitHub App"
+            )));
+        }
         let mut tenant = self
             .inner
             .db
@@ -366,6 +409,68 @@ impl GitHubService {
         tokens.retain(|_, (_, at)| *at - REUSE_MARGIN > now);
         tokens.insert(key, (token.clone(), expires_at));
         Ok((token, expires_at, true))
+    }
+
+    /// An installation token for pull request work on one repository of an installation, reused
+    /// while it has five minutes left. It never leaves this process.
+    pub(crate) async fn pull_token(
+        &self,
+        installation_id: i64,
+        repository: &str,
+        access: PullAccess,
+    ) -> Result<Secret> {
+        let now = OffsetDateTime::now_utc();
+        let key = (installation_id, repository.to_ascii_lowercase(), access);
+        let cached = self
+            .pull_tokens()
+            .get(&key)
+            .filter(|(_, expires_at)| *expires_at - REUSE_MARGIN > now)
+            .map(|(token, _)| token.clone());
+        if let Some(token) = cached {
+            return Ok(token);
+        }
+        let app = self
+            .app()
+            .await?
+            .ok_or_else(|| Error::invalid_input("this instance has no GitHub App"))?;
+        let InstallationToken { token, expires_at } = self
+            .inner
+            .client
+            .scoped_installation_token(
+                &app.key,
+                installation_id,
+                &[repository],
+                access.permissions(),
+            )
+            .await
+            .map_err(github_error)?;
+        let mut tokens = self.pull_tokens();
+        tokens.retain(|_, (_, at)| *at - REUSE_MARGIN > now);
+        tokens.insert(key, (token.clone(), expires_at));
+        Ok(token)
+    }
+
+    fn pull_tokens(
+        &self,
+    ) -> std::sync::MutexGuard<'_, HashMap<PullTokenKey, (Secret, OffsetDateTime)>> {
+        self.inner
+            .pull_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether a webhook delivery carries the App's signature (`X-Hub-Signature-256`). False
+    /// before an App exists.
+    pub async fn webhook_signed(&self, body: &[u8], signature: &str) -> Result<bool> {
+        if self.app().await?.is_none() {
+            return Ok(false);
+        }
+        let secret = self.instance_secret(WEBHOOK_SECRET).await?;
+        Ok(gremlet_integrations::github::signature_matches(
+            secret.expose().as_bytes(),
+            body,
+            signature,
+        ))
     }
 
     fn cached(&self, key: &TokenKey, now: OffsetDateTime) -> Option<(Secret, OffsetDateTime)> {

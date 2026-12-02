@@ -37,10 +37,11 @@ async function command(program, args, options) {
   }
 }
 
-function processHandle(program, args, env, cwd) {
+function processHandle(program, args, env, cwd, captureStderr = false) {
   const child = spawn(program, args, { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
   let status;
   let stdout = "";
+  let stderr = "";
   const exited = new Promise((done) => {
     child.once("error", (error) => {
       status = error.code ?? "spawn error";
@@ -54,13 +55,22 @@ function processHandle(program, args, env, cwd) {
   child.stdout.setEncoding("utf8").on("data", (text) => {
     stdout = (stdout + text).slice(-64 * 1024);
   });
-  child.stderr.resume();
+  if (captureStderr) {
+    child.stderr.setEncoding("utf8").on("data", (text) => {
+      stderr = (stderr + text).slice(-64 * 1024);
+    });
+  } else {
+    child.stderr.resume();
+  }
   return {
     get stdout() {
       return stdout;
     },
     get status() {
       return status;
+    },
+    get stderr() {
+      return stderr;
     },
     async stop() {
       if (status === undefined) child.kill("SIGTERM");
@@ -88,21 +98,44 @@ export const test = base.extend({
   platformEnv: async ({ browserName: _browserName }, use) => {
     await use({});
   },
+  // What the fake GitHub holds when it starts, in the shape gremlet-fake-github --seed reads:
+  // repositories with branches and pull requests, their checks and reviews. None by default.
+  githubSeed: async ({ browserName: _browserName }, use) => {
+    await use(null);
+  },
   // The fake GitHub of the Rust tests as a process (gremlet-fake-github): creating the App from
-  // a manifest, installing it, and the API the platform calls.
-  githubFake: async ({ scratch }, use) => {
-    const fake = processHandle(bin("gremlet-fake-github"), [], { PATH: "/usr/bin:/bin" }, scratch);
+  // a manifest, installing it, and the API the platform calls. It gives its URL and the pull
+  // requests the seed opened, each with its repository, number, and head commit.
+  githubFake: async ({ scratch, githubSeed }, use) => {
+    const args = [];
+    if (githubSeed) {
+      const file = resolve(scratch, "github-seed.json");
+      await writeFile(file, JSON.stringify(githubSeed));
+      args.push("--seed", file);
+    }
+    const fake = processHandle(
+      bin("gremlet-fake-github"),
+      args,
+      { PATH: "/usr/bin:/bin" },
+      scratch,
+    );
+    const announcement = () =>
+      fake.stdout
+        .split("\n")
+        .slice(0, -1)
+        .find((line) => line.includes('"url"'));
     try {
       await expect
         .poll(
           () => {
             assert.equal(fake.status, undefined, "The fake GitHub exited before listening");
-            return fake.stdout.match(/"url":"([^"]+)"/)?.[1];
+            return announcement();
           },
           { message: "The fake GitHub did not announce its address", timeout: 20_000 },
         )
         .toBeTruthy();
-      await use({ url: fake.stdout.match(/"url":"([^"]+)"/)[1] });
+      const { url, pulls } = JSON.parse(announcement());
+      await use({ url, pulls });
     } finally {
       await fake.stop();
     }
@@ -222,6 +255,11 @@ export const test = base.extend({
           return setupCode;
         },
         call,
+        memberCli(args, vars) {
+          const child = processHandle(bin("gremlet"), args, { ...env, ...vars }, scratch, true);
+          children.push(child);
+          return child;
+        },
         async addMember(organizationId) {
           assert.match(organizationId, /^org_[0-9a-f]{32}$/);
           const orgUuid = organizationId.slice(4);
@@ -251,6 +289,27 @@ export const test = base.extend({
             memberId: `mem_${memberId.replaceAll("-", "")}`,
           };
         },
+        async addOrganization(name, role = "member") {
+          const orgId = randomUUID();
+          const memberId = randomUUID();
+          const slug = name.toLowerCase().replaceAll(/[^a-z0-9]+/g, "-");
+          const id = await database.sql(`
+            WITH fixture_org AS (
+              INSERT INTO organization (id, slug, name, issue_prefix)
+              VALUES ('${orgId}', '${slug}', '${name}', 'SIDE')
+              RETURNING id
+            ),
+            fixture_member AS (
+              INSERT INTO member (id, org_id, user_id, role)
+              SELECT '${memberId}', o.id, u.id, '${role}'
+              FROM fixture_org AS o, app_user AS u WHERE u.email = 'admin@example.test'
+              RETURNING id
+            )
+            SELECT id FROM fixture_member;
+          `);
+          assert.equal(id, memberId, "The fixture owner must exist to join a second organization");
+          return `org_${orgId.replaceAll("-", "")}`;
+        },
         async setup() {
           assert.ok(setupCode, "Server did not issue a setup code");
           const { token, organizations } = await call("/v1/setup", {
@@ -272,12 +331,72 @@ export const test = base.extend({
           await daemon.stop();
           await startServer();
         },
-        worker(name) {
+        async workerProtocolMinor(workerId) {
+          assert.match(workerId, /^wkr_[0-9a-f]{32}$/);
+          const minor = await database.sql(
+            `SELECT protocol_minor FROM worker WHERE id = '${workerId.slice(4)}'`,
+          );
+          return minor === "" ? null : Number(minor);
+        },
+        async workerCheckpoint(runId, workerId) {
+          assert.match(runId, /^run_[0-9a-f]{32}$/);
+          assert.match(workerId, /^wkr_[0-9a-f]{32}$/);
+          const checkpoint = await database.sql(
+            `SELECT json_build_object('bytes', size, 'git_operation', git_operation)
+               FROM workspace_checkpoint
+              WHERE run_id = '${runId.slice(4)}' AND worker_id = '${workerId.slice(4)}'
+                AND kind IN ('auto', 'run_end') AND size > 0
+              ORDER BY size DESC, seq DESC LIMIT 1`,
+          );
+          return checkpoint ? JSON.parse(checkpoint) : null;
+        },
+        // Stores a copy of the issue's latest workspace checkpoint as a leftover, as a worker
+        // that came back after a forced end would, and returns its id.
+        async leftover(issueId) {
+          assert.match(issueId, /^iss_[0-9a-f]{32}$/);
+          const id = await database.sql(`
+            WITH stored AS (
+              INSERT INTO workspace_checkpoint
+                (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
+                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)
+              SELECT gen_random_uuid(), c.org_id, c.workspace_id,
+                (SELECT max(seq) + 1 FROM workspace_checkpoint WHERE workspace_id = w.id),
+                'leftover', c.worker_id, c.run_id, c.attempt, c.base_ref, c.tree_id,
+                c.bundle_hash, c.chunks, c.size, c.skipped, c.base_id, c.git_operation
+              FROM workspace AS w JOIN workspace_checkpoint AS c ON c.id = w.last_checkpoint_id
+              WHERE w.issue_id = '${issueId.slice(4)}'
+              RETURNING id
+            )
+            SELECT 'ckp_' || replace(id::text, '-', '') FROM stored;
+          `);
+          assert.match(id, /^ckp_[0-9a-f]{32}$/, "The issue's workspace must have a checkpoint");
+          return id;
+        },
+        // The checkpoints of an issue's workspace in order, with the workspace's latest.
+        async checkpoints(issueId) {
+          assert.match(issueId, /^iss_[0-9a-f]{32}$/);
+          const id = (column) => `'ckp_' || replace(${column}::text, '-', '')`;
+          const run = (column) => `'run_' || replace(${column}::text, '-', '')`;
+          return JSON.parse(
+            await database.sql(`
+              SELECT json_build_object(
+                'latest', (SELECT ${id("last_checkpoint_id")} FROM workspace
+                           WHERE issue_id = '${issueId.slice(4)}'),
+                'items', coalesce(json_agg(json_build_object(
+                  'id', ${id("c.id")}, 'kind', c.kind, 'run_id', ${run("c.run_id")},
+                  'base_id', ${id("c.base_id")}, 'decided', c.decided_at IS NOT NULL)
+                  ORDER BY c.seq), '[]'))
+              FROM workspace AS w JOIN workspace_checkpoint AS c ON c.workspace_id = w.id
+              WHERE w.issue_id = '${issueId.slice(4)}'
+            `),
+          );
+        },
+        worker(name, program = bin("gremlet")) {
           const state = resolve(scratch, name);
           const args = ["worker", "--state-dir", state];
           return {
             async cli(...extra) {
-              const result = await command(bin("gremlet"), [...args, ...extra], {
+              const result = await command(program, [...args, ...extra], {
                 cwd: scratch,
                 env,
               });
@@ -285,7 +404,7 @@ export const test = base.extend({
               return result.stdout;
             },
             run(...extra) {
-              return run(bin("gremlet"), [
+              return run(program, [
                 ...args,
                 "run",
                 "--reconnect-min-ms",
@@ -296,14 +415,7 @@ export const test = base.extend({
               ]);
             },
             pair() {
-              return run(bin("gremlet"), [
-                ...args,
-                "pair",
-                "--key-store",
-                "file",
-                "--server",
-                origin,
-              ]);
+              return run(program, [...args, "pair", "--key-store", "file", "--server", origin]);
             },
             async enroll(token) {
               const file = resolve(scratch, `${name}-enrollment`);

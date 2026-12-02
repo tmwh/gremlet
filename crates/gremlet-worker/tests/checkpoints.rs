@@ -70,6 +70,20 @@ impl Platform {
     fn latest(&self) -> CheckpointReady {
         self.checkpoints.lock().unwrap().last().cloned().unwrap()
     }
+
+    /// Stores `id` again under a new id, as taking a leftover does, and returns the new id.
+    fn copy(&self, id: &str) -> String {
+        let mut checkpoints = self.checkpoints.lock().unwrap();
+        let mut copy = checkpoints
+            .iter()
+            .find(|c| c.checkpoint_id == id)
+            .cloned()
+            .unwrap();
+        copy.checkpoint_id = format!("ckp-{}-copy", checkpoints.len() + 1);
+        copy.kind = v1::CheckpointKind::Manual.into();
+        checkpoints.push(copy.clone());
+        copy.checkpoint_id
+    }
 }
 
 #[async_trait]
@@ -388,9 +402,50 @@ async fn us_22_4_a_checkpoint_of_a_blobless_sparse_checkout_uploads_only_what_ch
     );
 }
 
+/// A checkpoint names the git operation a checkout was in the middle of, so a move can refuse it;
+/// an operation a move does not need to know of, such as a bisect, is not named.
+#[tokio::test]
+async fn a_checkpoint_names_the_git_operation_its_checkout_is_in_the_middle_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 3)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    let checkout = a.checkout("ws-1");
+    let head = git(&checkout, &["rev-parse", "HEAD"]);
+    let marker =
+        |name: &str| checkout.join(git(&checkout, &["rev-parse", "--git-path", name]).trim());
+
+    for (file, named) in [
+        ("BISECT_LOG", ""),
+        ("CHERRY_PICK_HEAD", "cherry_pick"),
+        ("MERGE_HEAD", "merge"),
+    ] {
+        std::fs::write(marker(file), &head).unwrap();
+        std::fs::write(checkout.join("apps/web/d0/f1.txt"), format!("{file}\n")).unwrap();
+        checkpointer
+            .store(&platform, ready(v1::CheckpointKind::Auto))
+            .await
+            .unwrap()
+            .expect("a checkpoint");
+        assert_eq!(platform.latest().git_operation, named, "{file}");
+        std::fs::remove_file(marker(file)).unwrap();
+    }
+
+    std::fs::write(checkout.join("apps/web/d0/f1.txt"), "done\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .expect("a checkpoint");
+    assert_eq!(platform.latest().git_operation, "", "nothing unfinished");
+}
+
 /// The cost of a checkpoint on a small and on a large tree with the same changes, against what a
-/// scan of the whole sparse cone costs. Files are about 2 KiB, as source files are. The numbers
-/// are printed for the report.
+/// scan of the whole sparse cone costs. Files are about 2 KiB, as source files are. What a
+/// checkpoint uploads and fetches follows the changed files, which is asserted; its time is only
+/// printed for the report, since two timings from one loaded runner race each other. The time
+/// bounds are enforced on the large repository fixture (.github/workflows/large-repository.yml).
 #[tokio::test]
 async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree() {
     let dir = tempfile::tempdir().unwrap();
@@ -450,7 +505,6 @@ async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree
             .unwrap();
         assert!(scan.status.success());
         let scan_took = started.elapsed();
-        let fastest = runs.iter().map(|r| r.0).min().unwrap();
         let bytes = runs.iter().map(|r| r.1).max().unwrap();
         eprintln!(
             "{name}: {} files, {in_cone} in the sparse cone; checkpoints of 20 changed files: {} ms; at most {bytes} bytes uploaded; a scan of the whole cone: {:.0} ms",
@@ -461,20 +515,56 @@ async fn us_19_1_the_cost_of_a_checkpoint_follows_the_changed_files_not_the_tree
                 .join(", "),
             scan_took.as_secs_f64() * 1000.0
         );
-        rows.push((fastest, bytes, scan_took));
+        rows.push(bytes);
     }
-    let (small, large) = (&rows[0], &rows[1]);
+    let (small, large) = (rows[0], rows[1]);
     assert!(
-        large.1 <= small.1 + small.1 / 2,
-        "the upload follows the changes: {} bytes on the large tree, {} on the small one",
-        large.1,
-        small.1
+        large <= small + small / 2,
+        "the upload follows the changes: {large} bytes on the large tree, {small} on the small one"
+    );
+}
+
+/// The Drives' directory never reaches a checkpoint, whatever stores it: a run's own, a move's
+/// cut-over, or one taken after a restore.
+#[tokio::test]
+async fn a_checkpoint_never_carries_the_drives_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 5)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    let workspace = a.workspace("ws-1");
+    std::fs::write(workspace.join("notes.md"), "the workspace's own file\n").unwrap();
+    std::fs::create_dir_all(workspace.join("drive/team")).unwrap();
+    std::fs::write(workspace.join("drive/team/secret.md"), "a Drive file\n").unwrap();
+    std::fs::write(workspace.join("drive/PROVENANCE.md"), "a list\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::write(workspace.join("drive/team/secret.md"), "changed\n").unwrap();
+    std::fs::write(workspace.join("notes.md"), "changed too\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::RunEnd))
+        .await
+        .unwrap()
+        .unwrap();
+
+    let b = Worker::new(dir.path().join("b"));
+    let restorer = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    restorer
+        .restore(&platform, &platform.latest().checkpoint_id)
+        .await
+        .unwrap();
+    let restored = b.workspace("ws-1");
+    assert_eq!(
+        std::fs::read_to_string(restored.join("notes.md")).unwrap(),
+        "changed too\n"
     );
     assert!(
-        large.0 < large.2,
-        "a checkpoint of the large tree ({:?}) costs less than a scan of it ({:?})",
-        large.0,
-        large.2
+        !restored.join("drive").exists(),
+        "no Drive file was checkpointed"
     );
 }
 
@@ -645,4 +735,355 @@ async fn us_22_4_a_restore_that_cannot_complete_changes_nothing_and_says_why() {
         !restored.join("mine.txt").exists(),
         "files the checkpoint did not hold are removed"
     );
+}
+
+/// Work a run leaves outside the sparse cone: a new file in a directory the cone leaves out, and
+/// a tracked file there that the run wrote by hand.
+fn work_outside_the_cone(checkout: &Path) {
+    std::fs::create_dir_all(checkout.join("docs/new")).unwrap();
+    std::fs::write(checkout.join("docs/new/notes.txt"), "notes\n").unwrap();
+    std::fs::create_dir_all(checkout.join("docs/d0")).unwrap();
+    std::fs::write(checkout.join("docs/d0/f1.txt"), "changed by hand\n").unwrap();
+}
+
+fn assert_work_outside_the_cone_kept(checkout: &Path) {
+    let lost: Vec<&str> = [
+        ("docs/new/notes.txt", "notes\n"),
+        ("docs/d0/f1.txt", "changed by hand\n"),
+    ]
+    .into_iter()
+    .filter(|(path, text)| {
+        std::fs::read_to_string(checkout.join(path)).ok().as_deref() != Some(*text)
+    })
+    .map(|(path, _)| path)
+    .collect();
+    assert!(
+        lost.is_empty(),
+        "work outside the sparse cone was lost: {lost:?}"
+    );
+    assert!(
+        !checkout.join("docs/d0/f0.txt").exists() && !checkout.join("docs/d1").exists(),
+        "only the run's own work outside the cone is written"
+    );
+}
+
+fn shared(mut spec: v1::WorkspaceSpec) -> v1::WorkspaceSpec {
+    if let Some(policy) = spec.policy.as_mut() {
+        policy.mode = v1::WorkspaceMode::Shared.into();
+    }
+    spec
+}
+
+/// US-19.1: a checkpoint restored on another worker keeps the work a run left outside the cone.
+#[tokio::test]
+async fn us_19_1_a_checkpoint_keeps_work_outside_the_sparse_cone() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(
+        &dir.path().join("origin.git"),
+        &[("apps/web", 20), ("docs", 20)],
+    );
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    work_outside_the_cone(&a.checkout("ws-1"));
+    let stored = checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .expect("the checkpoint is stored")
+        .expect("a checkpoint");
+
+    let b = Worker::new(dir.path().join("b"));
+    let restorer = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    restorer
+        .restore(&platform, &stored.checkpoint_id)
+        .await
+        .expect("the checkpoint is restored");
+    assert_work_outside_the_cone_kept(&b.checkout("ws-1"));
+}
+
+/// US-19.1: parking a workspace and readying it again keeps the work a run left outside the cone.
+#[tokio::test]
+async fn us_19_1_parking_keeps_work_outside_the_sparse_cone() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(
+        &dir.path().join("origin.git"),
+        &[("apps/web", 20), ("docs", 20)],
+    );
+    let worker = Worker::new(dir.path().join("w"));
+    worker
+        .ready(&spec(&url, "ws-1", &["apps/web"], 1), &[])
+        .await;
+    work_outside_the_cone(&worker.checkout("ws-1"));
+    worker
+        .ready(&spec(&url, "ws-2", &["apps/web"], 1), &[])
+        .await;
+    assert!(!worker.workspace("ws-1").exists(), "ws-1 is parked");
+    worker
+        .ready(&spec(&url, "ws-1", &["apps/web"], 1), &[])
+        .await;
+    assert_work_outside_the_cone_kept(&worker.checkout("ws-1"));
+}
+
+/// US-19.1: handing a shared checkout over to another workspace and back keeps the work a run left
+/// outside the cone, and does not show it to the other workspace.
+#[tokio::test]
+async fn us_19_1_a_hand_over_keeps_work_outside_the_sparse_cone() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(
+        &dir.path().join("origin.git"),
+        &[("apps/web", 20), ("docs", 20)],
+    );
+    let worker = Worker::new(dir.path().join("w"));
+    worker
+        .ready(&shared(spec(&url, "ws-1", &["apps/web"], 0)), &[])
+        .await;
+    work_outside_the_cone(&worker.checkout("ws-1"));
+    worker
+        .ready(&shared(spec(&url, "ws-2", &["apps/web"], 0)), &[])
+        .await;
+    let other = worker.checkout("ws-2");
+    assert!(
+        !other.join("docs/new/notes.txt").exists() && !other.join("docs/d0/f1.txt").exists(),
+        "the other workspace does not see ws-1's work"
+    );
+    worker
+        .ready(&shared(spec(&url, "ws-1", &["apps/web"], 0)), &[])
+        .await;
+    assert_work_outside_the_cone_kept(&worker.checkout("ws-1"));
+}
+
+/// What a run start does with the workspace's latest checkpoint on the platform, `assigned`,
+/// when the workspace is already on the worker: restore it only when the worker must.
+async fn start_run(checkpointer: &Checkpointer, platform: &Platform, assigned: &str) -> bool {
+    let restore = checkpointer.must_restore(platform, assigned).await.unwrap();
+    if restore {
+        checkpointer.restore(platform, assigned).await.unwrap();
+    }
+    restore
+}
+
+/// A worker whose run was fenced: it stored ckp-1 during the run, then kept `lost.txt` and
+/// stored it as a leftover after the fence. Returns the worker's checkpointer and the ids.
+async fn fenced(dir: &Path, platform: &Platform) -> (Worker, Checkpointer, String, String) {
+    let url = origin(&dir.join("origin.git"), &[("apps/web", 5)]);
+    let a = Worker::new(dir.join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 1), &[]).await;
+    let checkout = a.checkout("ws-1");
+    std::fs::write(checkout.join("apps/web/kept.txt"), "checkpointed\n").unwrap();
+    checkpointer
+        .store(platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let latest = platform.latest().checkpoint_id;
+    std::fs::write(checkout.join("apps/web/lost.txt"), "after the fence\n").unwrap();
+    checkpointer
+        .store(platform, ready(v1::CheckpointKind::Leftover))
+        .await
+        .unwrap()
+        .unwrap();
+    let leftover = platform.latest().checkpoint_id;
+    (a, checkpointer, latest, leftover)
+}
+
+#[tokio::test]
+async fn us_25_4_a_discarded_leftover_whose_restore_was_missed_is_gone_when_the_next_run_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Platform::default();
+    let (a, checkpointer, latest, _) = fenced(dir.path(), &platform).await;
+    assert!(start_run(&checkpointer, &platform, &latest).await);
+    let checkout = a.checkout("ws-1");
+    assert!(!checkout.join("apps/web/lost.txt").exists());
+    assert!(checkout.join("apps/web/kept.txt").exists());
+    assert_eq!(checkpointer.latest().as_deref(), Some(latest.as_str()));
+    assert!(
+        !start_run(&checkpointer, &platform, &latest).await,
+        "once restored, the next run keeps the workspace"
+    );
+}
+
+#[tokio::test]
+async fn us_25_4_a_taken_leftover_starts_the_next_run_from_its_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Platform::default();
+    let (a, checkpointer, _, leftover) = fenced(dir.path(), &platform).await;
+    let taken = platform.copy(&leftover);
+    assert!(start_run(&checkpointer, &platform, &taken).await);
+    assert_eq!(
+        std::fs::read_to_string(a.checkout("ws-1").join("apps/web/lost.txt")).unwrap(),
+        "after the fence\n"
+    );
+    assert_eq!(checkpointer.latest().as_deref(), Some(taken.as_str()));
+}
+
+#[tokio::test]
+async fn us_25_4_a_run_on_an_undecided_leftover_starts_from_the_latest_and_taking_it_brings_it_back()
+ {
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Platform::default();
+    let (a, checkpointer, latest, leftover) = fenced(dir.path(), &platform).await;
+    let checkout = a.checkout("ws-1");
+    let held = tree(&checkout);
+    assert!(start_run(&checkpointer, &platform, &latest).await);
+    assert!(
+        !checkout.join("apps/web/lost.txt").exists(),
+        "the leftover does not leak into the run"
+    );
+    let taken = platform.copy(&leftover);
+    checkpointer.restore(&platform, &taken).await.unwrap();
+    assert_eq!(tree(&checkout), held, "taking it brings back all it held");
+}
+
+#[tokio::test]
+async fn a_workspace_whose_latest_builds_on_the_assigned_checkpoint_keeps_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 5)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 1), &[]).await;
+    let checkout = a.checkout("ws-1");
+    std::fs::write(checkout.join("apps/web/first.txt"), "first\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let assigned = platform.latest().checkpoint_id;
+    std::fs::write(checkout.join("apps/web/newer.txt"), "newer\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let files = tree(&checkout);
+    assert!(!start_run(&checkpointer, &platform, &assigned).await);
+    assert_eq!(tree(&checkout), files, "the newer work stays");
+
+    // A latest that does not build on the assigned one, as another worker's newer checkpoint,
+    // is restored.
+    let b = Worker::new(dir.path().join("b"));
+    let other = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    other.restore(&platform, &assigned).await.unwrap();
+    std::fs::write(b.checkout("ws-1").join("apps/web/on-b.txt"), "on b\n").unwrap();
+    other
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let on_b = platform.latest().checkpoint_id;
+    assert!(start_run(&checkpointer, &platform, &on_b).await);
+    assert!(checkout.join("apps/web/on-b.txt").exists());
+    assert!(!checkout.join("apps/web/newer.txt").exists());
+}
+
+#[tokio::test]
+async fn a_restore_over_work_never_checkpointed_keeps_that_work_under_a_ref() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 5)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 1), &[]).await;
+    let checkout = a.checkout("ws-1");
+    std::fs::write(checkout.join("apps/web/first.txt"), "first\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let assigned = platform.latest().checkpoint_id;
+    // The attempt ends without a final checkpoint and no leftover is stored for it.
+    std::fs::write(
+        checkout.join("apps/web/unsaved.txt"),
+        "never checkpointed\n",
+    )
+    .unwrap();
+    std::fs::remove_file(checkout.join("apps/web/first.txt")).unwrap();
+
+    let b = Worker::new(dir.path().join("b"));
+    let other = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    other.restore(&platform, &assigned).await.unwrap();
+    std::fs::write(b.checkout("ws-1").join("apps/web/on-b.txt"), "on b\n").unwrap();
+    other
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let on_b = platform.latest().checkpoint_id;
+
+    assert!(start_run(&checkpointer, &platform, &on_b).await);
+    assert!(checkout.join("apps/web/on-b.txt").exists());
+    assert!(!checkout.join("apps/web/unsaved.txt").exists());
+    let kept = git(
+        &checkout,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/gremlet/before-restore/ws-1/",
+        ],
+    );
+    assert_eq!(
+        kept.lines().count(),
+        1,
+        "one ref keeps what was there: {kept}"
+    );
+    assert_eq!(
+        git(
+            &checkout,
+            &["show", &format!("{kept}:apps/web/unsaved.txt")]
+        ),
+        "never checkpointed"
+    );
+    assert!(
+        git(&checkout, &["ls-tree", "--name-only", &kept, "apps/web/"])
+            .lines()
+            .all(|name| name != "apps/web/first.txt" && name != "apps/web/on-b.txt"),
+        "the ref holds the work tree as it was, deletions included"
+    );
+
+    assert!(
+        !start_run(&checkpointer, &platform, &on_b).await,
+        "once restored, the next run keeps the workspace"
+    );
+    assert_eq!(
+        git(
+            &checkout,
+            &[
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/gremlet/before-restore/"
+            ]
+        ),
+        kept,
+        "a restore that loses nothing keeps nothing"
+    );
+}
+
+#[tokio::test]
+async fn a_workspace_whose_latest_the_worker_does_not_know_keeps_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Platform::default();
+    let (a, checkpointer, latest, _) = fenced(dir.path(), &platform).await;
+    std::fs::remove_file(dir.path().join("a/meta/ws-1/chain.json")).unwrap();
+    let files = tree(&a.checkout("ws-1"));
+    assert!(!start_run(&checkpointer, &platform, &latest).await);
+    assert_eq!(tree(&a.checkout("ws-1")), files);
+}
+
+#[tokio::test]
+async fn a_chain_recorded_before_leftovers_were_marked_reads_as_not_a_leftover() {
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Platform::default();
+    let (a, checkpointer, latest, leftover) = fenced(dir.path(), &platform).await;
+    let chain = dir.path().join("a/meta/ws-1/chain.json");
+    let mut recorded: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&chain).unwrap()).unwrap();
+    assert_eq!(recorded["checkpoint_id"], leftover.as_str());
+    recorded.as_object_mut().unwrap().remove("leftover");
+    std::fs::write(&chain, serde_json::to_vec(&recorded).unwrap()).unwrap();
+    let files = tree(&a.checkout("ws-1"));
+    assert!(
+        !start_run(&checkpointer, &platform, &latest).await,
+        "it builds on the latest, so the files stay"
+    );
+    assert_eq!(tree(&a.checkout("ws-1")), files);
 }

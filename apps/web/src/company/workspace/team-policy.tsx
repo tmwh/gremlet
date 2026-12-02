@@ -139,7 +139,7 @@ function TeamWorkerPreview({ projectId, teamId }: { projectId: string; teamId: s
             <option value="">{t`Select a worker`}</option>
             {options.map((worker) => (
               <option key={worker.id} value={worker.id}>
-                {worker.hostname}
+                {worker.name}
               </option>
             ))}
           </select>

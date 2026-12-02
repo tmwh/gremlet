@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO github_webhook_delivery (delivery_id, event) VALUES ($1, $2)\n            ON CONFLICT (delivery_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e6272e6f08304819791328dbd8b46e3bc474b287d20ab16406403538f66326c0"
+}

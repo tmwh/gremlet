@@ -20,12 +20,12 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use gremlet_harness::env_target::EnvTarget;
-use gremlet_harness::process::{JsonlProcess, JsonlWriter, NativeLine, output_stream};
+use gremlet_harness::process::{JsonlProcess, JsonlWriter, output_stream};
 use gremlet_harness::suite::Models;
 use gremlet_harness::{
     AccountHome, AccountStatus, AdapterOutput, AlwaysTextAfterCompaction, Bundle, Capabilities,
-    CompactionSupport, CompactionThreshold, DeliverMode, Delivery, EmittedIndex, EndReason, Error,
-    Event, HarnessAdapter, HarnessDescriptor, HarnessSession, ImportReport, Input, Installation,
+    CompactionSupport, CompactionThreshold, DeliverMode, Delivery, EmittedIndex, Error, Event,
+    HarnessAdapter, HarnessDescriptor, HarnessSession, ImportReport, Input, Installation,
     LimitReport, LoginMethod, Message, NativeFilesHide, PathTriggerDelivery, PermissionDecision,
     PermissionId, PermissionPrompts, ProcessSpec, Reasoning, Relocation, Result, RunCx, Sandbox,
     SessionCx, SessionLayout, Steer, SubagentEvents, SubagentTools, WorkspaceRuntime,
@@ -124,6 +124,7 @@ impl HarnessAdapter for ClaudeCode {
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Kept,
                 },
+                native_fetch: true,
                 stated_limits: Vec::new(),
             },
         }
@@ -174,7 +175,7 @@ impl HarnessAdapter for ClaudeCode {
 
     async fn start(&self, cx: &RunCx, input: Input) -> Result<Box<dyn HarnessSession>> {
         let launch = launch::launch(&self.program, cx, || uuid::Uuid::now_v7().to_string())?;
-        let (process, mut lines) = JsonlProcess::spawn(
+        let (process, lines) = JsonlProcess::spawn(
             cx.session.runtime.as_ref(),
             &cx.session.workspace,
             launch.spec,
@@ -198,26 +199,20 @@ impl HarnessAdapter for ClaudeCode {
             .restore
             .as_ref()
             .map(|restore| restore.hash.clone());
-        tokio::spawn(async move {
-            while let Some(line) = lines.recv().await {
-                match line {
-                    NativeLine::Json(v) => mapper.on_line(v),
-                    NativeLine::Text(t) => mapper.on_text(t),
-                    NativeLine::Eof => break,
-                }
-            }
-            mapper.end(EndReason::HarnessError {
-                code: "process_exited".into(),
-                message: "the harness process exited before the run ended".into(),
-                retryable: true,
-            });
-        });
+        let (stops, stop_rx) = mpsc::unbounded_channel();
+        tokio::spawn(stream::pump(
+            lines,
+            stop_rx,
+            mapper,
+            stream::COMPACTION_WAIT,
+        ));
         let mut session = ClaudeSession {
             writer: process.writer(),
             process,
             shared,
             events: Some(rx),
             requests: 0,
+            stops,
         };
         session.control(json!({"subtype": "initialize"})).await?;
         session
@@ -244,6 +239,9 @@ struct ClaudeSession {
     shared: Arc<Mutex<Shared>>,
     events: Option<mpsc::UnboundedReceiver<AdapterOutput>>,
     requests: u64,
+    /// Tells the stream reader the run was asked to stop, which ends a run waiting for a
+    /// compaction at once.
+    stops: mpsc::UnboundedSender<()>,
 }
 
 impl ClaudeSession {
@@ -301,6 +299,7 @@ impl HarnessSession for ClaudeSession {
 
     async fn interrupt(&mut self) -> Result<()> {
         if self.shared().turn_active {
+            let _ = self.stops.send(());
             self.control(json!({"subtype": "interrupt"})).await?;
         }
         Ok(())
@@ -308,6 +307,7 @@ impl HarnessSession for ClaudeSession {
 
     async fn compact(&mut self) -> Result<()> {
         if self.shared().turn_active {
+            self.shared().compacts_asked += 1;
             self.user("/compact", Some("next")).await?;
         }
         Ok(())

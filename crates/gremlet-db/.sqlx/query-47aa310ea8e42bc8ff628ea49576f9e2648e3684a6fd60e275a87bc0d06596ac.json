@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT min(not_before) FROM run\n            WHERE state = 'queued' AND stop_reason IS NULL AND not_before > now()\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "47aa310ea8e42bc8ff628ea49576f9e2648e3684a6fd60e275a87bc0d06596ac"
+}

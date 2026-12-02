@@ -59,3 +59,45 @@ To use an existing S3-compatible bucket instead, configure the server process:
 For TOML, use the same names in lowercase without the `GREMLET_` prefix. Do not put credentials in a tracked file or a worker's environment. The bucket must support conditional object creation (`If-None-Match: *`). The server's credentials need to put and read objects. A worker accesses only the platform's authenticated blob endpoints.
 
 Objects are encrypted under the organization's data key before they reach the backend (see [Master key](#master-key)); objects written as plaintext by earlier versions stay readable.
+
+## Drive quota
+
+Drives keep every version of every file in object storage, so they grow with use. `GREMLET_DRIVE_QUOTA_MIB` (TOML: `drive_quota_mib`) limits what each organization's Drives hold, in MiB, counting the content of the versions each Drive keeps once in that Drive: a file written ten times with different content counts ten times, content kept in several versions or files of one Drive counts once, the same content in two Drives counts twice, and deleting a file frees nothing, because its versions stay restorable. A restore therefore always fits. Unset, there is no limit; it must be at least 1 when set. A write past it is refused with `drive_full`, which tells an owner or admin how much is used and what the quota is, and a member what the quota is; raise the quota and restart the server to let writes continue. The compose files do not pass this variable; add it to the server's `environment` in `compose.yaml` to set it there.
+
+## GitHub App
+
+An instance can connect to GitHub so teams clone and push through a GitHub App (architecture section 14.2). The App is created from Settings → GitHub by an instance administrator. Three settings tell the server where GitHub and the instance are:
+
+| Setting                                           | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GREMLET_PUBLIC_URL` (TOML: `public_url`)         | The address people open the instance at, such as `https://gremlet.example.com`. GitHub sends the browser back to it while the App is created and installed, and sends webhooks to it. There is no default: without it the settings page cannot create the App. Set it when you connect GitHub; an instance that does not use GitHub does not need it. It must be an `http://` or `https://` URL that GitHub's side and your browser can both reach. |
+| `GREMLET_GITHUB_URL` (TOML: `github_url`)         | The GitHub the App lives on. Defaults to `https://github.com`. Set it only for GitHub Enterprise Server, to its web address.                                                                                                                                                                                                                                                                                                                        |
+| `GREMLET_GITHUB_API_URL` (TOML: `github_api_url`) | That GitHub's API. Defaults to `https://api.github.com`. For GitHub Enterprise Server it is usually `https://<host>/api/v3`.                                                                                                                                                                                                                                                                                                                        |
+
+`GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` are set together or not at all; one without the other stops the server with exit code 2 ("github_url and github_api_url are set together or not at all"), and a value that is not an `http://` or `https://` URL is named the same way.
+
+Both compose files pass the three settings to the server, empty when you leave them unset, and an empty value reads as not set. Put them in `.env` next to `compose.yaml` and restart with `docker compose up --detach`.
+
+### What the App may do
+
+The App asks GitHub for these permissions when it is created:
+
+| Permission              | Access     | What it is for                                                                          |
+| ----------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| Contents                | Read/write | Clone and push the repositories a team works on.                                        |
+| Pull requests           | Read/write | Open, update and merge the pull requests agents own.                                    |
+| Checks, commit statuses | Read-only  | Show CI on those pull requests.                                                         |
+| Issues                  | Read-only  | Read the comments on pull requests.                                                     |
+| Actions                 | Read-only  | Read the logs of failed CI jobs.                                                        |
+| Metadata                | Read-only  | Required by GitHub for every App.                                                       |
+| Organization members    | Read-only  | Check that the person connecting an installation owns the GitHub organization it is on. |
+
+An installation is connected to the Gremlet organization whose administrator started it only when the person finishing it on GitHub is the account itself, for a personal account, or an owner of the GitHub organization, and the browser comes back still signed in to Gremlet as that administrator. Someone who can only see one of the account's repositories cannot connect it.
+
+**An App created before the members permission.** Connecting an organization's installation then fails with "the GitHub App cannot read who owns …". To fix it once:
+
+1. On GitHub, open the App's settings (the App's page, then App settings), go to Permissions & events, set Organization permissions → Members to Read-only, and save.
+2. GitHub asks each installation to accept the new permission. An owner of the organization accepts it under the organization's Settings → GitHub Apps, on the App's entry.
+3. Connect the installation again from Settings → GitHub.
+
+A personal account's installation does not need this permission.

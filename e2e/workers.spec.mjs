@@ -88,7 +88,7 @@ test("smoke/US-06.1 enrolls a CLI worker from the browser's token and selected p
   ).toBeVisible();
 });
 
-test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and from the link the CLI prints, as personal workers", async ({
+test("smoke/TMW-102 smoke/TMW-163 pairs this computer from the browser's Add worker dialog and from the link the CLI prints, as named personal workers", async ({
   page,
   platform,
 }) => {
@@ -112,8 +112,15 @@ test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and
   await expect(dialog.getByText("Is this your computer?", { exact: true })).toBeVisible();
   await expect(dialog.locator("[data-key-fingerprint]")).toHaveText(fingerprint);
   expect((await api("/v1/workers")).items).toHaveLength(0);
+  const hostname = await dialog.locator("[data-hostname]").textContent();
+  await expect(field(dialog, "Worker name")).toHaveValue(hostname);
+  await expect(button(dialog, "Confirm pairing")).toBeDisabled();
+  await field(dialog, "Worker name").fill("Browser pair box");
+  await dialog.getByRole("checkbox", { name: "I am setting this computer up right now." }).check();
   await button(dialog, "Confirm pairing").click();
   await expect(dialog.getByText("Paired as your personal worker", { exact: true })).toBeVisible();
+  await expect(dialog.locator("[data-worker-name]")).toHaveText("Browser pair box");
+  await expect(dialog.locator("[data-hostname]")).toHaveText(hostname);
   await expect(dialog.locator("[data-key-fingerprint]")).toHaveText(fingerprint);
   await expect.poll(() => first.status).toBe(0);
   await button(dialog, "Done").click();
@@ -130,6 +137,10 @@ test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and
   await expect(main(page).locator("[data-key-fingerprint]")).toHaveText(
     second.stdout.match(/key fingerprint shown there is (\S+)\./)[1],
   );
+  await expect(button(main(page), "Confirm pairing")).toBeDisabled();
+  await main(page)
+    .getByRole("checkbox", { name: "I am setting this computer up right now." })
+    .check();
   await button(main(page), "Confirm pairing").click();
   await expect(main(page).getByText("Paired as your personal worker")).toBeVisible();
   await expect.poll(() => second.status).toBe(0);
@@ -137,7 +148,14 @@ test("smoke/TMW-102 pairs this computer from the browser's Add worker dialog and
   const { items } = await api("/v1/workers");
   expect(items).toHaveLength(2);
   for (const worker of items) expect(worker.owner_member_id).toBeTruthy();
+  const named = items.find((worker) => worker.name === "Browser pair box");
+  expect(named.hostname).toBe(hostname);
+  const unnamed = items.find((worker) => worker.id !== named.id);
+  expect(unnamed.name).toBe(unnamed.hostname);
   await page.goto(`${platform.origin}/workers`);
   const table = main(page).getByRole("table", { name: "Workers", exact: true });
   await expect(table.getByText("Your personal worker", { exact: true })).toHaveCount(2);
+  await expect(table.getByRole("row", { name: /Browser pair box/ })).toContainText(
+    `${hostname} · `,
+  );
 });

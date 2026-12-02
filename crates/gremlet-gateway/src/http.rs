@@ -45,6 +45,8 @@ pub(crate) fn router(gateway: Gateway) -> Router {
         )
         .merge(blobs::router())
         .merge(sessions::router())
+        .merge(crate::changes::router())
+        .merge(crate::drive::router())
         .with_state(gateway)
 }
 
@@ -67,9 +69,26 @@ pub(crate) struct Failure(pub(crate) StatusCode, pub(crate) &'static str);
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
+        if self.0 == StatusCode::TOO_MANY_REQUESTS {
+            return busy(self.1);
+        }
         (self.0, self.1).into_response()
     }
 }
+
+/// The answer to a request to try again shortly: too many uploads in progress, or a lock that
+/// stayed taken.
+pub(crate) fn busy(message: impl Into<String>) -> Response {
+    (
+        StatusCode::TOO_MANY_REQUESTS,
+        [(axum::http::header::RETRY_AFTER, "1")],
+        message.into(),
+    )
+        .into_response()
+}
+
+pub(crate) const TOO_MANY_UPLOADS: &str =
+    "busy: this worker has too many uploads in progress; try again";
 
 impl From<StoreError> for Failure {
     fn from(error: StoreError) -> Self {

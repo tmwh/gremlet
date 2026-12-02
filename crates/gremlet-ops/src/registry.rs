@@ -2,8 +2,12 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::marker::PhantomData;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use gremlet_core::id::{AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId};
+use gremlet_core::id::{
+    AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId, UserId,
+};
 use gremlet_core::model::{ApprovalState, Gate, Via};
 use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_core::{Error, ErrorCode, Result};
@@ -23,6 +27,17 @@ use crate::operation::{
 use crate::platform::internal;
 use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
+
+/// `?` for a call that holds its transaction: rolls the transaction back before the error
+/// returns.
+macro_rules! or_abandon {
+    ($tenant:expr, $result:expr) => {
+        match $result {
+            Ok(value) => value,
+            Err(error) => return abandon($tenant, error).await,
+        }
+    };
+}
 
 type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -123,6 +138,7 @@ impl<O: Operation> Entry for Typed<O> {
 }
 
 /// What a call's context is built from: the database, the keyring, and the blob store.
+#[derive(Clone, Copy)]
 pub(crate) struct Services<'a> {
     pub db: &'a Db,
     pub keys: &'a Keyring,
@@ -130,7 +146,10 @@ pub(crate) struct Services<'a> {
     pub limits: &'a WriteLimits,
     pub terminals: TerminalSettings,
     pub pairing_lookups: &'a std::sync::Arc<crate::ops::PairingLookups>,
+    pub device_lookups: &'a std::sync::Arc<crate::credentials::Throttle>,
     pub github: Option<&'a GitHubService>,
+    pub push: &'a crate::notifications::PushService,
+    pub drive_quota: Option<i64>,
 }
 
 /// The only way to run an operation. A call validates its input, opens a
@@ -139,6 +158,7 @@ pub(crate) struct Services<'a> {
 #[derive(Default)]
 pub struct Registry {
     entries: BTreeMap<&'static str, Box<dyn Entry>>,
+    retried: AtomicU64,
 }
 
 impl Registry {
@@ -149,6 +169,14 @@ impl Registry {
             .with::<crate::ops::MemberList>()
             .with::<crate::ops::IssueCreate>()
             .with::<crate::ops::IssueGet>()
+            .with::<crate::ops::IssueChangesGet>()
+            .with::<crate::ops::IssueChangeDiff>()
+            .with::<crate::ops::IssueChangeDocument>()
+            .with::<crate::ops::DeliverableSubmit>()
+            .with::<crate::ops::DeliverableList>()
+            .with::<crate::ops::DeliverableGet>()
+            .with::<crate::ops::DeliverableReviewDecide>()
+            .with::<crate::ops::DeliverableWithdraw>()
             .with::<crate::ops::IssueList>()
             .with::<crate::ops::IssueUpdate>()
             .with::<crate::ops::IssueAssign>()
@@ -156,6 +184,16 @@ impl Registry {
             .with::<crate::ops::IssueSendBack>()
             .with::<crate::ops::IssueAssignments>()
             .with::<crate::ops::IssueMarkRead>()
+            .with::<crate::ops::NotificationList>()
+            .with::<crate::ops::NotificationCountGet>()
+            .with::<crate::ops::NotificationMarkRead>()
+            .with::<crate::ops::NotificationMarkAllRead>()
+            .with::<crate::ops::NotificationRulesGet>()
+            .with::<crate::ops::NotificationRulesUpdate>()
+            .with::<crate::ops::PushPublicKeyGet>()
+            .with::<crate::ops::PushSubscriptionCreate>()
+            .with::<crate::ops::PushSubscriptionList>()
+            .with::<crate::ops::PushSubscriptionDelete>()
             .with::<crate::ops::IssueRelationAdd>()
             .with::<crate::ops::IssueRelationRemove>()
             .with::<crate::ops::LabelList>()
@@ -167,7 +205,16 @@ impl Registry {
             .with::<crate::ops::AttachmentList>()
             .with::<crate::ops::TranscriptList>()
             .with::<crate::ops::IssueSessionGet>()
+            .with::<crate::ops::LeftoverTake>()
+            .with::<crate::ops::LeftoverDiscard>()
             .with::<crate::ops::AttachmentRead>()
+            .with::<crate::ops::DriveList>()
+            .with::<crate::ops::DriveRead>()
+            .with::<crate::ops::DriveWrite>()
+            .with::<crate::ops::DriveDelete>()
+            .with::<crate::ops::DriveHistoryGet>()
+            .with::<crate::ops::DriveRestore>()
+            .with::<crate::ops::DriveUsageGet>()
             .with::<crate::ops::WorkerPairingConfirm>()
             .with::<crate::ops::WorkerPairingLookup>()
             .with::<crate::ops::WorkerList>()
@@ -177,6 +224,19 @@ impl Registry {
             .with::<crate::ops::EnrollmentTokenCreate>()
             .with::<crate::ops::EnrollmentTokenList>()
             .with::<crate::ops::EnrollmentTokenRevoke>()
+            .with::<crate::ops::ApiTokenCreate>()
+            .with::<crate::ops::ApiTokenList>()
+            .with::<crate::ops::ApiTokenRevoke>()
+            .with::<crate::ops::ApiTokenScopesList>()
+            .with::<crate::ops::MemberRevokeCredentials>()
+            .with::<crate::ops::DeviceRequestLookup>()
+            .with::<crate::ops::DeviceRequestApprove>()
+            .with::<crate::ops::DeviceRequestDeny>()
+            .with::<crate::ops::OAuthRequestGet>()
+            .with::<crate::ops::OAuthRequestApprove>()
+            .with::<crate::ops::OAuthRequestDeny>()
+            .with::<crate::ops::OAuthAuthorizationList>()
+            .with::<crate::ops::OAuthAuthorizationRevoke>()
             .with::<crate::ops::ProjectCreate>()
             .with::<crate::ops::ProjectGet>()
             .with::<crate::ops::ProjectList>()
@@ -194,12 +254,41 @@ impl Registry {
             .with::<crate::ops::TeamUpdate>()
             .with::<crate::ops::TeamMove>()
             .with::<crate::ops::TeamArchive>()
+            .with::<crate::ops::TemplateList>()
+            .with::<crate::ops::TemplateGet>()
+            .with::<crate::ops::TemplateCreate>()
+            .with::<crate::ops::TemplatePublish>()
+            .with::<crate::ops::TemplateSaveTeam>()
+            .with::<crate::ops::TemplateArchive>()
+            .with::<crate::ops::TemplateRestore>()
+            .with::<crate::ops::TemplateInstantiatePreview>()
+            .with::<crate::ops::TemplateInstantiate>()
+            .with::<crate::ops::TemplateExport>()
+            .with::<crate::ops::TemplateImportPreview>()
+            .with::<crate::ops::TemplateImportApply>()
+            .with::<crate::ops::TeamDismiss>()
+            .with::<crate::ops::TeamKeep>()
+            .with::<crate::ops::HiringPolicyList>()
+            .with::<crate::ops::HiringPolicySet>()
+            .with::<crate::ops::HiringPolicyEffective>()
+            .with::<crate::ops::HireDraft>()
+            .with::<crate::ops::HireUpdate>()
+            .with::<crate::ops::HireWithdraw>()
+            .with::<crate::ops::HireSubmit>()
+            .with::<crate::ops::HireExecute>()
+            .with::<crate::ops::HireGet>()
+            .with::<crate::ops::HireList>()
             .with::<crate::ops::WorkspacePolicyGet>()
             .with::<crate::ops::WorkspacePolicySet>()
             .with::<crate::ops::WorkspacePolicyClear>()
             .with::<crate::ops::WorkspacePolicyResolve>()
             .with::<crate::ops::WorkerRepositoryList>()
             .with::<crate::ops::WorkerRepositoryPrefetch>()
+            .with::<crate::ops::RelocationPreflight>()
+            .with::<crate::ops::RelocationStart>()
+            .with::<crate::ops::RelocationGet>()
+            .with::<crate::ops::RelocationList>()
+            .with::<crate::ops::RelocationCancel>()
             .with::<crate::ops::AgentAdd>()
             .with::<crate::ops::AgentGet>()
             .with::<crate::ops::AgentList>()
@@ -212,6 +301,7 @@ impl Registry {
             .with::<crate::ops::RunGet>()
             .with::<crate::ops::RunList>()
             .with::<crate::ops::RunStop>()
+            .with::<crate::ops::RunForceEnd>()
             .with::<crate::ops::HoldPlace>()
             .with::<crate::ops::HoldRelease>()
             .with::<crate::ops::HoldList>()
@@ -219,6 +309,15 @@ impl Registry {
             .with::<crate::ops::WaitTimer>()
             .with::<crate::ops::WaitCommand>()
             .with::<crate::ops::WaitCancel>()
+            .with::<crate::ops::PullRequestCreate>()
+            .with::<crate::ops::PullRequestGet>()
+            .with::<crate::ops::PullRequestUpdate>()
+            .with::<crate::ops::PullRequestChecksGet>()
+            .with::<crate::ops::PullRequestCheckLog>()
+            .with::<crate::ops::PullRequestCommentList>()
+            .with::<crate::ops::PullRequestCommentCreate>()
+            .with::<crate::ops::PullRequestThreadResolve>()
+            .with::<crate::ops::PullRequestMerge>()
             .with::<crate::ops::ReportRun>()
             .with::<crate::ops::OrganizationSettingsUpdate>()
             .with::<crate::ops::WorkerLoginList>()
@@ -272,6 +371,11 @@ impl Registry {
             .with::<crate::ops::GatePolicySet>()
     }
 
+    /// How many transactions were run again because they ran into another one.
+    pub fn transactions_retried(&self) -> u64 {
+        self.retried.load(Ordering::Relaxed)
+    }
+
     /// Adds an operation. Panics on a duplicate name, which is a programming error.
     pub fn with<O: Operation>(mut self) -> Self {
         let previous = self
@@ -317,6 +421,11 @@ impl Registry {
         self.entry(name)?.decode_http(path, query, body)
     }
 
+    /// Runs an operation in one transaction. A transaction that ran into another one (a
+    /// deadlock or a serialization failure) did nothing, and is run again from the start, at
+    /// most [`ATTEMPTS`] times in all, and the caller gets `try_again` when the last attempt
+    /// fails the same way. An operation that reached outside the database before it failed
+    /// (GitHub, the pairing lookups) is not run again: the caller gets `outcome_unknown`.
     pub(crate) async fn call(
         &self,
         services: Services<'_>,
@@ -325,6 +434,53 @@ impl Registry {
         name: &str,
         input: Value,
         call_id: Option<&str>,
+    ) -> Result<Value> {
+        let mut attempt = 1;
+        loop {
+            let outside = Arc::new(AtomicBool::new(false));
+            let result = self
+                .call_once(
+                    services,
+                    principal.clone(),
+                    via,
+                    name,
+                    input.clone(),
+                    call_id,
+                    &outside,
+                )
+                .await;
+            match result {
+                Err(error) if error.is_transient() => {
+                    if outside.load(Ordering::Relaxed) {
+                        return Err(Error::outcome_unknown(REACHED_OUTSIDE));
+                    }
+                    if attempt == ATTEMPTS {
+                        return Err(collided());
+                    }
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                Err(error)
+                    if error.code == ErrorCode::Internal && outside.load(Ordering::Relaxed) =>
+                {
+                    return Err(Error::outcome_unknown(REACHED_OUTSIDE));
+                }
+                result => return result,
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn call_once(
+        &self,
+        services: Services<'_>,
+        principal: Principal,
+        via: Via,
+        name: &str,
+        input: Value,
+        call_id: Option<&str>,
+        outside: &Arc<AtomicBool>,
     ) -> Result<Value> {
         let entry = self.entry(name)?;
         let def = entry.def();
@@ -340,30 +496,43 @@ impl Registry {
                 return refuse(tenant, &principal, via, &def, error).await;
             }
             if def.name == guardrails::ASK_APPROVAL {
-                let (inner, inner_input, summary) = self.requested_call(&input)?;
+                let (inner, inner_input, summary) =
+                    or_abandon!(tenant, self.requested_call(&input));
                 if let Err(error) = toolset::admit(&mut tenant, caller, &inner).await {
                     return refuse(tenant, &principal, via, &def, error).await;
                 }
                 requested = Some((inner, inner_input, summary));
             }
             if def.effect == Effect::Write {
-                let call_id = call_id
-                    .ok_or_else(|| Error::internal("a team's writing call carries its call id"))?;
+                let call_id = or_abandon!(
+                    tenant,
+                    call_id.ok_or_else(|| Error::internal(
+                        "a team's writing call carries its call id"
+                    ))
+                );
                 let run = caller.run_id.uuid();
-                if let Some(output) = first_result(&mut tenant, run, call_id, &def).await? {
+                if let Some(output) =
+                    or_abandon!(tenant, first_result(&mut tenant, run, call_id, &def).await)
+                {
                     tenant.commit().await.map_err(internal)?;
                     return Ok(output);
                 }
-                if let Err(error) =
-                    toolset::within_limits(&mut tenant, caller, &def, services.limits).await
+                if let Err(error) = toolset::within_limits(
+                    &mut tenant,
+                    run,
+                    caller.team_id.uuid(),
+                    def.name,
+                    services.limits,
+                )
+                .await
                 {
                     return refuse(tenant, &principal, via, &def, error).await;
                 }
-                match tenant
+                let claim = tenant
                     .claim_tool_write(run, call_id, caller.team_id.uuid(), def.name)
                     .await
-                    .map_err(internal)?
-                {
+                    .map_err(internal);
+                match or_abandon!(tenant, claim) {
                     ToolWriteClaim::Claimed => claimed = Some((run, call_id)),
                     ToolWriteClaim::Done { operation, output } => {
                         tenant.commit().await.map_err(internal)?;
@@ -380,14 +549,18 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            device_lookups: services.device_lookups.clone(),
             github: services.github.cloned(),
+            push: services.push.clone(),
+            drive_quota: services.drive_quota,
+            outside: outside.clone(),
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
                 let (target, input, summary) = requested.unwrap_or((def, input, None));
-                self.guard(&mut cx, &caller, target, input, summary).await?
+                self.guard(&mut cx, &caller, target, input, summary).await
             }
-            _ => entry.run(&mut cx, input).await?,
+            _ => entry.run(&mut cx, input).await,
         };
         let Cx {
             principal,
@@ -395,38 +568,50 @@ impl Registry {
             changes,
             ..
         } = cx;
+        let outcome = match outcome {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                let _ = tenant.rollback().await;
+                return Err(error);
+            }
+        };
         let result = match outcome {
             Outcome::Denied(reason) => {
                 let event = audit_event(&principal, via, &def, None, "denied", &reason);
-                tenant.append_audit_event(&event).await.map_err(internal)?;
+                tenant.append_audit_event(&event);
                 Err(Error::forbidden(reason))
             }
             Outcome::Done(output) => {
                 match (def.effect, changes.first()) {
                     (Effect::Read, None) => {}
                     (Effect::Read, Some(_)) => {
-                        return Err(Error::internal(format!(
+                        let error = Error::internal(format!(
                             "read operation {} reported a change",
                             def.name
-                        )));
+                        ));
+                        return abandon(tenant, error).await;
                     }
                     (Effect::Write, None) => {
-                        return Err(Error::internal(format!(
+                        let error = Error::internal(format!(
                             "write operation {} reported no change",
                             def.name
-                        )));
+                        ));
+                        return abandon(tenant, error).await;
                     }
                     (Effect::Write, Some(first)) => {
                         let summary =
                             attributed(&principal, format!("{} {}", def.name, first.label));
-                        record(&mut tenant, &principal, via, &def, &changes, &summary).await?;
+                        let recorded =
+                            record(&mut tenant, &principal, via, &def, &changes, &summary).await;
+                        or_abandon!(tenant, recorded);
                     }
                 }
                 if let Some((run, call_id)) = claimed {
-                    tenant
+                    let finished = tenant
                         .finish_tool_write(run, call_id, &output)
                         .await
-                        .map_err(internal)?;
+                        .map_err(internal);
+                    or_abandon!(tenant, finished);
                 }
                 Ok(output)
             }
@@ -473,6 +658,11 @@ impl Registry {
         if let Some(reason) = guardrails::escalation(cx.tenant(), caller, def.name, &input).await? {
             return Ok(Outcome::Denied(reason));
         }
+        if summary.is_none()
+            && let Some(reason) = guardrails::change_only_a_person_makes(caller, def.name, &input)
+        {
+            return Ok(Outcome::Denied(reason));
+        }
         let gate = guardrails::gate_of(def.name, &input);
         let gated = match gate {
             Some(gate) => guardrails::gate_on(cx.tenant(), caller.team_id.uuid(), gate).await?,
@@ -498,6 +688,7 @@ impl Registry {
                 gate: gate.filter(|_| gated),
                 definition_hash: self.definition_hash(&def),
                 base,
+                approver: None,
             },
         )
         .await?;
@@ -505,7 +696,7 @@ impl Registry {
     }
 
     /// The hash of what an operation is to a model: its name, its text, and its input schema.
-    fn definition_hash(&self, def: &OperationDef) -> String {
+    pub(crate) fn definition_hash(&self, def: &OperationDef) -> String {
         let mut generator = schemars::generate::SchemaSettings::draft2020_12().into_generator();
         let input = self
             .schemas(def.name, &mut generator)
@@ -523,34 +714,111 @@ impl Registry {
 
     /// Runs an approved call once, unchanged, as the team that made it, and records how it
     /// ended on the approval. Does nothing for an approval that is not approved and waiting.
+    /// A transaction that ran into another one is run again like an operation's; when it
+    /// still cannot finish, the approval stays approved and the sweep runs it after its grace.
+    /// A call that fails while it runs, or after it reached outside the database and its result
+    /// could not be recorded, is rolled back to a savepoint taken after the approval was
+    /// locked and recorded as failed in that same transaction, so no other runner waiting on
+    /// the lock finds it still approved. One that reached outside the database first is
+    /// recorded with what to check, so neither the sweep nor a retry runs it a second time.
     pub(crate) async fn execute_approval(
         &self,
         services: Services<'_>,
         org: OrganizationId,
         id: ApprovalId,
     ) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            let outside = Arc::new(AtomicBool::new(false));
+            match self
+                .execute_approval_once(services, org, id, &outside, None)
+                .await
+            {
+                Err(_) if outside.load(Ordering::Relaxed) => {
+                    return self.fail_approval(services, org, id, &outside).await;
+                }
+                Err(error) if error.is_transient() => {
+                    if attempt == ATTEMPTS {
+                        tracing::warn!(%org, %id, "an approved call is left for the sweep");
+                        return Ok(());
+                    }
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    /// Records an approved call that reached outside the database as failed, with what to
+    /// check, when the transaction it ran in could not commit: one row in a new
+    /// transaction, run again when it runs into another. When that still fails, the approval
+    /// stays approved and the sweep runs it again after its grace.
+    async fn fail_approval(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        id: ApprovalId,
+        outside: &Arc<AtomicBool>,
+    ) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            match self
+                .execute_approval_once(services, org, id, outside, Some(REACHED_OUTSIDE))
+                .await
+            {
+                Err(error) if error.is_transient() && attempt < ATTEMPTS => {
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    async fn execute_approval_once(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        id: ApprovalId,
+        outside: &Arc<AtomicBool>,
+        failed: Option<&str>,
+    ) -> Result<()> {
         let mut tenant = services
             .db
             .begin_tenant(org.uuid())
             .await
             .map_err(internal)?;
-        let Some(row) = tenant.lock_approval(id.uuid()).await.map_err(internal)? else {
+        let locked = tenant.lock_approval(id.uuid()).await.map_err(internal);
+        let Some(row) = or_abandon!(tenant, locked) else {
+            let _ = tenant.rollback().await;
             return Ok(());
         };
         if row.state != ApprovalState::Approved.as_str()
             || row.gate.as_deref() == Some(Gate::HarnessPermission.as_str())
         {
+            let _ = tenant.rollback().await;
             return Ok(());
         }
-        let (mut tenant, state, result) =
-            match self.attempt_approved(tenant, &services, org, &row).await? {
-                Attempt::Ran {
-                    mut tenant,
-                    principal,
-                    def,
-                    output,
-                    changes,
-                } => {
+        let attempt = match failed {
+            Some(reason) => Attempt::Refused(tenant, reason.to_owned()),
+            None => {
+                self.attempt_approved(tenant, &services, org, &row, outside)
+                    .await?
+            }
+        };
+        let (mut tenant, reason) = match attempt {
+            Attempt::Ran {
+                mut tenant,
+                savepoint,
+                principal,
+                def,
+                output,
+                changes,
+            } => {
+                let finished = async {
                     if let Some(first) = changes.first() {
                         let approver = row
                             .decided_by_member_id
@@ -570,44 +838,63 @@ impl Registry {
                         )
                         .await?;
                     }
-                    (tenant, ApprovalState::Executed, output)
-                }
-                Attempt::Refused(tenant, reason) => (
-                    tenant,
-                    ApprovalState::Failed,
-                    serde_json::json!({ "error": reason }),
-                ),
-                Attempt::Failed(reason) => {
-                    let mut tenant = services
-                        .db
-                        .begin_tenant(org.uuid())
+                    if !tenant
+                        .finish_approval(row.id, ApprovalState::Executed.as_str(), &output)
                         .await
-                        .map_err(internal)?;
-                    tenant.lock_approval(id.uuid()).await.map_err(internal)?;
-                    (
-                        tenant,
-                        ApprovalState::Failed,
-                        serde_json::json!({ "error": reason }),
-                    )
+                        .map_err(internal)?
+                    {
+                        return Ok(false);
+                    }
+                    announce_finished(&mut tenant, row.id, &output).await?;
+                    Ok(true)
                 }
-            };
-        if !tenant
-            .finish_approval(row.id, state.as_str(), &result)
+                .await;
+                match finished {
+                    Ok(true) => return tenant.commit().await.map_err(internal),
+                    Ok(false) => {
+                        let _ = tenant.rollback().await;
+                        return Ok(());
+                    }
+                    Err(_) if outside.load(Ordering::Relaxed) => {
+                        let rolled = tenant.roll_back_to(savepoint).await.map_err(internal);
+                        or_abandon!(tenant, rolled);
+                        (tenant, REACHED_OUTSIDE.to_owned())
+                    }
+                    Err(error) => {
+                        let _ = tenant.rollback().await;
+                        return Err(error);
+                    }
+                }
+            }
+            Attempt::Refused(tenant, reason) => (tenant, reason),
+        };
+        let result = serde_json::json!({ "error": reason });
+        let finished = tenant
+            .finish_approval(row.id, ApprovalState::Failed.as_str(), &result)
             .await
-            .map_err(internal)?
-        {
+            .map_err(internal);
+        if !or_abandon!(tenant, finished) {
+            let _ = tenant.rollback().await;
             return Ok(());
         }
-        let row = tenant
-            .get_approval(row.id)
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| internal("an approval being run is gone"))?;
-        guardrails::settle(&mut tenant, &row, serde_json::json!({ "result": result })).await?;
-        let change = crate::ops::approval_change(row, ChangeKind::Updated)?;
-        crate::orchestration::publish(&mut tenant, &[change]).await?;
         tenant.commit().await.map_err(internal)?;
-        Ok(())
+        let mut attempt = 1;
+        loop {
+            let mut tenant = services
+                .db
+                .begin_tenant(org.uuid())
+                .await
+                .map_err(internal)?;
+            match announce_finished(&mut tenant, row.id, &result).await {
+                Ok(()) => return tenant.commit().await.map_err(internal),
+                Err(error) if error.is_transient() && attempt < ATTEMPTS => {
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     /// The stored call, run in the transaction as the team that made it.
@@ -617,6 +904,7 @@ impl Registry {
         services: &Services<'_>,
         org: OrganizationId,
         row: &gremlet_db::ApprovalRow,
+        outside: &Arc<AtomicBool>,
     ) -> Result<Attempt> {
         let Some(def) = self.definition(&row.operation) else {
             return Ok(Attempt::Refused(
@@ -649,7 +937,8 @@ impl Registry {
                 "the approval does not name its run, agent, and decider".to_owned(),
             ));
         };
-        let Some(member) = tenant.member_by_id(member_id).await.map_err(internal)? else {
+        let member = tenant.member_by_id(member_id).await.map_err(internal);
+        let Some(member) = or_abandon!(tenant, member) else {
             return Ok(Attempt::Refused(
                 tenant,
                 "the member who approved is no longer in the organization".to_owned(),
@@ -658,8 +947,10 @@ impl Registry {
         let run = tenant
             .get_run(run_id)
             .await
-            .map_err(internal)?
-            .ok_or_else(|| internal("an approval's run is gone"))?;
+            .map_err(internal)
+            .and_then(|run| run.ok_or_else(|| internal("an approval's run is gone")));
+        let run = or_abandon!(tenant, run);
+        let role = or_abandon!(tenant, member.role.parse().map_err(internal));
         let caller = TeamCaller {
             org_id: org,
             team_id: TeamId::from_uuid(row.requested_by_team_id),
@@ -671,14 +962,16 @@ impl Registry {
             attempt: u32::try_from(run.current_attempt).unwrap_or_default(),
             issue_id: IssueId::from_uuid(row.issue_id),
             member_id: MemberId::from_uuid(member_id),
-            role: member.role.parse().map_err(internal)?,
+            role,
         };
-        if let Some(reason) =
-            guardrails::escalation(&mut tenant, &caller, def.name, &row.arguments).await?
-        {
+        let escalation =
+            guardrails::escalation(&mut tenant, &caller, def.name, &row.arguments).await;
+        if let Some(reason) = or_abandon!(tenant, escalation) {
             return Ok(Attempt::Refused(tenant, reason));
         }
-        let entry = self.entry(def.name)?;
+        let entry = or_abandon!(tenant, self.entry(def.name));
+        let savepoint = tenant.savepoint().await.map_err(internal);
+        let savepoint = or_abandon!(tenant, savepoint);
         let mut cx = Cx {
             principal: Principal::Team(Box::new(caller)),
             tenant,
@@ -687,20 +980,107 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            device_lookups: services.device_lookups.clone(),
             github: services.github.cloned(),
+            push: services.push.clone(),
+            drive_quota: services.drive_quota,
+            outside: outside.clone(),
         };
-        Ok(match entry.run(&mut cx, row.arguments.clone()).await {
-            Ok(Outcome::Done(output)) => Attempt::Ran {
-                tenant: cx.tenant,
-                principal: cx.principal,
-                def,
-                output,
-                changes: cx.changes,
+        let reason = match entry.run(&mut cx, row.arguments.clone()).await {
+            Ok(Outcome::Done(output)) => {
+                return Ok(Attempt::Ran {
+                    tenant: cx.tenant,
+                    savepoint,
+                    principal: cx.principal,
+                    def,
+                    output,
+                    changes: cx.changes,
+                });
+            }
+            Ok(Outcome::Denied(reason)) => reason,
+            Err(error) if error.code == ErrorCode::Internal && outside.load(Ordering::Relaxed) => {
+                REACHED_OUTSIDE.to_owned()
+            }
+            Err(error) if error.code == ErrorCode::Internal => {
+                return abandon(cx.tenant, error).await;
+            }
+            Err(error) => error.message,
+        };
+        let mut tenant = cx.tenant;
+        let rolled = tenant.roll_back_to(savepoint).await.map_err(internal);
+        or_abandon!(tenant, rolled);
+        Ok(Attempt::Refused(tenant, reason))
+    }
+
+    /// Dismisses an idle team hired on demand (section 9.11) when its managing team's idle time
+    /// has passed: as the platform, on behalf of the managing team's responsible member, and
+    /// audited like team.dismiss. True when it dismissed the team.
+    pub(crate) async fn dismiss_idle_team(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        idle: &gremlet_db::IdleTeamRow,
+    ) -> Result<bool> {
+        let mut tenant = services
+            .db
+            .begin_tenant(org.uuid())
+            .await
+            .map_err(internal)?;
+        let Some(parent) = idle.parent_team_id else {
+            return Ok(false);
+        };
+        let Some(managing) = tenant.get_team(parent, true).await.map_err(internal)? else {
+            return Ok(false);
+        };
+        let Some(member) = tenant
+            .member_by_id(managing.responsible_member_id)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(false);
+        };
+        let mut cx = Cx {
+            principal: Principal::Member {
+                org_id: org,
+                member_id: MemberId::from_uuid(member.id),
+                user_id: UserId::from_uuid(member.user_id),
+                role: member.role.parse().map_err(internal)?,
             },
-            Ok(Outcome::Denied(reason)) => Attempt::Failed(reason),
-            Err(error) if error.code == ErrorCode::Internal => return Err(error),
-            Err(error) => Attempt::Failed(error.message),
-        })
+            tenant,
+            keys: services.keys.clone(),
+            changes: Vec::new(),
+            blobs: services.blobs.cloned(),
+            terminals: services.terminals,
+            pairing_lookups: services.pairing_lookups.clone(),
+            device_lookups: services.device_lookups.clone(),
+            github: services.github.cloned(),
+            push: services.push.clone(),
+            drive_quota: services.drive_quota,
+            outside: Arc::default(),
+        };
+        let dismissed = crate::ops::dismiss_if_idle(&mut cx, idle).await;
+        let Some(summary) = or_abandon!(cx.tenant, dismissed) else {
+            let _ = cx.tenant.rollback().await;
+            return Ok(false);
+        };
+        let Cx {
+            mut tenant,
+            principal,
+            changes,
+            ..
+        } = cx;
+        let recorded = record(
+            &mut tenant,
+            &principal,
+            Via::System,
+            &crate::ops::TeamDismiss::DEF,
+            &changes,
+            &summary,
+        )
+        .await;
+        or_abandon!(tenant, recorded);
+        tenant.commit().await.map_err(internal)?;
+        Ok(true)
     }
 
     fn entry(&self, name: &str) -> Result<&dyn Entry> {
@@ -711,20 +1091,61 @@ impl Registry {
     }
 }
 
+/// Wakes what waited on a finished approval and publishes its change.
+async fn announce_finished(
+    tenant: &mut gremlet_db::Tenant,
+    id: Uuid,
+    result: &Value,
+) -> Result<()> {
+    let row = tenant
+        .get_approval(id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| internal("an approval being run is gone"))?;
+    guardrails::settle(tenant, &row, serde_json::json!({ "result": result })).await?;
+    let change = crate::ops::approval_change(row, ChangeKind::Updated)?;
+    crate::orchestration::publish(tenant, &[change]).await
+}
+
+/// How many times a transaction that ran into another one is run in all.
+const ATTEMPTS: u32 = 3;
+
+/// Why a change that reached outside the database and then failed is not run again.
+const REACHED_OUTSIDE: &str = "this change reached a service outside the platform (GitHub, or \
+    the pairing lookup) before it failed, so that service may already have taken it; check \
+    there before sending it again";
+
+/// What the caller gets when an operation could not finish beside the changes it ran into.
+fn collided() -> Error {
+    Error::try_again(
+        "another change ran at the same moment and nothing was done; send the same request again",
+    )
+}
+
+/// Waits before attempt `attempt`: a little longer each time, with jitter, so two
+/// transactions that ran into each other do not meet again.
+async fn pause(attempt: u32) {
+    let mut jitter = [0u8; 1];
+    getrandom::fill(&mut jitter).expect("the operating system provides randomness");
+    let millis = u64::from(attempt) * 20 + u64::from(jitter[0] % 30);
+    tokio::time::sleep(std::time::Duration::from_millis(millis)).await;
+}
+
 /// How running an approved call went.
 enum Attempt {
-    /// It ran; its changes are not recorded yet.
+    /// It ran; its changes are not recorded yet, and the savepoint taken before it is still
+    /// there to go back to if recording them fails.
     Ran {
         tenant: gremlet_db::Tenant,
+        savepoint: gremlet_db::Savepoint,
         principal: Principal,
         def: OperationDef,
         output: Value,
         changes: Vec<Change>,
     },
-    /// It was refused before it ran, in a transaction that can go on.
+    /// It was refused before it ran, or failed while it ran and what it did is rolled back to
+    /// the savepoint taken before it; the transaction still holds the approval's lock.
     Refused(gremlet_db::Tenant, String),
-    /// It failed while it ran: its transaction is rolled back.
-    Failed(String),
 }
 
 /// Writes a call's change-feed rows and its audit row.
@@ -749,7 +1170,7 @@ async fn record(
             .map_err(internal)?;
     }
     let event = audit_event(principal, via, def, changes.first(), "allowed", summary);
-    tenant.append_audit_event(&event).await.map_err(internal)?;
+    tenant.append_audit_event(&event);
     Ok(())
 }
 
@@ -793,12 +1214,21 @@ async fn refuse(
     error: Error,
 ) -> Result<Value> {
     if !matches!(error.code, ErrorCode::Forbidden | ErrorCode::RateLimited) {
-        return Err(error);
+        return abandon(tenant, error).await;
     }
     let summary = attributed(principal, error.message.clone());
     let event = audit_event(principal, via, def, None, "denied", &summary);
-    tenant.append_audit_event(&event).await.map_err(internal)?;
+    tenant.append_audit_event(&event);
     tenant.commit().await.map_err(internal)?;
+    Err(error)
+}
+
+/// Ends a call's transaction that failed, so its row locks are gone before the error goes back
+/// to the caller, or before [`Registry::call`] runs the operation again.
+async fn abandon<T>(tenant: gremlet_db::Tenant, error: Error) -> Result<T> {
+    if let Err(rollback) = tenant.rollback().await {
+        tracing::warn!(%rollback, "cannot roll back a call's transaction; its connection is dropped");
+    }
     Err(error)
 }
 

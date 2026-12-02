@@ -21,6 +21,7 @@ import {
   harnessNames,
   type Notice,
   useLoginActions,
+  useOrganizationKeyCoverage,
   useOrganizationKeys,
   useUnofficialLogins,
   useWorkerLogins,
@@ -47,6 +48,8 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   const session = useContext(ApiSessionContext);
   const logins = useWorkerLogins(worker.id);
   const keys = useOrganizationKeys();
+  const coverage = useOrganizationKeyCoverage(worker.id);
+  const keysKnown = keys.isSuccess || coverage.data !== undefined;
   const policy = useUnofficialLogins();
   const api = useLoginActions();
   const headingId = useId();
@@ -78,8 +81,9 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     ]),
   ];
 
-  function orgKey(harness: Harness) {
-    const providers = (keys.data ?? [])
+  function orgKey(harness: Harness): { provider?: string } | undefined {
+    if (!keys.isSuccess) return coverage.data?.[harness] ? {} : undefined;
+    const providers = keys.data
       .filter((entry) => entry.harness === harness)
       .map((entry) => entry.provider);
     if (providers.length === 0) return undefined;
@@ -113,7 +117,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     setStopped("");
     try {
       await api.choose({ worker_id: worker.id, harness: login.harness, provider: login.provider });
-      setStopped(t`Gremlet now uses the ${login.provider} login on ${worker.hostname}.`);
+      setStopped(t`Gremlet now uses the ${login.provider} login on ${worker.name}.`);
     } catch {
       setChooseError(t`Could not use the ${login.provider} login. Try again.`);
     } finally {
@@ -125,9 +129,10 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   function describe(harness: Harness, login?: WorkerLogin) {
     if (harness === "oh_my_pi" && worker.container_runtime) {
       const key = orgKey(harness);
-      return key
+      if (!key) return t`Login not used here · runs wait for an organization key`;
+      return key.provider
         ? t`Login not used here · runs use the organization's ${key.provider} API key`
-        : t`Login not used here · runs wait for an organization key`;
+        : t`Login not used here · runs use the organization's API key`;
     }
     const limited = login?.limited_until && Date.parse(login.limited_until) > Date.now();
     if (login && limited && login.limited_until)
@@ -141,39 +146,45 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     if (login?.state === "expired") return t`Sign-in expired`;
     if (login?.state === "unknown") return t`Sign-in state unknown`;
     const key = orgKey(harness);
-    return key
-      ? t`Not signed in · runs use the organization's ${key.provider} API key`
-      : keys.isError
-        ? t`Not signed in`
-        : t`Not signed in · nothing can run`;
+    if (key)
+      return key.provider
+        ? t`Not signed in · runs use the organization's ${key.provider} API key`
+        : t`Not signed in · runs use the organization's API key`;
+    return keysKnown ? t`Not signed in · nothing can run` : t`Not signed in`;
   }
 
   function explain(harness: Harness, login?: WorkerLogin) {
     const name = harnessNames[harness];
     const key = orgKey(harness);
     if (harness === "oh_my_pi" && worker.container_runtime) {
-      const runs = key
-        ? t`Its runs here use the organization's ${key.provider} API key.`
-        : t`Its runs here wait until the organization has a key for it.`;
-      return `${t`${worker.hostname} runs attempts in containers, and ${name}'s login is never used in one.`} ${runs}`;
+      const runs = !key
+        ? t`Its runs here wait until the organization has a key for it.`
+        : key.provider
+          ? t`Its runs here use the organization's ${key.provider} API key.`
+          : t`Its runs here use the organization's API key.`;
+      return `${t`${worker.name} runs attempts in containers, and ${name}'s login is never used in one.`} ${runs}`;
     }
     if (!login || login.state === "signed_out") return undefined;
-    const until = key
-      ? t`Until then runs use the organization's ${key.provider} API key.`
-      : t`Until then nothing can run ${name} here.`;
+    const until = !key
+      ? t`Until then nothing can run ${name} here.`
+      : key.provider
+        ? t`Until then runs use the organization's ${key.provider} API key.`
+        : t`Until then runs use the organization's API key.`;
     if (login.blocked === "unofficial_client_forbidden") {
-      return key
+      if (!key)
+        return t`The login stays on this computer. Nothing new can run ${name} here until the organization has a key for it.`;
+      return key.provider
         ? t`The login stays on this computer. New runs of ${name} here use the organization's ${key.provider} API key.`
-        : t`The login stays on this computer. Nothing new can run ${name} here until the organization has a key for it.`;
+        : t`The login stays on this computer. New runs of ${name} here use the organization's API key.`;
     }
     if (login.limited_until && Date.parse(login.limited_until) > Date.now()) {
       const at = time.format(new Date(login.limited_until));
       return t`Runs that need this login wait and start again by themselves at ${at}. The organization's key is never used in its place.`;
     }
     if (login.state === "expired")
-      return `${t`${name} was signed in on ${worker.hostname} and no longer is.`} ${until}`;
+      return `${t`${name} was signed in on ${worker.name} and no longer is.`} ${until}`;
     if (login.state === "unknown")
-      return `${t`${worker.hostname} could not read this login when it last checked. Signing in again settles it.`} ${until}`;
+      return `${t`${worker.name} could not read this login when it last checked. Signing in again settles it.`} ${until}`;
     if (!login.acknowledged)
       return `${t`Gremlet uses this login once its notice is read.`} ${until}`;
     const shares = login.limits.flatMap((limit) => {
@@ -381,7 +392,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                         <p className="text-xs text-muted-foreground" data-needed>
                           <Trans>
                             A waiting team needs <span className="font-mono">{needed}</span>, and{" "}
-                            {worker.hostname} has no login for it yet.
+                            {worker.name} has no login for it yet.
                           </Trans>
                         </p>
                       )}
@@ -527,7 +538,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 </DialogTitle>
                 <DialogDescription>
                   <Trans>
-                    Complete the provider's sign-in on {worker.hostname}. The login stays where{" "}
+                    Complete the provider's sign-in on {worker.name}. The login stays where{" "}
                     {harnessNames[action.harness]} always keeps it on that computer.
                   </Trans>
                 </DialogDescription>
@@ -548,7 +559,7 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
                 <DialogDescription>
                   <Trans>
                     Gremlet stops using the {harnessNames[action.login.harness]} login on{" "}
-                    {worker.hostname}. It stays signed in on that computer outside Gremlet.
+                    {worker.name}. It stays signed in on that computer outside Gremlet.
                   </Trans>
                 </DialogDescription>
               </DialogHeader>
@@ -653,7 +664,7 @@ function TermsStep({
             <Trans>Sign in to {name}</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>Read the provider's notice before {worker.hostname} uses a login.</Trans>
+            <Trans>Read the provider's notice before {worker.name} uses a login.</Trans>
           </DialogDescription>
         </DialogHeader>
         {harness === "oh_my_pi" && (
@@ -717,7 +728,7 @@ function TermsStep({
       <DialogHeader>
         <DialogTitle>{risk ? t`Provider risk warning` : t`Provider terms`}</DialogTitle>
         <DialogDescription className="wrap-anywhere">
-          {t`${name} on ${worker.hostname} · Notice version ${notice.version}`}
+          {t`${name} on ${worker.name} · Notice version ${notice.version}`}
         </DialogDescription>
       </DialogHeader>
       <p className="rounded-lg border bg-muted/30 p-3 text-sm whitespace-pre-wrap wrap-anywhere">

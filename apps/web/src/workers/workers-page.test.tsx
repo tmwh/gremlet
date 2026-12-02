@@ -24,6 +24,7 @@ vi.mock("./add-worker-dialog", () => ({ AddWorkerDialog: () => null }));
 const timestamp = "2026-12-01T05:00:00Z";
 const worker: Worker = {
   id: "wkr_laptop",
+  name: "otter-mac",
   hostname: "otter-mac",
   owner_member_id: "mem_test",
   os: "macos",
@@ -150,6 +151,7 @@ test("US-05.2 shows reported worker state and machine details, with a link to Pr
                 {
                   ...worker,
                   id: "wkr_server",
+                  name: "Build box",
                   hostname: "build-host",
                   owner_member_id: null,
                   status: "offline",
@@ -190,10 +192,13 @@ test("US-05.2 shows reported worker state and machine details, with a link to Pr
   expect(within(server).getByText("Offline")).toBeTruthy();
   expect(within(server).queryByText("Draining")).toBeNull();
   expect(within(server).getByText("Shared worker · runs nothing without containers")).toBeTruthy();
+  expect(within(server).getByText("Build box")).toBeTruthy();
+  expect(server.textContent).toContain("build-host · ");
+  expect(laptop.textContent).not.toContain("otter-mac · ");
   expect(workerRequests).toEqual([null, "second"]);
 
   fireEvent.click(within(laptop).getByRole("link", { name: /otter-mac/ }));
-  expect(await screen.findByRole("heading", { name: worker.hostname })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: worker.name })).toBeTruthy();
   expect(screen.getByText("macos · aarch64")).toBeTruthy();
   expect(screen.getByText("0.2.0")).toBeTruthy();
   expect(screen.getByText("region: west")).toBeTruthy();
@@ -268,12 +273,9 @@ test("US-07 shows each harness's login on a personal worker and lets its owner s
         return Response.json({ items: [] });
       case "/v1/workers/logins":
         expect(new URL(request.url).searchParams.get("worker_id")).toBe(worker.id);
-        return Response.json({ items: signedOut ? [] : [login] });
-      case "/v1/organization/keys":
         return Response.json({
-          items: [
-            { id: "okey_codex", harness: "codex", provider: "openai", created_at: timestamp },
-          ],
+          items: signedOut ? [] : [login],
+          organization_keys: { claude_code: false, codex: true, oh_my_pi: false },
         });
       case "/v1/workers/logins/sign-out":
         signedOut = await request.json();
@@ -292,7 +294,7 @@ test("US-07 shows each harness's login on a personal worker and lets its owner s
   expect(within(claude).getByText("Signed in · anthropic")).toBeTruthy();
   expect(within(claude).getByText("2.1.0")).toBeTruthy();
   expect(
-    within(harnesses).getByText("Not signed in · runs use the organization's openai API key"),
+    within(harnesses).getByText("Not signed in · runs use the organization's API key"),
   ).toBeTruthy();
   const omp = within(harnesses).getByRole("listitem", { name: "oh-my-pi" });
   expect(within(omp).getByText("Not signed in · nothing can run")).toBeTruthy();

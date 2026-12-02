@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT issue_id AS \"issue_id!\" FROM run\n            WHERE issue_id = ANY($1) AND needs_recovery_since IS NOT NULL AND state <> 'ended'\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "issue_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a53bcbf2a4e7c3c9e1b08b9ecdfb4c94433f48be74838dfe432625e67f7db467"
+}

@@ -14,18 +14,22 @@ Screens.usage = {
     var budgets = [
       ["Gremlet HQ", "Estimated cost", "month", "$68.20 of $400", 17, "ok"], ["Gremlet · project", "Run time", "week", "31.9 of 55 h", 58, "ok"], ["Core team · in Gremlet", "Run time", "week", "16.1 of 20 h", 80, "warn"], ["Web team · in Gremlet", "Runs", "day", "40 of 40", 100, "bad"], ["Launch · project", "Run time", "week", "2.1 of 6 h", 35, "ok"],
     ];
-    var raised = state.raised;
+    var raised = state.raised, mayBud = state.q.as !== "member", nothing = state.q.used === "none";
+    if (state.q.bud === "none") budgets = [];
+    var noUse = '<p class="sx-note muted">Nothing has been used in this period.</p>';
+    if (!pricesSet()) { rows = rows.replace(/\$[0-9.]+/g, "–"); budgets = budgets.slice(1); }
     return ScenarioBanner() + '<header class="vh"><h1>Usage and budgets</h1><span class="grow"></span><span class="seg"><button aria-pressed="true">This week</button><button aria-pressed="false">This month</button></span></header>' +
       '<div class="page"><div class="page-in stack-v">' +
-      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">34.0 h</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">3.7M</span></div><div class="tile"><span class="cap">Runs</span><span class="big">69</span></div><div class="tile"><span class="cap">Cost <span class="badge" title="Subscriptions have no per-token price. This is what the same tokens would cost on the API.">Estimate</span></span><span class="big">$68.20</span></div></div>' +
-      UsageUnknown() +
-      '<section><div class="sec-h">By project and team</div><div class="block"><table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>" +
-      '<section><div class="sec-h">Budgets<span class="grow"></span><button class="btn btn-outline btn-sm"' + act("toast", "A budget is a scope, a measure, a period, and a limit") + ">" + icon("plus", "sm") + 'New budget</button></div><div class="block">' + budgets.map(function (b) {
+      '<p class="lead">What your teams used, what they may use, and what the models cost.</p>' +
+      '<div class="grid4 keep2"><div class="tile"><span class="cap">Run time</span><span class="big">' + (nothing ? "0 h" : "34.0 h") + '</span></div><div class="tile"><span class="cap">Tokens</span><span class="big">' + (nothing ? "0" : "3.7M") + '</span></div><div class="tile"><span class="cap">Runs</span><span class="big">' + (nothing ? "0" : "69") + '</span></div><div class="tile"><span class="cap">Cost' + (pricesSet() && !nothing ? ' <span class="badge" title="Subscriptions have no per-token price; this is what the same tokens would cost at the prices set below.">Estimate</span>' : "") + '</span><span class="big">' + (pricesSet() && !nothing ? "$68.20" : "$0.00") + "</span></div></div>" +
+      UsageUnknown() + UsageUnpriced() +
+      '<section><div class="sec-h">By project and team</div><div class="block">' + (nothing ? noUse + "</div></section>" : '<table class="tbl cards"><thead><tr><th>Team</th><th class="r">Run time</th><th class="r">Tokens</th><th class="r">Runs</th><th class="r">Cost (est.)</th><th>Budget</th></tr></thead><tbody>' + rows + "</tbody></table></div></section>") + UsageByModel() +
+      '<section><div class="sec-h">Budgets<span class="grow"></span>' + (mayBud ? '<button class="btn btn-outline btn-sm"' + act("dialog", "new-budget") + ">" + icon("plus", "sm") + "New budget</button>" : "") + '</div><p class="sec-lead muted">Budgets nest: a team\'s fits inside its project\'s, and a project\'s inside the organization\'s. Reaching any of them pauses that scope. People are told at 50% and 80%.</p><div class="block">' + (budgets.length ? "" : '<p class="sx-note muted">No budgets are set. Nothing limits what your teams use.</p>') + budgets.map(function (b) {
         var hit = b[5] === "bad" && !raised;
         return '<div class="setrow" style="grid-template-columns:minmax(0,1fr) minmax(120px,200px) auto"><span class="col"><b style="font-weight:600">' + b[0] + '</b><span class="muted" style="font-size:12px">' + b[1] + " per " + b[2] + '</span></span><span class="col" style="gap:4px"><span class="meter ' + (hit ? "bad" : b[5] === "bad" ? "" : b[5]) + '"><i style="width:' + (b[5] === "bad" && raised ? 67 : b[4]) + '%"></i></span><span class="faint num" style="font-size:12px">' + (b[5] === "bad" && raised ? "40 of 60" : b[3]) + "</span></span>" +
-          (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button></span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
-      }).join("") + "</div></section>" +
-      UsageCredentials() + "</div></div>";
+          (hit ? '<span class="row">' + status("paused", "Paused 2 issues") + (mayBud ? '<button class="btn btn-outline btn-sm"' + act("dialog", "raise") + ">Raise</button>" : "") + "</span>" : b[5] === "warn" ? status("needs", "80% reached") : status("done", "Within budget")) + "</div>";
+      }).join("") + "</div>" + (mayBud ? "" : '<p class="faint" style="font-size:12px;margin-top:8px">An owner or an admin sets and raises budgets.</p>') + "</section>" +
+      PricesBlock() + UsageCredentials() + "</div></div>";
   },
 };
 Dialogs.raise = function () {
@@ -33,7 +37,7 @@ Dialogs.raise = function () {
 };
 Actions["do-raise"] = function () { state.raised = true; state.dialog = null; if (state.run === "budget") state.run = "live"; toast("Limit raised. 2 issues resumed."); };
 
-var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["connections", "Git and connections"], ["api-keys", "API keys"], ["security", "Security"]]]];
+var SETNAV = [["You", [["appearance", "Appearance"], ["notifications", "Notifications"], ["secrets", "Secrets"], ["tokens", "Tokens"]]], ["Gremlet HQ", [["members", "Members"], ["templates", "Team templates"], ["hiring", "Hiring policy"], ["approvals", "Approvals"], ["guards", "Run guards"], ["rules", "Rules"], ["github", "GitHub"], ["api-keys", "API keys"], ["security", "Security"]]]];
 // One theme in the gallery. The preview carries data-theme, so it is drawn with that theme's own tokens in the current mode.
 function ThemeCard(t) {
   var on = state.theme === t.id;
@@ -52,12 +56,11 @@ Screens.settings = {
     var sec = a[0] || (window.innerWidth <= 760 ? null : "notifications");
     var body = "";
     if (sec === "notifications") {
-      var ev = [["Needs you: approvals, questions, secrets", 1, 1], ["A deliverable is ready for your review", 1, 1], ["A run failed on an issue you are responsible for", 1, 1], ["A budget reached 80% or paused work", 1, 1], ["A limit made a team wait", 1, 0], ["An issue you are responsible for finished", 1, 0], ["Someone mentioned you", 1, 1]];
-      body = '<h2 class="h2">Notifications</h2><p class="lead">You are interrupted only for decisions. Every notification says what you need to do.</p><div class="block"><table class="tbl matrix"><thead><tr><th>When</th><th>Inbox</th><th>Push</th><th>Email</th></tr></thead><tbody>' + ev.map(function (e) {
-        return "<tr><td>" + e[0] + "</td><td>" + sw(e[1], e[0] + ", inbox") + "</td><td>" + sw(e[2], e[0] + ", push") + '</td><td><span class="faint" style="font-size:12px">Later</span></td></tr>';
-      }).join("") + '</tbody></table></div><div class="block"><div class="setrow"><span><b style="font-weight:600">Push on this device</b></span><button class="btn btn-outline btn-sm"' + act("toast", "The browser asks for permission next") + '>Turn on</button><span class="d">On an iPhone, add Gremlet to the Home Screen first; then push works from your own instance with no other service.</span></div><div class="setrow"><span>Quiet hours</span><span class="row"><input class="input" style="width:76px" value="22:00" aria-label="From"><span class="muted">to</span><input class="input" style="width:76px" value="08:00" aria-label="To"></span><span class="d">Nothing is pushed in these hours. It still waits in the inbox.</span></div></div>';
+      body = NotificationSettings();
     } else if (sec === "api-keys") {
       body = ApiKeysSettings();
+    } else if (sec === "tokens") {
+      body = TokensSettings();
     } else if (sec === "approvals") {
       var gates = [["Merge a pull request", "Asks first"], ["Publish or deploy", "Asks first"], ["Send a message outside Gremlet", "Asks first"], ["Delete something that cannot be restored", "Asks first"], ["Hire a team", "Asks first"], ["Spend above a budget", "Never"], ["Change a rule or a skill", "Asks first", true], ["Write team memory", "Allowed", true]];
       body = '<h2 class="h2">Approvals</h2><p class="lead">Inside its workspace a team works freely. These are the actions that leave it. A team or a project can be stricter.</p><div class="block">' + gates.map(function (g) {
@@ -69,22 +72,11 @@ Screens.settings = {
       body = RunGuardsSettings();
     } else if (sec === "security") {
       body = '<h2 class="h2">Security</h2><div class="block"><div class="setrow"><span><b style="font-weight:600">Subscription logins through unofficial clients</b></span><select id="sec-unofficial" class="select" style="width:130px" aria-label="Unofficial client logins"><option' + (orgForbids() ? "" : " selected") + '>Allowed</option><option' + (orgForbids() ? " selected" : "") + '>Forbidden</option></select><span class="d">oh-my-pi is not any provider\'s official client. Allowed: whoever manages a worker\'s logins decides for it, after a warning that is recorded. Forbidden: such a login cannot be added, and existing ones are not used for new runs.</span></div><div class="setrow"><span><b style="font-weight:600">Pause all teams</b></span><button class="btn btn-danger btn-sm"' + act("dialog", "stop-all") + '>Pause all</button><span class="d">Stops every run in Gremlet HQ and holds every queue until an admin resumes.</span></div></div>' +
-        '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">Sign in with your account. Everything you can do here is a tool there, with your permissions.</span></div></div>';
+        '<div class="block"><div class="block-h"><h3>Use Gremlet from another client</h3></div><div class="setrow"><span>The Gremlet toolset (MCP)</span><div class="cmd" style="padding:4px 4px 4px 10px"><code>https://gremlet.example.org/mcp</code><button class="btn btn-ghost btn-sm"' + act("toast", "Address copied") + ">" + icon("copy", "sm") + '</button></div><span class="d">An MCP client that can open a browser signs in there, and Gremlet asks you first. For one that cannot, make a token. Either way it acts as you and can do no more than you.</span></div><div class="setrow"><span>Tokens and connected apps</span>' + TokensLink() + '<span class="d">What you made and what you allowed, with a way to revoke each.</span></div></div>';
     } else if (sec === "templates") {
-      var selT = template(state.tplSel || "org");
-      var usedAs = selT.children ? ["Management and the 4 teams under it"] : templateUses(selT.name).map(function (id) { return team(id).name + " in " + DATA.projects[team(id).project].name; });
-      body = '<h2 class="h2">Team templates</h2><p class="lead">A template is a team without a project, or a tree of them: a managing team with the kinds of team it has under it and how many of each. Hiring puts a template somewhere in the organization. What is hired is a copy.</p><div class="hire-cols tpl-cols"><div class="col" style="gap:6px">' + DATA.templates.map(function (x) {
-        return '<button class="pick tight" aria-pressed="' + (selT.id === x.id) + '"' + act("tpl-sel", x.id) + ">" + gremlinAv(x.lead, 28) + '<span class="col"><b style="font-weight:600">' + x.name + (x.children ? "" : " team") + '</b><small class="trunc">' + x.roles + "</small></span>" + (x.children ? '<span class="chip line">Tree</span>' : '<span class="faint" style="font-size:12px">' + (x.builtin ? "Built in" : "Yours") + "</span>") + "</button>";
-      }).join("") + '<button class="btn btn-ghost btn-sm" style="align-self:flex-start"' + act("dialog", "import") + ">" + icon("file", "sm") + "Import a template file</button></div>" +
-        '<div class="block"><div class="block-h"><h3 class="grow">' + selT.name + (selT.children ? "" : " team") + '</h3><button class="btn btn-ghost btn-sm"' + act("toast", selT.name.toLowerCase().replace(/ /g, "-") + ".gremlet-team.json exported, secrets and memory left out") + '>Export</button><button class="btn btn-primary btn-sm"' + act("hire-from", selT.id) + '>Hire…</button></div><div class="block-b col" style="gap:10px"><p class="muted" style="font-size:12.5px">' + selT.desc + "</p>" + TemplateTree(selT.id) +
-        (selT.children ? '<p class="muted" style="font-size:12.5px">Each line under the managing team is another template, taken by reference, with a range: how many teams stand from the start, and how many the managing team may reach by hiring on demand. The ranges can be changed on the managing team after hiring.</p><p class="faint" style="font-size:12px">Trees are composed here from existing templates. An editor for deeper trees comes later.</p>' : "") +
-        '<p class="faint" style="font-size:12px">' + (usedAs.length ? "Hired as " + usedAs.join(", ") + "." : "Not hired yet.") + "</p></div></div></div>" +
-        '<div class="callout">' + icon("book") + "<span><b>To make a template, save a team as one.</b> Open a team's settings and choose “Save as a template”. A later change to a template does not reach the teams already hired from it.</span></div>";
+      body = TemplatesPage();
     } else if (sec === "members") {
-      body = '<h2 class="h2">Members</h2><div class="block"><table class="tbl cards"><thead><tr><th>Person</th><th>Role</th><th>Responsible for</th><th></th></tr></thead><tbody>' + Object.keys(DATA.people).map(function (id) {
-        var p = person(id);
-        return '<tr><td class="full"><span class="row">' + personAv(id, 24) + '<b style="font-weight:600">' + esc(p.name) + '</b><span class="grow only-phone"></span><button class="btn btn-ghost btn-sm btn-icon only-phone" aria-label="More">' + icon("more") + "</button></span></td><td>" + p.role + '</td><td class="muted">' + (id === "wen" ? "No teams" : id === "mira" ? "Management, Core team, Core team 2, Launch team" : "Web team") + '</td><td class="r only-desk"><button class="btn btn-ghost btn-sm btn-icon" aria-label="More">' + icon("more") + "</button></td></tr>";
-      }).join("") + '</tbody></table></div><button class="btn btn-outline" style="align-self:flex-start"' + act("toast", "Invitation link copied. It works once and lasts 7 days.") + ">" + icon("plus", "sm") + "Invite a person</button>";
+      body = MembersSettings();
     } else if (sec === "appearance") {
       body = '<h2 class="h2">Appearance</h2><p class="lead">How Gremlet looks to you. Nobody else sees your choice.</p>' +
         '<div class="block"><div class="setrow"><span>Mode</span><span class="seg" role="group" aria-label="Mode">' + [["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(function (m) { return '<button aria-pressed="' + ((state.mode || "system") === m[0]) + '"' + act("set-mode", m[0]) + ">" + m[1] + "</button>"; }).join("") + '</span><span class="d">System follows your device. Every theme has a light and a dark mode.</span></div></div>' +
@@ -95,8 +87,10 @@ Screens.settings = {
       body = '<h2 class="h2">Organization rules</h2><p class="lead">Rules every team can receive. Each says who it is for and how it is loaded.</p><div class="block">' + RULES.filter(function (r) { return r.owner === "Gremlet HQ"; }).map(function (r) {
         return '<button class="rule"' + act("dialog", "rule-view") + ' data-arg2="' + r.key + '"><span class="k">' + r.key + (r.lock ? " " + icon("lock", "sm") : "") + '</span><span class="faint" style="font-size:12px">' + r.src + '</span><span class="d">' + r.desc + '</span><span class="m"><span class="badge">' + r.mode + '</span><span class="chip line">to ' + r.to + "</span></span></button>";
       }).join("") + '</div><div class="block"><div class="block-h"><h3>Disciplines</h3></div><div class="block-b row" style="flex-wrap:wrap">' + ["engineering", "management", "qa", "writing", "research", "design", "operations"].map(function (d) { return '<span class="chip">' + d + "</span>"; }).join("") + '<button class="chip line">' + icon("plus", "sm") + "Add</button></div></div>";
-    } else if (sec === "connections") {
-      body = '<h2 class="h2">Git and connections</h2><div class="block"><div class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto">' + statusIcon("done") + '<span class="col"><b style="font-weight:600">GitHub App “Gremlet HQ”</b><span class="muted" style="font-size:12px">Installed on gremlet/gremlet · pull requests, checks, reviews</span></span><button class="btn btn-ghost btn-sm"' + act("toast", "Connection works: token minted, repository read") + ">Test</button></div><div class=\"setrow\" style=\"grid-template-columns:20px minmax(0,1fr) auto\">" + statusIcon("todo") + '<span class="col"><b style="font-weight:600">Plain git remote</b><span class="muted" style="font-size:12px">Works with no setup: clone, branch, commit, push. The deliverable is the pushed branch.</span></span><span></span></div></div>';
+    } else if (sec === "github" || sec === "connections") {
+      body = GitHubSettings();
+    } else if (sec === "secrets") {
+      body = SecretsSettings();
     }
     var nav = SETNAV.map(function (g) {
       return '<div class="sb-h">' + g[0] + "</div>" + g[1].map(function (x) { return '<a class="nav" href="' + href("settings/" + x[0]) + '"' + (sec === x[0] ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("");
@@ -107,36 +101,35 @@ Screens.settings = {
 };
 
 // ---- an empty instance: from nothing to the first working team ----
+// The worker's install command, on the step that is next (US-02.3).
+function InstallBlock() {
+  return '<div class="pre" style="display:grid;gap:6px;overflow-x:auto;white-space:pre"><span>curl -fsSL https://raw.githubusercontent.com/tmwh/gremlet/v0.0.1/deploy/install.sh | sh -s -- cli</span><span>gremlet worker pair --server \'https://gremlet.example.org\'</span></div>' +
+    '<div class="row" style="margin:8px 0"><button class="btn btn-outline btn-sm">' + icon("copy", "sm") + 'Copy</button><span class="faint" style="font-size:12px">It prints a code. Confirm it in Workers.</span></div>' +
+    '<p class="help">On a Mac you can install the desktop app instead: it is a worker too.</p>';
+}
 Screens.welcome = {
   title: "Welcome",
   render: function () {
-    var done = state.wstep || 1;
+    if (state.wstep == null && state.q.wstep) state.wstep = Number(state.q.wstep);
+    // The counter starts at 1 with nothing done; a done step adds one.
+    var done = (state.wstep || 1) - 1, member = state.q.as === "member", loading = state.q.wstep === "0";
     var steps = [
-      ["Create your organization", "Gremlet HQ, with you as its owner.", null],
-      ["Add a worker", "A machine your gremlins live in. This computer, a server, or both.", ["Add a worker", "pair"]],
-      ["Sign in a harness", "Sign the worker in to Claude Code, Codex CLI, or oh-my-pi with a subscription, or set the organization's API key for it in Settings.", ["Sign in", "signin"]],
-      ["Add a project and pick its staffing", "What the work is about: a repository, or just a folder for documents. Then who works on it: one team, or a managing team with teams under it, from a template.", ["Add a project", "project"]],
-      ["Give it its first issue", "One sentence is enough. A managing team gives it to a free team, or hires one.", ["Write it", "new-issue"]],
+      ["Pair a worker", "A worker is a machine that runs your agents. Pair this computer or another one with a code.", "Open Workers"],
+      ["Sign the worker in to a harness", "Sign the worker in to Claude Code, Codex CLI or oh-my-pi, or add an organization API key in Settings.", "Open Workers"],
+      ["Add a repository", "Create a project and say where its work lives: a repository, or just a folder for documents.", "Open Projects"],
+      ["Create a team", "Teams are hired into a project: a lead and a roster that run on your worker.", "Open Teams"],
+      ["Assign an issue", "One sentence is enough. A team starts a run on it.", "New issue"],
     ];
-    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 4 ? null : "asleep" }) + '<div class="col"><h1 style="font-size:22px">Nobody home yet</h1><p class="lead">Five steps from an empty instance to teams that work while you do something else. About ten minutes.</p></div></div>' +
-      '<div class="block">' + steps.map(function (s, n) {
+    if (member) return '<div class="page"><div class="welcome"><p class="muted">Owners and admins set this instance up.</p></div></div>';
+    return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 3 ? null : "asleep" }) + '<div class="col grow"><h1 style="font-size:22px">' + (done >= 5 ? "That is everything" : "Nobody home yet") + '</h1><p class="lead">' + (done >= 5 ? "Your team is working. You will hear from it when it needs a decision." : "Five steps from an empty instance to teams that work while you do something else. About ten minutes.") + "</p></div></div>" +
+      (loading ? '<p class="muted" role="status">Checking what is set up…</p>' : '<p class="faint" style="font-size:12px">Gremlet HQ is set up.</p><div class="block">' + steps.map(function (s, n) {
         var isDone = n < done, cur = n === done;
-        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (cur && s[2] ? '<span class="row"><button class="btn btn-primary btn-sm"' + act("wstep", s[2][1] || "") + ">" + s[2][0] + "</button></span>" : "<span></span>") + "<p>" + s[1] + "</p></div>";
-      }).join("") + "</div>" +
-      (done >= 5 ? '<div class="callout">' + icon("st-done") + '<span><b>That is everything.</b> Your team is working. You will hear from it when it needs a decision. <a class="link" href="' + href("inbox") + '">Open the inbox</a></span></div>' : '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p>') + "</div></div>";
+        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (isDone ? "<span></span>" : '<span class="row"><button class="btn ' + (cur ? "btn-primary" : "btn-outline") + ' btn-sm"' + act("wstep") + ">" + s[2] + "</button></span>") + "<p>" + s[1] + "</p>" + (n === 0 && cur ? InstallBlock() : "") + '<small class="todo-w">' + (isDone ? "Done" : cur ? "Next" : "Later") + "</small></div>";
+      }).join("") + "</div>") +
+      (done >= 5 ? '<a class="btn btn-primary" style="align-self:flex-start" href="' + href("inbox") + '">Go to the inbox</a>' : "") + '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p></div></div>';
   },
 };
-Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Step done"); };
-
-Screens.more = {
-  title: "More",
-  render: function () {
-    var row = function (path, ic, label, sub) { return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) 16px" href="' + href(path) + '">' + icon(ic) + '<span class="col"><b style="font-weight:600">' + label + "</b>" + (sub ? '<span class="muted" style="font-size:13px">' + sub + "</span>" : "") + "</span>" + icon("right", "sm") + "</a>"; };
-    return '<header class="vh"><h1>More</h1></header><div class="page"><div class="page-in stack-v" style="gap:16px"><div class="row" style="gap:12px">' + personAv("mira", 44) + '<div class="col"><b style="font-weight:600;font-size:16px">Mira Kovač</b><span class="muted">Owner · Gremlet HQ</span></div></div>' +
-      '<div class="block">' + row("usage", "gauge", "Usage and budgets", "Core team is at 80% of its week") + row("settings/notifications", "bell", "Notifications", "Push is on for this phone") + row("settings", "gear", "Settings") + "</div>" +
-      '<div class="block"><button class="setrow" style="grid-template-columns:20px minmax(0,1fr);width:100%;color:var(--destructive)"' + act("dialog", "stop-all") + ">" + icon("pause") + '<span class="col"><b style="font-weight:600">Pause all teams</b><span class="muted" style="font-size:13px">Stops every run in Gremlet HQ</span></span></button></div></div></div>';
-  },
-};
+Actions.wstep = function () { state.wstep = (state.wstep || 1) + 1; toast("Done"); };
 
 // ---- what the desktop app adds: the tray ----
 Screens.desktop = {
@@ -145,25 +138,27 @@ Screens.desktop = {
   render: function () {
     var n = DATA.inbox.filter(function (x) { return !x.who && !x.fyi; }).slice(0, 3);
     var adds = [
-      ["laptop", "This computer is a worker", "Signing in pairs it. Teams can run here with no terminal and no second install."],
-      ["bell", "Native notifications with actions", "Approve, answer or open from the notification. Irreversible actions still ask once more in the app."],
-      ["pause", "It keeps working when the window is closed", "Closing the window leaves Gremlet in the menu bar. Quitting says what will wait."],
-      ["edit", "New issue from anywhere", "A global shortcut opens a small composer over whatever you are doing."],
-      ["external", "Links open in the app", "gremlet:// links and pull request links you choose open the right issue."],
-      ["terminal", "A real terminal for sign-in", "Harness sign-in runs in a native terminal pane on this computer, so its browser step opens here."],
+      ["laptop", "This computer is a worker", "Pair it on This computer, with no code to type. Teams can run here with no terminal and no second install.", true],
+      ["pause", "It keeps working when the window is closed", "Closing the window leaves Gremlet in the menu bar, with the worker connected.", true],
+      ["bell", "Native notifications with actions", "Approve, answer or open from the notification. Irreversible actions still ask once more in the app.", false],
+      ["x", "Quitting says what will wait", "With runs working on this computer, Quit asks first and says they continue when Gremlet starts again.", false],
+      ["edit", "New issue from anywhere", "A global shortcut opens a small composer over whatever you are doing.", false],
+      ["external", "Links open in the app", "gremlet:// links and pull request links you choose open the right issue.", false],
+      ["terminal", "A real terminal for sign-in", "Harness sign-in runs in a native terminal pane on this computer, so its browser step opens here.", false],
     ];
     return '<div class="tray-stage"><div class="menubar"><span class="grow" style="display:flex;gap:14px;color:var(--foreground)"><b style="font-weight:600">Gremlet</b><span class="muted">File</span><span class="muted">Edit</span><span class="muted">View</span><span class="muted">Go</span><span class="muted">Window</span></span><span>' + icon("wifi", "sm") + '</span><span class="row" style="gap:4px;color:var(--foreground)">' + Gremlin.svg("Gremlet", { size: 18, hue: "lime" }) + '<b style="font-weight:600">4</b></span><span>Tue 14:06</span></div>' +
       '<div class="desk"><div class="desk-l"><a class="btn btn-ghost btn-sm" style="align-self:flex-start;margin-left:-8px" href="' + href("inbox") + '">' + icon("back", "sm") + 'Back to the app</a><h1 style="font-size:20px">What the desktop app adds</h1><p class="lead">The same interface as the web, in a native window, plus what only a program on your computer can do. Nothing here is required: every one of these has a web or CLI equivalent.</p>' +
-      '<div class="block">' + adds.map(function (a) { return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon(a[0]) + '<span class="col"><b style="font-weight:600">' + a[1] + '</b><span class="muted" style="font-size:12.5px">' + a[2] + "</span></span></div>"; }).join("") + "</div>" +
+      '<div class="block">' + adds.map(function (a) { return '<div class="setrow" style="grid-template-columns:20px minmax(0,1fr)">' + icon(a[0]) + '<span class="col"><span class="row" style="gap:8px;flex-wrap:wrap"><b style="font-weight:600">' + a[1] + '</b><span class="badge">' + (a[3] ? "In the app" : "Not built yet") + '</span></span><span class="muted" style="font-size:12.5px">' + a[2] + "</span></span></div>"; }).join("") + "</div>" +
+      '<p class="muted" style="font-size:12.5px">The app\'s own screens: <a class="link" href="' + href("desktop/instance") + '">Connect to your instance</a> · <a class="link" href="' + href("desktop/sign-in") + '">Sign in</a> · <a class="link" href="' + href("this-computer") + '">This computer</a></p>' +
       '<div class="note-os" role="group" aria-label="A native notification"><div class="row" style="gap:10px;align-items:flex-start">' + Gremlin.svg("Rivet", { size: 34, hue: DATA.hues.Rivet }) + '<span class="col grow"><b style="font-weight:600">Core team asks to merge gremlet#31</b><span class="muted" style="font-size:12.5px">GRM-142 · 6 checks passed · reviewed by Tomás. Merging into master cannot be undone.</span></span><span class="faint" style="font-size:11.5px">now</span></div><div class="row" style="justify-content:flex-end"><button class="btn btn-ghost btn-sm"' + act("go", "issue/GRM-142") + '>Open</button><button class="btn btn-outline btn-sm"' + act("go", "inbox") + ">Review and merge</button></div></div></div>" +
-      '<div class="tray" role="menu" aria-label="Gremlet tray menu"><div class="mi" style="grid-template-columns:28px minmax(0,1fr) auto">' + Gremlin.svg("Gremlet", { size: 28, hue: "lime" }) + '<span><b>Gremlet HQ</b><small>gremlet.example.org · connected</small></span><span class="status st-done">' + icon("st-done") + "</span></div><hr>" +
+      '<div class="tray-col"><div class="gh">The tray in the app today</div>' + TrayBuilt() + '<div class="gh">The tray as designed, not built yet</div>' + '<div class="tray" role="menu" aria-label="Gremlet tray menu, as designed"><div class="mi" style="grid-template-columns:28px minmax(0,1fr) auto">' + Gremlin.svg("Gremlet", { size: 28, hue: "lime" }) + '<span><b>Gremlet HQ</b><small>gremlet.example.org · connected</small></span><span class="status st-done">' + icon("st-done") + "</span></div><hr>" +
       '<div class="gh">Needs you · 4</div>' + n.map(function (x) { return '<a class="mi" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("inbox") + '">' + teamAv(x.team, 20) + '<span class="trunc"><b>' + esc(x.title) + "</b><small>" + esc(team(x.team).name) + " · " + x.issue + "</small></span></a>"; }).join("") +
       '<a class="mi" style="grid-template-columns:20px minmax(0,1fr)" href="' + href("inbox") + '"><span></span><span class="muted">1 more in the inbox</span></a>' +
       '<hr><div class="gh">This computer</div><div class="mi" style="grid-template-columns:16px minmax(0,1fr) auto">' + icon("laptop") + "<span><b>mira-mbp</b><small>Worker online · 2 of 3 workspaces · Core team on GRM-142</small></span>" + '<span class="status st-working">' + icon("st-working") + "</span></div>" +
       '<button class="mi"' + act("toast", "The worker takes no new runs. The current ones finish.") + ">" + icon("pause") + "<span><b>Pause this worker</b><small>No new runs here; current ones finish</small></span><span></span></button>" +
       '<div class="mi" style="grid-template-columns:16px minmax(0,1fr) auto">' + icon("clock") + "<span><b>Keep awake while teams work</b><small>Until the last run here ends</small></span>" + sw(true, "Keep awake while teams work") + "</div>" +
       '<hr><button class="mi"' + act("dialog", "new-issue") + ">" + icon("edit") + "<span><b>New issue</b></span>" + '<span class="row" style="gap:3px">' + kbd("⌥") + kbd("Space") + '</span></button><a class="mi" href="' + href("inbox") + '">' + icon("external") + "<span><b>Open Gremlet</b></span><span></span></a>" +
-      '<button class="mi"' + act("dialog", "quit") + ">" + icon("x") + "<span><b>Quit</b><small>2 runs on this computer will wait</small></span><span></span></button></div></div></div>";
+      '<button class="mi"' + act("dialog", "quit") + ">" + icon("x") + "<span><b>Quit</b><small>2 runs on this computer will wait</small></span><span></span></button></div></div></div></div>";
   },
 };
 Dialogs.quit = function () {

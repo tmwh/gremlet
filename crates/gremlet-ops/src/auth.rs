@@ -355,11 +355,16 @@ pub struct MembershipView {
     pub role: Role,
 }
 
-/// The current session, its person, and their organizations.
+/// The current session, its person, and their organizations; or, for a request signed with a
+/// personal access token, the token, its person, and the one organization it is bound to.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct SessionInfo {
-    /// The session.
-    pub session: SessionView,
+    /// The session. Absent for a personal access token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionView>,
+    /// The personal access token the request was signed with. Absent for a session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<crate::credentials::TokenView>,
     /// The signed-in person.
     pub user: UserView,
     /// The organizations the person belongs to, by name.
@@ -391,14 +396,33 @@ pub(crate) fn session_info(
     user: UserRow,
     memberships: Vec<MembershipRow>,
 ) -> Result<SessionInfo> {
+    let session = SessionView {
+        id: SessionId::from_uuid(session.id),
+        kind: session.kind.parse().map_err(internal)?,
+        client_name: session.client_name,
+        created_at: session.created_at.into(),
+        expires_at: session.expires_at.into(),
+    };
+    signed_in_as(Some(session), None, user, memberships)
+}
+
+pub(crate) fn token_info(
+    token: crate::credentials::TokenView,
+    user: UserRow,
+    memberships: Vec<MembershipRow>,
+) -> Result<SessionInfo> {
+    signed_in_as(None, Some(token), user, memberships)
+}
+
+fn signed_in_as(
+    session: Option<SessionView>,
+    token: Option<crate::credentials::TokenView>,
+    user: UserRow,
+    memberships: Vec<MembershipRow>,
+) -> Result<SessionInfo> {
     Ok(SessionInfo {
-        session: SessionView {
-            id: SessionId::from_uuid(session.id),
-            kind: session.kind.parse().map_err(internal)?,
-            client_name: session.client_name,
-            created_at: session.created_at.into(),
-            expires_at: session.expires_at.into(),
-        },
+        session,
+        token,
         user: UserView {
             id: UserId::from_uuid(user.id),
             email: user.email,

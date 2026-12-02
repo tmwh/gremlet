@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT t.id FROM team t\n            WHERE t.parent_team_id = $1 AND t.template_child_id = $2\n              AND t.dismissed_at IS NOT NULL\n            ORDER BY t.dismissed_at DESC, t.id\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6c3bdc2f02c5244a806674687352bd65a49458111af6203af312139bdaad4a07"
+}

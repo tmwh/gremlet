@@ -5,6 +5,19 @@ function OrgHead(view) {
   return ScenarioBanner() + '<header class="vh"><h1>Organization</h1><span class="seg"><button aria-pressed="' + (view === "org") + '"' + act("go", "org") + ">" + icon("teams", "sm") + 'Chart</button><button aria-pressed="' + (view === "projects") + '"' + act("go", "projects") + ">" + icon("folder", "sm") + 'By project</button></span><span class="grow"></span><button class="btn btn-outline only-desk"' + act("dialog", "hire") + ">" + icon("plus", "sm") + 'Hire</button><button class="btn btn-primary" aria-label="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="only-desk">Add a project</span></button></header>';
 }
 function subtree(id) { return kids(id).reduce(function (a, k) { return a.concat([k], subtree(k)); }, []); }
+function branchOpen(id) { var all = subtree(id); return DATA.issues.filter(function (i) { return all.indexOf(i.team) >= 0 && i.status !== "done" && i.status !== "backlog"; }).length; }
+// What a managing team may hire and how much of each limit is in use (the staffing policy's counts).
+function HireLine(id) {
+  var c = team(id).staffing.counts;
+  if (state.q.hire === "people") return '<span class="faint" style="font-size:11.5px">People hire · no ranges of its own</span>';
+  if (state.q.hire === "top") c = { onDemand: 3, onDemandMax: 3, hires: 2, hiresMax: 5, level: 1, levelMax: 3 };
+  if (!c) return "";
+  var part = function (used, max, words) {
+    var t = used + " of " + max + " " + words;
+    return used >= max ? '<span class="badge warn">' + t + '</span>' : "<span>" + t + "</span>";
+  };
+  return '<span class="faint" style="font-size:11.5px">' + part(c.onDemand, c.onDemandMax, "on demand") + " · " + part(c.hires, c.hiresMax, "hires this week") + " · " + part(c.level, c.levelMax, "levels deep") + "</span>";
+}
 function OrgNode(id) {
   var t = team(id), st = teamState(id), p = DATA.projects[t.project], ks = kids(id), own = !t.parent || t.ownProject;
   var open = DATA.issues.filter(function (i) { return i.team === id && i.status !== "done" && i.status !== "backlog"; }), cur = open[0];
@@ -16,9 +29,9 @@ function OrgNode(id) {
     roll += (needs ? " · " + needs + (needs === 1 ? " needs you" : " need you") : "") + " · " + n + " open issues" + RollBudget(id);
   }
   return '<div class="oc-kid"><a class="oc-node' + (t.onDemand ? " od-node" : "") + '" href="' + href("team/" + id) + '"><span class="row" style="gap:10px">' + teamAv(id, 36, st[0] === "paused" ? "asleep" : null) + '<span class="col"><b class="trunc" style="font-weight:600">' + esc(t.name) + '</b><span class="t2">' + statusIcon(st[0]) + '<span class="trunc">' + esc(st[1]) + "</span></span></span></span>" +
-    (cur ? '<span class="oc-iss"><span class="key">' + cur.key + '</span><span class="trunc">' + esc(cur.title) + "</span>" + (open.length > 1 ? '<span class="faint">+' + (open.length - 1) + "</span>" : "") + "</span>" : '<span class="oc-iss"><span class="faint">No open issue</span></span>') +
+    (cur ? '<span class="oc-iss"><span class="key">' + cur.key + '</span><span class="trunc">' + esc(cur.title) + "</span>" + '<span class="faint">' + open.length + " open issue" + (open.length === 1 ? "" : "s") + (ks.length ? " · " + branchOpen(id) + " in its branch" : "") + "</span>" + "</span>" : '<span class="oc-iss"><span class="faint">No open issue</span></span>') +
     '<span class="row" style="gap:3px">' + t.roster.map(function (a) { return gremlinAv(a.name, 18); }).join("") + '<span class="faint" style="font-size:11.5px;margin-left:4px">' + esc(t.harness) + "</span></span>" +
-    '<span class="row" style="gap:6px;flex-wrap:wrap">' + (own ? '<span class="chip">' + projIcon(p, "sm") + esc(p.name) + "</span>" : '<span class="faint" style="font-size:11.5px">in ' + esc(p.name) + "</span>") + (t.staffing ? '<span class="chip line">' + icon("bolt", "sm") + "Hires</span>" : "") + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + AccessChip(id) + "</span>" + BudgetLine(id) + "</a>" +
+    '<span class="row" style="gap:6px;flex-wrap:wrap">' + (own ? '<span class="chip">' + projIcon(p, "sm") + esc(p.name) + "</span>" : '<span class="faint" style="font-size:11.5px">in ' + esc(p.name) + "</span>") + (t.staffing ? '<span class="chip line">' + icon("bolt", "sm") + "Hires</span>" : "") + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + AccessChip(id) + "</span>" + (t.staffing ? HireLine(id) : "") + BudgetLine(id) + "</a>" +
     (ks.length ? '<button class="oc-fold" aria-expanded="' + !shut + '"' + act("org-fold", id) + ' title="' + (shut ? "Show" : "Hide") + " the teams under " + esc(t.name) + '">' + icon(shut ? "right" : "down", "sm") + roll + "</button>" + (shut ? "" : '<div class="oc-kids">' + ks.map(OrgNode).join("") + "</div>") : "") + "</div>";
 }
 Actions["org-fold"] = function (id) { state.orgShut = state.orgShut || {}; state.orgShut[id] = !state.orgShut[id]; };
@@ -41,7 +54,7 @@ Screens.projects = {
     }
     var secs = Object.keys(DATA.projects).map(function (k) {
       var p = DATA.projects[k], ids = projectTree(k).map(function (x) { return x[0]; });
-      return '<section><div class="proj-sec-h"><a class="row" style="gap:8px;min-width:0" href="' + href("project/" + k) + '">' + projIcon(p) + '<h2 class="h2">' + esc(p.name) + '</h2><span class="key">' + k + '</span></a><span class="muted trunc only-desk">' + (p.repo ? esc(p.repo) : "No repository") + '</span><span class="grow"></span><a class="btn btn-ghost btn-sm" href="' + href("project/" + k + "/issues") + '">' + p.open + ' open issues</a><button class="btn btn-outline btn-sm"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + "Hire a team</button></div>" +
+      return '<section><div class="proj-sec-h"><a class="row" style="gap:8px;min-width:0" href="' + href("project/" + k) + '">' + projIcon(p) + '<h2 class="h2">' + esc(p.name) + '</h2><span class="key">' + k + '</span>' + PrivateMark("project", k, true) + '</a><span class="muted trunc only-desk">' + (p.repo ? esc(p.repo) : "No repository") + '</span><span class="grow"></span><a class="btn btn-ghost btn-sm" href="' + href("project/" + k + "/issues") + '">' + p.open + ' open issues</a><button class="btn btn-outline btn-sm"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + "Hire a team</button></div>" +
         (ids.length ? '<div class="grid3">' + ids.map(TeamCard).join("") + "</div>" : '<div class="callout">' + icon("st-idle") + "<span><b>No teams yet.</b> Issues in this project wait until a team is hired into it.</span></div>") + "</section>";
     }).join("");
     return head + '<div class="page"><div class="page-in stack-v"><p class="lead">The same teams by what they work on. A project is the work itself: a repository or a folder, its setup and its rules. A team works in exactly one.</p>' + secs + "</div></div>";
@@ -56,7 +69,7 @@ Screens.project = {
     var k = DATA.projects[a[0]] ? a[0] : "GRM", p = DATA.projects[k], tab = a[1] || "teams", ids = projectTeams(k);
     var allPaused = ids.length && ids.every(function (id) { return state.paused[id]; });
     var body = { teams: ProjectTeams, issues: ProjectIssues, context: ProjectContext, workspace: ProjectWorkspace, settings: ProjectSettings }[tab](k);
-    return ScenarioBanner() + '<div class="hero"><span class="proj-tile">' + projIcon(p) + '</span><div class="col"><h1>' + esc(p.name) + ' <span class="key" style="font-size:12px;font-weight:500">' + k + '</span></h1><span class="row muted" style="flex-wrap:wrap;gap:6px"><span>' + (p.repo ? esc(p.repo) : "No repository") + '</span><span class="sep"></span><span>' + ids.length + (ids.length === 1 ? " team" : " teams") + '</span><span class="sep"></span><span>' + p.open + ' open issues</span><span class="sep only-desk"></span><span class="only-desk">Pool: ' + p.pool + "</span></span></div>" +
+    return ScenarioBanner() + '<div class="hero"><span class="proj-tile">' + projIcon(p) + '</span><div class="col"><h1>' + esc(p.name) + ' <span class="key" style="font-size:12px;font-weight:500">' + k + '</span>' + PrivateMark("project", k) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px"><span>' + (p.repo ? esc(p.repo) : "No repository") + '</span><span class="sep"></span><span>' + ids.length + (ids.length === 1 ? " team" : " teams") + '</span><span class="sep"></span><span>' + p.open + ' open issues</span><span class="sep only-desk"></span><span class="only-desk">Pool: ' + p.pool + "</span></span></div>" +
       '<div class="acts">' + (allPaused ? '<button class="btn btn-outline"' + act("resume-project", k) + ">" + icon("play", "sm") + "Resume project</button>" : '<button class="btn btn-outline"' + act("pause-project", k) + ">" + icon("pause", "sm") + "Pause project</button>") + '<button class="btn btn-primary"' + act("dialog", "hire") + ' data-arg2="' + k + '">' + icon("plus", "sm") + "Hire a team</button></div></div>" +
       '<div class="subtabs tabs" role="tablist">' + PROJECT_TABS.map(function (x) { return '<a class="tab" role="tab" aria-selected="' + (tab === x[0]) + '" href="' + href("project/" + k + "/" + x[0]) + '">' + x[1] + "</a>"; }).join("") + "</div>" + body;
   },
@@ -76,14 +89,6 @@ function StaffingNote(k) {
   var full = r && r.now >= r.max;
   return '<div class="callout' + (full ? " warn" : "") + '">' + icon("bolt") + "<span><b>" + esc(m.name) + " staffs this project.</b> It gives each issue to a free team, or hires another from the " + (r ? r.name : "") + " template to work in parallel: " + (r ? r.now + " of " + r.max + " " + r.name.toLowerCase() + " teams" : "") + (full ? ", so the next hire asks you first." : ", so it can hire " + (r.max - r.now) + " more without asking.") + ' <a class="link" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(m.name) + "</a></span></div>";
 }
-function ProjectTeams(k) {
-  var p = DATA.projects[k], ids = projectTree(k).map(function (x) { return x[0]; });
-  var gone = (p.dismissed || []).map(function (d) {
-    return '<div class="setrow" style="grid-template-columns:36px minmax(0,1fr) auto">' + gremlinAv(d.lead, 36, { mood: "asleep" }) + '<span class="col"><b style="font-weight:600">' + d.name + ' <span class="muted" style="font-weight:400">· ' + d.template + ' template</span></b><span class="muted" style="font-size:12.5px">Hired on demand on ' + d.hired + ", dismissed on " + d.when + " after a day with no open issue. It finished " + d.did + '; their conversations and sessions are kept.</span></span><button class="btn btn-outline btn-sm"' + act("toast", d.name + " is hired again, with a new session") + ">Hire again</button></div>";
-  }).join("");
-  return '<div class="page"><div class="page-in stack-v" style="gap:16px">' + StaffingNote(k) + '<p class="lead">' + (p.repo ? "Teams hired into " + esc(p.name) + ". Each works in a checkout of " + esc(p.repo) + " and takes only this project\'s issues." : "Teams hired into " + esc(p.name) + ". They work in the project\'s Drive and take only this project\'s issues.") + ' <a class="link" href="' + href("org") + '">See who reports to whom</a></p><div class="grid3">' + ids.map(TeamCard).join("") +
-    '<button class="block hire-card"' + act("dialog", "hire") + ' data-arg2="' + k + '"><span class="person" style="--s:44px">' + icon("plus") + '</span><b style="font-weight:600">Hire a team</b><span class="muted" style="font-size:12.5px">From a template: ' + DATA.templates.map(function (x) { return x.name; }).join(", ") + ". More capacity is more teams.</span></button></div>" + (gone ? '<section><div class="sec-h">Dismissed</div><div class="block">' + gone + "</div></section>" : "") + "</div></div>";
-}
 function ProjectIssues(k) {
   var f = state.q.team, ids = projectTeams(k);
   var items = DATA.issues.filter(function (i) { return i.project === k && (!f || i.team === f); });
@@ -95,16 +100,22 @@ var PROJECT_RULES = {
   GRM: [["AGENTS.md", "The repository\'s own instruction file, read as one rule.", "engineering", "always"], [".gremlet/rules/rust-style.md", "Error handling, naming, and what clippy must pass.", "paths crates/**", "trigger"], [".gremlet/rules/review.md", "What a reviewer checks before approving a pull request.", "roles qa, eng-manager", "always"], [".gremlet/rules/release-notes.md", "How to write a changelog entry.", "everyone", "index"]],
   LCH: [["voice", "How launch writing sounds: plain, specific, no hype.", "everyone", "always"], ["sources", "Every claim links to where it comes from.", "role editor", "always"]],
 };
+// What every team of the project reads before its own rules. A project can have none.
+var PROJECT_INSTRUCTIONS = { GRM: "Rust for the platform and the worker, TypeScript for the web client. Every change comes with its tests. Never push to master: open a pull request and wait for its checks." };
+// The tab is the project's instructions and its rules. Memory is a team's, and the tab says so above the teams it points to.
 function ProjectContext(k) {
-  var p = DATA.projects[k], rules = PROJECT_RULES[k] || [], ids = projectTeams(k);
+  var p = DATA.projects[k], rules = PROJECT_RULES[k] || [], ids = projectTeams(k), text = PROJECT_INSTRUCTIONS[k] || "", admin = person(viewer()).role !== "Member";
   return '<div class="page"><div class="page-in stack-v" style="max-width:720px">' +
-    '<div class="block"><div class="block-h"><h3 class="grow">Rules this project owns<span class="count" style="margin-left:8px">' + rules.length + "</span></h3>" + (p.repo ? '<button class="btn btn-outline btn-sm"' + act("toast", "A pull request against master opens with the new rule file") + ">Propose a rule</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "rule") + ">New rule</button>") + "</div>" + rules.map(function (r) {
+    '<div class="block"><div class="block-h"><h3 class="grow">Instructions</h3>' + (admin ? '<button class="btn btn-outline btn-sm"' + act("toast", "The instructions open as Markdown, with Save instructions and Cancel") + ">Edit instructions</button>" : "") + '</div><div class="setrow"><span class="d">Every team in the project reads these, before its own rules.</span></div>' +
+      (text ? '<div class="setrow one-col"><span class="wrap">' + esc(text) + "</span></div>" : '<div class="setrow one-col"><span class="muted">The project has no instructions yet.</span></div>') +
+      (admin ? "" : '<div class="setrow"><span class="d">Only owners and admins can change the project’s instructions.</span></div>') + "</div>" +
+    '<div class="block"><div class="block-h"><h3 class="grow">Project rules<span class="count" style="margin-left:8px">' + rules.length + "</span></h3>" + (p.repo ? '<button class="btn btn-outline btn-sm"' + act("toast", "A pull request against master opens with the new rule file") + ">Propose a rule</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", "rule") + ">New rule</button>") + '</div><div class="setrow"><span class="d">Every team in the project inherits these. A team can replace one with a rule of the same key, or switch one off for itself.</span></div>' + rules.map(function (r) {
       return '<div class="setrow"><span class="col"><b class="mono" style="font-weight:500;font-size:12.5px">' + r[0] + '</b><span class="muted" style="font-size:12.5px">' + r[1] + '</span></span><span class="row" style="gap:6px"><span class="chip line">' + r[2] + '</span><span class="chip line">' + r[3] + "</span></span></div>";
     }).join("") + '<div class="setrow"><span class="d">' + (p.repo ? "These live in the repository and change by pull request. Gremlet reads them from master, never from the branch a team is working on." : "This project has no repository, so its rules are kept in Gremlet and edited here. Every change is a version you can roll back.") + "</span></div></div>" +
     '<div class="block"><div class="block-h"><h3>What each team is told</h3></div>' + ids.map(function (id) {
       var t = team(id), n = k === "GRM" ? (id === "mgmt" ? 1 : 3) : 2;
       return '<div class="setrow" style="grid-template-columns:28px minmax(0,1fr) auto">' + teamAv(id, 28) + '<span class="col"><b style="font-weight:600">' + esc(t.name) + '</b><span class="muted" style="font-size:12.5px">' + n + " of this project\'s rules reach it, after Gremlet HQ\'s and before its own</span></span>" + '<a class="btn btn-ghost btn-sm" href="' + href("team/" + id + "/context") + '">Effective context</a></div>';
-    }).join("") + '<div class="setrow"><span class="d">Rules apply from the broadest owner to the narrowest: Gremlet HQ, then ' + esc(p.name) + ", then the team, then the responsible member.</span></div></div></div></div>";
+    }).join("") + '<div class="setrow"><span class="d">Rules apply from the broadest owner to the narrowest: Gremlet HQ, then ' + esc(p.name) + ", then the team, then the responsible member.</span></div>" + '<div class="setrow"><span class="d">Memory belongs to a team: open a team to read what it remembers.</span></div></div></div></div>';
 }
 function ProjectSettings(k) {
   var p = DATA.projects[k], ids = projectTeams(k);
@@ -114,7 +125,8 @@ function ProjectSettings(k) {
     '<div class="block"><div class="block-h"><h3>Its teams</h3></div><div class="setrow"><span>Staffing</span>' + (p.staffedBy ? '<a class="btn btn-outline btn-sm" href="' + href("team/" + p.staffedBy + "/settings") + '">Staffing of ' + esc(team(p.staffedBy).name) + "</a>" : '<span class="muted">By people</span>') + '<span class="d">' + (p.staffedBy ? esc(team(p.staffedBy).name) + " gives this project\'s issues to its teams and may hire more of them, inside ranges set on that team." : "No managing team hires here.") + '</span></div><div class="setrow"><span>Default pool</span><span class="muted">' + p.pool + '</span><span class="d">Where a team runs unless it is given another worker when hired.</span></div><div class="setrow"><span>Budget</span><span class="muted num">' + p.budget + ' of run time this week</span><span class="d">Shared by its ' + ids.length + (ids.length === 1 ? " team" : " teams") + ". A team\'s own budget fits inside it.</span></div><div class=\"setrow\"><span>Approvals</span><span class=\"chip\">As in Gremlet HQ</span><span class=\"d\">A project can only be stricter than the organization, and a team only stricter than its project.</span></div></div>" +
     IntakeBlock(k) +
     ProjectHiring(k) +
-    '<div class="block"><div class="block-h"><h3>Who can see it</h3></div><div class="setrow"><span>Visibility</span><span class="muted">Everyone in Gremlet HQ</span><span class="d">A team is never visible more widely than its project.</span></div><div class="setrow"><span>Secrets</span><span class="muted">' + (p.repo ? "3 values" : "None") + '</span><span class="d">Given to this project\'s runs as environment variables. Names are shown, values never.</span></div></div>' +
+    SeenByBlock("project", k) +
+    SecretsBlock("project") +
     '<div class="block"><div class="block-h"><h3>Archive</h3></div><div class="setrow"><span>Archive ' + esc(p.name) + '</span><button class="btn btn-outline btn-sm" style="color:var(--destructive)"' + act("toast", "Archiving asks for the project\'s name first") + '>Archive</button><span class="d">Its ' + ids.length + (ids.length === 1 ? " team is" : " teams are") + " paused and its issues become read-only. Keys keep working. It can be restored.</span></div></div></div></div>";
 }
 
@@ -131,7 +143,8 @@ Dialogs.project = function () {
     }).join("") + "</div>" +
       '<div class="form">' + (src === "github" ? '<label for="pj-repo">Repository</label><select id="pj-repo" class="select"><option>gremlet/website</option><option>gremlet/docs</option></select>' : src === "remote" ? '<label for="pj-repo">Remote</label><input id="pj-repo" class="input mono" value="git@git.example.org:gremlet/website.git">' : "") +
       '<label for="pj-name">Name</label><input id="pj-name" class="input" value="Website">' +
-      '<label for="pj-key">Issue key prefix</label><div><input id="pj-key" class="input mono" style="width:90px" value="WEB"><p class="help">Issues will be WEB-1, WEB-2 and so on.</p></div></div>';
+      '<label for="pj-key">Issue key prefix</label><div><input id="pj-key" class="input mono" style="width:90px" value="WEB"><p class="help">Issues will be WEB-1, WEB-2 and so on.</p></div>' +
+      '<label for="pj-vis">Who can see it</label><div><select id="pj-vis" class="select"><option>Everyone in ' + esc(DATA.org.name) + '</option><option>Only people given access</option></select><p class="help">Owners and admins always see it. You can change this later in the project\'s settings.</p></div></div>';
   } else if (step === 2) {
     b = '<div class="hire-cols"><div class="col" style="gap:6px"><div class="sec-h" style="margin:0">Who works on it</div>' + PROJECT_STAFF.map(function (x) {
       var t = x[0] === "none" ? null : template(x[0]);

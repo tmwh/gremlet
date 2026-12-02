@@ -1,0 +1,106 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO deliverable_review (id, org_id, deliverable_id, reviewer_member_id,\n                decision, body, comment_id)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            RETURNING id, deliverable_id, reviewer_member_id, decision, body, comment_id,\n                created_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "deliverable_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "deliverable_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "reviewer_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "reviewer_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "decision",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "decision"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "body",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "comment_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "comment_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliverable_review",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "6f8a56a2a45f943c03fe7adf302e536207aec3dd1762e1e1b54e91060d881a4c"
+}

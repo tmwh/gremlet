@@ -31,6 +31,15 @@ pub fn unique_violation(error: &Error) -> Option<&str> {
         .flatten()
 }
 
+/// Whether `error` is a lock wait that ran past the transaction's `lock_timeout`.
+pub fn lock_not_available(error: &Error) -> bool {
+    error
+        .as_database_error()
+        .and_then(|database| database.code())
+        .as_deref()
+        == Some("55P03")
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProjectRow {
     pub id: Uuid,
@@ -117,6 +126,9 @@ pub struct TeamRow {
     pub updated_at: OffsetDateTime,
     pub dismissed_at: Option<OffsetDateTime>,
     pub archived_at: Option<OffsetDateTime>,
+    pub template_slug: Option<String>,
+    pub template_version: Option<i32>,
+    pub template_child_key: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -457,10 +469,33 @@ impl Tenant {
         .await
     }
 
+    /// Every GitHub repository of the organization's projects.
+    pub async fn list_github_repositories(&mut self) -> Result<Vec<ProjectRepositoryRow>, Error> {
+        sqlx::query_as!(
+            ProjectRepositoryRow,
+            r#"
+            SELECT id, project_id, provider, remote_url, github_repository_id, default_branch,
+                created_at
+            FROM project_repository WHERE provider = 'github' ORDER BY project_id, created_at, id
+            "#,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     pub async fn delete_project_repository(
         &mut self,
         id: Uuid,
     ) -> Result<Option<ProjectRepositoryRow>, Error> {
+        sqlx::query!(
+            r#"
+            UPDATE context_item SET archived_at = now(), updated_at = now()
+            WHERE project_repository_id = $1 AND archived_at IS NULL
+            "#,
+            id,
+        )
+        .execute(self.conn())
+        .await?;
         sqlx::query_as!(
             ProjectRepositoryRow,
             r#"
@@ -510,6 +545,32 @@ impl Tenant {
         self.team_row(new.id).await
     }
 
+    /// Records the template version a new team was instantiated from, and the child entry of
+    /// its parent's template it fills.
+    pub async fn set_team_template(
+        &mut self,
+        id: Uuid,
+        version_id: Uuid,
+        child_id: Option<Uuid>,
+    ) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE team SET template_version_id = $2, template_child_id = $3 WHERE id = $1",
+            id,
+            version_id,
+            child_id,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// The slugs of a project's teams, archived ones included: a slug stays taken.
+    pub async fn team_slugs(&mut self, project_id: Uuid) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!("SELECT slug FROM team WHERE project_id = $1", project_id)
+            .fetch_all(self.conn())
+            .await
+    }
+
     async fn team_row(&mut self, id: Uuid) -> Result<TeamRow, Error> {
         sqlx::query_as!(
             TeamRow,
@@ -519,8 +580,12 @@ impl Tenant {
                 t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,
                 t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,
                 t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,
-                t.archived_at
+                t.archived_at, tt.slug AS "template_slug?", tv.version AS "template_version?",
+                tc.key AS "template_child_key?"
             FROM team t JOIN project p ON p.id = t.project_id
+                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
+                LEFT JOIN team_template tt ON tt.id = tv.template_id
+                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id
             WHERE t.id = $1
             "#,
             id,
@@ -543,8 +608,12 @@ impl Tenant {
                 t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,
                 t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,
                 t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,
-                t.archived_at
+                t.archived_at, tt.slug AS "template_slug?", tv.version AS "template_version?",
+                tc.key AS "template_child_key?"
             FROM team t JOIN project p ON p.id = t.project_id
+                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
+                LEFT JOIN team_template tt ON tt.id = tv.template_id
+                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id
             WHERE t.id = $1
               AND ($2 OR (t.visibility = 'organization' AND p.visibility = 'organization'))
             "#,
@@ -570,8 +639,12 @@ impl Tenant {
                 t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,
                 t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,
                 t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,
-                t.archived_at
+                t.archived_at, tt.slug AS "template_slug?", tv.version AS "template_version?",
+                tc.key AS "template_child_key?"
             FROM team t JOIN project p ON p.id = t.project_id
+                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
+                LEFT JOIN team_template tt ON tt.id = tv.template_id
+                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id
             WHERE ($1 OR (t.visibility = 'organization' AND p.visibility = 'organization'))
               AND ($2 OR t.archived_at IS NULL)
               AND ($3::uuid IS NULL OR t.project_id = $3)

@@ -9,13 +9,15 @@ use std::time::SystemTime;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::{NewPairing, Registration, WorkerStore};
 use gremlet_db::{
-    Db, NewAccountLimit, NewAcknowledgement, NewAgent, NewApproval, NewAsk, NewAttachment,
-    NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand, NewComment,
-    NewEnrollmentToken, NewEvent, NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation,
-    NewHarnessKey, NewHold, NewIssue, NewLogin, NewManifest, NewModelPrice, NewOrganizationKey,
-    NewProject, NewProjectRepository, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
-    NewTrigger, NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins,
-    RuleOwner, SecretScope, WorkerPlacement,
+    Db, DevicePoll, DriveScope, NewAccountLimit, NewAcknowledgement, NewAgent, NewApiToken,
+    NewApproval, NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint,
+    NewCommand, NewComment, NewDeviceRequest, NewDriveVersion, NewEnrollmentToken, NewEvent,
+    NewGatePolicy, NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue,
+    NewLogin, NewManifest, NewModelPrice, NewOAuthToken, NewOrganizationKey, NewProject,
+    NewProjectRepository, NewPullRequest, NewRelocation, NewRuleVersion, NewSecret,
+    NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger,
+    NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner,
+    SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -26,16 +28,29 @@ use uuid::Uuid;
 const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
+    // An MCP client's request for access, made before any organization is chosen; approving it
+    // names the organization, and the tokens it gives are tenant data (section 9.4).
+    "authorization_request",
     "client_session",
+    // A CLI sign-in, created and polled before any organization is chosen; approving it names
+    // the organization, and the tokens it gives are tenant data (section 10.1).
+    "device_request",
     // Instance-level worker authentication, read before an organization is
     // known (architecture section 4.2). The worker table is tenant data.
     "github_app",
+    // Read when a GitHub webhook arrives, before its organization is known: which
+    // organization connected an installation, and the deliveries already handled (14.4).
+    "github_installation_route",
     "github_setup_state",
+    "github_webhook_delivery",
     "instance",
     "instance_secret",
     "instance_setup",
     // Which master key the database was set up with, checked at start (section 10.5).
     "master_key_check",
+    // The MCP clients the instance knows: registered ones and metadata documents it read,
+    // shared by every organization (section 9.4).
+    "oauth_client",
     // When each organization next needs the orchestrator: a time per organization, written
     // only through orchestration_wake, which touches the caller's own row (section 5.3).
     "orchestration_due",
@@ -145,6 +160,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             worker_id,
             &WorkerPlacement {
                 owner_member_id: Some(org.member_id),
+                name: None,
                 pool: None,
                 labels: &serde_json::json!({}),
                 created_by_member_id: Some(org.member_id),
@@ -172,6 +188,37 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("enrollment token");
+    tenant
+        .create_api_token(&NewApiToken {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            token_hash: &[prefix.as_bytes()[0] + 1; 32],
+            name: "seed",
+            last4: "seed",
+            audiences: &["api".to_owned()],
+            scopes: &["read".to_owned()],
+            expires_at: OffsetDateTime::now_utc() + Duration::hours(1),
+        })
+        .await
+        .expect("personal access token");
+    let signed_in_at = OffsetDateTime::now_utc();
+    tenant
+        .create_oauth_token(&NewOAuthToken {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            client_id: "gremlet-cli",
+            family_id: Uuid::now_v7(),
+            access_hash: &[prefix.as_bytes()[0] + 2; 32],
+            refresh_hash: &[prefix.as_bytes()[0] + 3; 32],
+            audiences: &["api".to_owned()],
+            scopes: &["read".to_owned()],
+            signed_in_at,
+            access_expires_at: signed_in_at + Duration::hours(1),
+            refresh_expires_at: signed_in_at + Duration::days(30),
+            family_expires_at: signed_in_at + Duration::days(90),
+        })
+        .await
+        .expect("OAuth token");
     let project = Uuid::now_v7();
     tenant
         .insert_project(&NewProject {
@@ -198,6 +245,17 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("project repository");
+    tenant
+        .record_repository_rule_sync(&gremlet_db::RepositoryRuleSyncRow {
+            project_repository_id: repository,
+            branch: Some("main".to_owned()),
+            commit: Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
+            note: None,
+            synced_at: time::OffsetDateTime::now_utc(),
+            rejected: serde_json::json!([]),
+        })
+        .await
+        .expect("repository rule sync");
     let team = Uuid::now_v7();
     tenant
         .insert_team(&NewTeam {
@@ -247,6 +305,56 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
         .await
         .expect("team revision");
+    let mut versions = Vec::new();
+    for slug in ["seed-child", "seed-parent"] {
+        let template = Uuid::now_v7();
+        assert!(
+            tenant
+                .insert_template(&NewTemplate {
+                    id: template,
+                    slug,
+                    name: "Seed",
+                    description: "",
+                    source: "authored",
+                    current_version: 1,
+                    created_by_member_id: Some(org.member_id),
+                })
+                .await
+                .expect("team template")
+        );
+        let version = Uuid::now_v7();
+        tenant
+            .insert_template_version(&NewTemplateVersion {
+                id: version,
+                template_id: template,
+                version: 1,
+                node: &serde_json::json!({ "name": "Seed" }),
+                project: None,
+                note: "",
+                published_by_member_id: Some(org.member_id),
+            })
+            .await
+            .expect("team template version");
+        versions.push((template, version));
+    }
+    tenant
+        .insert_template_child(&NewTemplateChild {
+            id: Uuid::now_v7(),
+            parent_version_id: versions[1].1,
+            key: "child",
+            position: 0,
+            child_template_id: versions[0].0,
+            child_version_id: versions[0].1,
+            min_standing: 1,
+            max_total: 2,
+            project: "inherit",
+        })
+        .await
+        .expect("team template child");
+    tenant
+        .set_team_template(team, versions[1].1, None)
+        .await
+        .expect("team template link");
     tenant
         .put_workspace_policy(&gremlet_db::NewWorkspacePolicy {
             id: Uuid::now_v7(),
@@ -298,6 +406,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         due_date: None,
         responsible_member_id: org.member_id,
         created_by_member_id: Some(org.member_id),
+        created_by_agent_id: None,
     };
     let issue = tenant
         .insert_issue(&new_issue(Uuid::now_v7(), "Seed"))
@@ -355,10 +464,46 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             filename: "seed.txt",
             media_type: "text/plain",
             size: 4,
-            uploaded_by_member_id: org.member_id,
+            uploaded_by_member_id: Some(org.member_id),
+            uploaded_by_agent_id: None,
         })
         .await
         .expect("attachment");
+    let drive = tenant
+        .ensure_drive(
+            Uuid::now_v7(),
+            DriveScope {
+                scope_type: "organization",
+                project_id: None,
+                team_id: None,
+                member_id: None,
+            },
+        )
+        .await
+        .expect("drive");
+    let created = tenant
+        .create_drive_file(
+            Uuid::now_v7(),
+            drive.id,
+            "notes/seed.md",
+            &NewDriveVersion {
+                id: Uuid::now_v7(),
+                blob_hash: hash,
+                size: 4,
+                media_type: "text/markdown",
+                written_by_member_id: org.member_id,
+                written_by_team_id: None,
+                written_by_agent: None,
+                written_by_run_id: None,
+                content_team_id: None,
+                restored_from_version: None,
+                replaced_version: None,
+                started_from_version: None,
+            },
+        )
+        .await
+        .expect("drive file and its version");
+    assert!(created);
     tenant
         .mark_issue_read(issue.id, org.member_id)
         .await
@@ -408,6 +553,16 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .set_attempt_context(run.id, 1, &bundle_hash)
         .await
         .expect("attempt context");
+    tenant
+        .record_drive_upload(run.id, attempt.attempt, BlobHash::digest(b"seed"))
+        .await
+        .expect("drive upload");
+    sqlx::query(
+        "INSERT INTO drive_upload_released (org_id, hash) SELECT org_id, hash FROM drive_upload",
+    )
+    .execute(tenant.connection())
+    .await
+    .expect("released drive upload");
     let lead = tenant
         .session_agent(session.id, "lead", None, run.id)
         .await
@@ -678,9 +833,58 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             size: 4,
             skipped: &[],
             base_id: None,
+            git_operation: None,
         })
         .await
         .expect("workspace checkpoint");
+    tenant
+        .replace_workspace_change(
+            &gremlet_db::NewWorkspaceChange {
+                id: Uuid::now_v7(),
+                issue_id: run.issue_id,
+                run_id: run.id,
+                attempt: 1,
+                worker_id,
+                repositories: &serde_json::json!([]),
+            },
+            &[gremlet_db::NewChangeDiff {
+                repository_id: "",
+                scope: "uncommitted",
+                path: "seed.txt",
+                diff: "+seed\n",
+            }],
+        )
+        .await
+        .expect("workspace change");
+    let deliverable = tenant
+        .insert_deliverable(&gremlet_db::NewDeliverable {
+            id: Uuid::now_v7(),
+            issue_id: run.issue_id,
+            run_id: Some(run.id),
+            submitted_by_agent_id: None,
+            submitted_by_member_id: Some(org.member_id),
+            kind: "document",
+            title: "Seed",
+            note: None,
+            repository_id: Some(repository),
+            branch: None,
+            path: Some("README.md"),
+            url: None,
+            pull_request_id: None,
+        })
+        .await
+        .expect("deliverable");
+    tenant
+        .insert_deliverable_review(&gremlet_db::NewDeliverableReview {
+            id: Uuid::now_v7(),
+            deliverable_id: deliverable.id,
+            reviewer_member_id: org.member_id,
+            decision: "request_changes",
+            body: Some("Seed"),
+            comment_id: Some(comment.id),
+        })
+        .await
+        .expect("deliverable review");
     tenant
         .insert_trigger(&NewTrigger {
             id: Uuid::now_v7(),
@@ -716,25 +920,40 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             reason: "paused",
             note: None,
             set_by_member_id: Some(org.member_id),
+            set_by_team_id: None,
         })
         .await
         .expect("hold");
+    let relocation = Uuid::now_v7();
     tenant
-        .append_audit_event(&NewAuditEvent {
-            id: Uuid::now_v7(),
-            occurred_at: OffsetDateTime::now_utc(),
-            principal_type: "member",
-            principal_id: org.member_id,
-            on_behalf_of_member_id: None,
-            via: "api",
-            operation: "issue.create",
-            resource_type: Some("issue"),
-            resource_id: Some(issue.id),
-            decision: "allowed",
-            summary: "seed",
+        .insert_relocation(&NewRelocation {
+            id: relocation,
+            team_id: team,
+            issue_id: Some(issue.id),
+            target_worker_id: Some(worker_id),
+            target_pool: None,
+            requested_by_member_id: org.member_id,
+            state: "cutting",
         })
         .await
-        .expect("audit event");
+        .expect("relocation");
+    tenant
+        .insert_relocation_issue(relocation, issue.id, Some(worker_id), None)
+        .await
+        .expect("relocation issue");
+    tenant.append_audit_event(&NewAuditEvent {
+        id: Uuid::now_v7(),
+        occurred_at: OffsetDateTime::now_utc(),
+        principal_type: "member",
+        principal_id: org.member_id,
+        on_behalf_of_member_id: None,
+        via: "api",
+        operation: "issue.create",
+        resource_type: Some("issue"),
+        resource_id: Some(issue.id),
+        decision: "allowed",
+        summary: "seed",
+    });
     tenant
         .append_change_event(&NewChangeEvent {
             entity_type: "issue",
@@ -775,6 +994,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             summary: "seed",
             expires_at: OffsetDateTime::now_utc() + Duration::days(1),
             base: None,
+            approver_member_id: None,
         })
         .await
         .expect("approval");
@@ -831,6 +1051,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             limit_value: 100.0,
             thresholds: &[50, 80, 100],
             set_by_member_id: Some(org.member_id),
+            carved_from_budget_id: None,
         })
         .await
         .expect("budget");
@@ -862,6 +1083,88 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("git credential grant");
+    tenant
+        .claim_pull_request(&NewPullRequest {
+            id: Uuid::now_v7(),
+            issue_id: issue.id,
+            repository_id: repository,
+            installation_id: installation,
+            github_repository: &format!("{slug}/app"),
+            number: 1,
+            url: &format!("https://github.example.test/{slug}/app/pull/1"),
+            title: "Fix the login redirect",
+            head_ref: "fix-login",
+            head_sha: &"a".repeat(40),
+            base_ref: "main",
+            state: "open",
+            draft: false,
+            mergeable_state: "clean",
+            merged_at: None,
+            adopted: false,
+            created_by_run_id: Some(run.id),
+            next_poll_at: Some(OffsetDateTime::now_utc()),
+        })
+        .await
+        .expect("pull request");
+    tenant
+        .set_hiring_policy(&gremlet_db::NewHiringPolicy {
+            id: Uuid::now_v7(),
+            scope_type: "team",
+            scope_id: team,
+            mode: Some("propose"),
+            accepts_hires: None,
+            max_on_demand_teams: Some(2),
+            max_depth: None,
+            max_hires_per_period: None,
+            hires_period: None,
+            max_budget_per_hire: None,
+            approver_member_id: None,
+            idle_dismiss_after_seconds: None,
+            updated_by_member_id: Some(org.member_id),
+        })
+        .await
+        .expect("hiring policy");
+    tenant
+        .draft_hire(&gremlet_db::NewHireRequest {
+            id: Uuid::now_v7(),
+            managing_team_id: team,
+            child_key: "development",
+            issue_id: None,
+            budgets: &serde_json::json!([]),
+            dedupe_key: &format!("seed-{slug}"),
+            requested_by_member_id: Some(org.member_id),
+            requested_by_agent: None,
+        })
+        .await
+        .expect("hire request");
+    tenant
+        .upsert_push_subscription(&gremlet_db::NewPushSubscription {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            endpoint: &format!("https://push.example.net/{slug}"),
+            p256dh: &[4; 65],
+            auth: &[1; 16],
+            device: Some(slug),
+        })
+        .await
+        .expect("push subscription");
+    tenant
+        .insert_notification(&gremlet_db::NewNotification {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            kind: "mention",
+            issue_id: Some(run.issue_id),
+            reference: "seed",
+            title: "Seed",
+            excerpt: None,
+            action_required: false,
+            push_defaults: &["mention".to_owned()],
+            team_id: None,
+            parts: &serde_json::json!({ "kind": "mention", "comment": "Seed" }),
+        })
+        .await
+        .expect("notification")
+        .expect("a new notification");
     tenant.commit().await.expect("commit");
     org
 }
@@ -872,6 +1175,169 @@ async fn count(db: &Db, as_org: Uuid, sql: &str) -> i64 {
         .fetch_one(tenant.connection())
         .await
         .expect("count")
+}
+
+/// A device request names no organization until a person approves it. Then only that
+/// organization sees it, besides the CLI's poll outside any organization.
+#[tokio::test]
+async fn an_approved_device_request_is_seen_only_in_its_organization() {
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let a = seed(db, "alpha", "ALP").await;
+    let b = seed(db, "bravo", "BRV").await;
+    let mut ids = Vec::new();
+    for n in 0..2 {
+        let id = Uuid::now_v7();
+        let created = db
+            .create_device_request(
+                &NewDeviceRequest {
+                    id,
+                    device_code_hash: &[n; 32],
+                    user_code_hash: &[n + 10; 32],
+                    client_id: "gremlet-cli",
+                    scopes: &["read".to_owned()],
+                    requested_from: "198.51.100.1",
+                    interval_s: 5,
+                    expires_at: OffsetDateTime::now_utc() + Duration::minutes(10),
+                },
+                20,
+            )
+            .await
+            .expect("device request");
+        assert!(created);
+        ids.push(id);
+    }
+    let user_id: Uuid = sqlx::query_scalar("SELECT user_id FROM member WHERE id = $1")
+        .bind(a.member_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("the member's person");
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let approved = tenant
+        .approve_device_request(ids[0], user_id, a.member_id, &["read".to_owned()])
+        .await
+        .expect("approve");
+    assert!(approved);
+    tenant.commit().await.expect("commit");
+
+    let all = "SELECT count(*) FROM device_request";
+    assert_eq!(
+        count(db, a.id, all).await,
+        2,
+        "alpha sees its approval and the pending one"
+    );
+    assert_eq!(
+        count(db, b.id, all).await,
+        1,
+        "bravo sees only the pending one"
+    );
+    assert_eq!(
+        db.poll_device_request(&[0; 32]).await.expect("poll"),
+        DevicePoll::Approved { org_id: a.id },
+        "the poll outside any organization learns where the token is given"
+    );
+
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    assert!(tenant.deny_device_request(ids[1]).await.expect("deny"));
+    tenant.commit().await.expect("commit");
+    assert_eq!(
+        count(
+            db,
+            b.id,
+            "SELECT count(*) FROM device_request WHERE state = 'denied'"
+        )
+        .await,
+        1,
+        "a denial names no organization, so every organization sees it until the sweep"
+    );
+    assert_eq!(
+        count(
+            db,
+            b.id,
+            "SELECT count(*) FROM device_request WHERE user_id IS NOT NULL"
+        )
+        .await,
+        0,
+        "so it names no person either"
+    );
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn an_approved_authorization_request_is_seen_only_in_its_organization() {
+    let Some(test) = TestDatabase::migrated().await else {
+        return;
+    };
+    let db = &test.db;
+    let a = seed(db, "alpha", "ALP").await;
+    let b = seed(db, "bravo", "BRV").await;
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let id = Uuid::now_v7();
+        let created = db
+            .create_authorization_request(
+                &gremlet_db::NewAuthorizationRequest {
+                    id,
+                    client_id: "mcp_client",
+                    redirect_uri: "https://client.example/callback",
+                    code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                    client_state: None,
+                    resource: "https://gremlet.example/mcp",
+                    scopes: &["read".to_owned()],
+                    requested_from: "198.51.100.1",
+                    expires_at: OffsetDateTime::now_utc() + Duration::minutes(10),
+                },
+                20,
+            )
+            .await
+            .expect("authorization request");
+        assert!(created);
+        ids.push(id);
+    }
+    let mut tenant = db.begin_tenant(a.id).await.expect("tenant");
+    let approved = tenant
+        .approve_authorization_request(
+            ids[0],
+            a.member_id,
+            &["read".to_owned()],
+            &[7; 32],
+            OffsetDateTime::now_utc() + Duration::minutes(1),
+        )
+        .await
+        .expect("approve");
+    assert!(approved);
+    tenant.commit().await.expect("commit");
+
+    let all = "SELECT count(*) FROM authorization_request";
+    assert_eq!(
+        count(db, a.id, all).await,
+        2,
+        "alpha sees its approval and the pending one"
+    );
+    assert_eq!(
+        count(db, b.id, all).await,
+        1,
+        "bravo sees only the pending one"
+    );
+    let code = db
+        .authorization_code(&[7; 32])
+        .await
+        .expect("code")
+        .expect("the code is found outside any organization");
+    assert_eq!(code.org_id, Some(a.id));
+    let mut tenant = db.begin_tenant(b.id).await.expect("tenant");
+    assert_eq!(
+        tenant
+            .consume_authorization_code(ids[0], Uuid::now_v7())
+            .await
+            .expect("consume"),
+        None,
+        "another organization cannot exchange it"
+    );
+    tenant.commit().await.expect("commit");
+    test.drop().await;
 }
 
 #[tokio::test]

@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE down AS (\n                SELECT t.id, 0 AS depth FROM team t WHERE t.id = $1\n                UNION ALL\n                SELECT t.id, down.depth + 1 FROM team t JOIN down ON t.parent_team_id = down.id\n                WHERE t.archived_at IS NULL AND down.depth < 16\n            )\n            SELECT t.id, t.name, t.origin, down.depth AS \"depth!\",\n                (SELECT count(*) FROM issue i\n                 WHERE i.assignee_team_id = t.id AND i.closed_at IS NULL\n                   AND i.archived_at IS NULL) AS \"open_issues!\",\n                (SELECT count(*) FROM run r WHERE r.team_id = t.id AND r.state <> 'ended')\n                    AS \"active_runs!\"\n            FROM down JOIN team t ON t.id = down.id\n            ORDER BY down.depth, t.created_at, t.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "depth!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "open_issues!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "active_runs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "6d21191a2ea5f6748503b89bac84387a7b0e1c1ada5d4ae0f5e569199de3477a"
+}

@@ -136,7 +136,7 @@ fn handle_conflict(error: gremlet_db::Error) -> Error {
 }
 
 /// The fields of a new agent, for a lead and for a subagent alike.
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AgentSpec {
     /// The display name, 1 to 200 characters.
@@ -160,14 +160,23 @@ pub struct AgentSpec {
     pub avatar_seed: Option<String>,
 }
 
-/// Inserts an agent of a team and reports it. The caller records the team's revision.
-pub(super) async fn insert_agent(
-    cx: &mut Cx,
-    team_id: TeamId,
+/// An agent's specification, checked: its handle, and the texts and settings as stored.
+pub(super) struct CheckedSpec<'a> {
+    pub(super) name: &'a str,
+    pub(super) handle: String,
+    role_description: &'a str,
+    instructions: &'a str,
+    model: Option<&'a str>,
+    effort: Option<&'a str>,
+}
+
+/// Checks an agent's specification without touching the database, as a template version is
+/// checked when it is published.
+pub(super) fn check_spec(
+    spec: &AgentSpec,
     team_access: RepoAccess,
     kind: AgentKind,
-    spec: &AgentSpec,
-) -> Result<Agent> {
+) -> Result<CheckedSpec<'_>> {
     let name = required("name", &spec.name, NAME_MAX_CHARS)?;
     let handle = match spec.handle.as_deref() {
         Some(handle) => check_slug("handle", handle)?.to_owned(),
@@ -200,6 +209,32 @@ pub(super) async fn insert_agent(
             "repo_access can only narrow the team's access",
         ));
     }
+    Ok(CheckedSpec {
+        name,
+        handle,
+        role_description,
+        instructions,
+        model,
+        effort,
+    })
+}
+
+/// Inserts an agent of a team and reports it. The caller records the team's revision.
+pub(super) async fn insert_agent(
+    cx: &mut Cx,
+    team_id: TeamId,
+    team_access: RepoAccess,
+    kind: AgentKind,
+    spec: &AgentSpec,
+) -> Result<Agent> {
+    let CheckedSpec {
+        name,
+        handle,
+        role_description,
+        instructions,
+        model,
+        effort,
+    } = check_spec(spec, team_access, kind)?;
     let id = AgentId::new();
     let avatar_seed = match spec.avatar_seed.as_deref() {
         Some(seed) => required("avatar_seed", seed, 64)?.to_owned(),

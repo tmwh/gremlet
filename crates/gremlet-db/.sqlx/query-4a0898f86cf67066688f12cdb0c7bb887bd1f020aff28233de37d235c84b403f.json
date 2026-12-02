@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE run SET made_progress = $2 WHERE id = $1 AND state = 'ended'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a0898f86cf67066688f12cdb0c7bb887bd1f020aff28233de37d235c84b403f"
+}

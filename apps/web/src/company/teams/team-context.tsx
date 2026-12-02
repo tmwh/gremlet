@@ -73,12 +73,12 @@ export function TeamContext({ team }: { team: Team }) {
   );
 }
 
-export function useAgentName(team: Team) {
+export function useAgentName(team?: Team) {
   const { t } = useLingui();
   return (handle: string) =>
     handle === "lead"
-      ? (team.agents.find((agent) => agent.kind === "lead")?.name ?? t`Team lead`)
-      : (team.agents.find((agent) => agent.handle === handle)?.name ?? handle);
+      ? (team?.agents.find((agent) => agent.kind === "lead")?.name ?? t`Team lead`)
+      : (team?.agents.find((agent) => agent.handle === handle)?.name ?? handle);
 }
 
 export function useAddressee() {
@@ -267,7 +267,9 @@ function AgentContext({
         ? t`Roster`
         : rule.source === "native_file"
           ? t`Repository`
-          : t`Platform · v${rule.version}`;
+          : rule.source === "repository" && rule.origin
+            ? t`${rule.origin.repository}: ${rule.origin.path} at ${rule.origin.commit.slice(0, 7)}`
+            : t`Platform · v${rule.version}`;
   const delivery = (rule: Attribution, as: Attribution["load_mode"]) =>
     rule.source === "native_file"
       ? t`Read by ${harness} itself`
@@ -304,6 +306,8 @@ function AgentContext({
         return t`Its selector cannot be evaluated: ${entry.error ?? ""}`;
       case "too_large":
         return t`Larger than the ${size(entry.limit_bytes ?? 0)} a rule may be.`;
+      case "organization_rule":
+        return t`The organization has a rule with this key; a rule from the repository does not replace or switch it off.`;
     }
   };
 

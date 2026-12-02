@@ -14,10 +14,11 @@ use serde::Deserialize;
 
 use gremlet_core::blob::BlobHash;
 use gremlet_core::id::{CheckpointId, IssueId, RunId, TeamSessionId};
+use gremlet_core::session_shape::SessionRoot;
 use gremlet_ops::{Checkpoint, CheckpointKind, ManifestUpload, SessionService, SyncError};
 use gremlet_proto::v1::{
-    self, CheckpointReady, CheckpointReceipt, ManifestReceipt, MissingChunks, SessionDivergence,
-    SessionManifest,
+    self, BundleRoot, CheckpointReady, CheckpointReceipt, ManifestReceipt, MissingChunks,
+    SessionDivergence, SessionManifest,
 };
 use gremlet_proto::{CONTENT_TYPE, paths};
 
@@ -78,6 +79,7 @@ fn chunk(bytes: &[u8]) -> Result<BlobHash, Failure> {
 enum Refused {
     Missing(Vec<BlobHash>),
     Failure(Failure),
+    Rejected(String),
 }
 
 impl IntoResponse for Refused {
@@ -93,6 +95,7 @@ impl IntoResponse for Refused {
             )
                 .into_response(),
             Self::Failure(failure) => failure.into_response(),
+            Self::Rejected(reason) => (StatusCode::BAD_REQUEST, reason).into_response(),
         }
     }
 }
@@ -113,6 +116,7 @@ impl From<SyncError> for Refused {
                 "a newer copy is current, or this worker does not hold the attempt",
             )),
             SyncError::Invalid(reason) => Self::Failure(Failure(StatusCode::BAD_REQUEST, reason)),
+            SyncError::Refused(reason) => Self::Rejected(reason),
             SyncError::Internal(error) => {
                 tracing::error!(%error, "session storage failed");
                 Self::Failure(Failure(
@@ -143,7 +147,18 @@ async fn put_manifest(
     }
     let mut chunks = Vec::new();
     let mut size = 0u64;
+    let mut files = Vec::with_capacity(manifest.files.len());
     for file in &manifest.files {
+        let root = match file.root() {
+            BundleRoot::AccountHome => SessionRoot::AccountHome,
+            BundleRoot::Meta => SessionRoot::Meta,
+            BundleRoot::Unspecified => {
+                return Err(
+                    Failure(StatusCode::BAD_REQUEST, "a manifest file names no root").into(),
+                );
+            }
+        };
+        files.push((root, file.path.clone()));
         size = size.saturating_add(file.size);
         for hash in &file.chunks {
             chunks.push(chunk(hash)?);
@@ -157,9 +172,11 @@ async fn put_manifest(
         version: manifest.version,
         chunks,
         size,
+        harness: origin.harness,
         harness_version: origin.harness_version,
         harness_session_id: origin.harness_session_id,
         recorded_root: origin.workspace_root,
+        files,
         encoded,
     };
     let version = sessions.accept_manifest(&worker, &upload).await?;
@@ -215,6 +232,7 @@ fn kind(kind: v1::CheckpointKind) -> CheckpointKind {
         v1::CheckpointKind::RunEnd => CheckpointKind::RunEnd,
         v1::CheckpointKind::Move => CheckpointKind::Move,
         v1::CheckpointKind::Manual => CheckpointKind::Manual,
+        v1::CheckpointKind::Leftover => CheckpointKind::Leftover,
         v1::CheckpointKind::Auto | v1::CheckpointKind::Unspecified => CheckpointKind::Auto,
     }
 }
@@ -225,6 +243,7 @@ fn proto_kind(kind: CheckpointKind) -> v1::CheckpointKind {
         CheckpointKind::RunEnd => v1::CheckpointKind::RunEnd,
         CheckpointKind::Move => v1::CheckpointKind::Move,
         CheckpointKind::Manual => v1::CheckpointKind::Manual,
+        CheckpointKind::Leftover => v1::CheckpointKind::Leftover,
     }
 }
 
@@ -264,6 +283,11 @@ async fn put_checkpoint(
             .collect::<Result<_, _>>()?,
         size: ready.size,
         skipped: ready.skipped,
+        git_operation: match ready.git_operation.as_str() {
+            "" => None,
+            "merge" | "rebase" | "cherry_pick" | "revert" => Some(ready.git_operation),
+            _ => return Err(Failure(StatusCode::BAD_REQUEST, "unknown git operation").into()),
+        },
         base: if ready.base_checkpoint_id.is_empty() {
             None
         } else {
@@ -306,5 +330,6 @@ async fn checkpoint(
         skipped: c.skipped,
         checkpoint_id: stored.id.to_string(),
         base_checkpoint_id: c.base.map(|b| b.to_string()).unwrap_or_default(),
+        git_operation: c.git_operation.unwrap_or_default(),
     }))
 }

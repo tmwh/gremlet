@@ -62,7 +62,7 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
     await page.goto(`${platform.origin}/projects`);
     const main = page.getByRole("main");
     await main.getByRole("button", { name: "Add a project", exact: true }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Add a project", exact: true });
     await dialog.getByLabel("Project name", { exact: true }).fill(name);
     await dialog.getByLabel("Issue key prefix", { exact: true }).fill(key);
     if (remote) {
@@ -70,6 +70,22 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
       await dialog.getByLabel("Repository URL", { exact: true }).fill(remote);
     }
     await dialog.getByRole("button", { name: "Create project", exact: true }).click();
+    await expect(dialog.locator('[data-step="staffing"]')).toContainText(`${name} is created.`);
+    if (remote) {
+      await dialog.getByRole("button", { name: `Hire into ${name}`, exact: true }).click();
+      const hire = page.getByRole("dialog", { name: `Hire into ${name}`, exact: true });
+      await expect(hire.getByRole("radio", { name: /^Blank team/ })).toBeChecked();
+      await hire.getByRole("button", { name: "Cancel", exact: true }).click();
+      const setup = dialog.locator('[data-step="setup"]');
+      await expect(setup).toContainText("issues nobody assigns wait unassigned");
+      await setup.getByLabel("Measure").selectOption({ label: "Run time (hours)" });
+      await setup.getByLabel("Period").selectOption({ label: "Week" });
+      await setup.getByLabel("Limit").fill("10");
+      await setup.getByRole("button", { name: `Save and open ${name}`, exact: true }).click();
+    } else {
+      await dialog.getByRole("button", { name: "Not now", exact: true }).click();
+      await dialog.getByRole("button", { name: "Skip", exact: true }).click();
+    }
     await expect(dialog).toBeHidden();
 
     const { items } = await api("/v1/projects");
@@ -79,6 +95,14 @@ test("smoke/US-08.1 creates projects with a plain remote and without a repositor
       default_pool: remote ? "mac-workers" : null,
       repositories: remote ? [expect.objectContaining(repository)] : [],
     });
+    const budgets = (await api("/v1/budgets")).items.filter(
+      (budget) => budget.scope === "project" && budget.scope_id === saved.id,
+    );
+    expect(budgets).toEqual(
+      remote
+        ? [expect.objectContaining({ metric: "run_seconds", period: "week", limit: 36000 })]
+        : [],
+    );
     await expect(page).toHaveURL(`${platform.origin}/projects/${saved.id}`);
     await expect(main.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(main.getByText(key, { exact: true })).toBeVisible();
@@ -487,6 +511,9 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
     .getByLabel("Pairing code")
     .fill(pairing.stdout.match(/Pairing code: (\S+)/)[1]);
   await workerDialog.getByRole("button", { name: "Look up the computer", exact: true }).click();
+  await workerDialog
+    .getByRole("checkbox", { name: "I am setting this computer up right now." })
+    .check();
   await workerDialog.getByRole("button", { name: "Confirm pairing", exact: true }).click();
   await expect(
     workerDialog.getByText("Paired as your personal worker", { exact: true }),
@@ -502,11 +529,15 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
   await projectDialog.getByLabel("Project name").fill("Shop");
   await projectDialog.getByLabel("Issue key prefix").fill("SHOP");
   await projectDialog.getByRole("button", { name: "Create project", exact: true }).click();
+  await projectDialog.getByRole("button", { name: "Not now", exact: true }).click();
+  await projectDialog.getByRole("button", { name: "Skip", exact: true }).click();
   await expect(main.getByRole("heading", { name: "Shop", level: 1 })).toBeVisible();
   await expect(main.getByText(/^No teams yet\./)).toBeVisible();
 
-  await main.getByRole("button", { name: "Add a team", exact: true }).click();
-  const teamDialog = page.getByRole("dialog", { name: "Add a team", exact: true });
+  await main.getByRole("button", { name: "Hire a team", exact: true }).click();
+  const teamDialog = page.getByRole("dialog", { name: "Hire into Shop", exact: true });
+  await expect(teamDialog.getByRole("radio", { name: /^Blank team/ })).toBeChecked();
+  await teamDialog.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(teamDialog.getByLabel("Repository access")).toHaveValue("write");
   await teamDialog.getByLabel("Team name").fill("Core team");
   await teamDialog.getByLabel("Harness").selectOption({ label: "Codex CLI" });
@@ -516,7 +547,7 @@ test("smoke/TMW-115 a new organization pairs a computer, adds a project and a te
   );
   await teamDialog.getByLabel("Lead's model").fill("gpt-6-luna");
   await teamDialog.getByLabel("Effort").selectOption("low");
-  await teamDialog.getByRole("button", { name: "Add team", exact: true }).click();
+  await teamDialog.getByRole("button", { name: "Hire Core team", exact: true }).click();
   await expect(teamDialog).toBeHidden();
   await expect(main.getByRole("link", { name: "Core team", exact: true })).toBeVisible();
   const [team] = (await api("/v1/teams")).items;
@@ -664,14 +695,43 @@ test("smoke/TMW-124 shows a project's teams as a tree under the member they repo
     .getByRole("menu", { name: "Actions for Management" })
     .getByRole("menuitem", { name: "Hire a team under it" })
     .click();
-  const hire = page.getByRole("dialog", { name: "Add a team", exact: true });
-  await expect(hire).toContainText("It reports to Management.");
+  const hire = page.getByRole("dialog", { name: /^Hire into / });
+  await expect(hire).toContainText("The new team reports to Management.");
+  await hire.getByRole("button", { name: "Continue", exact: true }).click();
   await hire.getByLabel("Team name").fill("Docs");
-  await hire.getByRole("button", { name: "Add team", exact: true }).click();
+  await hire.getByRole("button", { name: "Hire Docs", exact: true }).click();
   await expect(hire).toBeHidden();
   await expect(branch.locator('[data-team-node="Docs"]')).toBeVisible();
   const docs = (await api(`/v1/teams?project_id=${project.id}`)).items.find(
     (team) => team.name === "Docs",
   );
   expect(docs.parent_team_id).toBe(management.id);
+});
+
+test("smoke/TMW-130 keeps Settings in view at 1280x720 while a long list of projects and teams scrolls", async ({
+  page,
+  platform,
+}) => {
+  const api = await platform.setup();
+  for (const [name, key] of [
+    ["Atlas", "ATL"],
+    ["Beacon", "BCN"],
+    ["Comet", "CMT"],
+  ]) {
+    const project = await seedProject(api, name, key);
+    for (const team of ["Management", "Platform", "Development", "Docs"]) {
+      await seedTeam(api, project, { name: `${name} ${team}`, lead: "Pip" });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signIn(page, platform);
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
+  const projects = sidebar.locator("[data-project-navigation]");
+  await expect(projects.getByRole("link", { name: "Comet Docs" })).toBeAttached();
+  expect(await projects.evaluate((list) => list.scrollHeight > list.clientHeight)).toBe(true);
+  for (const name of ["Workers", "Usage", "Settings"]) {
+    await expect(sidebar.getByRole("link", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`^${platform.origin}/settings`));
 });

@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-testing = []
+testing = ["dep:tokio"]
 
 [dependencies]
 async-trait.workspace = true
@@ -22,6 +22,7 @@ serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 time.workspace = true
+tokio = { workspace = true, optional = true }
 uuid.workspace = true
 
 [dev-dependencies]

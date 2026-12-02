@@ -6,9 +6,13 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMembers } from "../../issue-view/queries";
+import { LastMove, MoveBanner, MoveButton } from "../../relocation/move-entry";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
+import { TeamStaffing } from "../staffing/team-staffing";
+import { SaveTeamAsTemplate } from "../templates/save-team";
+import { useWorkers } from "../workspace/queries";
 import { TeamPolicy } from "../workspace/team-policy";
-import { useCanAddTeam } from "./add-team-dialog";
+import { CompactionBlock } from "./compaction-block";
 import {
   accessLabels,
   accessOptions,
@@ -17,6 +21,7 @@ import {
   harnessLabels,
   listItems,
 } from "./fields";
+import { useCanAddTeam } from "./hire-dialog";
 import { ArchiveTeamDialog, ReportsToDialog } from "./team-line-dialogs";
 
 type SettingsInput = Omit<components["schemas"]["TeamUpdateInput"], "team_id">;
@@ -51,14 +56,29 @@ type TeamSettingsProps = {
 export function TeamSettings(props: TeamSettingsProps) {
   return (
     <div className="grid gap-5">
+      <TeamStaffing team={props.team} />
       <TeamPolicy key={props.team.id} team={props.team} />
+      <Card className="py-4">
+        <CardContent className="grid gap-3">
+          <h2 className="text-base font-semibold">
+            <Trans>Worker</Trans>
+          </h2>
+          <MoveBanner team={props.team} />
+          <div className="flex flex-wrap items-center gap-3">
+            <MoveButton team={props.team} />
+            <LastMove teamId={props.team.id} />
+          </div>
+        </CardContent>
+      </Card>
       <TeamSettingsForm {...props} />
+      <CompactionBlock team={props.team} />
+      <SaveBlock team={props.team} />
       <ArchiveBlock team={props.team} />
     </div>
   );
 }
 
-function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
+export function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
   const { t, i18n } = useLingui();
   const update = useUpdateTeam(team.id);
   const current = settingsFields(team);
@@ -68,6 +88,16 @@ function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
   const dirty = Object.keys(draft).length > 0;
   const form = { ...current, ...draft };
   const readOnly = Boolean(team.archived_at || team.dismissed_at);
+  const memberList = useMembers();
+  const members = memberList.data ?? [];
+  const workers = (useWorkers().data ?? []).filter(
+    (worker) => !worker.revoked_at || worker.id === form.worker,
+  );
+  const pools = [
+    ...new Set([...workers.flatMap((worker) => (worker.pool ? [worker.pool] : [])), form.pool]),
+  ]
+    .filter(Boolean)
+    .sort();
 
   function change<K extends keyof typeof current>(key: K, value: (typeof current)[K]) {
     const next = { ...draft, [key]: value };
@@ -269,41 +299,78 @@ function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps) {
                 </select>
               </Field>
               {form.target === "worker" && (
-                <Field id="team-worker" label={<Trans>Worker ID</Trans>}>
-                  <Input
+                <Field id="team-worker" label={<Trans>Worker</Trans>}>
+                  <select
                     id="team-worker"
                     required
-                    pattern="wkr_[0-9a-f]{32}"
+                    className={controlClass}
                     value={form.worker}
                     onChange={(event) => change("worker", event.target.value)}
-                  />
+                  >
+                    <option value="" disabled>
+                      {t`Choose a worker`}
+                    </option>
+                    {workers.map((worker) => (
+                      <option key={worker.id} value={worker.id}>
+                        {worker.name === worker.hostname
+                          ? worker.name
+                          : t`${worker.name} (${worker.hostname})`}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               )}
               {form.target === "pool" && (
-                <Field id="team-pool" label={<Trans>Pool name</Trans>}>
-                  <Input
+                <Field id="team-pool" label={<Trans>Worker pool</Trans>}>
+                  <select
                     id="team-pool"
                     required
-                    maxLength={100}
+                    className={controlClass}
                     value={form.pool}
                     onChange={(event) => change("pool", event.target.value)}
-                  />
+                  >
+                    <option value="" disabled>
+                      {pools.length ? t`Choose a pool` : t`No worker is in a pool yet`}
+                    </option>
+                    {pools.map((pool) => (
+                      <option key={pool} value={pool}>
+                        {pool}
+                      </option>
+                    ))}
+                  </select>
                 </Field>
               )}
             </div>
             <Field
               id="team-responsible"
-              label={<Trans>Responsible member ID</Trans>}
-              hint={<Trans>This member’s accounts pay for the team’s runs.</Trans>}
+              label={<Trans>Responsible member</Trans>}
+              hint={
+                <Trans>
+                  Runs use their worker’s credentials. This member’s budget and permissions apply to
+                  the team’s runs unless an issue has another responsible member, and they answer
+                  the team’s asks and approvals by default.
+                </Trans>
+              }
             >
-              <Input
+              <select
                 id="team-responsible"
                 required
-                pattern="mem_[0-9a-f]{32}"
+                className={controlClass}
                 aria-describedby="team-responsible-hint"
                 value={form.responsible}
                 onChange={(event) => change("responsible", event.target.value)}
-              />
+              >
+                {!members.some((member) => member.id === form.responsible) && (
+                  <option value={form.responsible}>
+                    {memberList.isPending ? t`Loading…` : t`A former member`}
+                  </option>
+                )}
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
             </Field>
             <div className="grid gap-1">
               <p className="font-medium">
@@ -421,6 +488,12 @@ function ReportsTo({ team, readOnly }: { team: Team; readOnly: boolean }) {
       {open && <ReportsToDialog team={team} open onOpenChange={setOpen} />}
     </div>
   );
+}
+
+function SaveBlock({ team }: { team: Team }) {
+  const canManage = useCanAddTeam();
+  if (!canManage || team.archived_at || team.dismissed_at) return null;
+  return <SaveTeamAsTemplate team={team} />;
 }
 
 function ArchiveBlock({ team }: { team: Team }) {

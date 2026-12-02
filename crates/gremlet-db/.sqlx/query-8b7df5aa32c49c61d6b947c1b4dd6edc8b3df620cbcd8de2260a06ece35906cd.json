@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT protocol_minor FROM worker WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "protocol_minor",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "worker",
+            "name": "protocol_minor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "8b7df5aa32c49c61d6b947c1b4dd6edc8b3df620cbcd8de2260a06ece35906cd"
+}

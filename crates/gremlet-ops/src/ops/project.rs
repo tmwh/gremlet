@@ -165,7 +165,7 @@ async fn repositories_of(cx: &mut Cx, ids: &[uuid::Uuid]) -> Result<Vec<ProjectR
         .collect()
 }
 
-fn project_key(key: &str) -> Result<&str> {
+pub(super) fn project_key(key: &str) -> Result<&str> {
     let key = key.trim();
     let mut chars = key.chars();
     let valid = chars.next().is_some_and(|c| c.is_ascii_uppercase())
@@ -889,7 +889,8 @@ impl Operation for ProjectRepositoryRemove {
         name: "project_repository.remove",
         summary: "Detach a repository from a project",
         description: "Detaches a repository from its project and returns it. The repository \
-            itself is not touched. Owners and admins only.",
+            itself is not touched. A repository on which issues own pull requests stays \
+            attached. Owners and admins only.",
         http: HttpBinding::post("/v1/repositories/{repository_id}/remove"),
         capability: Capability::Projects,
         effect: Effect::Write,
@@ -906,7 +907,16 @@ impl Operation for ProjectRepositoryRemove {
             .tenant()
             .delete_project_repository(input.repository_id.uuid())
             .await
-            .map_err(internal)?
+            .map_err(|error| match &error {
+                gremlet_db::Error::Database(database)
+                    if database.code().as_deref() == Some("23503") =>
+                {
+                    Error::conflict(
+                        "issues own pull requests on this repository, so it stays attached",
+                    )
+                }
+                _ => internal(error),
+            })?
             .ok_or_else(|| Error::not_found("no repository has this id"))?;
         let repository = ProjectRepository::from_row(row)?;
         cx.changed(Change::new(

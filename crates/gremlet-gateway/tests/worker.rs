@@ -27,8 +27,8 @@ use gremlet_gateway::{
     ConfirmError, Gateway, GatewayConfig, Liveness, MemoryStore, normalize_code,
 };
 use gremlet_proto::v1::{
-    ChallengeResponse, CloseCode, Hello, Limits, PlatformFrame, TokenRequest, TokenResponse,
-    Welcome, WorkerFrame, platform_frame, worker_frame,
+    ChallengeResponse, CloseCode, Hello, Limits, PlatformFrame, ProtocolVersion, TokenRequest,
+    TokenResponse, Welcome, WorkerFrame, platform_frame, worker_frame,
 };
 use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
 use gremlet_worker::{
@@ -382,33 +382,59 @@ async fn an_unconfirmed_code_expires_and_cannot_be_confirmed_later() {
 /// The `gremlet` binary, built once. `GREMLET_BIN` names a prebuilt one.
 fn gremlet_bin() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
-    BIN.get_or_init(|| {
-        if let Some(path) = std::env::var_os("GREMLET_BIN") {
+    binary("gremlet-cli", "gremlet", "GREMLET_BIN", &BIN)
+}
+
+/// A binary of this workspace, built once. `env` names a prebuilt one. Parallel test processes share
+/// the target directory, and every cargo build writes the binary it reports again, even with
+/// nothing to rebuild, while another process may be starting it. So they build under one lock and
+/// start a copy that is replaced, by a rename, only when the binary changed.
+fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
+    cell.get_or_init(|| {
+        if let Some(path) = std::env::var_os(env) {
             return PathBuf::from(path);
         }
+        let shared = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let lock = std::fs::File::create(shared.join("test-binaries.lock")).expect("the lock file");
+        lock.lock().expect("the build lock");
         let output = std::process::Command::new(env!("CARGO"))
             .args([
                 "build",
                 "--locked",
                 "-p",
-                "gremlet-cli",
+                package,
                 "--bin",
-                "gremlet",
+                bin,
                 "--message-format=json",
             ])
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .stderr(Stdio::inherit())
             .output()
             .expect("cargo build runs");
-        assert!(output.status.success(), "cargo build -p gremlet-cli failed");
-        String::from_utf8_lossy(&output.stdout)
+        assert!(output.status.success(), "cargo build -p {package} failed");
+        let built = String::from_utf8_lossy(&output.stdout)
             .lines()
             .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
-            .filter(|message| {
-                message["reason"] == "compiler-artifact" && message["target"]["name"] == "gremlet"
-            })
-            .find_map(|message| message["executable"].as_str().map(PathBuf::from))
-            .expect("cargo reported the gremlet executable")
+            .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
+            .find_map(|m| m["executable"].as_str().map(PathBuf::from))
+            .expect("cargo reported the executable");
+        let copy = shared.join(bin);
+        let source = std::fs::metadata(&built).expect("the built binary");
+        let modified = source.modified().expect("its modification time");
+        let current = std::fs::metadata(&copy).is_ok_and(|meta| {
+            meta.len() == source.len() && meta.modified().is_ok_and(|time| time == modified)
+        });
+        if !current {
+            let next = shared.join(format!("{bin}.{}", std::process::id()));
+            std::fs::copy(&built, &next).expect("the copy of the binary");
+            std::fs::File::options()
+                .write(true)
+                .open(&next)
+                .and_then(|file| file.set_modified(modified))
+                .expect("the copy's modification time");
+            std::fs::rename(&next, &copy).expect("the copy in place");
+        }
+        copy
     })
 }
 
@@ -917,6 +943,47 @@ async fn hello(socket: &mut Raw, state: &WorkerState) -> Welcome {
         Some(platform_frame::Frame::Welcome(welcome)) => welcome,
         other => panic!("expected Welcome, got {other:?}"),
     }
+}
+
+/// A worker one minor behind, such as one that speaks 1.0 and never sends
+/// `CheckpointReady.git_operation`, is answered in its own minor, and the connection
+/// records that minor, so the platform knows what that worker's frames cannot carry.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_worker_one_minor_behind_is_answered_in_its_minor_and_recorded_as_such() {
+    let store = Arc::new(MemoryStore::new());
+    let platform = Platform::start(store.clone(), any_port(), |_| {}).await;
+    let home = tempfile::tempdir().expect("tempdir");
+    let dir = StateDir::new(home.path().join("worker"));
+    let (state, registered) = pair_in_process(&platform, &dir).await;
+    let token = access_token(&platform, &dir, &state).await;
+    let mut socket = upgrade(&platform, Some(&token.access_token))
+        .await
+        .expect("a live token upgrades");
+    let older = ProtocolVersion { major: 1, minor: 0 };
+    assert_eq!(PROTOCOL_VERSION.minor, 1, "this build speaks 1.1");
+    send_frame(
+        &mut socket,
+        worker_frame::Frame::Hello(Hello {
+            worker_id: state.worker_id.clone(),
+            protocol: Some(older),
+            worker_version: gremlet_worker::VERSION.to_owned(),
+            ..Hello::default()
+        }),
+    )
+    .await;
+    let welcome = match next_frame(&mut socket).await {
+        Some(platform_frame::Frame::Welcome(welcome)) => welcome,
+        other => panic!("expected Welcome, got {other:?}"),
+    };
+    assert_eq!(welcome.protocol, Some(older));
+    let recorded = eventually("the connection to be recorded", || async {
+        store
+            .liveness(registered.worker_id)
+            .and_then(|live| live.protocol_minor)
+    })
+    .await;
+    assert_eq!(recorded, 0);
+    platform.kill();
 }
 
 #[tokio::test(flavor = "multi_thread")]

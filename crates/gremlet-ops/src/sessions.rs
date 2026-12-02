@@ -8,18 +8,24 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use gremlet_core::blob::BlobHash;
 use gremlet_core::id::{CheckpointId, IssueId, OrganizationId, RunId, TeamSessionId, WorkerId};
+use gremlet_core::session_shape::{self, SessionRoot};
 use gremlet_core::worker::WorkerCredential;
 use gremlet_core::{Error, Result};
 use gremlet_db::{Db, NewCheckpoint, NewManifest, Tenant};
 use time::{Duration, OffsetDateTime};
 
 use crate::blobs::{BlobReadAuthorization, BlobService, BlobServiceError};
-use crate::platform::internal;
+use crate::platform::{ended, internal};
 
 /// The most chunks one manifest or checkpoint may list: 64 GiB in 1 MiB chunks.
 pub const MAX_CHUNKS: usize = 65_536;
 /// The largest encoded manifest the platform stores.
 pub const MAX_MANIFEST_BYTES: usize = 4 * 1024 * 1024;
+
+/// The git operation stored for a checkpoint from a worker whose current connection negotiated
+/// protocol 1.0, or recorded no minor, which counts as 1.0: such a worker does not report one,
+/// so whether a checkout was in the middle of one is unknown (section 6.6).
+pub const UNKNOWN_GIT_OPERATION: &str = "unknown";
 
 /// Why a worker's manifest or checkpoint was not stored, or a download was refused.
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +42,9 @@ pub enum SyncError {
     Missing(Vec<BlobHash>),
     #[error("{0}")]
     Invalid(&'static str),
+    /// A manifest lists a file outside its harness's session store; nothing was stored.
+    #[error("{0}")]
+    Refused(String),
     #[error(transparent)]
     Internal(#[from] Error),
 }
@@ -57,9 +66,13 @@ pub struct ManifestUpload {
     pub chunks: Vec<BlobHash>,
     /// The sum of the files' sizes.
     pub size: u64,
+    /// The adapter that wrote it, as the manifest's origin names it.
+    pub harness: String,
     pub harness_version: String,
     pub harness_session_id: String,
     pub recorded_root: String,
+    /// Every file the manifest lists, by root and path.
+    pub files: Vec<(SessionRoot, String)>,
     /// The manifest as encoded on the wire; stored and returned unchanged.
     pub encoded: Vec<u8>,
 }
@@ -78,6 +91,8 @@ pub enum CheckpointKind {
     RunEnd,
     Move,
     Manual,
+    /// What a worker still held of an attempt the platform fenced (RUN-17).
+    Leftover,
 }
 
 impl CheckpointKind {
@@ -87,6 +102,7 @@ impl CheckpointKind {
             Self::RunEnd => "run_end",
             Self::Move => "move",
             Self::Manual => "manual",
+            Self::Leftover => "leftover",
         }
     }
 
@@ -95,6 +111,7 @@ impl CheckpointKind {
             "run_end" => Self::RunEnd,
             "move" => Self::Move,
             "manual" => Self::Manual,
+            "leftover" => Self::Leftover,
             _ => Self::Auto,
         }
     }
@@ -116,6 +133,9 @@ pub struct Checkpoint {
     pub skipped: Vec<String>,
     /// The earlier checkpoint of the same workspace whose commits this one's bundles need.
     pub base: Option<CheckpointId>,
+    /// The git operation a checkout was in the middle of: merge, rebase, cherry_pick, or
+    /// revert.
+    pub git_operation: Option<String>,
 }
 
 /// A stored checkpoint.
@@ -193,31 +213,41 @@ impl SessionService {
         if upload.chunks.len() > MAX_CHUNKS || upload.encoded.len() > MAX_MANIFEST_BYTES {
             return Err(SyncError::Invalid("the manifest is too large"));
         }
+        session_shape::check_manifest(
+            &upload.harness,
+            upload
+                .files
+                .iter()
+                .map(|(root, path)| (*root, path.as_str())),
+            &upload.harness_session_id,
+        )
+        .map_err(SyncError::Refused)?;
         let attempt = i32::try_from(upload.attempt).map_err(|_| SyncError::Invalid("attempt"))?;
         let version = i64::try_from(upload.version).map_err(|_| SyncError::Invalid("version"))?;
         let size = i64::try_from(upload.size).map_err(|_| SyncError::Invalid("size"))?;
         let mut tenant = self.tenant(worker.organization_id).await?;
         let Some(session) = tenant.lock_session(upload.session_id.uuid()).await? else {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         };
         let Some(run) = tenant.run_holder(upload.run_id.uuid()).await? else {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         };
         if run.issue_id != session.issue_id || run.team_id != session.team_id {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         if !run.held_by(worker.worker_id.uuid(), attempt) {
-            return Err(SyncError::Stale);
+            return rolled_back(tenant, Err(SyncError::Stale)).await;
         }
         if version == session.manifest_version {
             let stored = tenant.manifest(session.id, version).await?;
-            return match stored {
+            let answer = match stored {
                 Some(row) if row.manifest == upload.encoded => Ok(upload.version),
                 _ => Err(SyncError::Stale),
             };
+            return rolled_back(tenant, answer).await;
         }
         if version != session.manifest_version + 1 {
-            return Err(SyncError::Stale);
+            return rolled_back(tenant, Err(SyncError::Stale)).await;
         }
         let missing = tenant
             .chunks_not_held(
@@ -228,7 +258,7 @@ impl SessionService {
             )
             .await?;
         if !missing.is_empty() {
-            return Err(SyncError::Missing(hashes(&missing)));
+            return rolled_back(tenant, Err(SyncError::Missing(hashes(&missing)))).await;
         }
         tenant
             .insert_manifest(&NewManifest {
@@ -271,7 +301,7 @@ impl SessionService {
             || run.team_id != session.team_id
             || !run.held_by(worker.worker_id.uuid(), attempt)
         {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         let row = tenant
             .manifest(session.id, session.manifest_version)
@@ -310,7 +340,7 @@ impl SessionService {
             || run.team_id != session.team_id
             || !run.held_by(worker.worker_id.uuid(), attempt)
         {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         tenant
             .record_divergence(session.id, worker.worker_id.uuid(), local_version)
@@ -320,7 +350,12 @@ impl SessionService {
     }
 
     /// Store a checkpoint as the workspace's latest. Accepted only from the worker that holds
-    /// the workspace and, during a run, the run's current attempt on the workspace's issue.
+    /// the workspace and, during a run, the run's current attempt on the workspace's issue. A
+    /// leftover is accepted instead from the worker an attempt of the workspace's issue was
+    /// placed on and that the platform moved on without (fenced or lost), and is stored beside
+    /// the workspace's checkpoints (section 5.6, RUN-17). A checkpoint between runs from the
+    /// source of a move that took the issue with its last checkpoint, while that source keeps
+    /// its copy, is stored the same way (section 6.6).
     pub async fn accept_checkpoint(
         &self,
         worker: &WorkerCredential,
@@ -344,26 +379,48 @@ impl SessionService {
             .lock_workspace(checkpoint.workspace_id.uuid())
             .await?
             .ok_or(SyncError::NotFound)?;
-        if workspace.worker_id != Some(worker_id) {
-            return Err(SyncError::Stale);
-        }
-        if let Some(run_id) = checkpoint.run_id {
+        let mut kind = checkpoint.kind;
+        if checkpoint.kind == CheckpointKind::Leftover {
+            let run_id = checkpoint
+                .run_id
+                .ok_or(SyncError::Invalid("a leftover names its run and attempt"))?;
+            let run = tenant
+                .run_holder(run_id.uuid())
+                .await?
+                .ok_or(SyncError::NotFound)?;
+            if run.issue_id != workspace.issue_id
+                || !tenant
+                    .attempt_left_behind(run_id.uuid(), attempt, worker_id)
+                    .await?
+            {
+                return rolled_back(tenant, Err(SyncError::Stale)).await;
+            }
+        } else if workspace.worker_id != Some(worker_id) {
+            if checkpoint.run_id.is_some()
+                || !tenant
+                    .source_left_behind(workspace.issue_id, worker_id)
+                    .await?
+            {
+                return rolled_back(tenant, Err(SyncError::Stale)).await;
+            }
+            kind = CheckpointKind::Leftover;
+        } else if let Some(run_id) = checkpoint.run_id {
             let run = tenant
                 .run_holder(run_id.uuid())
                 .await?
                 .ok_or(SyncError::NotFound)?;
             if run.issue_id != workspace.issue_id {
-                return Err(SyncError::NotFound);
+                return rolled_back(tenant, Err(SyncError::NotFound)).await;
             }
             if !run.held_by(worker_id, attempt) {
-                return Err(SyncError::Stale);
+                return rolled_back(tenant, Err(SyncError::Stale)).await;
             }
         }
         let missing = tenant
             .chunks_not_held(&checkpoint.chunks, worker_id, None, Some(workspace.id))
             .await?;
         if !missing.is_empty() {
-            return Err(SyncError::Missing(hashes(&missing)));
+            return rolled_back(tenant, Err(SyncError::Missing(hashes(&missing)))).await;
         }
         if let Some(base) = checkpoint.base {
             tenant
@@ -374,12 +431,21 @@ impl SessionService {
                     "the base checkpoint is not stored for this workspace",
                 ))?;
         }
+        // A checkpoint arrives over HTTP, on whichever gateway replica the request reaches, so the
+        // minor comes from the worker row, where the gateway records it with the connection id,
+        // and not from one replica's live connection; a missing minor counts as 1.0.
+        let git_operation = match checkpoint.git_operation.as_deref() {
+            None if tenant.worker_protocol_minor(worker_id).await?.unwrap_or(0) < 1 => {
+                Some(UNKNOWN_GIT_OPERATION)
+            }
+            named => named,
+        };
         let id = CheckpointId::new();
         let seq = tenant
             .insert_checkpoint(&NewCheckpoint {
                 id: id.uuid(),
                 workspace_id: workspace.id,
-                kind: checkpoint.kind.as_str(),
+                kind: kind.as_str(),
                 worker_id,
                 run_id: checkpoint.run_id.map(RunId::uuid),
                 attempt: checkpoint.run_id.map(|_| attempt),
@@ -390,13 +456,18 @@ impl SessionService {
                 size,
                 skipped: &checkpoint.skipped,
                 base_id: checkpoint.base.map(CheckpointId::uuid),
+                git_operation,
             })
             .await?;
         tenant.commit().await?;
         Ok(StoredCheckpoint {
             id,
             seq: u64::try_from(seq).map_err(internal)?,
-            checkpoint: checkpoint.clone(),
+            checkpoint: Checkpoint {
+                kind,
+                git_operation: git_operation.map(str::to_owned),
+                ..checkpoint.clone()
+            },
         })
     }
 
@@ -413,7 +484,7 @@ impl SessionService {
             .await?
             .ok_or(SyncError::NotFound)?;
         if workspace.worker_id != Some(worker.worker_id.uuid()) {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         let row = tenant
             .checkpoint(checkpoint_id.uuid())
@@ -438,6 +509,7 @@ impl SessionService {
                 size: u64::try_from(row.size).map_err(internal)?,
                 skipped: row.skipped,
                 base: row.base_id.map(CheckpointId::from_uuid),
+                git_operation: row.git_operation,
             },
         })
     }
@@ -465,7 +537,8 @@ impl SessionService {
     /// One retention pass over an organization (section 11.7): manifests beyond the kept
     /// versions, the bundles of sessions whose issue closed long enough ago, checkpoints other
     /// than each workspace's latest and recent run-end ones, and then the chunks none of the
-    /// remaining copies, nor an attachment, references.
+    /// remaining copies, nor an attachment, references, with the content ended attempts
+    /// uploaded for their Drive write-backs and no version used.
     pub async fn apply_retention(
         &self,
         org: OrganizationId,
@@ -473,33 +546,50 @@ impl SessionService {
         policy: &Retention,
     ) -> Result<RetentionReport> {
         let mut tenant = self.db.begin_tenant(org.uuid()).await.map_err(internal)?;
-        let mut freed = tenant
-            .prune_manifests(policy.manifests_kept)
-            .await
-            .map_err(internal)?;
-        freed.extend(
-            tenant
-                .expire_session_bundles(now - policy.after_close)
+        let pass = async {
+            let mut freed = tenant
+                .prune_manifests(policy.manifests_kept)
                 .await
-                .map_err(internal)?,
-        );
-        freed.extend(
+                .map_err(internal)?;
+            freed.extend(
+                tenant
+                    .expire_session_bundles(now - policy.after_close)
+                    .await
+                    .map_err(internal)?,
+            );
+            freed.extend(
+                tenant
+                    .prune_checkpoints(now - policy.run_end_checkpoints)
+                    .await
+                    .map_err(internal)?,
+            );
             tenant
-                .prune_checkpoints(now - policy.run_end_checkpoints)
+                .release_ended_drive_uploads()
                 .await
-                .map_err(internal)?,
-        );
-        freed.sort();
-        freed.dedup();
-        let collected = tenant
-            .collect_blobs(&freed, now - policy.grace)
-            .await
-            .map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
+                .map_err(internal)?;
+            let mut candidates = freed.clone();
+            candidates.extend(tenant.released_drive_uploads().await.map_err(internal)?);
+            candidates.sort();
+            candidates.dedup();
+            freed.sort();
+            freed.dedup();
+            let collected = tenant
+                .collect_blobs(&candidates, now - policy.grace)
+                .await
+                .map_err(internal)?;
+            tenant
+                .settle_drive_upload_releases()
+                .await
+                .map_err(internal)?;
+            Ok::<_, Error>((freed, collected))
+        }
+        .await;
+        let (freed, collected) = ended(tenant, pass, internal).await?;
         let mut deleted = 0;
         for hash in hashes(&collected) {
-            match self.blobs.delete_object(org, hash).await {
-                Ok(()) => deleted += 1,
+            match self.blobs.delete_unindexed_object(org, hash).await {
+                Ok(true) => deleted += 1,
+                Ok(false) => {}
                 Err(error) => {
                     tracing::warn!(%error, %hash, "could not delete an unreferenced object");
                 }
@@ -528,6 +618,15 @@ impl SessionService {
         }
         Ok(())
     }
+}
+
+/// Rolls `tenant` back, and its row locks with it, before the worker gets `answer`. The answer
+/// stands when the rollback fails: the connection is dropped then, which ends the transaction.
+async fn rolled_back<T>(tenant: Tenant, answer: Result<T, SyncError>) -> Result<T, SyncError> {
+    if let Err(error) = tenant.rollback().await {
+        tracing::warn!(%error, "cannot roll back a transaction; its connection is dropped");
+    }
+    answer
 }
 
 fn hashes(rows: &[Vec<u8>]) -> Vec<BlobHash> {

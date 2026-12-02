@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE device_request SET\n                last_polled_at = now(),\n                interval_s = CASE WHEN $2 THEN least(interval_s + 5, 300) ELSE interval_s END\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1f8cd65746c1d02f082c3de76ed09299f7b663c55ed1b9a580c7074ea8eb1a28"
+}

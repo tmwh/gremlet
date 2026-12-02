@@ -24,6 +24,7 @@ prost.workspace = true
 prost-types.workspace = true
 pty-process = { version = "0.5.4", features = ["async"] }
 reqwest.workspace = true
+rustix.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 serde.workspace = true

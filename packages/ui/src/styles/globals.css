@@ -89,3 +89,17 @@
     cursor: pointer;
   }
 }
+
+@media (max-width: 759.98px) {
+  :root {
+    --toast-offset-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + 0.75rem);
+  }
+}
+
+[data-sonner-toaster] [data-sonner-toast] {
+  pointer-events: none;
+}
+
+[data-sonner-toaster] [data-sonner-toast]:not([data-visible="false"]) :is(button, a) {
+  pointer-events: auto;
+}

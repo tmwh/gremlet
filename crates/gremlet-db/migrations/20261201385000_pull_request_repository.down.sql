@@ -1,0 +1,2 @@
+ALTER TABLE pull_request DROP CONSTRAINT pull_request_repository_fkey;
+ALTER TABLE project_repository DROP CONSTRAINT project_repository_org_id_id_key;

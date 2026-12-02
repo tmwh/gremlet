@@ -137,6 +137,24 @@ id_type!(
     "An enrollment token's identifier."
 );
 id_type!(
+    /// A member's personal access token (section 10.1).
+    ApiTokenId,
+    "tok",
+    "A personal access token's identifier. Not the token."
+);
+id_type!(
+    /// A connected app or CLI sign-in: one family of OAuth tokens (section 10.1).
+    OAuthAuthorizationId,
+    "oau",
+    "A connected app's or CLI sign-in's identifier. Not a token."
+);
+id_type!(
+    /// An MCP client's request for access, waiting for a person's consent (section 9.4).
+    AuthorizationRequestId,
+    "oar",
+    "An authorization request's identifier. Not a code."
+);
+id_type!(
     /// A named value given to runs as an environment variable (section 10.5).
     SecretId,
     "sec",
@@ -185,6 +203,12 @@ id_type!(
     "A project repository's identifier."
 );
 id_type!(
+    /// A pull request on GitHub that an issue owns (section 14.3).
+    PullRequestId,
+    "pr",
+    "A pull request's identifier."
+);
+id_type!(
     /// A team: a lead and a roster on one harness, in one project.
     TeamId,
     "team",
@@ -221,6 +245,30 @@ id_type!(
     "term",
     "A terminal's identifier."
 );
+id_type!(
+    /// Something a team or a person submits on an issue for review (NCW-2).
+    DeliverableId,
+    "dlv",
+    "A deliverable's identifier."
+);
+id_type!(
+    /// A person's decision on a deliverable.
+    DeliverableReviewId,
+    "dlr",
+    "A deliverable review's identifier."
+);
+id_type!(
+    /// One card in a member's inbox (NTF-1).
+    NotificationId,
+    "ntf",
+    "A notification's identifier."
+);
+id_type!(
+    /// A browser or device a member receives web push on (section 12.3).
+    PushSubscriptionId,
+    "psub",
+    "A push subscription's identifier."
+);
 
 id_type!(
     /// One execution of a team on an issue (section 5.1).
@@ -245,6 +293,12 @@ id_type!(
     HoldId,
     "hold",
     "A hold's identifier."
+);
+id_type!(
+    /// A move of a team or an issue to another worker (section 6.6).
+    RelocationId,
+    "rel",
+    "A move's identifier."
 );
 id_type!(
     /// A stored copy of a workspace's uncommitted work (section 6.5).
@@ -286,6 +340,41 @@ id_type!(
     ModelPriceId,
     "mprc",
     "A model price's identifier."
+);
+
+id_type!(
+    /// The hiring limits of the organization, a project, or a team (ORG-13, section 9.11).
+    HiringPolicyId,
+    "hpol",
+    "A hiring policy's identifier."
+);
+
+id_type!(
+    /// A managing team's request to hire a child team from its template (ORG-15).
+    HireRequestId,
+    "hire",
+    "A hire request's identifier."
+);
+
+id_type!(
+    /// The Drive of the organization, a project, a team, or a member (DRV-1).
+    DriveId,
+    "drv",
+    "A Drive's identifier."
+);
+
+id_type!(
+    /// A file in a Drive, with every version it has had.
+    DriveFileId,
+    "dfl",
+    "A Drive file's identifier."
+);
+
+id_type!(
+    /// One version of a Drive file. It never changes.
+    DriveFileVersionId,
+    "dfv",
+    "A Drive file version's identifier."
 );
 
 #[cfg(test)]

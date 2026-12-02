@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
+import { misfits } from "./fit-check.mjs";
 import { expect, test } from "./fixtures.mjs";
 import { createIssue, runs, signIn, startRunWorker } from "./runs.mjs";
 
@@ -7,64 +8,6 @@ const widths = [320, 360, 390, 430];
 // Soot is the default and narrowest; Machine room sets the whole interface in monospace.
 const themes = ["soot", "machine"];
 const shots = process.env.GREMLET_FIT_SHOTS;
-
-// Runs in the page: what scrolls the page sideways, sticks out of the screen, or is cut off.
-function misfits() {
-  const width = document.documentElement.clientWidth;
-  const found = [];
-  const name = (el) => {
-    const label = el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 40) ?? "";
-    return `<${el.tagName.toLowerCase()}${el.getAttribute("role") ? ` role=${el.getAttribute("role")}` : ""}> "${label}"`;
-  };
-  const scrolls = (el) => {
-    for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
-      const { overflowX } = getComputedStyle(node);
-      if (overflowX === "auto" || overflowX === "scroll") return true;
-    }
-    return false;
-  };
-  const page = document.scrollingElement;
-  if (page.scrollWidth > width + 1)
-    found.push(`the page scrolls sideways (${page.scrollWidth} px wide)`);
-  const reported = [];
-  for (const el of document.body.querySelectorAll("*")) {
-    if (reported.some((parent) => parent.contains(el))) continue;
-    const style = getComputedStyle(el);
-    if (style.display === "none" || style.visibility === "hidden") continue;
-    const box = el.getBoundingClientRect();
-    if (box.width <= 1 || box.height <= 1 || el.closest("[aria-hidden='true'], [inert]")) continue;
-    if (!scrolls(el) && (box.right > width + 1 || box.left < -1)) {
-      found.push(`${name(el)} reaches ${Math.round(box.left)} to ${Math.round(box.right)} px`);
-      reported.push(el);
-      continue;
-    }
-    if (
-      (style.overflowX === "auto" || style.overflowX === "scroll") &&
-      el.scrollWidth > el.clientWidth + 1 &&
-      !el.matches("pre, code, [data-scrolls-sideways]")
-    ) {
-      const edge = el.getBoundingClientRect().right;
-      const culprit = [...el.querySelectorAll("*")].find(
-        (child) => child.getBoundingClientRect().right > edge + 1 && !child.firstElementChild,
-      );
-      found.push(
-        `${name(el)} scrolls sideways (${el.scrollWidth} px in ${el.clientWidth} px)${culprit ? ` because of ${name(culprit)} ${culprit.className}` : ""}`,
-      );
-      reported.push(el);
-      continue;
-    }
-    const cut =
-      (style.overflowX === "hidden" || style.overflowX === "clip") &&
-      style.textOverflow !== "ellipsis" &&
-      el.scrollWidth > el.clientWidth + 1 &&
-      el.textContent?.trim();
-    if (cut) {
-      found.push(`${name(el)} cuts off its text (${el.scrollWidth} px in ${el.clientWidth} px)`);
-      reported.push(el);
-    }
-  }
-  return found;
-}
 
 test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narrow and a wide theme", async ({
   page,
@@ -228,6 +171,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
 
   const routes = [
     "/inbox",
+    "/inbox?tab=updates",
     "/issues",
     `/issues?issue=${issue.key}`,
     ...asking.map((asked) => `/issues?issue=${asked.key}`),
@@ -241,6 +185,8 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/teams/${team.id}?tab=settings`,
     "/projects",
     `/projects/${project.id}`,
+    `/projects/${project.id}?tab=issues`,
+    `/projects/${project.id}?tab=context`,
     `/projects/${project.id}?tab=workspace`,
     `/projects/${project.id}?tab=settings`,
     "/workers",
@@ -248,11 +194,75 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
     `/workers/${worker.id}`,
     "/usage",
     "/settings",
+    "/settings/notifications",
     "/settings/api-keys",
     "/settings/security",
+    "/settings/templates",
+    "/settings/approvals",
+    "/settings/guards",
+    "/settings/rules",
+    "/drive/organization/",
     "/more",
     "/design",
   ];
+  const main = page.getByRole("main");
+  const text = (value) => main.getByText(value).filter({ visible: true }).first();
+  const issueReady = [
+    main.locator("header").getByRole("link", { name: team.name, exact: true }),
+    text(/^Assigned to Core team by /),
+  ];
+  const teamReady = [main.getByRole("button", { name: "Pause team" })];
+  const projectReady = [main.getByRole("button", { name: "Pause project" })];
+  const content = {
+    "/inbox": [text("Allow Rivet to use shell?")],
+    "/inbox?tab=updates": [text(/^Core team · /)],
+    "/issues": [main.locator("[data-issue-row]").first()],
+    [`/issues?issue=${issue.key}`]: issueReady,
+    ...Object.fromEntries(asking.map((asked) => [`/issues?issue=${asked.key}`, issueReady])),
+    "/issues?dialog=new-issue": [page.getByRole("dialog")],
+    "/issues?dialog=palette": [page.getByRole("dialog")],
+    "/teams": [text(team.name)],
+    [`/teams/${team.id}`]: [...teamReady, text(asking[1].key)],
+    [`/teams/${team.id}?tab=queue`]: [...teamReady, text("No active issue to show.")],
+    [`/teams/${team.id}?tab=roster`]: [...teamReady, text("Core team lead")],
+    [`/teams/${team.id}?tab=context`]: [...teamReady, text(/^On an issue labelled/)],
+    [`/teams/${team.id}?tab=settings`]: [...teamReady, text(/^Core team was hired/)],
+    "/projects": [text("No teams yet.")],
+    [`/projects/${project.id}`]: [...projectReady, text(asking[1].title)],
+    [`/projects/${project.id}?tab=issues`]: [
+      ...projectReady,
+      main.locator("[data-issue-row]").first(),
+    ],
+    [`/projects/${project.id}?tab=context`]: [
+      ...projectReady,
+      text("The project owns no rules yet."),
+    ],
+    [`/projects/${project.id}?tab=workspace`]: [
+      ...projectReady,
+      text("This project has no repository."),
+    ],
+    [`/projects/${project.id}?tab=settings`]: projectReady,
+    "/workers": [text("Online")],
+    "/workers/pair?code=K7Q4-MXAB": [text(/^No open pairing has this code/)],
+    [`/workers/${worker.id}`]: [text("Online"), main.getByRole("list", { name: "Harnesses" })],
+    "/usage": [text(/^(Core team|Nothing has been used in this period\.)$/)],
+    "/settings": [text("No secrets in this scope.")],
+    "/settings/notifications": [text("Push on this device")],
+    "/settings/api-keys": [text(/ runs Codex CLI on this key\.$/)],
+    "/settings/security": [text("Use Gremlet from another client")],
+    "/settings/templates": [main.locator("[data-template]")],
+    "/settings/approvals": [text(/^Rivet tried to use shell/)],
+    "/settings/guards": [main.getByRole("textbox").first()],
+    "/settings/rules": [text("review-checklist-for-every-pull-request-in-every-team")],
+    "/drive/organization/": [text(/ B used$/), text(/^Nothing in .+ here yet\.$/)],
+    "/more": [text("Pause all teams")],
+    "/design": [text("Component reference")],
+  };
+  const drawn = async (route) => {
+    const ready = content[route];
+    if (!ready) throw new Error(`Nothing to wait for on ${route}`);
+    for (const locator of ready) await expect(locator, route).toBeVisible();
+  };
   const askRoutes = new Set(asking.map((asked) => `/issues?issue=${asked.key}`));
   const harnessButton = (page, name) =>
     page.getByRole("list", { name: "Harnesses" }).getByRole("button", { name }).first();
@@ -280,6 +290,29 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
       },
     ],
     [
+      `/teams/${team.id}?tab=settings`,
+      "move",
+      (page) => page.getByRole("button", { name: "Move", exact: true }).click(),
+    ],
+    [
+      `/teams/${team.id}?tab=settings`,
+      "move-checked",
+      async (page) => {
+        await page.getByRole("button", { name: "Move", exact: true }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("Move to").selectOption({ index: 1 });
+        await expect(dialog.getByText(/^Checking /)).toHaveCount(0);
+        await expect(
+          dialog.locator("[data-move-issue], [data-move-blocking]").first(),
+        ).toBeVisible();
+      },
+    ],
+    [
+      `/issues?issue=${issue.key}`,
+      "move-issue",
+      (page) => page.getByRole("button", { name: "Move", exact: true }).click(),
+    ],
+    [
       `/workers/${worker.id}`,
       "remove",
       (page) => page.getByRole("button", { name: "Remove worker" }).click(),
@@ -293,6 +326,16 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
         if (await read.isVisible()) await read.click();
         await expect(page.getByRole("dialog").getByRole("checkbox")).toBeVisible();
       },
+    ],
+    [
+      "/settings/templates",
+      "import-template",
+      (page) => page.getByRole("button", { name: "Import a template file" }).click(),
+    ],
+    [
+      "/drive/organization/",
+      "new-file",
+      (page) => page.getByRole("button", { name: "New file" }).click(),
     ],
     [
       "/settings/api-keys",
@@ -318,6 +361,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
           await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
         }
         if (askRoutes.has(route)) await expect(page.locator("[data-request]")).toHaveCount(5);
+        await drawn(route);
         await page.evaluate(() => document.fonts.ready);
         for (const problem of await page.evaluate(misfits))
           problems.push(`${theme} ${width} px ${route}: ${problem}`);
@@ -331,6 +375,7 @@ test("smoke/US-21.2 every screen fits a phone from 320 to 430 px wide in a narro
       for (const [route, name, open] of dialogs) {
         await page.goto(`${platform.origin}${route}`);
         await expect(page.getByText(/^Loading\b/)).toHaveCount(0);
+        await drawn(route);
         await open(page);
         await expect(page.getByRole("dialog")).toBeVisible();
         for (const problem of await page.evaluate(misfits))

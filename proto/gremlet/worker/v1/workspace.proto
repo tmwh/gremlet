@@ -40,6 +40,8 @@ message RepositorySpec {
   // git in the workspace asks the worker for this repository's credential,
   // which the platform mints for the attempt (section 14.2).
   bool brokered = 9;
+  // How the repository tools name it: owner/name, from its URL.
+  string name = 10;
 }
 
 // How an issue's workspace is made and how much a project may hold on one
@@ -273,6 +275,12 @@ message CheckpointReady {
   // The checkpoint whose commits this one's bundles build on; empty when they
   // need only commits the repositories' remotes have.
   string base_checkpoint_id = 12;
+  // The git operation a checkout of the workspace was in the middle of when
+  // the checkpoint was taken: "merge", "rebase", "cherry_pick", or "revert";
+  // empty when none. A move refuses to take such a workspace (section 6.6).
+  // Added in protocol 1.1: from a worker on 1.0 the platform reads it as
+  // unknown, not as none.
+  string git_operation = 13;
 }
 
 // The bytes of an uploaded checkpoint (section 6.5): "GREMLET-CHECKPOINT-1"
@@ -310,6 +318,10 @@ enum CheckpointKind {
   CHECKPOINT_KIND_RUN_END = 2;
   CHECKPOINT_KIND_MOVE = 3;
   CHECKPOINT_KIND_MANUAL = 4;
+  // What a worker still held of an attempt the platform fenced, stored when it
+  // reconnects (section 5.6, RUN-17). It names that attempt's run and number,
+  // is kept beside the workspace's checkpoints, and never becomes its latest.
+  CHECKPOINT_KIND_LEFTOVER = 5;
 }
 
 // Platform to worker: the checkpoint was stored.
@@ -317,3 +329,95 @@ message CheckpointReceipt {
   string checkpoint_id = 1;
   uint64 seq = 2;
 }
+
+// Worker to platform: what a run of a writing team changed in its issue's
+// workspace, sent at the run's end (section 6.5, WP-21) with POST
+// /worker/v1/workspaces/{workspace_id}/changes. Accepted only from the
+// worker that holds the workspace and the run's attempt; a second report for
+// the same attempt replaces the first. Paths are relative to each checkout.
+message WorkspaceChanges {
+  string run_id = 1;
+  uint32 attempt = 2;
+  string workspace_id = 3;
+  repeated RepositoryChanges repositories = 4;
+}
+
+// One checkout of the workspace.
+message RepositoryChanges {
+  string repository_id = 1;
+  string url = 2;
+  // The checkout's directory relative to the workspace root; empty for the root.
+  string path = 3;
+  // Empty when HEAD is detached.
+  string branch = 4;
+  string base_ref = 5;
+  // Where the branch left the base: the merge base of HEAD with the base.
+  string base_sha = 6;
+  string head_sha = 7;
+  // The remote branch's head in the worker's mirror; empty when never pushed.
+  string pushed_sha = 8;
+  // base_sha..head_sha, newest first, at most 200.
+  repeated CommitSummary commits = 9;
+  bool commits_truncated = 10;
+  // base_sha..head_sha.
+  repeated FileChange committed = 11;
+  // head_sha..the working tree: staged, unstaged and untracked files.
+  repeated FileChange uncommitted = 12;
+  // A list was cut at 1,000 files.
+  bool files_truncated = 13;
+}
+
+message CommitSummary {
+  string sha = 1;
+  string author_name = 2;
+  string author_email = 3;
+  google.protobuf.Timestamp authored_at = 4;
+  string subject = 5;
+}
+
+message FileChange {
+  string path = 1;
+  // With FILE_STATUS_RENAMED and FILE_STATUS_COPIED.
+  string old_path = 2;
+  FileStatus status = 3;
+  // Lines added and removed; both zero for a binary file.
+  uint32 additions = 4;
+  uint32 deletions = 5;
+  bool binary = 6;
+  DiffState diff = 7;
+  // The size of the file's diff; 0 when it was never measured.
+  uint64 diff_bytes = 8;
+  // With DIFF_STATE_STORED: the file's `git diff` output, headers included.
+  bytes diff_text = 9;
+  // A document file's texts, for a rendered preview: sent only for a text file with a document
+  // extension (.md, .markdown, .mdx, .txt, .rst, .adoc), at most 256 KiB on each side and 4 MiB
+  // in one report apart from the diffs, both sides or neither. The text before the change is
+  // read at base_sha for a committed file and at HEAD for an uncommitted one, and is absent for
+  // a new file; the text after is read at HEAD for a committed file and from the working tree
+  // for an uncommitted one, and is absent for a deleted file.
+  optional bytes before_text = 10;
+  optional bytes after_text = 11;
+}
+
+enum FileStatus {
+  FILE_STATUS_UNSPECIFIED = 0;
+  FILE_STATUS_ADDED = 1;
+  FILE_STATUS_MODIFIED = 2;
+  FILE_STATUS_DELETED = 3;
+  FILE_STATUS_RENAMED = 4;
+  FILE_STATUS_COPIED = 5;
+  FILE_STATUS_TYPE_CHANGED = 6;
+  FILE_STATUS_UNTRACKED = 7;
+}
+
+enum DiffState {
+  DIFF_STATE_UNSPECIFIED = 0;
+  DIFF_STATE_STORED = 1;
+  // Over the limit for one file (256 KiB).
+  DIFF_STATE_TOO_LARGE = 2;
+  DIFF_STATE_BINARY = 3;
+  // The report reached its limits (4 MiB of diffs, or 300 diffs per list)
+  // before this file.
+  DIFF_STATE_NOT_STORED = 4;
+}
+

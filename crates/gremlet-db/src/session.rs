@@ -92,7 +92,22 @@ pub struct CheckpointRow {
     pub size: i64,
     pub skipped: Vec<String>,
     pub base_id: Option<Uuid>,
+    pub git_operation: Option<String>,
     pub created_at: OffsetDateTime,
+}
+
+/// A leftover checkpoint: what a worker still held of an attempt that was fenced, or of an issue
+/// that moved away from it, kept beside the workspace's checkpoints.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftoverRow {
+    pub id: Uuid,
+    pub worker_id: Option<Uuid>,
+    pub run_id: Option<Uuid>,
+    pub attempt: Option<i32>,
+    pub size: i64,
+    pub created_at: OffsetDateTime,
+    /// A checkpoint that is not a leftover was stored after it.
+    pub superseded: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -111,6 +126,8 @@ pub struct NewCheckpoint<'a> {
     pub skipped: &'a [String],
     /// The earlier checkpoint of the same workspace this one builds on.
     pub base_id: Option<Uuid>,
+    /// The git operation a checkout was in the middle of.
+    pub git_operation: Option<&'a str>,
 }
 
 fn hash_bytes(hashes: &[BlobHash]) -> Vec<Vec<u8>> {
@@ -293,7 +310,9 @@ impl Tenant {
     }
 
     /// Whether `worker_id` may download the chunk: it is in the current manifest of a session
-    /// whose run attempt this worker holds, or in a checkpoint of a workspace it holds.
+    /// whose run attempt this worker holds, in a checkpoint of a workspace it holds, or the
+    /// current version of a Drive file outside the reserved folders that a run whose attempt it
+    /// holds may read. A member's Drive never counts.
     pub async fn worker_may_read(
         &mut self,
         worker_id: Uuid,
@@ -313,6 +332,18 @@ impl Tenant {
                     SELECT 1 FROM workspace w
                     JOIN workspace_checkpoint c ON c.workspace_id = w.id
                     WHERE w.worker_id = $1 AND c.chunks @> ARRAY[$2::bytea]
+                )
+                OR EXISTS (
+                    SELECT 1 FROM attempt_holder r
+                    JOIN run x ON x.id = r.run_id
+                    JOIN drive d ON drive_readable(d.id, x.responsible_member_id, false, r.team_id)
+                    JOIN drive_file f ON f.drive_id = d.id AND f.deleted_at IS NULL
+                    JOIN drive_file_version v
+                        ON v.file_id = f.id AND v.version = f.current_version
+                    WHERE r.worker_id = $1 AND r.state IN ('starting', 'running', 'ending')
+                      AND v.blob_hash = $2
+                      AND split_part(f.path, '/', 1) NOT IN ('rules', 'skills', 'memory')
+                      AND d.scope_type <> 'member'
                 )
             ) AS "allowed!"
             "#,
@@ -398,17 +429,18 @@ impl Tenant {
         .await
     }
 
-    /// Store a checkpoint as the workspace's latest. Returns its sequence number.
+    /// Store a checkpoint as the workspace's latest, or beside it when it is a leftover. Returns
+    /// its sequence number.
     pub async fn insert_checkpoint(&mut self, new: &NewCheckpoint<'_>) -> Result<i64, Error> {
         let org = self.org_id;
         let seq = sqlx::query_scalar!(
             r#"
             INSERT INTO workspace_checkpoint
                 (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
-                 tree_id, bundle_hash, chunks, size, skipped, base_id)
+                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)
             VALUES ($1, $2, $3,
                 (SELECT coalesce(max(seq), 0) + 1 FROM workspace_checkpoint WHERE workspace_id = $3),
-                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             RETURNING seq
             "#,
             new.id,
@@ -425,16 +457,19 @@ impl Tenant {
             new.size,
             new.skipped,
             new.base_id,
+            new.git_operation,
         )
         .fetch_one(self.conn())
         .await?;
-        sqlx::query!(
-            "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
-            new.workspace_id,
-            new.id,
-        )
-        .execute(self.conn())
-        .await?;
+        if new.kind != "leftover" {
+            sqlx::query!(
+                "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
+                new.workspace_id,
+                new.id,
+            )
+            .execute(self.conn())
+            .await?;
+        }
         self.touch_blobs(new.chunks).await?;
         Ok(seq)
     }
@@ -444,13 +479,98 @@ impl Tenant {
             CheckpointRow,
             r#"
             SELECT id, workspace_id, seq, kind, run_id, attempt, base_ref, tree_id, bundle_hash,
-                chunks, size, skipped, base_id, created_at
+                chunks, size, skipped, base_id, git_operation, created_at
             FROM workspace_checkpoint WHERE id = $1
             "#,
             id,
         )
         .fetch_optional(self.conn())
         .await
+    }
+
+    /// The leftover checkpoints of an issue's workspace a person has not taken or discarded yet,
+    /// oldest first, each with whether a checkpoint was stored after it.
+    pub async fn leftovers_of_issue(&mut self, issue_id: Uuid) -> Result<Vec<LeftoverRow>, Error> {
+        sqlx::query_as!(
+            LeftoverRow,
+            r#"
+            SELECT c.id, c.worker_id, c.run_id, c.attempt, c.size, c.created_at,
+                EXISTS (
+                    SELECT 1 FROM workspace_checkpoint n
+                    WHERE n.workspace_id = c.workspace_id AND n.seq > c.seq AND n.kind <> 'leftover'
+                ) AS "superseded!"
+            FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
+            WHERE w.issue_id = $1 AND c.kind = 'leftover' AND c.decided_at IS NULL
+            ORDER BY c.seq
+            "#,
+            issue_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// Makes a leftover checkpoint of `workspace_id` the workspace's latest: it is stored again
+    /// as `taken`, a person's checkpoint with the same contents, run and attempt, the leftover is
+    /// marked decided, and the next restore starts from it. False when the workspace has no such
+    /// leftover left to decide.
+    pub async fn take_leftover(
+        &mut self,
+        workspace_id: Uuid,
+        id: Uuid,
+        taken: Uuid,
+    ) -> Result<bool, Error> {
+        let stored = sqlx::query!(
+            r#"
+            INSERT INTO workspace_checkpoint
+                (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
+                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)
+            SELECT $3, org_id, workspace_id,
+                (SELECT max(seq) + 1 FROM workspace_checkpoint WHERE workspace_id = $1),
+                'manual', worker_id, run_id, attempt, base_ref, tree_id, bundle_hash, chunks, size,
+                skipped, base_id, git_operation
+            FROM workspace_checkpoint
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover' AND decided_at IS NULL
+            "#,
+            workspace_id,
+            id,
+            taken,
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        if stored == 0 {
+            return Ok(false);
+        }
+        sqlx::query!(
+            "UPDATE workspace_checkpoint SET decided_at = now() WHERE id = $1",
+            id
+        )
+        .execute(self.conn())
+        .await?;
+        sqlx::query!(
+            "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
+            workspace_id,
+            taken,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(true)
+    }
+
+    /// Marks a leftover checkpoint of `workspace_id` decided without taking it; retention removes
+    /// it, and frees the chunks only it held, once no checkpoint it keeps builds on it. False
+    /// when the workspace has no such leftover left to decide.
+    pub async fn discard_leftover(&mut self, workspace_id: Uuid, id: Uuid) -> Result<bool, Error> {
+        let discarded = sqlx::query!(
+            "UPDATE workspace_checkpoint SET decided_at = now()
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover' AND decided_at IS NULL",
+            workspace_id,
+            id,
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        Ok(discarded > 0)
     }
 
     /// Retention: every manifest of a session except its newest `keep` versions. Returns the
@@ -496,9 +616,9 @@ impl Tenant {
         Ok(removed.into_iter().flatten().collect())
     }
 
-    /// Retention: every checkpoint except each workspace's latest, the run-end checkpoints
-    /// taken after `run_end_after`, and every checkpoint those build on. Returns the freed
-    /// chunks.
+    /// Retention: every checkpoint except each workspace's latest, the run-end checkpoints and
+    /// the leftovers no one has decided on taken after `run_end_after`, and every checkpoint those
+    /// build on. Returns the freed chunks.
     pub async fn prune_checkpoints(
         &mut self,
         run_end_after: OffsetDateTime,
@@ -508,7 +628,9 @@ impl Tenant {
             WITH RECURSIVE kept (id, base_id) AS (
                 SELECT c.id, c.base_id
                 FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
-                WHERE c.id = w.last_checkpoint_id OR (c.kind = 'run_end' AND c.created_at > $1)
+                WHERE c.id = w.last_checkpoint_id
+                   OR ((c.kind = 'run_end' OR (c.kind = 'leftover' AND c.decided_at IS NULL))
+                       AND c.created_at > $1)
                 UNION
                 SELECT b.id, b.base_id
                 FROM workspace_checkpoint b JOIN kept k ON b.id = k.base_id
@@ -543,6 +665,13 @@ impl Tenant {
               AND NOT EXISTS (
                   SELECT 1 FROM attachment a WHERE a.org_id = b.org_id AND a.blob_hash = b.hash
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM drive_file_version v
+                  WHERE v.org_id = b.org_id AND v.blob_hash = b.hash
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM drive_upload u WHERE u.org_id = b.org_id AND u.hash = b.hash
+              )
             RETURNING b.hash
             "#,
             org,
@@ -551,6 +680,58 @@ impl Tenant {
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// Retention: releases the uploads of attempts that ended and that no Drive version used, as
+    /// the trigger does when an attempt ends, for the ones it never saw: attempts that ended
+    /// before it existed.
+    pub async fn release_ended_drive_uploads(&mut self) -> Result<(), Error> {
+        sqlx::query!(
+            r#"
+            WITH gone AS (
+                DELETE FROM drive_upload u
+                USING run_attempt a
+                WHERE a.run_id = u.run_id AND a.attempt = u.attempt AND a.ended_at IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM drive_file_version v
+                      WHERE v.org_id = u.org_id AND v.blob_hash = u.hash
+                  )
+                RETURNING u.org_id, u.hash
+            )
+            INSERT INTO drive_upload_released (org_id, hash)
+            SELECT DISTINCT org_id, hash FROM gone
+            ON CONFLICT DO NOTHING
+            "#
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Retention: the content that ended attempts uploaded for their Drive write-backs and no
+    /// version used, which the pass collects once nothing references it.
+    pub async fn released_drive_uploads(&mut self) -> Result<Vec<Vec<u8>>, Error> {
+        sqlx::query_scalar!("SELECT hash FROM drive_upload_released ORDER BY hash")
+            .fetch_all(self.conn())
+            .await
+    }
+
+    /// Retention: forgets the released uploads a Drive version or an attachment has come to
+    /// hold, which no pass will collect. Collected ones went with their blob.
+    pub async fn settle_drive_upload_releases(&mut self) -> Result<(), Error> {
+        sqlx::query!(
+            r#"
+            DELETE FROM drive_upload_released r
+            WHERE EXISTS (
+                SELECT 1 FROM drive_file_version v WHERE v.org_id = r.org_id AND v.blob_hash = r.hash
+            ) OR EXISTS (
+                SELECT 1 FROM attachment a WHERE a.org_id = r.org_id AND a.blob_hash = r.hash
+            )
+            "#
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 }
 

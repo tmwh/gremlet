@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { ApiSessionContext } from "../api-session";
 import { allPages, result, useCompany } from "../company/queries";
+import { blobType } from "./attachment-type";
 import { type FeedSnapshot, type TranscriptEvent, TranscriptFeed } from "./transcript-feed";
 
 type Schemas = components["schemas"];
@@ -79,7 +80,7 @@ export function useAttachmentContent(attachment: Attachment, enabled: boolean) {
         }),
       );
       const bytes = Uint8Array.from(atob(content_base64), (char) => char.charCodeAt(0));
-      return new Blob([bytes], { type: attachment.media_type || "application/octet-stream" });
+      return new Blob([bytes], { type: blobType(attachment.media_type) });
     },
   });
   const [url, setUrl] = useState<string>();
@@ -188,6 +189,186 @@ export function useWorkers() {
       return result(await client.GET("/v1/workers", { params: { header }, signal })).items;
     },
   });
+}
+
+export function useIssueChanges(issueId: string, runId?: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "changes", runId ?? "latest"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(
+        await client.GET("/v1/issues/{issue}/changes", {
+          params: { header, path: { issue: issueId }, query: { run_id: runId } },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
+export type Deliverable = Schemas["Deliverable"];
+
+export function useDeliverables(issueId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "deliverables"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const { items } = result(
+        await client.GET("/v1/issues/{issue}/deliverables", {
+          params: { header, path: { issue: issueId } },
+          signal,
+        }),
+      );
+      return items;
+    },
+  });
+}
+
+export type DeliverableDetail = Schemas["DeliverableDetail"];
+
+export function useDeliverable(issueId: string, id: string | undefined) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: viewKey(company, issueId, "deliverable", id),
+    enabled: Boolean(company.scope) && Boolean(id),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(
+        await client.GET("/v1/deliverables/{id}", {
+          params: { header, path: { id: id as string } },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
+/** Approves a deliverable or asks for changes; returns the platform's reason when it refuses. */
+export function useReviewDeliverable(issueId: string) {
+  const company = useCompany();
+  const cache = useQueryClient();
+  return async (
+    id: string,
+    decision: "approve" | "request_changes",
+    body: string,
+  ): Promise<string | undefined> => {
+    try {
+      const { client, header } = company.request();
+      const { response, error } = await client.POST("/v1/deliverables/{id}/reviews", {
+        params: { header, path: { id } },
+        body: { decision, body: body.trim() || null },
+      });
+      if (response.ok) return undefined;
+      return (error as Schemas["Problem"] | undefined)?.detail || "";
+    } catch {
+      return "";
+    } finally {
+      void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+    }
+  };
+}
+
+/** Takes back a deliverable that waits for review; returns the platform's reason when it refuses. */
+export function useWithdrawDeliverable(issueId: string) {
+  const company = useCompany();
+  const cache = useQueryClient();
+  return async (id: string): Promise<string | undefined> => {
+    try {
+      const { client, header } = company.request();
+      const { response, error } = await client.POST("/v1/deliverables/{id}/withdraw", {
+        params: { header, path: { id } },
+        body: {},
+      });
+      if (response.ok) return undefined;
+      return (error as Schemas["Problem"] | undefined)?.detail || "";
+    } catch {
+      return "";
+    } finally {
+      void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+    }
+  };
+}
+
+export function useDecideLeftover(issueId: string) {
+  const company = useCompany();
+  const cache = useQueryClient();
+  return async (checkpoint: string, take: boolean): Promise<string | undefined> => {
+    try {
+      const { client, header } = company.request();
+      const params = { header, path: { issue: issueId, checkpoint } };
+      const { response, error } = take
+        ? await client.POST("/v1/issues/{issue}/leftovers/{checkpoint}/take", { params, body: {} })
+        : await client.POST("/v1/issues/{issue}/leftovers/{checkpoint}/discard", {
+            params,
+            body: {},
+          });
+      if (response.ok) return undefined;
+      return (error as Schemas["Problem"] | undefined)?.detail || "";
+    } catch {
+      return "";
+    } finally {
+      void cache.invalidateQueries({ queryKey: viewKey(company, issueId) });
+    }
+  };
+}
+
+export function useChangeDiff(issueId: string) {
+  const company = useCompany();
+  return async ({
+    repositoryId,
+    scope,
+    path,
+    runId,
+  }: {
+    repositoryId: string | null;
+    scope: "committed" | "uncommitted";
+    path: string;
+    runId: string | null;
+  }) => {
+    const { client, header } = company.request();
+    return result(
+      await client.GET("/v1/issues/{issue}/changes/diff", {
+        params: {
+          header,
+          path: { issue: issueId },
+          query: { repository_id: repositoryId, scope, path, run_id: runId },
+        },
+      }),
+    );
+  };
+}
+
+export function useChangeDocument(issueId: string) {
+  const company = useCompany();
+  return async ({
+    repositoryId,
+    scope,
+    path,
+    runId,
+  }: {
+    repositoryId: string | null;
+    scope: "committed" | "uncommitted";
+    path: string;
+    runId: string | null;
+  }) => {
+    const { client, header } = company.request();
+    return result(
+      await client.GET("/v1/issues/{issue}/changes/document", {
+        params: {
+          header,
+          path: { issue: issueId },
+          query: { repository_id: repositoryId, scope, path, run_id: runId },
+        },
+      }),
+    );
+  };
 }
 
 const emptyFeed: FeedSnapshot = { events: [], live: [], status: "loading" };

@@ -23,6 +23,8 @@ import {
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiSessionContext } from "../api-session";
 import { Gremlin } from "../company/teams/gremlin";
+import { isInlineImage } from "./attachment-type";
+import { CompactionLine } from "./compaction-line";
 import type { Comment, Entry, RunEntry, Step } from "./conversation-model";
 import { ChangeCounts, FileDiff } from "./diff-view";
 import { type Attachment, useAttachmentContent } from "./queries";
@@ -43,6 +45,7 @@ const sourceLabels: Record<string, ReturnType<typeof msg>> = {
   sub_issue: msg`a sub-issue`,
   timer: msg`a timer`,
   command_exit: msg`a finished command`,
+  ci_result: msg`a CI result`,
   resume: msg`a resume`,
 };
 
@@ -107,7 +110,7 @@ export function Conversation({
           const element = event.currentTarget;
           setStick(element.scrollHeight - element.scrollTop - element.clientHeight < 48);
         }}
-        className="max-h-[min(68dvh,60rem)] min-h-64 space-y-4 overflow-y-auto px-3 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        className="max-h-[min(68dvh,60rem)] min-h-64 space-y-4 overflow-y-auto px-3 max-[760px]:max-h-none max-[760px]:min-h-0 max-[760px]:overflow-visible py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
       >
         {hidden > 0 ? (
           <div className="flex justify-center">
@@ -172,6 +175,16 @@ function EntryView({
       );
     case "notice":
       return <Notice entry={entry} />;
+    case "compaction":
+      return (
+        <CompactionLine
+          trigger={entry.trigger}
+          tokensBefore={entry.tokensBefore}
+          tokensAfter={entry.tokensAfter}
+          summary={entry.summary}
+          at={entry.at}
+        />
+      );
     case "permission":
       return <PermissionLine entry={entry} names={names} />;
   }
@@ -355,7 +368,9 @@ function StepRow({ step, names }: { step: Step; names: Names }) {
       <span className="min-w-0 flex-1">
         <span className="font-medium">{label}</span>{" "}
         {step.target && (
-          <code className="font-mono text-xs break-all text-muted-foreground">{step.target}</code>
+          <code className="font-mono text-xs wrap-break-word text-muted-foreground">
+            {step.target}
+          </code>
         )}
         {step.changes && <ChangeCounts changes={step.changes} />}
         {agent && !agent.lead && (
@@ -543,7 +558,7 @@ export function PermissionLine({
       <span className="min-w-0 flex-1 wrap-anywhere">
         {agent && <>{agent}: </>}
         {entry.allowed ? t`${asked} allowed ${by}` : t`${asked} denied ${by}`}
-        {entry.target && <code className="ms-1 font-mono break-all">{entry.target}</code>}
+        {entry.target && <code className="ms-1 font-mono wrap-break-word">{entry.target}</code>}
         <span className="ms-2">
           <Time at={entry.at} />
         </span>
@@ -578,7 +593,7 @@ export function Attachments({ attachments }: { attachments: Attachment[] }) {
     <ul className="mt-2 flex flex-wrap gap-2">
       {attachments.map((attachment) => (
         <li key={attachment.id} className="max-w-full">
-          {attachment.media_type.startsWith("image/") ? (
+          {isInlineImage(attachment.media_type) ? (
             <InlineImage attachment={attachment} />
           ) : (
             <FileChip attachment={attachment} />

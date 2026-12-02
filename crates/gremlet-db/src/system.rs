@@ -79,12 +79,14 @@ impl System<'_> {
                 .fetch_one(&mut *tx)
                 .await?;
         if users_exist {
+            let _ = tx.rollback().await;
             return Ok(SetupOutcome::AlreadyDone);
         }
         let stored = sqlx::query_scalar!("SELECT code_hash FROM instance_setup")
             .fetch_optional(&mut *tx)
             .await?;
         if stored.as_deref() != Some(first.code_hash) {
+            let _ = tx.rollback().await;
             return Ok(SetupOutcome::WrongCode);
         }
         sqlx::query!(

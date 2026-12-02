@@ -15,14 +15,18 @@
 //! - [`Supervisor::disconnected`] says the connection is gone. Runs go on; events accumulate in
 //!   the spool and are sent again from the platform's resume point after the next `Welcome`.
 
+mod changes;
 pub mod checkpoint;
 mod commands;
 mod convert;
+mod drive;
 mod git;
 mod permissions;
+mod repo_read;
 mod spool;
 pub mod sync;
 mod toolset;
+pub mod web_fetch;
 mod workspace;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -59,6 +63,7 @@ use checkpoint::{AutoCheckpoint, Checkpointer};
 use commands::Commands;
 use spool::Spool;
 use sync::{LiveSync, SessionRemote, Target};
+use web_fetch::{WebFetch, WebFetchSettings};
 
 /// The adapter contract version this worker implements (section 4.3, rule 4). An `Assign` that
 /// names another major version is rejected.
@@ -107,6 +112,8 @@ pub struct SupervisorConfig {
     /// The confinement from outside a harness's runs get, by harness name: in a container with
     /// Codex's own sandbox off, the container confines Codex (section 3.8).
     pub confinements: BTreeMap<String, Arc<dyn Confinement>>,
+    /// The worker's `web_fetch`, for teams whose harness has no fetch of its own (section 9.8).
+    pub web_fetch: Arc<WebFetch>,
 }
 
 impl SupervisorConfig {
@@ -126,6 +133,7 @@ impl SupervisorConfig {
             sessions: None,
             checkpoint_interval: CHECKPOINT_INTERVAL,
             confinements: BTreeMap::new(),
+            web_fetch: Arc::new(WebFetch::new(WebFetchSettings::default())),
             root,
         }
     }
@@ -162,6 +170,13 @@ impl SupervisorConfig {
     #[must_use]
     pub fn with_checkpoint_interval(mut self, interval: Duration) -> Self {
         self.checkpoint_interval = interval;
+        self
+    }
+
+    /// Fetch web pages for `web_fetch` with `settings`.
+    #[must_use]
+    pub fn with_web_fetch(mut self, settings: WebFetchSettings) -> Self {
+        self.web_fetch = Arc::new(WebFetch::new(settings));
         self
     }
 
@@ -323,9 +338,45 @@ struct Attempt {
     delivered: Mutex<VecDeque<(String, String, DeliverMode)>>,
     /// The compiled context the assignment carried, which `rule_read` answers from.
     context: Option<Arc<gremlet_core::context::Bundle>>,
-    /// The environment that gives git the attempt's credential helper and commit identity, for
-    /// background commands as well as the harness (sections 14.2 and 14.3).
-    git_env: Mutex<BTreeMap<String, String>>,
+    /// The environment the attempt's processes get beside the harness's own, for background
+    /// commands as well as the harness: git's credential helper and commit identity (sections
+    /// 14.2 and 14.3) and the assignment's secrets (section 7.6).
+    process_env: Mutex<BTreeMap<String, String>>,
+    /// Secret values the attempt's events must not carry, each with the text that replaces it
+    /// (section 10.5 rule 5).
+    secrets: Mutex<Vec<(String, String)>>,
+    /// The worker answers `web_fetch`: the attempt's harness has no fetch of its own.
+    web_fetch: bool,
+    /// The repositories the repository tools read for a team without a checkout (section 20.8).
+    readable: Vec<v1::RepositorySpec>,
+}
+
+/// The shortest secret value scrubbed from events.
+const SCRUB_MIN_BYTES: usize = 8;
+
+/// Replace every occurrence of each secret value in every string of `value`, keys included.
+fn scrub(value: &mut Value, secrets: &[(String, String)]) {
+    let clean = |text: &str| {
+        secrets
+            .iter()
+            .fold(text.to_owned(), |text, (secret, label)| {
+                text.replace(secret.as_str(), label)
+            })
+    };
+    match value {
+        Value::String(text) => *text = clean(text),
+        Value::Array(items) => items.iter_mut().for_each(|item| scrub(item, secrets)),
+        Value::Object(map) => {
+            *map = std::mem::take(map)
+                .into_iter()
+                .map(|(key, mut item)| {
+                    scrub(&mut item, secrets);
+                    (clean(&key), item)
+                })
+                .collect();
+        }
+        _ => {}
+    }
 }
 
 /// The key of the MCP server the worker creates for a run's injected toolset, reserved for it.
@@ -383,6 +434,21 @@ impl Attempt {
         self.wake.notify_one();
     }
 
+    /// Keep a secret value out of the attempt's events from now on: each occurrence becomes
+    /// `[secret NAME]`. A value shorter than [`SCRUB_MIN_BYTES`] would rewrite ordinary text, so
+    /// it is not scrubbed.
+    fn keep_secret(&self, name: &str, value: &str) {
+        if value.len() < SCRUB_MIN_BYTES {
+            return;
+        }
+        let mut secrets = lock(&self.secrets);
+        if secrets.iter().any(|(known, _)| known == value) {
+            return;
+        }
+        secrets.push((value.to_owned(), format!("[secret {name}]")));
+        secrets.sort_by_key(|(value, _)| std::cmp::Reverse(value.len()));
+    }
+
     /// Number and spool one event. Waits while the spool is at its cap, which stops the reading of
     /// the harness's output and so, through the pipe, the harness (section 4.5).
     async fn push(
@@ -403,6 +469,17 @@ impl Attempt {
                 () = self.gone.cancelled() => {}
             }
         }
+        let payload_json = {
+            let secrets = lock(&self.secrets);
+            if secrets.is_empty() {
+                serde_json::to_vec(payload)
+            } else {
+                let mut payload = payload.clone();
+                scrub(&mut payload, &secrets);
+                serde_json::to_vec(&payload)
+            }
+        }
+        .unwrap_or_default();
         let event = {
             let mut spool = lock(&self.spool);
             let event = v1::Event {
@@ -411,7 +488,7 @@ impl Attempt {
                 kind: kind.to_owned(),
                 item_id: item_id.to_owned(),
                 occurred_at: Some(SystemTime::now().into()),
-                payload_json: serde_json::to_vec(payload).unwrap_or_default(),
+                payload_json,
                 backfilled,
             };
             if let Err(error) = spool.append(std::slice::from_ref(&event)) {
@@ -539,7 +616,10 @@ impl Supervisor {
                 permissions: Mutex::new(HashMap::new()),
                 delivered: Mutex::new(VecDeque::new()),
                 context: None,
-                git_env: Mutex::new(BTreeMap::new()),
+                process_env: Mutex::new(BTreeMap::new()),
+                secrets: Mutex::new(Vec::new()),
+                web_fetch: false,
+                readable: Vec::new(),
             });
             attempt.set_phase(
                 v1::RunPhase::Ended,
@@ -714,7 +794,30 @@ impl Supervisor {
                 v1::RunReconcileAction::Fenced | v1::RunReconcileAction::Unknown => {
                     drop(flow);
                     tracing::info!(run_id = %attempt.key.0, attempt = attempt.key.1, action = ?answer.action(), "the platform moved on without this attempt");
+                    if answer.action() == v1::RunReconcileAction::Fenced {
+                        let usage = unsent_usage(attempt);
+                        if !usage.is_empty() {
+                            let _ = tx.try_send(worker_frame::Frame::EventBatch(v1::EventBatch {
+                                run_id: attempt.key.0.clone(),
+                                attempt: attempt.key.1,
+                                events: usage,
+                            }));
+                        }
+                    }
                     self.inner.discard(attempt);
+                    if answer.action() == v1::RunReconcileAction::Fenced {
+                        let record = lock(&attempt.record).clone();
+                        let inner = self.inner.clone();
+                        tokio::spawn(async move {
+                            inner
+                                .store_leftover(
+                                    &record.workspace_id,
+                                    &record.run_id,
+                                    record.attempt,
+                                )
+                                .await;
+                        });
+                    }
                 }
                 v1::RunReconcileAction::Unspecified => {}
             }
@@ -1050,8 +1153,21 @@ impl Inner {
             permissions: Mutex::new(HashMap::new()),
             delivered: Mutex::new(VecDeque::new()),
             context,
-            git_env: Mutex::new(BTreeMap::new()),
+            process_env: Mutex::new(BTreeMap::new()),
+            secrets: Mutex::new(Vec::new()),
+            web_fetch: self
+                .config
+                .adapters
+                .get(&harness)
+                .is_some_and(|adapter| !adapter.descriptor().capabilities.native_fetch),
+            readable: assign.readable_repositories.clone(),
         });
+        for (name, value) in &assign.environment {
+            attempt.keep_secret(name, value);
+        }
+        for account in &assign.accounts {
+            attempt.keep_secret("api-key", &account.api_key);
+        }
         attempt.save_record();
         {
             let mut state = lock(&self.state);
@@ -1314,9 +1430,36 @@ impl Inner {
         });
     }
 
+    /// What a fenced attempt left in its workspace, stored as a leftover checkpoint of that
+    /// attempt (sections 5.6 and 5.9): the platform ended the run without this worker, and the
+    /// work done after the last checkpoint may exist only here.
+    async fn store_leftover(&self, workspace_id: &str, run_id: &str, attempt: u32) {
+        let ready = v1::CheckpointReady {
+            run_id: run_id.to_owned(),
+            attempt,
+            workspace_id: workspace_id.to_owned(),
+            kind: v1::CheckpointKind::Leftover.into(),
+            ..v1::CheckpointReady::default()
+        };
+        self.store_checkpoint(ready).await;
+    }
+
     /// `WorkspaceCommand` checkpoint: store the workspace's uncommitted work now (section 6.5).
     /// Not acknowledged when it fails, so the platform sends it again.
     async fn checkpoint_workspace(&self, id: &str) -> bool {
+        let ready = v1::CheckpointReady {
+            workspace_id: id.to_owned(),
+            kind: v1::CheckpointKind::Manual.into(),
+            ..v1::CheckpointReady::default()
+        };
+        self.store_checkpoint(ready).await
+    }
+
+    /// Stores a checkpoint of `ready.workspace_id` as `ready` describes it. True when it is
+    /// stored or nothing changed since the last one.
+    async fn store_checkpoint(&self, ready: v1::CheckpointReady) -> bool {
+        let id = ready.workspace_id.clone();
+        let id = id.as_str();
         let Some(remote) = self.config.sessions.clone() else {
             tracing::warn!(workspace_id = %id, "no session storage: cannot checkpoint");
             return false;
@@ -1331,11 +1474,6 @@ impl Inner {
             return false;
         }
         let checkpointer = Checkpointer::new(self.config.root.join("meta").join(id), root, id);
-        let ready = v1::CheckpointReady {
-            workspace_id: id.to_owned(),
-            kind: v1::CheckpointKind::Manual.into(),
-            ..v1::CheckpointReady::default()
-        };
         match checkpointer.store(remote.as_ref(), ready).await {
             Ok(Some(receipt)) => {
                 tracing::info!(workspace_id = %id, checkpoint_id = %receipt.checkpoint_id, "checkpointed a workspace");
@@ -1511,6 +1649,24 @@ enum Sent {
     Unacknowledged,
     /// The end was reported after every event was acknowledged.
     End,
+}
+
+/// The usage events of an attempt the platform fenced that it has not acknowledged: the one
+/// kind of event it still takes from such an attempt, because the spending happened (section
+/// 5.9, AGT-19). At most one batch's worth.
+fn unsent_usage(attempt: &Attempt) -> Vec<v1::Event> {
+    let spool = lock(&attempt.spool);
+    match spool.read_after(spool.acked(), usize::MAX, usize::MAX) {
+        Ok(events) => events
+            .into_iter()
+            .filter(|event| event.kind == "usage")
+            .take(BATCH_EVENTS)
+            .collect(),
+        Err(error) => {
+            tracing::warn!(%error, "could not read the spool for a fenced attempt's usage");
+            Vec::new()
+        }
+    }
 }
 
 async fn step(attempt: &Attempt, link: &Link) -> Sent {
@@ -1776,11 +1932,28 @@ async fn run(
     if let Err(error) = checkpointer.remember_checkouts(&checkouts) {
         tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not record the workspace's checkouts");
     }
-    if !was_here
-        && !spec.checkpoint_id.is_empty()
-        && checkpointer.latest().as_deref() != Some(spec.checkpoint_id.as_str())
-        && let Some(remote) = inner.config.sessions.clone()
-    {
+    let remote = inner
+        .config
+        .sessions
+        .clone()
+        .filter(|_| !spec.checkpoint_id.is_empty());
+    let restore = match &remote {
+        None => false,
+        Some(_) if !was_here => {
+            checkpointer.latest().as_deref() != Some(spec.checkpoint_id.as_str())
+        }
+        Some(remote) => {
+            let checked = tokio::select! {
+                checked = checkpointer.must_restore(remote.as_ref(), &spec.checkpoint_id) => checked,
+                () = attempt.cancelled.cancelled() => return cancelled(),
+            };
+            checked.unwrap_or_else(|error| {
+                tracing::warn!(%error, workspace_id = %spec.workspace_id, "could not tell whether the workspace is behind its checkpoint; keeping it");
+                false
+            })
+        }
+    };
+    if restore && let Some(remote) = remote {
         let restored = tokio::select! {
             restored = checkpointer.restore(remote.as_ref(), &spec.checkpoint_id) => restored,
             () = attempt.cancelled.cancelled() => return cancelled(),
@@ -1794,6 +1967,14 @@ async fn run(
         }
         tracing::info!(workspace_id = %spec.workspace_id, checkpoint_id = %spec.checkpoint_id, "restored the workspace from its checkpoint");
     }
+    let outside = runtime.paths(&handle).outside;
+    let drives = match inner.config.sessions.clone() {
+        Some(remote) => tokio::select! {
+            drives = drive::materialize(remote.as_ref(), &outside, &spec.repositories, &assign.drives) => drives,
+            () = attempt.cancelled.cancelled() => return cancelled(),
+        },
+        None => None,
+    };
     attempt.set_phase(v1::RunPhase::Launching, None);
 
     let session_ref = assign.session.clone().unwrap_or_default();
@@ -1819,17 +2000,28 @@ async fn run(
             );
         }
     };
-    (*lock(&attempt.git_env)).clone_from(&git_env);
+    let mut process_env = git_env;
+    for (name, value) in &assign.environment {
+        if gremlet_core::secret_name::reserved(name).is_some() {
+            tracing::warn!(
+                name,
+                "a secret with a name the worker sets was not given to the run"
+            );
+            continue;
+        }
+        process_env.insert(name.clone(), value.clone());
+    }
+    (*lock(&attempt.process_env)).clone_from(&process_env);
     let harness_runtime = runtime
         .clone()
         .for_attempt(&account_home, adapter.login_files())
         .unwrap_or_else(|| runtime.clone());
-    let harness_runtime: Arc<dyn WorkspaceRuntime> = if git_env.is_empty() {
+    let harness_runtime: Arc<dyn WorkspaceRuntime> = if process_env.is_empty() {
         harness_runtime
     } else {
         Arc::new(git::WithEnv {
             inner: harness_runtime,
-            env: git_env,
+            env: process_env,
         })
     };
     let mut session = SessionCx {
@@ -1939,6 +2131,14 @@ async fn run(
             &start,
             &team.repo_access,
         ),
+    };
+    let text = match (text, drives.as_ref().map(|drives| drives.text(&start))) {
+        (Some(text), Some(drives)) => Some(format!(
+            "{text}
+
+{drives}"
+        )),
+        (text, drives) => text.or(drives),
     };
     if let Some(text) = text {
         for instructions in std::iter::once(&mut team_cx.lead.instructions).chain(
@@ -2125,6 +2325,31 @@ async fn run(
             &target,
             &checkpointer,
             &spec.workspace_id,
+        )
+        .await;
+    }
+    if readers.is_none()
+        && !*lock(&attempt.discarded)
+        && let Some(sessions) = inner.config.sessions.clone()
+    {
+        changes::report(
+            sessions.as_ref(),
+            &runtime.paths(&handle).outside,
+            &spec,
+            &assign.run_id,
+            assign.attempt,
+        )
+        .await;
+    }
+    if let (Some(drives), Some(sessions)) = (&drives, inner.config.sessions.clone())
+        && !*lock(&attempt.discarded)
+    {
+        drive::write_back(
+            sessions.as_ref(),
+            &runtime.paths(&handle).outside,
+            drives,
+            &assign.run_id,
+            assign.attempt,
         )
         .await;
     }
@@ -2325,5 +2550,39 @@ async fn apply(attempt: &Attempt, harness: &mut dyn HarnessSession, command: Con
                 tracing::warn!(%error, "could not stop the harness");
             }
         }
+    }
+}
+#[cfg(test)]
+mod scrub_tests {
+    use super::{SCRUB_MIN_BYTES, scrub};
+    use serde_json::json;
+
+    #[test]
+    fn tmw_147_every_occurrence_of_a_secret_in_an_event_is_replaced_by_its_name() {
+        let secrets = vec![
+            (
+                "issue-value-0000000002".to_owned(),
+                "[secret DEPLOY_TOKEN]".to_owned(),
+            ),
+            (
+                "ghs_brokered1234".to_owned(),
+                "[secret git-credential]".to_owned(),
+            ),
+        ];
+        let mut event = json!({
+            "output": "token=issue-value-0000000002\npassword=ghs_brokered1234\n",
+            "input": {"command": "curl -H 'x: issue-value-0000000002'", "issue-value-0000000002": 1},
+            "lines": ["a ghs_brokered1234 b", 7, null],
+        });
+        scrub(&mut event, &secrets);
+        assert_eq!(
+            event,
+            json!({
+                "output": "token=[secret DEPLOY_TOKEN]\npassword=[secret git-credential]\n",
+                "input": {"command": "curl -H 'x: [secret DEPLOY_TOKEN]'", "[secret DEPLOY_TOKEN]": 1},
+                "lines": ["a [secret git-credential] b", 7, null],
+            })
+        );
+        assert_eq!(SCRUB_MIN_BYTES, 8);
     }
 }

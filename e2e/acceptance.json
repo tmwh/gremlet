@@ -102,16 +102,24 @@
     "waitsFor": [],
     "rustTests": [
       "gremlet-worker::workspace us_08_4_the_least_recently_used_waiting_workspace_is_parked_and_restored",
+      "gremlet-worker::workspace us_08_4_of_two_waiting_workspaces_the_least_recently_used_is_parked",
       "gremlet-worker::workspace us_08_4_disk_pressure_and_the_workspace_limit_are_named_causes",
       "gremlet-worker::supervisor us_08_4_a_project_at_its_limit_refuses_with_a_named_cause"
     ]
   },
-  { "id": "US-08.5", "tag": "stub", "waitsFor": ["WP-44"] },
+  {
+    "id": "US-08.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_08_5_a_project_secret_reaches_the_workspace_and_never_comes_back_in_plain_text"
+    ]
+  },
   { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
-  { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
+  { "id": "US-09.1", "tag": "stub", "waitsFor": ["WP-39"] },
   { "id": "US-09.2", "tag": "stub", "waitsFor": ["WP-19"] },
   { "id": "US-09.3", "tag": "stub", "waitsFor": [] },
-  { "id": "US-09.4", "tag": "stub", "waitsFor": ["WP-24", "WP-39"] },
+  { "id": "US-09.4", "tag": "stub", "waitsFor": ["WP-39"] },
   {
     "id": "US-09.5",
     "tag": "stub",
@@ -239,9 +247,33 @@
     "waitsFor": [],
     "needs": "its nightly real-harness case, which can run once the repository has the provider keys"
   },
-  { "id": "US-15.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27"] },
-  { "id": "US-15.2", "tag": "stub", "waitsFor": ["WP-27"] },
-  { "id": "US-15.3", "tag": "stub", "waitsFor": ["WP-27"] },
+  {
+    "id": "US-15.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::github us_15_1_the_pull_request_carries_the_commit_authorship_the_project_chose",
+      "gremlet-ops::pull_requests us_15_1_the_lead_opens_a_pull_request_and_the_issue_owns_it_in_review",
+      "gremlet-ops::pull_requests us_15_1_the_pull_request_is_a_deliverable_on_the_issue"
+    ]
+  },
+  {
+    "id": "US-15.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::pull_requests us_15_2_a_failing_check_wakes_the_issue_at_once_and_passes_are_batched"
+    ]
+  },
+  {
+    "id": "US-15.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::pull_requests us_15_3_a_reading_team_reads_pull_requests_and_cannot_open_or_change_one",
+      "gremlet-gateway::github us_15_3_a_reading_team_s_run_gets_only_a_read_token_and_cannot_push"
+    ]
+  },
   {
     "id": "US-15.4",
     "tag": "stub",
@@ -253,9 +285,14 @@
     ]
   },
   { "id": "US-15.5", "tag": "stub", "waitsFor": [] },
-  { "id": "US-15.6", "tag": "stub", "waitsFor": ["WP-27"] },
+  {
+    "id": "US-15.6",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": ["gremlet-ops::pull_requests us_15_6_a_merge_waits_for_a_persons_approval"]
+  },
   { "id": "US-15.7", "tag": "real", "waitsFor": ["WP-19"] },
-  { "id": "US-15.8", "tag": "real", "waitsFor": ["G7"] },
+  { "id": "US-15.8", "tag": "real", "waitsFor": [] },
   { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },
   { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
   { "id": "US-16.3", "tag": "stub", "waitsFor": ["WP-21"] },
@@ -303,10 +340,28 @@
   { "id": "US-18.2", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-18.4", "tag": "stub", "waitsFor": ["WP-25"] },
-  { "id": "US-18.5", "tag": "stub", "waitsFor": ["WP-19", "WP-25"] },
+  {
+    "id": "US-18.5",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guardrails us_18_5_a_managing_team_asks_a_person_to_change_a_child_s_grants",
+      "gremlet-ops::guardrails us_18_5_a_managing_team_pauses_and_resumes_only_below_itself",
+      "gremlet-ops::guardrails us_18_5_a_team_s_pause_on_an_issue_ends_when_the_issue_leaves_its_subtree",
+      "gremlet-ops::guardrails us_18_5_a_team_s_pause_on_a_team_ends_when_a_move_takes_it_from_below",
+      "gremlet-ops::guardrails us_18_5_a_team_s_pauses_end_when_the_team_is_dismissed_or_archived",
+      "gremlet-ops::guardrails us_18_5_the_reason_an_issue_cannot_run_names_the_team_that_paused_it",
+      "gremlet-ops::guardrails us_18_5_only_the_pausing_team_or_a_person_moves_a_paused_issue_out_from_below"
+    ]
+  },
   { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-25"] },
   { "id": "US-18.7", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
-  { "id": "US-19.1", "tag": "stub", "waitsFor": ["W7"] },
+  {
+    "id": "US-19.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "needs": "Measure warm workspace readiness, checkpoint, lease hand-over and parked restore on the W7 fixture, then set and verify timing bounds."
+  },
   {
     "id": "US-19.2",
     "tag": "stub",
@@ -346,19 +401,14 @@
       "gremlet-gateway::runs us_20_5_after_a_compaction_the_standing_context_is_delivered_again"
     ]
   },
-  {
-    "id": "US-20.6",
-    "tag": "stub",
-    "waitsFor": [],
-    "needs": "the threshold control on the team page, shown as not available for a harness without one; the setting itself is checked by the operations' tests"
-  },
+  { "id": "US-20.6", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-20.7",
     "tag": "real",
     "waitsFor": [],
-    "needs": "the second half of spike S14 on real models, and its nightly real-harness case"
+    "needs": "a live proof on Codex, which the cheapest model does not give (spike S14 layer B: Claude Code and oh-my-pi pass the contract suite's compaction test on the Mac), and its nightly real-harness case"
   },
-  { "id": "US-21.1", "tag": "stub", "waitsFor": ["WP-29", "WP-41"] },
+  { "id": "US-21.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-21.2", "tag": "manual", "waitsFor": ["WP-29", "WP-37", "WP-41", "WP-42"] },
   { "id": "US-21.3", "tag": "stub", "waitsFor": [] },
   {
@@ -395,14 +445,32 @@
     "tag": "stub",
     "waitsFor": [],
     "rustTests": [
-      "gremlet-ops::budgets us_24_2_raising_the_limit_releases_the_hold_and_resumes_each_stopped_issue"
+      "gremlet-ops::budgets us_24_2_raising_the_limit_releases_the_hold_and_resumes_each_stopped_issue",
+      "gremlet-ops::budgets us_24_2_raising_the_limit_resumes_every_issue_the_hold_stopped"
     ]
   },
-  { "id": "US-24.3", "tag": "stub", "waitsFor": ["G6"] },
+  {
+    "id": "US-24.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::budgets us_24_3_unknown_usage_holds_nothing_and_a_late_report_is_counted_once",
+      "gremlet-ops::budgets us_24_3_a_stopped_issue_resumes_while_its_usage_report_is_withheld"
+    ]
+  },
   { "id": "US-25.1", "tag": "stub", "waitsFor": ["WP-29", "G2", "G3"] },
   { "id": "US-25.2", "tag": "stub", "waitsFor": ["G2"] },
   { "id": "US-25.3", "tag": "stub", "waitsFor": ["WP-29", "G5"] },
-  { "id": "US-25.4", "tag": "stub", "waitsFor": ["G4"] },
+  {
+    "id": "US-25.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guards us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_the_attempt",
+      "gremlet-gateway::sessions us_25_4_a_worker_that_returns_after_a_forced_end_keeps_its_leftover_apart",
+      "gremlet-ops::guards us_25_4_a_person_takes_or_discards_a_returning_worker_s_leftover"
+    ]
+  },
   {
     "id": "US-25.5",
     "tag": "stub",
@@ -425,7 +493,7 @@
   },
   { "id": "US-26.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-27.1", "tag": "stub", "waitsFor": ["WP-25", "WP-31"] },
-  { "id": "US-27.2", "tag": "stub", "waitsFor": ["WP-32"] },
+  { "id": "US-27.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-27.3", "tag": "stub", "waitsFor": ["WP-31"] },
   {
     "id": "US-28.1",
@@ -439,7 +507,6 @@
   {
     "id": "US-28.2",
     "tag": "stub",
-    "waitsFor": [],
-    "needs": "No earlier worker minor exists yet: the protocol is 1.0, so a worker one minor behind cannot be built."
+    "waitsFor": []
   }
 ]

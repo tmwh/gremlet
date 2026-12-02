@@ -38,6 +38,12 @@ impl SecretValue {
                 "value must not contain a NUL character",
             ));
         }
+        if crate::credentials::holds_token(&value) {
+            return Err(Error::invalid_input(
+                "value holds a Gremlet token, which would let a run act as the person who made \
+                 it; give the run what it needs through its team's grants instead",
+            ));
+        }
         Ok(Self(value))
     }
 

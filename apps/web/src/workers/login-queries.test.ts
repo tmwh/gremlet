@@ -15,6 +15,7 @@ const login = (worker_id: string, extra: Partial<WorkerLogin> = {}) =>
 const worker = (id: string, hostname: string, harnesses = ["codex"], revoked_at?: string) =>
   ({
     id,
+    name: hostname,
     hostname,
     revoked_at,
     harnesses: harnesses.map((harness) => ({ harness, versions: [] })),

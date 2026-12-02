@@ -34,6 +34,9 @@ services:
       DATABASE_URL: postgres://gremlet:${POSTGRES_PASSWORD}@postgres:5432/gremlet
       GREMLET_MASTER_KEY: ${GREMLET_MASTER_KEY:?set GREMLET_MASTER_KEY in .env (openssl rand -base64 32)}
       GREMLET_LOG_FORMAT: ${GREMLET_LOG_FORMAT:-json}
+      GREMLET_PUBLIC_URL: ${GREMLET_PUBLIC_URL:-}
+      GREMLET_GITHUB_URL: ${GREMLET_GITHUB_URL:-}
+      GREMLET_GITHUB_API_URL: ${GREMLET_GITHUB_API_URL:-}
     volumes:
       - objects:/var/lib/gremlet/objects
     ports:

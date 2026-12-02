@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE run SET outcome_detail = $2 WHERE id = $1 AND state = 'ended'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3cb6d5407058ee6b46124b4c267c6bf73626bc28d52fdd908402192601adb109"
+}

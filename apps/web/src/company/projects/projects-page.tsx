@@ -27,7 +27,7 @@ export function ProjectsPage() {
           <p className="mb-2 text-sm font-medium text-muted-foreground">
             <Trans>Organization · By project</Trans>
           </p>
-          <h1 className="font-display text-5xl tracking-tight">
+          <h1 className="font-display text-5xl tracking-tight max-[760px]:text-3xl">
             <Trans>Projects</Trans>
           </h1>
           <p className="mt-3 text-sm text-muted-foreground">

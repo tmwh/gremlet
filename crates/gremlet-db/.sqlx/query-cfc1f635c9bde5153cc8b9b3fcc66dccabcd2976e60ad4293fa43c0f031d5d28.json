@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO workspace_checkpoint\n                (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,\n                 tree_id, bundle_hash, chunks, size, skipped, base_id, git_operation)\n            VALUES ($1, $2, $3,\n                (SELECT coalesce(max(seq), 0) + 1 FROM workspace_checkpoint WHERE workspace_id = $3),\n                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)\n            RETURNING seq\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seq",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "workspace_checkpoint",
+            "name": "seq"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Text",
+        "Bytea",
+        "ByteaArray",
+        "Int8",
+        "TextArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cfc1f635c9bde5153cc8b9b3fcc66dccabcd2976e60ad4293fa43c0f031d5d28"
+}

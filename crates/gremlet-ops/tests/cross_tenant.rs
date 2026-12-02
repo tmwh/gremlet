@@ -7,12 +7,13 @@
 //! as a team, from another organization included, are in the toolset suite.
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{ApprovalId, AskId, TerminalId};
+use gremlet_core::id::{ApprovalId, AskId, NotificationId, PushSubscriptionId, TerminalId};
 use gremlet_core::model::Via;
 use gremlet_core::principal::Principal;
 use gremlet_db::Db;
 use gremlet_ops::Registry;
-use gremlet_ops::testing::TestPlatform;
+use gremlet_ops::credentials::Audience;
+use gremlet_ops::testing::{EXAMPLE_ORGANIZATION, TestPlatform};
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
@@ -20,13 +21,18 @@ use uuid::Uuid;
 const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
+    "authorization_request",
     "client_session",
+    "device_request",
     "github_app",
+    "github_installation_route",
     "github_setup_state",
+    "github_webhook_delivery",
     "instance",
     "instance_secret",
     "instance_setup",
     "master_key_check",
+    "oauth_client",
     "orchestration_due",
     "worker_challenge",
     "worker_key",
@@ -114,7 +120,7 @@ async fn no_operation_reads_or_changes_another_organization() {
             bravo.principal.clone(),
             Via::Api,
             "worker_pairing.confirm",
-            json!({ "code": "brv2-3456" }),
+            json!({ "code": "brv2-3456", "name": "bravo-worker-name-marker" }),
         )
         .await
         .expect("bravo pairs a worker");
@@ -132,11 +138,37 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo creates an enrollment token");
+    platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "api_token.create",
+            json!({ "name": "bravo's CLI", "audiences": ["api"], "scopes": ["read"] }),
+        )
+        .await
+        .expect("bravo creates a personal access token");
     // The token in enrollment_token.revoke's example, for alpha to revoke.
     test.enrollment_token_fixture(alpha.id, "enr_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
+    // The token whose id api_token.revoke's example revokes.
+    test.api_token_fixture(&alpha, "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
+    // The CLI sign-ins waiting for the device request operations' examples, the MCP client's
+    // requests waiting for the oauth_request operations' examples, alpha's sign-in that
+    // oauth_authorization.revoke's example ends, and one of bravo's that alpha never sees.
+    test.device_request_fixtures().await;
+    test.authorization_request_fixtures().await;
+    test.oauth_authorization_fixture(&alpha, "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
+    test.oauth_authorization_fixture(
+        &bravo,
+        &gremlet_core::id::OAuthAuthorizationId::new().to_string(),
+    )
+    .await;
     // The projects, teams, and agents in the structure operations' examples.
     test.structure_fixtures(&alpha).await;
+    // The member in template.instantiate's example, which its preview's hash covers.
+    test.template_fixtures(&alpha).await;
     let bravo_project = platform
         .call(
             bravo.principal.clone(),
@@ -193,6 +225,19 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo writes a rule");
+    // The files in the Drive operations' examples, and one in bravo's organization Drive at
+    // the same path for alpha's calls to miss.
+    test.drive_fixtures(&alpha).await;
+    let bravo_drive_file = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "drive.write",
+            json!({ "scope": "organization", "path": "notes/plan.md",
+                "text": "bravo-drive-marker" }),
+        )
+        .await
+        .expect("bravo writes a Drive file");
     // The ask and approval in the ask and approval operations' examples.
     test.guardrail_fixtures(&alpha).await;
     test.ask_and_approval(
@@ -204,10 +249,29 @@ async fn no_operation_reads_or_changes_another_organization() {
         "bravo-ask-marker",
     )
     .await;
+    // The notification and push subscription in the notification operations' examples, and
+    // bravo's own: a notification alpha must not see, and a subscription to the endpoint of
+    // push_subscription.create's example, which alpha's registration must leave alone.
+    test.notification_fixtures(&alpha).await;
+    test.notification_fixture(
+        &bravo,
+        &NotificationId::new().to_string(),
+        bravo_issue["id"].as_str().expect("id"),
+        "bravo-notification-marker",
+    )
+    .await;
+    test.push_subscription_fixture(
+        &bravo,
+        &PushSubscriptionId::new().to_string(),
+        "https://push.example.net/push/JzLQ3raZJfFBR0aqvOMsLrt54w4rJUsV",
+    )
+    .await;
     // The secret in secret.delete's example, for alpha to delete.
     test.secret_fixtures(&alpha).await;
     // The worker, logins, and key in the login and key operations' examples.
     test.account_fixtures(&alpha).await;
+    // The teams, worker, and move in the relocation operations' examples.
+    test.relocation_fixtures(&alpha).await;
     // The worker in worker.remove's example, for alpha to remove.
     test.worker_remove_fixture(&alpha).await;
     // The instance's GitHub App, alpha's installation in the GitHub operations' examples, and
@@ -216,6 +280,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     // The workspace and terminal in the workspace terminal operations' examples, and one of
     // bravo's for alpha's calls to miss.
     test.terminal_fixtures(&alpha).await;
+    // The leftovers in the leftover operations' examples, in that workspace.
+    test.leftover_fixtures(&alpha).await;
     let bravo_terminal = TerminalId::new();
     test.workspace_terminal(
         &bravo,
@@ -232,6 +298,29 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_terminal,
     )
     .await;
+    // The change report in the issue change operations' examples, and one of bravo's for
+    // alpha's calls to miss.
+    test.change_fixtures(&alpha).await;
+    let id_of = |value: &Value| value.as_str().expect("id").to_owned();
+    test.change_report(
+        &bravo,
+        id_of(&bravo_issue["id"]).parse().expect("an issue id"),
+        id_of(&bravo_team["id"]).parse().expect("a team id"),
+        id_of(&bravo_worker["id"]).parse().expect("a worker id"),
+        id_of(&bravo_project["repositories"][0]["id"])
+            .parse()
+            .expect("a repository id"),
+        "bravo-change-marker",
+    )
+    .await;
+    let bravo_deliverable = test
+        .deliverable_fixture(
+            &bravo,
+            None,
+            id_of(&bravo_issue["id"]).parse().expect("an issue id"),
+            "bravo-deliverable-marker",
+        )
+        .await;
     let bravo_key = platform
         .call(
             bravo.principal.clone(),
@@ -241,6 +330,29 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo sets a key");
+    // A move of bravo's team, so alpha's move calls meet bravo's rows.
+    let bravo_relocation = gremlet_core::id::RelocationId::new();
+    let mut tenant = test
+        .database()
+        .begin_tenant(bravo.id.uuid())
+        .await
+        .expect("a tenant transaction");
+    tenant
+        .insert_relocation(&gremlet_db::NewRelocation {
+            id: bravo_relocation.uuid(),
+            team_id: id_of(&bravo_team["id"])
+                .parse::<gremlet_core::id::TeamId>()
+                .expect("a team id")
+                .uuid(),
+            issue_id: None,
+            target_worker_id: None,
+            target_pool: Some("bravo-pool-marker"),
+            requested_by_member_id: bravo.principal.member_id().uuid(),
+            state: "waiting_credential",
+        })
+        .await
+        .expect("bravo's move is stored");
+    tenant.commit().await.expect("commit");
     let bravo_provider_key = platform
         .call(
             bravo.principal.clone(),
@@ -304,6 +416,24 @@ async fn no_operation_reads_or_changes_another_organization() {
         )
         .await
         .expect("bravo sets a price");
+    let bravo_policy = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "hiring_policy.set",
+            json!({ "team_id": bravo_team["id"], "max_on_demand_teams": 4 }),
+        )
+        .await
+        .expect("bravo sets a hiring policy");
+    let bravo_hire = platform
+        .call(
+            bravo.principal.clone(),
+            Via::Api,
+            "hire.draft",
+            json!({ "team_id": bravo_team["id"], "child_key": "development" }),
+        )
+        .await
+        .expect("bravo drafts a hire");
     let mut bravo_secrets = Vec::new();
     for scope in [json!({}), json!({ "project_id": bravo_project["id"] })] {
         let mut input = json!({ "name": "BRAVO_VAULT_KEY", "value": "bravo-secret-value-marker" });
@@ -323,6 +453,14 @@ async fn no_operation_reads_or_changes_another_organization() {
     markers.extend([
         "BRAVO_VAULT_KEY".to_owned(),
         bravo_budget["id"].as_str().expect("id").to_owned(),
+        bravo_policy["id"].as_str().expect("id").to_owned(),
+        bravo_hire["id"].as_str().expect("id").to_owned(),
+        bravo_drive_file["id"].as_str().expect("id").to_owned(),
+        bravo_drive_file["drive"]["id"]
+            .as_str()
+            .expect("id")
+            .to_owned(),
+        "bravo-drive-marker".to_owned(),
         bravo_price["id"].as_str().expect("id").to_owned(),
         bravo_key["id"].as_str().expect("id").to_owned(),
         bravo_provider_key["id"].as_str().expect("id").to_owned(),
@@ -331,6 +469,8 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_pi_login["id"].as_str().expect("id").to_owned(),
         bravo_pool["id"].as_str().expect("id").to_owned(),
         "bravo-api-key-marker".to_owned(),
+        bravo_relocation.to_string(),
+        "bravo-pool-marker".to_owned(),
         bravo_terminal.to_string(),
         "bravo-secret-value-marker".to_owned(),
         bravo_worker["id"].as_str().expect("id").to_owned(),
@@ -339,6 +479,7 @@ async fn no_operation_reads_or_changes_another_organization() {
             .expect("fingerprint")
             .to_owned(),
         "bravo-host".to_owned(),
+        "bravo-worker-name-marker".to_owned(),
         bravo_enrollment["token"]
             .as_str()
             .expect("token")
@@ -370,6 +511,10 @@ async fn no_operation_reads_or_changes_another_organization() {
         bravo_routed["id"].as_str().expect("id").to_owned(),
         "Bravo's routed issue".to_owned(),
         "bravo-ask-marker".to_owned(),
+        "bravo-change-marker".to_owned(),
+        "bravo-deliverable-marker".to_owned(),
+        "bravo-notification-marker".to_owned(),
+        bravo_deliverable.to_string(),
         "Bravo Warden".to_owned(),
         "BRAVOVAULT".to_owned(),
         "bravo-tenant".to_owned(),
@@ -380,7 +525,10 @@ async fn no_operation_reads_or_changes_another_organization() {
     let mut covered = 0;
     for def in registry.definitions() {
         let before = fingerprint(test.database(), bravo.id.uuid()).await;
-        let input: Value = serde_json::from_str(def.example).expect("the example is JSON");
+        let example = def
+            .example
+            .replace(EXAMPLE_ORGANIZATION, &alpha.id.to_string());
+        let input: Value = serde_json::from_str(&example).expect("the example is JSON");
         let result = platform
             .call(alpha.principal.clone(), Via::Api, def.name, input)
             .await;
@@ -434,9 +582,9 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("worker.list");
     assert_eq!(
         alpha_workers["items"].as_array().map(Vec::len),
-        Some(3),
-        "alpha sees its own three workers (paired, the login fixtures' and the removed one) and \
-         not bravo's"
+        Some(4),
+        "alpha sees its own four workers (paired, the login fixtures', the move fixtures' and \
+         the removed one) and not bravo's"
     );
 
     // The worker key table has no row security, so removing names the organization itself.
@@ -466,22 +614,28 @@ async fn no_operation_reads_or_changes_another_organization() {
         .expect("member.list");
     assert_eq!(
         alpha_members["items"],
-        json!([{ "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner" }]),
-        "alpha lists its own member and not bravo's"
+        json!([
+            { "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner",
+                "live_tokens": 1, "connected_apps": 0 },
+            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "templates", "role": "admin",
+                "live_tokens": 0, "connected_apps": 0 }
+        ]),
+        "alpha lists its own members and not bravo's, and counts only its own credentials: \
+         its fixture sign-in was ended by oauth_authorization.revoke's example"
     );
 
     let switched = platform
-        .authenticate(&alpha.token, bravo.id)
+        .authenticate(&alpha.token, Some(bravo.id), Audience::Api)
         .await
         .expect_err("alpha's token in bravo");
     assert_eq!(switched.code, ErrorCode::NotFound);
     let own = platform
-        .authenticate(&alpha.token, alpha.id)
+        .authenticate(&alpha.token, Some(alpha.id), Audience::Api)
         .await
         .expect("alpha's token in alpha");
-    assert_eq!(own, alpha.principal);
+    assert_eq!(own.principal, alpha.principal);
     let unknown = platform
-        .authenticate("not-a-token", alpha.id)
+        .authenticate("not-a-token", Some(alpha.id), Audience::Api)
         .await
         .expect_err("unknown token");
     assert_eq!(unknown.code, ErrorCode::Unauthenticated);

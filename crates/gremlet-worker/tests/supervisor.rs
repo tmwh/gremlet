@@ -92,6 +92,24 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "Write", "input": {"file_path": "../outside.txt", "content": "x"}, "ask": true},
       {"do": "say", "text": "done"}
     ]},
+    {"when": "fetch", "steps": [
+      {"do": "tool", "name": "web_fetch", "server": "gremlet", "input": {"url": "http://127.0.0.1:9/"}},
+      {"do": "say", "text": "fetched"}
+    ]},
+    {"when": "read the repository", "steps": [
+      {"do": "tool", "name": "repo_tree", "server": "gremlet", "input": {}},
+      {"do": "tool", "name": "repo_read", "server": "gremlet", "input": {"path": "src/lib.rs", "lines": "2-3"}},
+      {"do": "tool", "name": "repo_search", "server": "gremlet", "input": {"query": "needle", "path_glob": "src/**"}},
+      {"do": "tool", "name": "repo_log", "server": "gremlet", "input": {"path": "src/lib.rs"}},
+      {"do": "tool", "name": "repo_read", "server": "gremlet", "input": {"path": "deploy.env"}},
+      {"do": "tool", "name": "repo_search", "server": "gremlet", "input": {"query": "hay", "path_glob": "many.txt"}},
+      {"do": "tool", "name": "repo_read", "server": "gremlet", "input": {"repository": "acme/secret", "path": "README.md"}},
+      {"do": "tool", "name": "repo_read", "server": "gremlet", "input": {"repository": "file:///elsewhere/secret.git", "path": "README.md"}},
+      {"do": "tool", "name": "repo_read", "server": "gremlet", "input": {"path": "../secret/README.md"}},
+      {"do": "tool", "name": "repo_tree", "server": "gremlet", "input": {"ref": "--output=/tmp/x"}},
+      {"do": "tool", "name": "repo_read", "server": "gremlet", "input": {"path": "src/lib.rs", "ref": "older"}},
+      {"do": "say", "text": "read it"}
+    ]},
     {"when": "permission", "steps": [
       {"do": "tool", "name": "shell", "input": {"command": "echo permitted"}, "ask": true},
       {"do": "say", "text": "ran it"}
@@ -102,12 +120,18 @@ const SCRIPT: &str = r#"{
   ]
 }"#;
 
-/// A binary of this workspace, built once. `env` names a prebuilt one.
+/// A binary of this workspace, built once. `env` names a prebuilt one. Parallel test processes share
+/// the target directory, and every cargo build writes the binary it reports again, even with
+/// nothing to rebuild, while another process may be starting it. So they build under one lock and
+/// start a copy that is replaced, by a rename, only when the binary changed.
 fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>) -> &'static Path {
     cell.get_or_init(|| {
         if let Some(path) = std::env::var_os(env) {
             return PathBuf::from(path);
         }
+        let shared = Path::new(env!("CARGO_TARGET_TMPDIR"));
+        let lock = std::fs::File::create(shared.join("test-binaries.lock")).expect("the lock file");
+        lock.lock().expect("the build lock");
         let output = std::process::Command::new(env!("CARGO"))
             .args([
                 "build",
@@ -123,12 +147,29 @@ fn binary(package: &str, bin: &str, env: &str, cell: &'static OnceLock<PathBuf>)
             .output()
             .expect("cargo build runs");
         assert!(output.status.success(), "cargo build -p {package} failed");
-        String::from_utf8_lossy(&output.stdout)
+        let built = String::from_utf8_lossy(&output.stdout)
             .lines()
-            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .filter(|m| m["reason"] == "compiler-artifact" && m["target"]["name"] == bin)
             .find_map(|m| m["executable"].as_str().map(PathBuf::from))
-            .expect("cargo reported the executable")
+            .expect("cargo reported the executable");
+        let copy = shared.join(bin);
+        let source = std::fs::metadata(&built).expect("the built binary");
+        let modified = source.modified().expect("its modification time");
+        let current = std::fs::metadata(&copy).is_ok_and(|meta| {
+            meta.len() == source.len() && meta.modified().is_ok_and(|time| time == modified)
+        });
+        if !current {
+            let next = shared.join(format!("{bin}.{}", std::process::id()));
+            std::fs::copy(&built, &next).expect("the copy of the binary");
+            std::fs::File::options()
+                .write(true)
+                .open(&next)
+                .and_then(|file| file.set_modified(modified))
+                .expect("the copy's modification time");
+            std::fs::rename(&next, &copy).expect("the copy in place");
+        }
+        copy
     })
 }
 
@@ -876,6 +917,53 @@ async fn us_15_5_a_background_command_outlives_the_run_and_its_exit_is_a_signal(
     }
 }
 
+/// MCP-10, section 9.9: for a harness without a fetch of its own, the worker lists and answers
+/// `web_fetch` itself, with its address checks; for a harness with one it lists none.
+#[tokio::test]
+async fn us_15_7_the_worker_answers_web_fetch_only_for_a_harness_without_one() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "fetch")),
+        )
+        .await;
+    platform
+        .event("run-1", |e, p| {
+            e.kind == "tool.result"
+                && p["output"]
+                    .as_str()
+                    .is_some_and(|o| o.contains("127.0.0.1 is a loopback address, and web_fetch does not reach private networks"))
+        })
+        .await;
+    assert_eq!(platform.ended("run-1").await.reason, "completed");
+
+    let native = SupervisorConfig {
+        adapters: BTreeMap::new(),
+        ..fixture.config()
+    }
+    .with_adapter(
+        "stub",
+        Arc::new(StubAdapter::new(stub_bin(), &fixture.script).with_native_fetch()),
+    );
+    let mut platform = Platform::new(Supervisor::new(native).unwrap());
+    platform
+        .send(
+            "cmd-2",
+            platform_frame::Frame::Assign(assign("run-2", "ws-2", "fetch")),
+        )
+        .await;
+    platform
+        .event("run-2", |e, p| {
+            e.kind == "tool.result"
+                && p["output"]
+                    .as_str()
+                    .is_some_and(|o| o.contains("There is no tool web_fetch for this team."))
+        })
+        .await;
+}
+
 /// RUN-9: a background command runs outside the harness's process group, so killing that group
 /// leaves it running to its own exit.
 #[tokio::test]
@@ -1519,6 +1607,54 @@ async fn a_fenced_attempt_is_stopped_and_forgotten() {
     assert!(fixture.root.join("ws").join("ws-1").exists());
 }
 
+/// G6 (AGT-19): an attempt the platform fenced while the worker was cut off still sends what it
+/// spent, its usage events and nothing else, before the worker forgets it.
+#[tokio::test]
+async fn a_fenced_attempt_still_sends_its_usage_and_nothing_else() {
+    let fixture = Fixture::new().await;
+    let mut platform = Platform::new(fixture.supervisor());
+    platform.disconnect();
+    platform
+        .send(
+            "cmd-1",
+            platform_frame::Frame::Assign(assign("run-1", "ws-1", "slow")),
+        )
+        .await;
+    wait_for(|| platform.supervisor.active() == 0).await;
+    platform.connect(vec![v1::RunReconcile {
+        run_id: "run-1".into(),
+        attempt: 1,
+        action: v1::RunReconcileAction::Fenced.into(),
+        resume_from_seq: 0,
+    }]);
+    let mut rx = platform.rx.take().unwrap();
+    let batch = loop {
+        let frame = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .expect("the usage arrives")
+            .expect("the link is open");
+        match frame {
+            worker_frame::Frame::EventBatch(batch) => break batch,
+            worker_frame::Frame::RunStatus(status) => {
+                assert_ne!(status.phase(), v1::RunPhase::Ended, "no end is reported");
+            }
+            _ => {}
+        }
+    };
+    assert_eq!((batch.run_id.as_str(), batch.attempt), ("run-1", 1));
+    assert!(!batch.events.is_empty());
+    assert!(
+        batch.events.iter().all(|event| event.kind == "usage"),
+        "only usage: {:?}",
+        batch
+            .events
+            .iter()
+            .map(|event| &event.kind)
+            .collect::<Vec<_>>()
+    );
+    wait_for(|| platform.supervisor.resumes().is_empty()).await;
+}
+
 /// Commands are applied once (section 4.5), and a worker that is paused or lacks the harness
 /// rejects an assignment instead of taking it.
 #[tokio::test]
@@ -2031,4 +2167,188 @@ fn a_shared_worker_refuses_host_runs_until_a_welcome_says_personal() {
             "and the cleared value is remembered"
         );
     });
+}
+
+/// WP-19, sections 9.8 and 20.8: a team without a checkout reads its project's repository
+/// through the worker's repository tools, answered from a blobless mirror outside every
+/// workspace. A read and a search fetch the blobs they need; each result names the repository
+/// as its provenance, is cut with a reason at its bound, and has the attempt's secrets
+/// scrubbed. A repository the assignment does not list is refused whatever its spelling, and so
+/// are a path out of the repository and a ref git would read as an option. An assignment that
+/// lists no repository has no repository tools.
+#[tokio::test]
+async fn wp_19_a_team_without_a_checkout_reads_only_the_listed_repository_from_the_mirror() {
+    let fixture = Fixture::new().await;
+    let parent = fixture.root.parent().unwrap().to_path_buf();
+    let seed = parent.join("seed");
+    std::fs::create_dir_all(seed.join("src")).unwrap();
+    git(&seed, &["init", "--quiet", "--initial-branch=main"]);
+    std::fs::write(
+        seed.join("src/lib.rs"),
+        "fn one() {}\n// a needle here\nfn three() {}\n",
+    )
+    .unwrap();
+    git(&seed, &["add", "."]);
+    git(&seed, &["commit", "--quiet", "-m", "First"]);
+    git(&seed, &["branch", "older"]);
+    std::fs::write(
+        seed.join("src/lib.rs"),
+        "fn one() {}\n// a needle here\nfn three() {}\nfn four() {}\n",
+    )
+    .unwrap();
+    std::fs::write(seed.join("deploy.env"), "TOKEN=s3cr3t-value-0042\n").unwrap();
+    std::fs::write(seed.join("many.txt"), "hay\n".repeat(300)).unwrap();
+    git(&seed, &["add", "."]);
+    git(&seed, &["commit", "--quiet", "-m", "Second"]);
+    git(
+        &parent,
+        &["clone", "--quiet", "--bare", "seed", "origin.git"],
+    );
+    let origin = parent.join("origin.git");
+    git(&origin, &["config", "uploadpack.allowFilter", "true"]);
+    git(
+        &origin,
+        &["config", "uploadpack.allowAnySHA1InWant", "true"],
+    );
+    let url = format!("file://{}", origin.display());
+
+    let mut reading = assign("run-1", "ws-1", "read the repository");
+    reading.readable_repositories = vec![v1::RepositorySpec {
+        repository_id: "repo-1".into(),
+        name: "acme/app".into(),
+        url: url.clone(),
+        base_ref: "main".into(),
+        fetch: v1::FetchShape::Blobless.into(),
+        ..Default::default()
+    }];
+    reading.environment =
+        HashMap::from([("DEPLOY_TOKEN".to_owned(), "s3cr3t-value-0042".to_owned())]);
+    let mut platform = Platform::new(fixture.supervisor());
+    platform
+        .send("cmd-1", platform_frame::Frame::Assign(reading))
+        .await;
+    assert_eq!(platform.ended("run-1").await.reason, "completed");
+    let outputs: Vec<String> = platform
+        .events("run-1")
+        .iter()
+        .filter(|e| e.kind == "tool.result")
+        .map(|e| payload(e)["output"].as_str().unwrap_or_default().to_owned())
+        .collect();
+    assert_eq!(outputs.len(), 11, "{outputs:#?}");
+    let result = |n: usize| -> Value {
+        serde_json::from_str(&outputs[n]).unwrap_or_else(|_| panic!("call {n}: {}", outputs[n]))
+    };
+    let head = git(&seed, &["rev-parse", "HEAD"]);
+
+    let tree = result(0);
+    assert_eq!(tree["repository"], "acme/app");
+    assert_eq!(tree["ref"], "main");
+    assert_eq!(tree["commit"], head);
+    assert_eq!(tree["provenance"], "repository");
+    assert_eq!(tree["truncated"], false);
+    let entries: Vec<(String, String)> = tree["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["path"].as_str().unwrap().to_owned(),
+                e["type"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert!(
+        entries.contains(&("src".to_owned(), "dir".to_owned())),
+        "{entries:?}"
+    );
+    assert!(
+        entries.contains(&("many.txt".to_owned(), "file".to_owned())),
+        "{entries:?}"
+    );
+
+    let read = result(1);
+    assert_eq!(read["text"], "// a needle here\nfn three() {}\n");
+    assert_eq!(
+        (read["start_line"].clone(), read["end_line"].clone()),
+        (json!(2), json!(3))
+    );
+    assert_eq!(read["provenance"], "repository");
+
+    let search = result(2);
+    assert_eq!(
+        search["matches"],
+        json!([{"path": "src/lib.rs", "line": 2, "text": "// a needle here"}])
+    );
+    assert_eq!(search["truncated"], false);
+
+    let log = result(3);
+    let subjects: Vec<&str> = log["commits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["subject"].as_str().unwrap())
+        .collect();
+    assert_eq!(subjects, ["Second", "First"]);
+
+    let scrubbed = result(4);
+    assert_eq!(scrubbed["text"], "TOKEN=[secret DEPLOY_TOKEN]\n");
+    assert!(!outputs[4].contains("s3cr3t-value-0042"));
+
+    let cut = result(5);
+    assert_eq!(cut["matches"].as_array().unwrap().len(), 200);
+    assert_eq!(cut["truncated"], true);
+    assert_eq!(cut["truncated_by"], "matches");
+
+    for n in [6, 7] {
+        assert!(
+            outputs[n].contains("is not a repository this team may read. It may read acme/app."),
+            "{}",
+            outputs[n]
+        );
+    }
+    assert!(
+        outputs[8].contains("is not a path from the repository's root"),
+        "{}",
+        outputs[8]
+    );
+    assert!(
+        outputs[9].contains("is not a branch or commit name"),
+        "{}",
+        outputs[9]
+    );
+    let older = result(10);
+    assert_eq!(older["ref"], "older");
+    assert_eq!(
+        older["text"],
+        "fn one() {}\n// a needle here\nfn three() {}\n"
+    );
+
+    let mirrors: Vec<PathBuf> = std::fs::read_dir(fixture.root.join("repos"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(mirrors.len(), 1, "one mirror, outside every workspace");
+    assert_eq!(
+        git(&mirrors[0], &["config", "remote.origin.partialclonefilter"]),
+        "blob:none"
+    );
+    let workspace = fixture.root.join("ws").join("ws-1");
+    assert!(
+        !workspace.join(".git").exists() && !workspace.join("src").exists(),
+        "the workspace holds no checkout"
+    );
+
+    let mut checkout = assign("run-2", "ws-2", "read the repository");
+    checkout.readable_repositories = Vec::new();
+    platform
+        .send("cmd-2", platform_frame::Frame::Assign(checkout))
+        .await;
+    platform
+        .event("run-2", |e, p| {
+            e.kind == "tool.result"
+                && p["output"]
+                    .as_str()
+                    .is_some_and(|o| o.contains("There is no tool repo_tree for this team."))
+        })
+        .await;
 }

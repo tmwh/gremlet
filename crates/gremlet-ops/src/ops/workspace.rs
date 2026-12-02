@@ -1117,8 +1117,9 @@ pub struct Prefetch {
     pub project_id: ProjectId,
     /// The worker.
     pub worker_id: WorkerId,
-    /// When the prefetch was asked of the worker: by this call, or by one shortly before.
-    pub requested_at: Timestamp,
+    /// When the prefetch was asked of the worker: by this call, or by one shortly before. Null
+    /// only in a move's preflight, which asks nothing, when none was ever asked.
+    pub requested_at: Option<Timestamp>,
     /// When the worker acknowledged it, once every repository was fetched; null while it
     /// fetches, or while it is offline.
     pub fetched_at: Option<Timestamp>,
@@ -1126,6 +1127,83 @@ pub struct Prefetch {
     pub current: bool,
     /// Each of the project's repositories, in the order they were attached.
     pub repositories: Vec<PrefetchedRepository>,
+}
+
+/// What the worker holds of the project's repositories, in the shapes `policy` needs, measured
+/// against the worker's latest prefetch. With `ask`, a prefetch is asked of the worker first
+/// when none is under way and the latest is older than 15 minutes.
+pub(crate) async fn prefetch(
+    tenant: &mut gremlet_db::Tenant,
+    project: &Project,
+    policy: &ResolvedWorkspacePolicy,
+    worker_id: uuid::Uuid,
+    ask: bool,
+) -> Result<Prefetch> {
+    let project_key = project.id.to_string();
+    let latest = tenant
+        .latest_prefetch(worker_id, &project_key)
+        .await
+        .map_err(internal)?;
+    let now = time::OffsetDateTime::now_utc();
+    let (requested_at, fetched_at) = match latest {
+        Some((created, acked)) if acked.is_none_or(|_| now - created < PREFETCH_FRESH) => {
+            (Some(created), acked)
+        }
+        Some((created, acked)) if !ask => (Some(created), acked),
+        None if !ask => (None, None),
+        _ => {
+            crate::runs::queue(
+                tenant,
+                worker_id,
+                None,
+                None,
+                &crate::runs::Command::Prefetch(crate::runs::PrefetchCommand {
+                    project_id: project_key.clone(),
+                    repositories: crate::runs::repository_specs(project, policy, false),
+                }),
+            )
+            .await?;
+            let queued = tenant
+                .latest_prefetch(worker_id, &project_key)
+                .await
+                .map_err(internal)?
+                .ok_or_else(|| Error::internal("the prefetch just asked is not stored"))?;
+            (Some(queued.0), None)
+        }
+    };
+    let held = tenant
+        .list_worker_repositories(project.id.uuid(), Some(worker_id))
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .map(WorkerRepository::from_row)
+        .collect::<Result<Vec<_>>>()?;
+    let repositories: Vec<PrefetchedRepository> = policy
+        .repositories
+        .iter()
+        .map(|resolved| {
+            let holding = held
+                .iter()
+                .find(|h| h.repository_id == resolved.repository_id);
+            PrefetchedRepository {
+                repository_id: resolved.repository_id,
+                remote_url: resolved.remote_url.clone(),
+                fetch: resolved.fetch.value,
+                current: fetched_at.is_some()
+                    && holding.is_some_and(|h| h.fetch.covers(resolved.fetch.value)),
+                last_fetch_at: holding.and_then(|h| h.last_fetch_at),
+                size_bytes: holding.map_or(0, |h| h.size_bytes),
+            }
+        })
+        .collect();
+    Ok(Prefetch {
+        project_id: project.id,
+        worker_id: WorkerId::from_uuid(worker_id),
+        requested_at: requested_at.map(Into::into),
+        fetched_at: fetched_at.map(Into::into),
+        current: repositories.iter().all(|r| r.current),
+        repositories,
+    })
 }
 
 pub struct WorkerRepositoryPrefetch;
@@ -1182,73 +1260,7 @@ impl Operation for WorkerRepositoryPrefetch {
         }
         let rows = policies_of(cx, project.id).await?;
         let policy = resolve(&project, &rows, input.team_id, Some(input.worker_id));
-        let wanted = crate::runs::repository_specs(&project, &policy, false);
-        let project_key = project.id.to_string();
-        let latest = cx
-            .tenant()
-            .latest_prefetch(worker.id, &project_key)
-            .await
-            .map_err(internal)?;
-        let now = time::OffsetDateTime::now_utc();
-        let (requested_at, fetched_at) = match latest {
-            Some((created, acked)) if acked.is_none_or(|_| now - created < PREFETCH_FRESH) => {
-                (created, acked)
-            }
-            _ => {
-                crate::runs::queue(
-                    cx.tenant(),
-                    worker.id,
-                    None,
-                    None,
-                    &crate::runs::Command::Prefetch(crate::runs::PrefetchCommand {
-                        project_id: project_key.clone(),
-                        repositories: wanted,
-                    }),
-                )
-                .await?;
-                let queued = cx
-                    .tenant()
-                    .latest_prefetch(worker.id, &project_key)
-                    .await
-                    .map_err(internal)?
-                    .ok_or_else(|| Error::internal("the prefetch just asked is not stored"))?;
-                (queued.0, None)
-            }
-        };
-        let held = cx
-            .tenant()
-            .list_worker_repositories(project.id.uuid(), Some(worker.id))
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .map(WorkerRepository::from_row)
-            .collect::<Result<Vec<_>>>()?;
-        let repositories: Vec<PrefetchedRepository> = policy
-            .repositories
-            .iter()
-            .map(|resolved| {
-                let holding = held
-                    .iter()
-                    .find(|h| h.repository_id == resolved.repository_id);
-                PrefetchedRepository {
-                    repository_id: resolved.repository_id,
-                    remote_url: resolved.remote_url.clone(),
-                    fetch: resolved.fetch.value,
-                    current: fetched_at.is_some()
-                        && holding.is_some_and(|h| h.fetch.covers(resolved.fetch.value)),
-                    last_fetch_at: holding.and_then(|h| h.last_fetch_at),
-                    size_bytes: holding.map_or(0, |h| h.size_bytes),
-                }
-            })
-            .collect();
-        let prefetch = Prefetch {
-            project_id: project.id,
-            worker_id: input.worker_id,
-            requested_at: requested_at.into(),
-            fetched_at: fetched_at.map(Into::into),
-            current: repositories.iter().all(|r| r.current),
-            repositories,
-        };
+        let prefetch = prefetch(cx.tenant(), &project, &policy, worker.id, true).await?;
         cx.changed(Change::new(
             "worker",
             worker.id,

@@ -204,8 +204,9 @@ export function ArchiveTeamDialog({ team, open, onOpenChange }: Props) {
           <DialogDescription>
             <Trans>
               {team.name} leaves the sidebar, the tree and the pickers and takes no new work. Its
-              issues, conversations and sessions are kept and stay readable. An archived team cannot
-              be brought back.
+              issues, conversations and sessions are kept and stay readable. While a run of the team
+              has not ended it cannot be archived: stop the run or let it end first. An archived
+              team cannot be brought back.
             </Trans>
           </DialogDescription>
         </DialogHeader>
@@ -231,8 +232,8 @@ export function ArchiveTeamDialog({ team, open, onOpenChange }: Props) {
           issues > 0 && (
             <p className="text-sm">
               {issues === 1
-                ? t`It has 1 open issue. It stays in the project and keeps its history.`
-                : t`It has ${issues} open issues. They stay in the project and keep their history.`}
+                ? t`It has 1 open issue. It stays in the project with no team, so it can be assigned again.`
+                : t`It has ${issues} open issues. They stay in the project with no team, so they can be assigned again.`}
             </p>
           )
         )}

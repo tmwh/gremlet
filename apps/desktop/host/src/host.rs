@@ -8,7 +8,9 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use gremlet_worker::{PairError, RunError, RunOptions, Status, Worker, pair};
+use gremlet_worker::{
+    PairError, RunError, RunOptions, Status, Worker, WorkerAvailability, WorkerControl, pair,
+};
 
 use crate::paths::{Paths, normalize_instance_url};
 use crate::view::{PairingInfo, WorkerPhase, WorkerView};
@@ -52,6 +54,7 @@ pub enum HostError {
 struct Tasks {
     worker: Option<(CancellationToken, JoinHandle<()>)>,
     pairing: Option<(CancellationToken, JoinHandle<()>)>,
+    control: Option<WorkerControl>,
 }
 
 /// The settings and the embedded worker of one desktop app.
@@ -104,17 +107,38 @@ impl DesktopHost {
         self.view.send_replace(view);
     }
 
-    /// The saved instance origin, if any.
-    pub fn instance_url(&self) -> Result<Option<String>, HostError> {
-        let path = self.paths.settings_file();
-        let text = match std::fs::read_to_string(path) {
+    fn read_settings(&self) -> Result<serde_json::Map<String, serde_json::Value>, HostError> {
+        let text = match std::fs::read_to_string(self.paths.settings_file()) {
             Ok(text) => text,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Default::default());
+            }
             Err(error) => return Err(HostError::Settings(error.to_string())),
         };
-        let settings: serde_json::Value =
-            serde_json::from_str(&text).map_err(|error| HostError::Settings(error.to_string()))?;
-        Ok(settings
+        match serde_json::from_str(&text) {
+            Ok(serde_json::Value::Object(settings)) => Ok(settings),
+            Ok(_) => Err(HostError::Settings("the file is not an object".to_owned())),
+            Err(error) => Err(HostError::Settings(error.to_string())),
+        }
+    }
+
+    fn write_setting(&self, name: &str, value: serde_json::Value) -> Result<(), HostError> {
+        let mut settings = self.read_settings()?;
+        settings.insert(name.to_owned(), value);
+        let path = self.paths.settings_file();
+        let io = |error: std::io::Error| HostError::Settings(error.to_string());
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(io)?;
+        }
+        let temporary = path.with_extension("json.tmp");
+        std::fs::write(&temporary, serde_json::Value::Object(settings).to_string()).map_err(io)?;
+        std::fs::rename(&temporary, path).map_err(io)
+    }
+
+    /// The saved instance origin, if any.
+    pub fn instance_url(&self) -> Result<Option<String>, HostError> {
+        Ok(self
+            .read_settings()?
             .get("instance_url")
             .and_then(|url| url.as_str())
             .map(str::to_owned))
@@ -123,19 +147,43 @@ impl DesktopHost {
     /// Validate and save the instance origin; returns it normalised.
     pub fn set_instance_url(&self, raw: &str) -> Result<String, HostError> {
         let origin = normalize_instance_url(raw)?;
-        let path = self.paths.settings_file();
-        let io = |error: std::io::Error| HostError::Settings(error.to_string());
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(io)?;
-        }
-        let temporary = path.with_extension("json.tmp");
-        std::fs::write(
-            &temporary,
-            serde_json::json!({ "instance_url": origin }).to_string(),
-        )
-        .map_err(io)?;
-        std::fs::rename(&temporary, path).map_err(io)?;
+        self.write_setting("instance_url", origin.clone().into())?;
         Ok(origin)
+    }
+
+    /// Whether the member asked this computer to stay awake while teams work.
+    pub fn keep_awake(&self) -> Result<bool, HostError> {
+        Ok(self
+            .read_settings()?
+            .get("keep_awake")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false))
+    }
+
+    /// Remember whether this computer stays awake while teams work.
+    pub fn set_keep_awake(&self, keep: bool) -> Result<(), HostError> {
+        self.write_setting("keep_awake", keep.into())
+    }
+
+    /// Whether the embedded worker has been paused: no new runs, the current ones continue.
+    pub fn paused(&self) -> bool {
+        lock(&self.tasks)
+            .control
+            .as_ref()
+            .is_some_and(|control| *control.availability().borrow() == WorkerAvailability::Paused)
+    }
+
+    /// Pause or resume the embedded worker. False when there is no running worker to change.
+    pub fn set_paused(&self, paused: bool) -> bool {
+        let tasks = lock(&self.tasks);
+        let Some(control) = tasks.control.as_ref() else {
+            return false;
+        };
+        if paused {
+            control.pause()
+        } else {
+            control.resume()
+        }
     }
 
     /// The bearer token for the saved instance, if the member is signed in.
@@ -194,6 +242,7 @@ impl DesktopHost {
 
         let token = CancellationToken::new();
         let mut status = worker.status();
+        tasks.control = Some(worker.control());
         let host = Arc::clone(self);
         let run_token = token.clone();
         let task = self.handle.spawn(async move {
@@ -222,7 +271,11 @@ impl DesktopHost {
     }
 
     fn worker_ended(&self, identity: WorkerView, result: Result<(), RunError>) {
-        lock(&self.tasks).worker = None;
+        {
+            let mut tasks = lock(&self.tasks);
+            tasks.worker = None;
+            tasks.control = None;
+        }
         let (phase, detail) = match result {
             Ok(()) => (WorkerPhase::Offline, "The worker was stopped."),
             Err(RunError::Revoked) => {
@@ -351,7 +404,11 @@ impl DesktopHost {
     /// Stop the worker and wait until it has released its lock.
     pub async fn stop_worker(&self) {
         self.cancel_pairing();
-        let worker = lock(&self.tasks).worker.take();
+        let worker = {
+            let mut tasks = lock(&self.tasks);
+            tasks.control = None;
+            tasks.worker.take()
+        };
         if let Some((token, task)) = worker {
             token.cancel();
             if tokio::time::timeout(STOP_TIMEOUT, task).await.is_err() {
@@ -374,5 +431,40 @@ impl Drop for DesktopHost {
         if let Some(runtime) = lock(&self.runtime).take() {
             runtime.shutdown_background();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn host(home: &std::path::Path) -> Arc<DesktopHost> {
+        DesktopHost::new(Paths::isolated(home), RunOptions::default()).expect("host")
+    }
+
+    #[test]
+    fn settings_keep_each_other() {
+        let home = tempfile::tempdir().expect("home");
+        let host = host(home.path());
+        assert!(!host.keep_awake().expect("default"));
+        host.set_instance_url("https://gremlet.example.com")
+            .expect("url");
+        host.set_keep_awake(true).expect("keep awake");
+        assert!(host.keep_awake().expect("read"));
+        assert_eq!(
+            host.instance_url().expect("url").as_deref(),
+            Some("https://gremlet.example.com")
+        );
+        host.set_instance_url("https://other.example.com")
+            .expect("url again");
+        assert!(host.keep_awake().expect("still on"));
+    }
+
+    #[test]
+    fn nothing_to_pause_without_a_worker() {
+        let home = tempfile::tempdir().expect("home");
+        let host = host(home.path());
+        assert!(!host.paused());
+        assert!(!host.set_paused(true));
     }
 }

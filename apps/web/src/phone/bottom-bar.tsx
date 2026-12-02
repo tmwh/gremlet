@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { NeedsCount } from "../inbox/needs-count";
-import { useMyRequests } from "../issue-view/requests";
+import { useNotificationCount } from "../inbox/notifications-api";
 import { surfaces } from "../surfaces";
 
 const items = [surfaces.inbox, surfaces.issues, surfaces.teams, surfaces.workers, surfaces.more];
@@ -10,7 +10,7 @@ const underMore = ["/more", "/projects", "/usage", "/settings", "/design"];
 export function BottomBar() {
   const { i18n, t } = useLingui();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const needs = useMyRequests().requests.length;
+  const needs = useNotificationCount().data?.action_required ?? 0;
   const current = (path: string) =>
     path === surfaces.more.path
       ? underMore.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))

@@ -2,7 +2,7 @@ import type { components } from "@gremlet/api-client";
 import { useQuery } from "@tanstack/react-query";
 import { useContext } from "react";
 import { ApiSessionContext } from "../api-session";
-import { result, useCompany } from "../company/queries";
+import { allPages, result, useCompany } from "../company/queries";
 import { viewKey } from "./queries";
 
 type Schemas = components["schemas"];
@@ -43,12 +43,14 @@ export function useOpenRequests(issueId: string) {
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
-      return result(
-        await client.GET("/v1/approvals", {
-          params: { header, query: { issue: issueId, state: "pending" } },
-          signal,
-        }),
-      ).items;
+      return allPages(async (cursor) =>
+        result(
+          await client.GET("/v1/approvals", {
+            params: { header, query: { issue: issueId, state: "pending", cursor } },
+            signal,
+          }),
+        ),
+      );
     },
   });
   return {
@@ -74,9 +76,16 @@ export function useMyRequests() {
       const { client, header } = company.request();
       const [asks, approvals] = await Promise.all([
         client.GET("/v1/asks", { params: { header, query: { state: "open" } }, signal }),
-        client.GET("/v1/approvals", { params: { header, query: { state: "pending" } }, signal }),
+        allPages(async (cursor) =>
+          result(
+            await client.GET("/v1/approvals", {
+              params: { header, query: { state: "pending", cursor } },
+              signal,
+            }),
+          ),
+        ),
       ]);
-      return { asks: result(asks).items, approvals: result(approvals).items };
+      return { asks: result(asks).items, approvals };
     },
   });
   const requests = query.data

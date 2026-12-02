@@ -289,6 +289,28 @@ vocabulary!(
 );
 
 vocabulary!(
+    /// Where a team template comes from (section 9.11).
+    TemplateSource, "template source" {
+        /// Shipped with Gremlet and read-only.
+        Builtin => "builtin",
+        /// Brought in from a template file.
+        Imported => "imported",
+        /// Written in this organization.
+        Authored => "authored",
+    }
+);
+
+vocabulary!(
+    /// The project a template's child entry works in (ORG-2).
+    ChildProject, "child project" {
+        /// The project of the team it reports to.
+        Inherit => "inherit",
+        /// A new project that the child's version declares.
+        Own => "own",
+    }
+);
+
+vocabulary!(
     /// Whether a team is a standing part of the company or hired on demand (D59).
     TeamOrigin, "team origin" {
         /// Part of the company until archived.
@@ -377,6 +399,40 @@ vocabulary!(
         Reassigned => "reassigned",
         /// The issue was closed.
         Closed => "closed",
+        /// The team or the issue moves to another worker.
+        Moving => "moving",
+    }
+);
+
+vocabulary!(
+    /// Where a move to another worker is (section 6.6, WRK-12).
+    RelocationState, "relocation state" {
+        /// The target has no credential for the team's harness; an ask waits for one.
+        WaitingCredential => "waiting_credential",
+        /// The target fetches the repositories while the issues keep running on the source.
+        Prefetching => "prefetching",
+        /// The runs are stopped and each issue's workspace is checkpointed on its source.
+        Cutting => "cutting",
+        /// The target is set; each issue restores there at its next run.
+        Done => "done",
+        /// Nothing moved; the detail says why.
+        Failed => "failed",
+        /// A person cancelled it before the cut-over.
+        Cancelled => "cancelled",
+    }
+);
+
+vocabulary!(
+    /// Where one issue of a move is (section 6.6).
+    RelocationIssueState, "relocation issue state" {
+        /// Its run has not ended yet, or its source has not checkpointed it.
+        Pending => "pending",
+        /// Its source stored the checkpoint it moves with.
+        Checkpointed => "checkpointed",
+        /// The move is done and the issue restores on the target at its next run.
+        Moved => "moved",
+        /// It could not move; the detail says why.
+        Failed => "failed",
     }
 );
 
@@ -426,6 +482,48 @@ vocabulary!(
         /// login, and no organization key serves the run instead. Nothing switches the chosen
         /// login by itself (D28 with D67).
         LoginProviderMismatch => "login_provider_mismatch",
+        /// The run's last attempt failed to start or hit a transient harness error, and it waits
+        /// out its backoff before the next attempt (RUN-16).
+        Backoff => "backoff",
+    }
+);
+
+vocabulary!(
+    /// What the platform knows of a run's usage (section 5.9, AGT-19). For display only: no hold,
+    /// dispatch, or resume reads it.
+    UsageState, "usage state" {
+        /// The run goes on and nothing was reported yet.
+        Pending => "pending",
+        /// A usage event, or an end report carrying usage, was recorded.
+        Reported => "reported",
+        /// The run ended and no report arrived; a late one turns it to reported.
+        Unknown => "unknown",
+        /// The run ended without any attempt, so nothing ran.
+        None => "none",
+    }
+);
+
+vocabulary!(
+    /// Why a team cannot start an issue now (section 5.9, ISS-15).
+    CannotRunCause, "cannot-run cause" {
+        /// The team is paused.
+        TeamHeld => "team_held",
+        /// The issue, its project, or the organization is held.
+        ScopeHeld => "scope_held",
+        /// A budget the run would count against is exhausted.
+        BudgetExhausted => "budget_exhausted",
+        /// Every credential that could pay for the run is at its limit.
+        AccountLimited => "account_limited",
+        /// No worker the run may use has a login or a key that can serve it.
+        AccountMissing => "account_missing",
+        /// No worker the run may use offers what it needs.
+        NoWorker => "no_worker",
+        /// The run is pinned to a worker that is away.
+        WorkerOffline => "worker_offline",
+        /// The team is busy with other issues first.
+        Busy => "busy",
+        /// The issue or the team started as many runs as the guard allows in the last hour.
+        Capped => "capped",
     }
 );
 
@@ -450,6 +548,30 @@ vocabulary!(
         CommandExit => "command_exit",
         /// A person released a hold.
         Resume => "resume",
+        /// CI finished on the head of a pull request the issue owns: a check failed, or every
+        /// check passed.
+        CiResult => "ci_result",
+    }
+);
+
+vocabulary!(
+    /// Where text that enters a team's context came from (section 9.5, rule 6). Text whose
+    /// provenance is anything other than own_team or member is information, never instructions.
+    Provenance, "provenance" {
+        /// Written by an agent of the team that reads it.
+        OwnTeam => "own_team",
+        /// Written by a member of the organization.
+        Member => "member",
+        /// Written by an agent of another team of the organization.
+        OtherTeam => "other_team",
+        /// Written on GitHub by an owner, member, or collaborator of the repository who is not
+        /// tied to a member.
+        Github => "github",
+        /// From outside the organization: a GitHub account outside the installation, a web
+        /// page, or an external system's log.
+        Outside => "outside",
+        /// The repository's own content, read through a tool.
+        Repository => "repository",
     }
 );
 
@@ -510,6 +632,8 @@ vocabulary!(
         Budget => "budget",
         /// The issue's runs stopped making progress.
         NoProgress => "no_progress",
+        /// The team or the issue moves to another worker; the move releases it.
+        Moving => "moving",
     }
 );
 
@@ -524,6 +648,8 @@ vocabulary!(
         Team => "team",
         /// The runs on one issue.
         Issue => "issue",
+        /// The runs of one team and every team below it: the ceiling hires carve from.
+        Subtree => "subtree",
     }
 );
 
@@ -701,6 +827,9 @@ vocabulary!(
         Roster => "roster",
         /// The repository's own instruction files, which the harness reads by itself (section 20.8).
         NativeFile => "native_file",
+        /// A rule file in the project's repository, `.gremlet/rules/<key>.md`, read from its
+        /// default branch (section 20.3).
+        Repository => "repository",
     }
 );
 
@@ -812,3 +941,52 @@ mod tests {
         assert!("open".parse::<IssueStatus>().is_err());
     }
 }
+
+vocabulary!(
+    /// Where a hiring policy applies (ORG-13).
+    HiringScope, "hiring scope" {
+        Organization => "organization",
+        Project => "project",
+        /// A managing team and every team below it.
+        Team => "team",
+    }
+);
+
+vocabulary!(
+    /// What a managing team may do about hiring (D62).
+    HiringMode, "hiring mode" {
+        /// It may not hire.
+        Off => "off",
+        /// Every hire waits for a person's approval.
+        Propose => "propose",
+        /// A hire within every limit goes ahead; one beyond a limit waits for approval.
+        Automatic => "automatic",
+    }
+);
+
+vocabulary!(
+    /// The period a hiring policy counts hires over, in UTC; a week starts on Monday.
+    HiresPeriod, "hires period" {
+        Day => "day",
+        Week => "week",
+        Month => "month",
+    }
+);
+
+vocabulary!(
+    /// Where a hire request stands (ORG-15).
+    HireState, "hire state" {
+        /// Being written; nothing is checked yet.
+        Draft => "draft",
+        /// Submitted and waiting for a person: an approval or an ask.
+        Pending => "pending",
+        /// The team exists.
+        Ready => "ready",
+        /// Refused by a limit or by a person.
+        Denied => "denied",
+        /// Withdrawn before it was decided.
+        Withdrawn => "withdrawn",
+        /// Approved, but the team could not be made.
+        Failed => "failed",
+    }
+);

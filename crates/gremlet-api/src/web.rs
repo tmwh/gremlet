@@ -1,7 +1,9 @@
 //! The web app, embedded in the binary (WEB-1). Unknown paths get `index.html` so
 //! the single-page app's router can handle them.
 
+use axum::extract::Request;
 use axum::http::{HeaderValue, Method, Uri, header};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use gremlet_core::Error;
 
@@ -31,6 +33,31 @@ fn media_type(path: &str) -> &'static str {
         Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
+}
+
+/// What a page of the app may load: its own scripts, with none inline, its own styles, images
+/// from itself and from blob: and data: (attachments are shown from blobs), and connections to
+/// itself, which includes the live stream and the terminals. A blob: document takes the policy
+/// of the page that made it, so this keeps a script out of one even if a file's type slips by.
+const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; \
+    connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; \
+    base-uri 'self'; frame-ancestors 'none'";
+
+/// The headers every reply to a browser carries: the policy above, and no guessing of a reply's
+/// type from its bytes.
+pub(crate) async fn security_headers(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+    );
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    response
 }
 
 pub async fn serve(method: Method, uri: Uri) -> Response {

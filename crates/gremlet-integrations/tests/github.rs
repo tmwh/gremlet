@@ -1,7 +1,8 @@
 //! The GitHub client against the fake GitHub.
 
 use gremlet_integrations::github::{AppKey, ContentsPermission, GitHub, GitHubError, Secret};
-use gremlet_integrations::testing::{FakeGitHub, FakeInstallation};
+use gremlet_integrations::pulls::Conditional;
+use gremlet_integrations::testing::{FakeGitHub, FakeInstallation, Seed};
 
 fn installation(id: i64, account: &str, user: &str) -> FakeInstallation {
     FakeInstallation {
@@ -108,4 +109,122 @@ async fn a_person_s_code_lists_only_the_installations_they_can_see() {
         reused.to_string().contains("bad_verification_code"),
         "{reused}"
     );
+}
+
+/// A seed, as gremlet-fake-github reads it from a file, creates a repository with a branch
+/// holding a change, and an open pull request from it with its draft and mergeable state,
+/// labels, reviewers, checks with a job's log, and a review's decision, all served through the
+/// API the platform calls.
+#[tokio::test]
+async fn a_seed_creates_repositories_branches_and_pull_requests_with_checks_and_reviews() {
+    let fake = FakeGitHub::start().await;
+    fake.add_installation(installation(7, "acme", "octo"));
+    let seed: Seed = serde_json::from_value(serde_json::json!({
+        "repositories": [{
+            "owner": "acme",
+            "name": "app",
+            "branches": [{ "name": "fix-login", "files": { "src/login.ts": "export const next = '/';\n" } }],
+            "pulls": [{
+                "head": "fix-login",
+                "title": "Fix the login redirect",
+                "body": "Sends people back where they were.",
+                "draft": true,
+                "mergeable_state": "blocked",
+                "labels": ["bug"],
+                "reviewers": ["octo"],
+                "checks": [
+                    { "name": "build", "status": "completed", "conclusion": "failure", "job_id": 41,
+                      "log": "error: the redirect is wrong" },
+                    { "name": "lint", "status": "in_progress", "job_id": 42 }
+                ],
+                "reviews": [{ "author": "octo", "state": "changes_requested", "body": "Keep the query." }]
+            }]
+        }]
+    }))
+    .expect("a seed");
+    let opened = fake.seed(&seed);
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].repository, "acme/app");
+
+    let github = GitHub::new(fake.urls()).expect("a client");
+    let app = AppKey::from_pem(fake.app_id(), &fake.private_key()).expect("a key");
+    let token = github
+        .installation_token(&app, 7, &["app"], Some(ContentsPermission::Read))
+        .await
+        .expect("a token")
+        .token;
+    let number = opened[0].number;
+    let Conditional::Fresh { value: pull, .. } = github
+        .pull(&token, "acme/app", number, None)
+        .await
+        .expect("the pull request")
+    else {
+        panic!("a fresh answer");
+    };
+    assert_eq!(pull.title, "Fix the login redirect");
+    assert_eq!(pull.body, "Sends people back where they were.");
+    assert!(pull.draft);
+    assert_eq!(pull.mergeable_state, "blocked");
+    assert_eq!(pull.labels, ["bug"]);
+    assert_eq!(pull.requested_reviewers, ["octo"]);
+    assert_eq!(pull.head_ref, "fix-login");
+    assert_eq!(pull.head_sha, opened[0].head_sha);
+    let remote = fake.clone_url("acme", "app").replacen(
+        "http://",
+        &format!("http://x-access-token:{}@", token.expose()),
+        1,
+    );
+    let listing = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("git")
+            .args(["ls-remote", &remote, "refs/heads/fix-login"])
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .output()
+            .expect("git runs")
+    })
+    .await
+    .expect("git ends");
+    assert_eq!(
+        String::from_utf8_lossy(&listing.stdout)
+            .split_whitespace()
+            .next(),
+        Some(pull.head_sha.as_str()),
+        "the pull request's head is the seeded branch's commit"
+    );
+
+    let Conditional::Fresh { value: checks, .. } = github
+        .check_runs(&token, "acme/app", &pull.head_sha, None)
+        .await
+        .expect("the checks")
+    else {
+        panic!("a fresh answer");
+    };
+    let build = checks
+        .iter()
+        .find(|check| check.name == "build")
+        .expect("build");
+    assert_eq!(build.conclusion.as_deref(), Some("failure"));
+    assert_eq!(build.job_id, Some(41));
+    assert!(
+        checks
+            .iter()
+            .any(|check| check.name == "lint" && check.status == "in_progress")
+    );
+    let log = github
+        .job_log(&token, "acme/app", 41)
+        .await
+        .expect("the job's log");
+    assert!(log.contains("the redirect is wrong"), "{log}");
+
+    let comments = github
+        .pull_comments(&token, "acme/app", number)
+        .await
+        .expect("the comments");
+    let review = comments
+        .iter()
+        .find(|comment| comment.kind == "review")
+        .expect("the review");
+    assert_eq!(review.author, "octo");
+    assert_eq!(review.review_state.as_deref(), Some("changes_requested"));
+    assert_eq!(review.body, "Keep the query.");
 }

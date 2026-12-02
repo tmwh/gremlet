@@ -21,6 +21,7 @@ axum.workspace = true
 clap.workspace = true
 figment.workspace = true
 gremlet-api.workspace = true
+gremlet-core.workspace = true
 gremlet-gateway.workspace = true
 gremlet-integrations.workspace = true
 gremlet-ops.workspace = true

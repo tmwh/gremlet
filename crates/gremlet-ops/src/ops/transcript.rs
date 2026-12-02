@@ -2,26 +2,39 @@
 //! agent in order, and the tree of team sessions, agents, and runs it came from. Both read
 //! only an issue the caller may see.
 
+use std::collections::BTreeSet;
+
 use gremlet_core::id::{
-    AccountId, AgentId, IssueId, OrganizationKeyId, RunId, SessionAgentId, TeamId, TeamSessionId,
-    WorkerId,
+    AccountId, AgentId, CheckpointId, IssueId, OrganizationKeyId, RunId, SessionAgentId, TeamId,
+    TeamSessionId, WorkerId,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    AttemptRow, RunRow, SessionAgentRow, TeamSessionRow, Tenant, TranscriptFilter, TranscriptRow,
+    AttemptRow, LeftoverRow, RunRow, SessionAgentRow, TeamSessionRow, Tenant, TranscriptFilter,
+    TranscriptRow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::issue::find_row;
+use super::issue::{find_row, issue_view};
+use super::worker_login::{readable_logins, sees_credentials};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
 use crate::platform::internal;
+use crate::runs::{Command, RestoreWorkspaceCommand};
+
+/// Reached by people, not by a team's own tools.
+const PEOPLE: Exposure = Exposure {
+    api: true,
+    mcp_remote: true,
+    mcp_injected: false,
+    cli: true,
+};
 
 /// The most events one page returns.
 const TRANSCRIPT_MAX_LIMIT: u32 = 1000;
@@ -210,10 +223,12 @@ pub struct RunAttempt {
     pub attempt: i32,
     /// The worker it was assigned to.
     pub worker_id: WorkerId,
-    /// The worker's login it used (D67). An attempt that ended at the login's limit has
-    /// end_reason limit.
+    /// The worker's login it used (D67), for a caller who may list that login with
+    /// worker_login.list; null otherwise and in the change feed. An attempt that ended at the
+    /// login's limit has end_reason limit.
     pub account_id: Option<AccountId>,
-    /// The organization's key it used, when its worker had no login for the harness (D67).
+    /// The organization's key it used, when its worker had no login for the harness (D67), for
+    /// an owner or admin; null otherwise and in the change feed.
     pub organization_key_id: Option<OrganizationKeyId>,
     /// The team session it continued.
     pub session_id: TeamSessionId,
@@ -267,6 +282,41 @@ pub struct SessionRun {
     pub attempts: Vec<RunAttempt>,
 }
 
+/// What a worker still held when it came back after its attempt was fenced, or after the issue
+/// moved away from it (US-25.4), kept as a checkpoint beside the workspace's own. No run starts
+/// from it until a person takes it.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LeftoverCheckpoint {
+    /// The checkpoint's identifier.
+    pub id: CheckpointId,
+    /// The worker that stored it.
+    pub worker_id: Option<WorkerId>,
+    /// The run whose fenced attempt it holds; null for a copy left behind by a move.
+    pub run_id: Option<RunId>,
+    /// The fenced attempt's number.
+    pub attempt: Option<i32>,
+    /// Its size in bytes.
+    pub size: i64,
+    /// When the worker stored it.
+    pub created_at: Timestamp,
+    /// A later checkpoint of the workspace holds newer work, which taking this one sets aside.
+    pub superseded: bool,
+}
+
+impl From<LeftoverRow> for LeftoverCheckpoint {
+    fn from(row: LeftoverRow) -> Self {
+        Self {
+            id: CheckpointId::from_uuid(row.id),
+            worker_id: row.worker_id.map(WorkerId::from_uuid),
+            run_id: row.run_id.map(RunId::from_uuid),
+            attempt: row.attempt,
+            size: row.size,
+            created_at: row.created_at.into(),
+            superseded: row.superseded,
+        }
+    }
+}
+
 /// The sessions and runs of an issue.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct IssueSession {
@@ -274,6 +324,8 @@ pub struct IssueSession {
     pub sessions: Vec<TeamSession>,
     /// Oldest first.
     pub runs: Vec<SessionRun>,
+    /// Leftover checkpoints a person has not taken or discarded yet, oldest first.
+    pub leftovers: Vec<LeftoverCheckpoint>,
 }
 
 pub struct IssueSessionGet;
@@ -313,14 +365,189 @@ impl Operation for IssueSessionGet {
             .map_err(internal)?;
         runs.reverse();
         let attempts = tenant.attempts_of_issue(issue.id).await.map_err(internal)?;
+        let leftovers = tenant
+            .leftovers_of_issue(issue.id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(LeftoverCheckpoint::from)
+            .collect();
+        let mut runs: Vec<SessionRun> =
+            runs.into_iter().map(|run| run_of(run, &attempts)).collect();
+        if !sees_credentials(cx) {
+            let readable: BTreeSet<AccountId> = readable_logins(cx, None)
+                .await?
+                .into_iter()
+                .map(|login| login.id)
+                .collect();
+            for attempt in runs.iter_mut().flat_map(|run| run.attempts.iter_mut()) {
+                attempt.account_id = attempt.account_id.filter(|id| readable.contains(id));
+                attempt.organization_key_id = None;
+            }
+        }
         Ok(IssueSession {
             sessions: sessions
                 .into_iter()
                 .map(|session| team_session(session, &agents))
                 .collect(),
-            runs: runs.into_iter().map(|run| run_of(run, &attempts)).collect(),
+            runs,
+            leftovers,
         })
     }
+}
+
+/// A leftover checkpoint of an issue.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeftoverInput {
+    /// The issue's identifier (iss_…) or a key it has had.
+    pub issue: String,
+    /// The leftover checkpoint, from issue.session.
+    pub checkpoint: CheckpointId,
+}
+
+/// Where an issue's workspace stands after a person decided on a leftover checkpoint.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LeftoverDecided {
+    /// The workspace's latest checkpoint, which the issue's next run starts from.
+    pub latest_checkpoint_id: Option<CheckpointId>,
+    /// The worker that holds the workspace and was told to restore that checkpoint.
+    pub restored_on: Option<WorkerId>,
+}
+
+pub struct LeftoverTake;
+
+impl Operation for LeftoverTake {
+    type Input = LeftoverInput;
+    type Output = LeftoverDecided;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.take_leftover",
+        summary: "Start an issue's next run from a leftover checkpoint",
+        description: "Makes a leftover checkpoint (see issue.session) the issue's latest \
+            checkpoint, stored again under a new identifier as a person's checkpoint, so its next \
+            run starts from what that worker still held. Work in later checkpoints is set aside, \
+            not merged. The worker holding the workspace is told to \
+            restore it. Refused while the issue has a run under way. Whoever may see the issue \
+            may decide.",
+        http: HttpBinding::post("/v1/issues/{issue}/leftovers/{checkpoint}/take"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "checkpoint": "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        decide_leftover(cx, input, true).await
+    }
+}
+
+pub struct LeftoverDiscard;
+
+impl Operation for LeftoverDiscard {
+    type Input = LeftoverInput;
+    type Output = LeftoverDecided;
+
+    const DEF: OperationDef = OperationDef {
+        name: "issue.discard_leftover",
+        summary: "Discard a leftover checkpoint of an issue",
+        description: "Discards a leftover checkpoint (see issue.session): it is no longer offered, \
+            and retention removes it once no checkpoint builds on it. The issue keeps its latest \
+            checkpoint; when the worker that stored the leftover still holds the workspace, it is \
+            told to restore that latest checkpoint, so its next run does not start from what it \
+            still held. Refused while the issue has a run under way. Whoever may see the issue may \
+            decide.",
+        http: HttpBinding::post("/v1/issues/{issue}/leftovers/{checkpoint}/discard"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: PEOPLE,
+        example: r#"{"issue": "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "checkpoint": "ckp_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        decide_leftover(cx, input, false).await
+    }
+}
+
+/// Takes or discards a leftover checkpoint, then has the worker holding the workspace restore
+/// the latest checkpoint when what it holds may differ from it.
+async fn decide_leftover(cx: &mut Cx, input: LeftoverInput, take: bool) -> Result<LeftoverDecided> {
+    let issue = find_row(cx, &input.issue).await?;
+    let viewer = cx.principal().member_id().uuid();
+    let id = input.checkpoint.uuid();
+    let tenant = cx.tenant();
+    let not_found = || Error::not_found("this issue has no leftover checkpoint with this id");
+    let workspace = tenant
+        .lock_workspace(issue.id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(not_found)?;
+    let leftover = tenant
+        .leftovers_of_issue(issue.id)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .find(|row| row.id == id)
+        .ok_or_else(not_found)?;
+    if tenant
+        .active_run_of_issue(issue.id)
+        .await
+        .map_err(internal)?
+        .is_some()
+    {
+        return Err(Error::conflict(
+            "the issue has a run under way: stop it or let it end first",
+        ));
+    }
+    let latest = if take {
+        let taken = CheckpointId::new().uuid();
+        tenant
+            .take_leftover(workspace.id, id, taken)
+            .await
+            .map_err(internal)?;
+        Some(taken)
+    } else {
+        tenant
+            .discard_leftover(workspace.id, id)
+            .await
+            .map_err(internal)?;
+        workspace.last_checkpoint_id
+    };
+    let holder = workspace
+        .worker_id
+        .filter(|worker| take || leftover.worker_id == Some(*worker));
+    let restored_on = match (holder, latest) {
+        (Some(worker), Some(checkpoint)) => {
+            crate::runs::queue(
+                tenant,
+                worker,
+                None,
+                None,
+                &Command::RestoreWorkspace(RestoreWorkspaceCommand {
+                    workspace_id: IssueId::from_uuid(workspace.id).to_string(),
+                    checkpoint_id: CheckpointId::from_uuid(checkpoint).to_string(),
+                }),
+            )
+            .await?;
+            Some(WorkerId::from_uuid(worker))
+        }
+        _ => None,
+    };
+    if let Some(view) = issue_view(tenant, issue.id, viewer).await? {
+        cx.changed(view.change(ChangeKind::Updated)?);
+    }
+    Ok(LeftoverDecided {
+        latest_checkpoint_id: latest.map(CheckpointId::from_uuid),
+        restored_on,
+    })
 }
 
 fn team_session(session: TeamSessionRow, agents: &[SessionAgentRow]) -> TeamSession {
@@ -359,7 +586,11 @@ pub(crate) async fn session_run_change(tenant: &mut Tenant, run_id: Uuid) -> Res
         .attempts_of_issue(run.issue_id)
         .await
         .map_err(internal)?;
-    let run = run_of(run, &attempts);
+    let mut run = run_of(run, &attempts);
+    for attempt in &mut run.attempts {
+        attempt.account_id = None;
+        attempt.organization_key_id = None;
+    }
     Change::new(
         "session_run",
         run_id,

@@ -1,0 +1,116 @@
+name: Large repository fixture
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/large-repository.yml"
+      - "e2e/large-repository.py"
+      - "crates/gremlet-gateway/tests/runs/w7.rs"
+
+concurrency:
+  group: large-repository-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  fixture:
+    name: Large repository (W7)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gremlet
+          POSTGRES_PASSWORD: gremlet
+          POSTGRES_DB: gremlet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gremlet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://gremlet:gremlet@localhost:5432/gremlet
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate and size the fixture
+        run: |
+          fixture="$RUNNER_TEMP/large-repository.git"
+          python3 e2e/large-repository.py "$fixture" | tee "$RUNNER_TEMP/fixture.json"
+          jq -e '.files >= 1000000 and .packed_bytes >= 10737418240' "$RUNNER_TEMP/fixture.json"
+          jq -r '"W7 fixture: \(.files) files, \(.packed_bytes) packed bytes, \(.generation_seconds) seconds to generate." + "\n\nTip: `\(.commit)`"' \
+            "$RUNNER_TEMP/fixture.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch without historic blobs and check out the sparse path
+        run: |
+          fixture="$RUNNER_TEMP/large-repository.git"
+          checkout="$RUNNER_TEMP/large-repository-checkout"
+          git clone --filter=blob:none --no-checkout "file://$fixture" "$checkout"
+          git -C "$checkout" sparse-checkout set "$(jq -er .sparse_path "$RUNNER_TEMP/fixture.json")"
+          git -C "$checkout" checkout main
+          test -f "$checkout/projects/0000/src/file-0000.txt"
+          test ! -e "$checkout/projects/0001"
+          old_blob="$(git -C "$fixture" rev-parse HEAD^:history/payload.bin)"
+          if git --no-lazy-fetch -C "$checkout" cat-file -e "$old_blob"; then
+            echo "::error::The blobless clone fetched a large historical blob."
+            exit 1
+          fi
+          git -C "$checkout" rev-list --objects --all --missing=print | awk '/^\?/ {missing++} END {print missing, "promised objects"; exit !missing}'
+      - name: Build the real worker and stub harness
+        run: cargo build --locked -p gremlet-cli --bin gremlet -p gremlet-harness --bin gremlet-stub-harness
+      - name: Measure workspace lifecycle through a real worker
+        run: |
+          export GREMLET_W7_FIXTURE="$RUNNER_TEMP/large-repository.git"
+          export GREMLET_BIN="$GITHUB_WORKSPACE/target/debug/gremlet"
+          export GREMLET_STUB_HARNESS_BIN="$GITHUB_WORKSPACE/target/debug/gremlet-stub-harness"
+          cargo test --locked -p gremlet-gateway --test runs us_19_1_workspace_phases -- --nocapture \
+            | tee "$RUNNER_TEMP/w7.log"
+          sed -n 's/^.*W7 sample [0-9]*: //p' "$RUNNER_TEMP/w7.log" | jq -s . > "$RUNNER_TEMP/w7-samples.json"
+          jq -e 'length == 3' "$RUNNER_TEMP/w7-samples.json"
+          jq -r '
+            "### US-19.1 workspace timings (seconds)",
+            "",
+            "| Sample | Warm ready | Incremental checkpoint | Shared hand-over | Parking | Replacement ready | Parked restore | Checkpoint bytes |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            (to_entries[] | .key + 1 as $n | .value |
+             "| \($n) | \(.warm_ready_s) | \(.incremental_checkpoint_s) | \(.hand_over_s) | \(.parking_s) | \(.replacement_ready_s) | \(.parked_restore_s) | \(.checkpoint_bytes) |")
+          ' "$RUNNER_TEMP/w7-samples.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload timing samples
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: large-repository-timings
+          path: |
+            ${{ runner.temp }}/fixture.json
+            ${{ runner.temp }}/w7-samples.json
+      - name: Enforce US-19.1 workspace timing bounds
+        run: |
+          warm_ready_limit=2.5 # Linux baseline peak: 1.106 s.
+          checkpoint_limit=5.0 # Linux baseline peak: 2.570 s.
+          hand_over_limit=1.0 # Linux baseline peak: 0.252 s.
+          parked_restore_limit=1.0 # Linux baseline peak: 0.240 s; includes parking the replacement.
+          samples="$RUNNER_TEMP/w7-samples.json"
+          jq -e --argjson max "$warm_ready_limit" '
+            all(.[]; (.warm_ready_s | type) == "number" and .warm_ready_s <= $max)
+          ' "$samples" || { echo "::error::Warm workspace readiness exceeded $warm_ready_limit s"; exit 1; }
+          jq -e --argjson max "$checkpoint_limit" '
+            all(.[]; (.incremental_checkpoint_s | type) == "number" and .incremental_checkpoint_s <= $max)
+          ' "$samples" || { echo "::error::Incremental checkpoint exceeded $checkpoint_limit s"; exit 1; }
+          jq -e --argjson max "$hand_over_limit" '
+            all(.[]; (.hand_over_s | type) == "number" and .hand_over_s <= $max)
+          ' "$samples" || { echo "::error::Shared lease hand-over exceeded $hand_over_limit s"; exit 1; }
+          jq -e --argjson max "$parked_restore_limit" '
+            all(.[]; (.parked_restore_s | type) == "number" and .parked_restore_s <= $max)
+          ' "$samples" || { echo "::error::Parked restore exceeded $parked_restore_limit s"; exit 1; }

@@ -16,10 +16,10 @@ DATA.policy = [
   { k: "mode", name: "Hiring mode", org: "Hires inside the limits", project: "Hires are allowed here", team: "Hires inside the limits", help: "Set for the organization and for each managing team. A project can only refuse hires." },
   { k: "teams", name: "Teams hired on demand under one managing team", org: 6, project: 4, team: null, now: 1 },
   { k: "depth", name: "Levels of teams below a managing team", org: 3, project: null, team: 1, now: 1 },
-  { k: "rate", name: "Hires in a day", org: 6, project: null, team: 4, now: 1 },
-  { k: "carve", name: "Largest budget one hire may carve", org: "10 h a week", project: null, team: "8 h a week" },
+  { k: "rate", name: "Hires in a period", org: "6 a day", project: null, team: "4 a day", now: 1 },
+  { k: "carve", name: "Largest budget one hire may carve", org: "10 h of run time · $60", project: null, team: "8 h of run time", help: "Up to four figures: run time, tokens, runs and cost. A hire must fit each one that is set." },
   { k: "idle", name: "Idle time before a hired team is dismissed", org: "A day", project: null, team: null },
-  { k: "answers", name: "Who answers a hire request", org: "The member responsible for the issue", project: null, team: null, help: "An admin can always answer." },
+  { k: "answers", name: "Who answers a hire request", org: "The member responsible for the issue", project: null, team: null, help: "Or one named member, who is then the only one to answer. Otherwise an owner or admin can take the issue over and answer." },
 ];
 
 // What a template hires, agent by agent. A hire request and the import preview list it in full.

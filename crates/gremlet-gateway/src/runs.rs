@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use gremlet_core::blob::BlobHash;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::runs::{
     BatchOutcome, CancelReason, Command, DeliverMode, EndReport, GitCredentialAnswer,
@@ -211,6 +212,7 @@ pub(crate) fn git_credential(
                     run_id: request.run_id,
                     attempt: request.attempt,
                     url: request.url,
+                    read_only: request.read_only,
                 };
                 match platform.runs().git_credential(&worker, &asked).await {
                     Ok(answer) => answer,
@@ -525,6 +527,36 @@ fn encode(
                         co_author_email,
                     }
                 }),
+                drives: assign
+                    .drives
+                    .into_iter()
+                    .map(|drive| v1::DriveSnapshot {
+                        scope: drive.scope,
+                        drive_id: drive.drive_id,
+                        writable: drive.writable,
+                        left_out: drive.left_out,
+                        files: drive
+                            .files
+                            .into_iter()
+                            .map(|file| v1::DriveEntry {
+                                sha256: file
+                                    .sha256
+                                    .parse::<BlobHash>()
+                                    .map(|hash| hash.as_bytes().to_vec())
+                                    .unwrap_or_default(),
+                                path: file.path,
+                                version: file.version,
+                                size: file.size,
+                                other_team: file.other_team,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+                readable_repositories: assign
+                    .readable_repositories
+                    .into_iter()
+                    .map(repository_spec)
+                    .collect(),
             })
         }
         Command::Deliver(deliver) => platform_frame::Frame::Deliver(v1::Deliver {
@@ -571,6 +603,22 @@ fn encode(
                 checkpoint_id: String::new(),
             })
         }
+        Command::CheckpointWorkspace(checkpoint) => {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: checkpoint.workspace_id,
+                action: v1::WorkspaceAction::Checkpoint.into(),
+                spec: None,
+                checkpoint_id: String::new(),
+            })
+        }
+        Command::RestoreWorkspace(restore) => {
+            platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+                workspace_id: restore.workspace_id,
+                action: v1::WorkspaceAction::Restore.into(),
+                spec: None,
+                checkpoint_id: restore.checkpoint_id,
+            })
+        }
         Command::Prefetch(prefetch) => {
             platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
                 workspace_id: String::new(),
@@ -609,6 +657,7 @@ fn repository_spec(repository: RepositorySpec) -> v1::RepositorySpec {
         depth: repository.depth.unwrap_or_default(),
         sparse_paths: repository.sparse_paths,
         brokered: repository.brokered,
+        name: repository.name,
     }
 }
 

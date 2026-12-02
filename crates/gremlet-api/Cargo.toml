@@ -16,6 +16,7 @@ axum.workspace = true
 futures-util.workspace = true
 gremlet-core.workspace = true
 gremlet-ops.workspace = true
+rmcp.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
@@ -24,8 +25,12 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+clap.workspace = true
+gremlet-cli = { path = "../gremlet-cli" }
 gremlet-ops = { workspace = true, features = ["testing"] }
 http-body-util.workspace = true
+sqlx.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tower.workspace = true
 uuid.workspace = true

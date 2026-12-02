@@ -14,7 +14,8 @@ use gremlet_core::model::{
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewAsk, NewGatePolicy, SecretScope,
+    ApprovalFilter, ApprovalRow, AskRow, GatePolicyRow, GuardFilter, NewAsk, NewGatePolicy,
+    SecretScope,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -25,8 +26,12 @@ use uuid::Uuid;
 use super::issue::find_row;
 use super::orchestration::Wait;
 use super::secret::{SecretValueInput, check_name, store};
-use super::structure::{managers_only, optional, required, sees_private};
+use super::structure::{
+    decode_cursor, encode_cursor, managers_only, optional, required, sees_private,
+};
 use super::toolset::{caller, note, team_only};
+use super::worker::limit;
+use crate::notifications;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -97,6 +102,19 @@ fn may_act(viewer: Viewer, responsible: Uuid, what: &str) -> (bool, Option<Strin
                 "Only the issue's responsible member {what}. An owner or admin can take the issue \
                  over with {TAKE_OVER}."
             )),
+        ),
+    }
+}
+
+/// Whether the viewer decides this approval: the hiring policy's approver when it names one,
+/// otherwise the issue's responsible member.
+fn may_decide(viewer: Viewer, row: &ApprovalRow) -> (bool, Option<String>) {
+    match (row.approver_member_id, viewer) {
+        (None, _) => may_act(viewer, row.responsible_member_id, "decides its approvals"),
+        (Some(approver), Some((member, _))) if member.uuid() == approver => (true, None),
+        (Some(_), _) => (
+            false,
+            Some("Only the hiring policy's approver decides this approval.".to_owned()),
         ),
     }
 }
@@ -230,7 +248,8 @@ pub struct Approval {
     pub state: ApprovalState,
     /// When a pending approval expires: after it, the call never runs.
     pub expires_at: Timestamp,
-    /// The member who may decide: the issue's responsible member.
+    /// The member who may decide: the hiring policy's approver for a hire it names one for,
+    /// otherwise the issue's responsible member.
     pub decidable_by_member_id: MemberId,
     /// Whether the caller may decide it now.
     pub can_decide: bool,
@@ -260,9 +279,7 @@ impl Approval {
                 false,
                 Some("This approval expired; the call will not run.".to_owned()),
             ),
-            ApprovalState::Pending => {
-                may_act(viewer, row.responsible_member_id, "decides its approvals")
-            }
+            ApprovalState::Pending => may_decide(viewer, &row),
             ApprovalState::Expired => (
                 false,
                 Some("This approval expired; the call will not run.".to_owned()),
@@ -287,7 +304,9 @@ impl Approval {
             summary: row.summary,
             state,
             expires_at: row.expires_at.into(),
-            decidable_by_member_id: MemberId::from_uuid(row.responsible_member_id),
+            decidable_by_member_id: MemberId::from_uuid(
+                row.approver_member_id.unwrap_or(row.responsible_member_id),
+            ),
             can_decide,
             cannot_decide_reason,
             decided_by_member_id: row.decided_by_member_id.map(MemberId::from_uuid),
@@ -318,7 +337,7 @@ fn wait_note(prompt: &str) -> String {
 }
 
 /// Stores an ask on the run's issue with the wait it holds.
-async fn ask(
+pub(super) async fn ask(
     cx: &mut Cx,
     kind: AskKind,
     prompt: &str,
@@ -387,6 +406,7 @@ async fn ask(
         "ask wait",
         &wait,
     )?);
+    notifications::ask_raised(&mut cx.tenant, &mut cx.changes, &row).await?;
     let ask = Ask::from_row(row, None)?;
     cx.changed(ask.change(ChangeKind::Created)?);
     Ok(ask)
@@ -716,6 +736,8 @@ impl Operation for AskWithdraw {
             )
             .await
             .map_err(internal)?;
+        cx.resolve_notifications(&notifications::ask_reference(row.id))
+            .await?;
         let reference = AskId::from_uuid(row.id).to_string();
         let waits = cx
             .tenant()
@@ -1019,6 +1041,8 @@ impl Operation for AskAnswer {
         {
             return Err(Error::conflict("this ask was closed meanwhile"));
         }
+        cx.resolve_notifications(&notifications::ask_reference(row.id))
+            .await?;
         let id = AskId::from_uuid(row.id);
         resolve_waits_on(
             cx.tenant(),
@@ -1043,13 +1067,41 @@ pub struct ApprovalListInput {
     pub issue: Option<String>,
     /// Only approvals in this state, such as pending.
     pub state: Option<ApprovalState>,
+    /// Only approvals requested by this team.
+    pub team_id: Option<TeamId>,
+    /// Exact handle of the agent that requested the approval.
+    pub requester: Option<String>,
+    /// Page size, 1 to 200 (default 50).
+    #[schemars(range(min = 1, max = 200))]
+    pub limit: Option<u32>,
+    /// The cursor returned with the previous page, using the same filters.
+    pub cursor: Option<String>,
 }
 
-/// Approvals, newest first.
+/// A page of approvals, pending first and newest within each group.
+/// The listing is live: an approval can move between groups and reappear after a decision.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ApprovalListing {
     /// The approvals.
     pub items: Vec<Approval>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
+}
+
+fn approval_cursor(cursor: &str) -> Result<(bool, OffsetDateTime, Uuid)> {
+    let key = decode_cursor::<String>(cursor)?;
+    let parse = || {
+        let (pending, rest) = key.split_once(':')?;
+        let pending = match pending {
+            "1" => true,
+            "0" => false,
+            _ => return None,
+        };
+        let (nanos, id) = rest.split_once(':')?;
+        let time = OffsetDateTime::from_unix_timestamp_nanos(nanos.parse().ok()?).ok()?;
+        Some((pending, time, id.parse::<ApprovalId>().ok()?.uuid()))
+    };
+    parse().ok_or_else(|| Error::invalid_input("cursor is not one this API returned"))
 }
 
 pub struct ApprovalList;
@@ -1061,9 +1113,9 @@ impl Operation for ApprovalList {
     const DEF: OperationDef = OperationDef {
         name: "approval.list",
         summary: "List approvals",
-        description: "Lists the approvals of one issue, or of every issue you can see, newest \
-            first, at most 200: each stored call with its exact arguments, who may decide, and \
-            what it returned once it ran.",
+        description: "Lists the approvals of one issue, or of every issue you can see, pending \
+            first and newest within each group. Filter by state, requesting team, or requester \
+            handle, and follow next_cursor to see more.",
         http: HttpBinding::get("/v1/approvals"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -1076,21 +1128,44 @@ impl Operation for ApprovalList {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let size = limit(input.limit)?;
+        let before = input.cursor.as_deref().map(approval_cursor).transpose()?;
         let issue = match &input.issue {
             Some(reference) => Some(find_row(cx, reference).await?.id),
             None => None,
         };
-        let rows = cx
+        let see_private = sees_private(cx);
+        let mut rows = cx
             .tenant()
-            .list_approvals(GuardFilter {
-                issue_id: issue,
-                state: input.state.map(ApprovalState::as_str),
-            })
+            .list_approvals(
+                ApprovalFilter {
+                    issue_id: issue,
+                    state: input.state.map(ApprovalState::as_str),
+                    team_id: input.team_id.map(TeamId::uuid),
+                    requester: input.requester.as_deref(),
+                    see_private,
+                },
+                before,
+                i64::from(size) + 1,
+            )
             .await
             .map_err(internal)?;
-        let rows = visible(cx, rows, |row| row.issue_id).await?;
+        let next_cursor = if rows.len() > size as usize {
+            rows.pop();
+            rows.last().map(|row| {
+                encode_cursor(format!(
+                    "{}:{}:{}",
+                    u8::from(row.state == "pending"),
+                    row.created_at.unix_timestamp_nanos(),
+                    ApprovalId::from_uuid(row.id),
+                ))
+            })
+        } else {
+            None
+        };
         let viewer = viewer(cx);
         Ok(ApprovalListing {
+            next_cursor,
             items: rows
                 .into_iter()
                 .map(|row| Approval::from_row(row, viewer))
@@ -1184,9 +1259,10 @@ impl Operation for ApprovalDecide {
         description: "Decides a pending approval. Approved, the stored call runs at once, \
             exactly as stored, as the team that made it, and the approval returns with what it \
             returned; a harness prompt is allowed once, the next time the team makes the same \
-            call. Rejected, the call never runs. Either way the issue wakes with the decision. \
-            Only the issue's responsible member decides; an owner or admin takes the issue over \
-            with issue.update first.",
+            call. Rejected, the call never runs. Either way the issue wakes with the decision; a \
+            rejected hire also names the hire request and its child entry. Only the issue's \
+            responsible member decides, or the hiring policy's approver when it names one; an \
+            owner or admin takes the issue over with issue.update first.",
         http: HttpBinding::post("/v1/approvals/{id}/decide"),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -1208,16 +1284,10 @@ impl Operation for ApprovalDecide {
         else {
             return Ok(Decision::Allow);
         };
-        Ok(
-            match may_act(
-                viewer(cx),
-                row.responsible_member_id,
-                "decides its approvals",
-            ) {
-                (true, _) => Decision::Allow,
-                (false, reason) => Decision::Deny(reason.unwrap_or_default()),
-            },
-        )
+        Ok(match may_decide(viewer(cx), &row) {
+            (true, _) => Decision::Allow,
+            (false, reason) => Decision::Deny(reason.unwrap_or_default()),
+        })
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
@@ -1247,15 +1317,22 @@ impl Operation for ApprovalDecide {
                 "this approval was decided or expired meanwhile",
             ));
         }
+        cx.resolve_notifications(&notifications::approval_reference(row.id))
+            .await?;
         let harness = row.gate.as_deref() == Some(Gate::HarnessPermission.as_str());
         if state == ApprovalState::Rejected || harness {
             let id = ApprovalId::from_uuid(row.id);
+            let mut detail = json!({ "approval_id": id, "state": state, "note": note });
+            if let Some((hire, child_key)) = super::staffing::hire_of(cx, &row).await? {
+                detail["hire_request_id"] = json!(hire);
+                detail["child_key"] = json!(child_key);
+            }
             resolve_waits_on(
                 cx.tenant(),
                 WaitKind::Approval,
                 None,
                 Some(&id.to_string()),
-                json!({ "approval_id": id, "state": state, "note": note }),
+                detail,
             )
             .await?;
         }

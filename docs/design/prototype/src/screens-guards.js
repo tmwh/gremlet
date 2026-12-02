@@ -6,27 +6,35 @@
 // person: the cause needs a person and raises one card. Otherwise it clears with time and raises none.
 // team: the cause holds the whole team, so its queued issues cannot start either.
 function coreCause() {
-  if (state.paused.core || state.stopAll) return { k: "paused", person: true, team: true, say: "Core team is paused. You paused it at 14:06, and nothing starts until someone resumes it.", btn: ["Resume Core team", "resume-team", "core"], who: "You, or an admin" };
+  if (state.paused.core || state.stopAll || state.q.run === "team-paused") return { k: "paused", person: true, team: true, say: "Core team is paused. You paused it at 14:06, and nothing starts until someone resumes it.", btn: ["Resume Core team", "resume-team", "core"], who: "You, or an admin" };
   return {
     stopped: { k: "stopped", person: true, team: false, say: "You stopped the run on GRM-142 at 14:06. A stop holds until a person resumes it.", btn: ["Resume GRM-142", "resume-run"], who: "You, or an admin" },
     budget: { k: "budget", person: true, team: true, say: "Core team used its 20 hours of run time for this week.", btn: ["Raise the limit", "dialog", "raise"], who: "Mira, who is responsible for Core team, or an admin" },
     limit: { k: "limit", person: false, team: true, say: "mira-mbp’s Claude Max, the only credential Core team can use for oh-my-pi, is limited until 16:40.", until: "16:40" },
     "worker-offline": { k: "worker", person: true, team: true, say: "mira-mbp, the only worker Core team runs on, has not answered since 14:03.", btn: ["Move Core team", "dialog", "move", "core"], who: "Mira can start mira-mbp. An admin can move the team" },
     checkout: { k: "checkout", person: false, team: false, say: "GRM-142 waits for the one checkout of gremlet/gremlet on atlas, which Core team 2 holds.", until: "Core team 2 lets go" },
-    disk: { k: "disk", person: true, team: false, say: "atlas has no room for the workspace of GRM-142: Gremlet uses 119.2 of its 120 GB there.", btn: ["Free space", "dialog", "disk"], who: "Tomás, who set the disk budget, or an admin" },
-    container: { k: "container", person: true, team: true, say: "oh-my-pi needs an organization key in a container. Core team runs on atlas, which runs teams in containers, where oh-my-pi cannot use the worker’s login.", btn: ["Add the key", "dialog", "api-key", "oh-my-pi"], who: "An owner or admin" },
+    disk: { k: "disk", person: true, admin: true, team: false, say: "atlas has no room for the workspace of GRM-142: Gremlet uses 119.2 of its 120 GB there.", btn: ["Free space", "dialog", "disk"], who: "Tomás, who set the disk budget, or an admin" },
+    container: { k: "container", person: true, admin: true, team: true, say: "oh-my-pi needs an organization key in a container. Core team runs on atlas, which runs teams in containers, where oh-my-pi cannot use the worker’s login.", btn: ["Add the key", "dialog", "api-key", "oh-my-pi"], who: "An owner or admin" },
+    provider: { k: "provider", person: true, team: true, say: "A model’s provider is not the worker’s oh-my-pi login. Core team’s models are Anthropic’s, and mira-mbp’s oh-my-pi login is xAI.", btn: ["Change provider", "dialog", "signin", "oh-my-pi|mira-mbp|use"], who: "mira-mbp’s owner" },
     noprogress: { k: "noprogress", person: true, team: false, say: "GRM-142 is held: 5 runs in a row changed nothing.", btn: ["Show the hold", "go", "issue/GRM-142"], who: "Mira, who is responsible for GRM-142, or an admin" },
     capped: { k: "capped", person: false, team: false, say: "GRM-142 started 12 runs in the last hour, so the next triggers are kept.", until: "14:31" },
+    model: { k: "model", person: true, team: true, say: "Claude Max on mira-mbp does not offer Opus 5.5. Nothing starts until the model changes.", btn: ["Change the model", "go", "team/core/roster"], who: "Mira, who is responsible for Core team, or an admin" },
     recovery: { k: "recovery", person: true, team: true, say: "Run 3 on GRM-142 has been ending for 14 minutes, and mira-mbp does not answer.", btn: ["End the run now", "dialog", "end-run"], who: "Mira, or anyone who may stop this run" },
   }[state.run] || null;
 }
+// A cause marked admin is cleared by an owner or admin. A plain member (?as=member) gets no button for it, and a name.
+function mayClear(c) { return !(c.admin && state.q.as === "member"); }
+// Where the run on GRM-142 is. Several states say the issue moved to atlas, and the side panel and the composer follow.
+function runWorker() { return ["reseeded", "checkout", "disk", "container"].indexOf(state.run) >= 0 || state.q.own === "1" ? "atlas" : "mira-mbp"; }
 function causeBtn(c, cls) {
-  if (!c.btn) return "";
+  if (!c.btn || !mayClear(c)) return "";
   return '<button class="btn ' + (cls || "btn-outline") + ' btn-sm"' + act(c.btn[1], c.btn[2]) + (c.btn[3] ? ' data-arg2="' + c.btn[3] + '"' : "") + ">" + c.btn[0] + "</button>";
 }
 // The statement an assignment gets at once, and the issue keeps until the cause clears.
-function CantRun(c, key, mine) {
-  return '<div class="callout cant' + (c.person ? " warn" : "") + '">' + icon(c.person ? "alert" : "clock") + "<span><b>" + (c.person ? "Nothing will run on " + key + " until this is cleared." : key + " cannot start yet.") + "</b> " + c.say + " " +
+// lead: the two opening sentences for a place that is not one issue, such as a team's queue.
+function CantRun(c, key, mine, lead) {
+  if (mine === undefined && !mayClear(c)) mine = false;
+  return '<div class="callout cant' + (c.person ? " warn" : "") + '">' + icon(c.person ? "alert" : "clock") + "<span><b>" + (lead ? lead[c.person ? 0 : 1] : c.person ? "Nothing will run on " + key + " until this is cleared." : key + " cannot start yet.") + "</b> " + c.say + " " +
     (c.person ? (mine === false ? c.who + " can clear it, and has been told." : "") : "It starts by itself" + (c.until ? " when " + (/^[0-9]/.test(c.until) ? "the limit resets at " + c.until : c.until) : "") + ". Nothing is needed from you.") + "</span>" + (mine === false ? "" : causeBtn(c)) + "</div>";
 }
 // On an issue that waits on another one: the cause comes up the chain, with the issue it comes from.
@@ -45,10 +53,17 @@ function StuckBelow(key) {
 // oh-my-pi on a worker in containers, and the organization has no key for it: the status line reads as the product does.
 RUNSTATE.container = { st: "paused", label: "Cannot run", head: ["paused", "Cannot run"], what: "oh-my-pi needs an organization key in a container", btn: ["Add the key", "api-key", "oh-my-pi"],
   notice: "Run 3 ended at 14:06 when this issue moved to atlas, and run 4 cannot start. oh-my-pi cannot use the worker’s login in a container. Add an organization key for oh-my-pi, or run the team on a personal worker without a container.", hint: "Sent now. Rivet reads it when the run can start." };
+// A model of the team is of another provider than the worker's chosen oh-my-pi login, and no organization key serves it.
+RUNSTATE.provider = { st: "paused", label: "Cannot run", head: ["paused", "Cannot run"], what: "A model’s provider is not the worker’s oh-my-pi login", btn: ["Change provider", "signin", "oh-my-pi|mira-mbp|use"],
+  notice: "Run 3 ended at 14:06. mira-mbp’s oh-my-pi login is now xAI, so run 4 cannot start. This team's model uses Anthropic; this worker's oh-my-pi login is xAI. Choose Anthropic as the worker's login, or change the team's models.", hint: "Sent now. Rivet reads it when the run can start." };
 RUNSTATE.capped = { st: "waiting", label: "Holding triggers", what: "12 runs started here in the last hour. 3 CI results are kept until 14:31.", btn: null,
   notice: "GRM-142 started 12 runs in the last hour, the most one issue may start. The 3 CI results that arrived since are kept and delivered together at 14:31, in one run. Your own message is never held: send one and a run starts now.", hint: "Starts a run now. A person’s message is never held by the cap." };
 RUNSTATE.noprogress = { st: "paused", label: "Held: no progress", head: ["paused", "Held: no progress"], what: "5 runs in a row changed nothing. Nothing runs until you decide.", btn: null,
   notice: "Run 3 finished at 14:06. Since then 5 more runs started on this issue and none of them changed anything, so the issue is held.", hint: "Sent now. Rivet reads it when the issue is resumed." };
+RUNSTATE.deactivating = { st: "working", label: "Working", what: "Fizz is running cargo nextest", btn: null,
+  notice: "Tomás Herrera is responsible for this issue and was deactivated at 14:06. Run 3 finishes. After it nothing runs on the issue until it has another responsible member.", hint: "Rivet reads this after the current step." };
+RUNSTATE.deactivated = { st: "paused", label: "Held: no responsible member", head: ["paused", "Held: no responsible member"], what: "Tomás Herrera, who is responsible for this issue, is deactivated. Nothing runs until someone else is responsible.", btn: null,
+  notice: "Tomás Herrera is responsible for this issue and was deactivated at 14:06. Nothing runs on it until it has another responsible member. Choose one under Responsible in the issue’s Overview.", hint: "Sent now. Rivet reads it when the issue has a responsible member." };
 RUNSTATE.recovery = { st: "failed", label: "Needs recovery", head: ["failed", "Needs recovery"], what: "Run 3 has been ending for 14 minutes. mira-mbp does not answer.", btn: ["End the run now", "end-run"],
   notice: "Run 3 began to end at 14:07 and should have taken seconds. mira-mbp has not answered since, so Gremlet cannot confirm that the run is over. Core team is held by it.", hint: "Sent now. Rivet reads it in the next run." };
 RUNSTATE.ended = { st: "canceled", label: "Ended by you", head: ["paused", "Run ended"], what: "Run 3 was ended at 14:21 without its worker. Core team is free.", btn: null,
@@ -69,7 +84,7 @@ DATA.inbox.push(
     facts: [["State", "Ending since 14:07. It should take seconds."], ["Worker", "mira-mbp has not answered since 14:07"], ["Holds", "Core team, so GRM-143 cannot start"]] },
   { id: "n9", kind: "guard", guard: "noprogress", runs: ["noprogress"], team: "core", verb: "is held on", title: "5 runs in a row changed nothing", issue: "GRM-142", ago: "now",
     facts: [["Started by", "CI results on gremlet#31, where one check fails and passes in turn"], ["Spent", "3m 10s and 41k tokens in the 5 runs"], ["Holds", "Only this issue. Core team took GRM-143."]] },
-  { id: "n10", kind: "guard", guard: "stuck", runs: ["budget", "disk", "worker-offline", "container"], team: "core", verb: "cannot run", title: "", issue: "GRM-142", ago: "now", facts: [] }
+  { id: "n10", kind: "guard", guard: "stuck", runs: ["budget", "disk", "worker-offline", "container", "provider"], team: "core", verb: "cannot run", title: "", issue: "GRM-142", ago: "now", facts: [] }
 );
 function syncGuards() {
   var c = coreCause(), n = DATA.inbox.filter(function (x) { return x.id === "n10"; })[0];

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id FROM run\n            WHERE needs_recovery_since IS NULL\n              AND ((state IN ('starting', 'ending')\n                    AND state_changed_at <= now() - make_interval(secs => $1))\n                OR (state = 'running' AND EXISTS (\n                    SELECT 1 FROM run_attempt a\n                    JOIN worker w ON w.id = a.worker_id\n                    LEFT JOIN worker_pool p ON p.org_id = w.org_id AND p.name = w.pool\n                    WHERE a.run_id = run.id AND a.attempt = run.current_attempt\n                      AND a.worker_link = 'offline'\n                      AND a.worker_offline_since\n                          <= now() - make_interval(secs => coalesce(p.grace_seconds, 600)))))\n            ORDER BY id\n            FOR UPDATE SKIP LOCKED\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7479f49df32b96e42d6d97d8568054a87dc01714e9e0ed3488a2d6ba34b0d606"
+}

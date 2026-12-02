@@ -135,9 +135,26 @@ pub enum Capability {
     Budgets,
     /// Read what the organization's runs used.
     Usage,
+    /// Open, edit, read, and merge the pull requests of the team's project's repositories.
+    PullRequests,
+    /// Hire the children a team's template lists, and dismiss teams hired below it.
+    Staffing,
 }
 
 impl Capability {
+    pub const ALL: [Self; 10] = [
+        Self::Issues,
+        Self::Workers,
+        Self::Projects,
+        Self::Teams,
+        Self::Secrets,
+        Self::Accounts,
+        Self::Budgets,
+        Self::Usage,
+        Self::PullRequests,
+        Self::Staffing,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Issues => "issues",
@@ -148,6 +165,8 @@ impl Capability {
             Self::Accounts => "accounts.manage",
             Self::Budgets => "budgets.manage",
             Self::Usage => "usage.read",
+            Self::PullRequests => "pull_requests",
+            Self::Staffing => "staffing",
         }
     }
 }
@@ -227,8 +246,8 @@ pub struct Change {
     /// A short human description for the audit log, such as the issue key and title.
     pub label: String,
     pub data: serde_json::Value,
-    /// Who the change feed shows it to: "organization", or "member:<member id>" for what
-    /// only that member may see, which the organization's stream leaves out.
+    /// Who the change feed shows it to: "organization", "member:<member id>" for what only
+    /// that member may see, which the organization's stream leaves out, or "none".
     pub audience: String,
 }
 
@@ -258,6 +277,14 @@ impl Change {
         self.audience = format!("member:{member}");
         self
     }
+
+    /// Shown in no change feed, such as a change to a private project's Drive, until the feed
+    /// can show it to just the people who may see it. The audit log still records it.
+    #[must_use]
+    pub fn unannounced(mut self) -> Self {
+        self.audience = "none".to_owned();
+        self
+    }
 }
 
 /// What an operation sees: the principal and the call's tenant transaction.
@@ -269,22 +296,52 @@ pub struct Cx {
     pub(crate) blobs: Option<BlobService>,
     pub(crate) terminals: TerminalSettings,
     pub(crate) pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
+    pub(crate) device_lookups: std::sync::Arc<crate::credentials::Throttle>,
     pub(crate) github: Option<GitHubService>,
+    pub(crate) push: crate::notifications::PushService,
+    /// The most bytes the organization's Drives may hold in every version they keep.
+    pub(crate) drive_quota: Option<i64>,
+    /// Set once the operation reaches outside the database in a way a second run would
+    /// repeat, so the registry does not run it again after a deadlock.
+    pub(crate) outside: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Cx {
-    /// The instance's GitHub App, for operations that call GitHub.
+    /// The instance's GitHub App, for operations that call GitHub. An operation that writes to
+    /// GitHub calls [`Cx::reach_outside`] right before its first writing request.
     pub(crate) fn github(&self) -> Result<&GitHubService> {
         self.github
             .as_ref()
             .ok_or_else(|| Error::invalid_input("this platform does not serve a GitHub App"))
     }
 
-    /// The content store, for operations that keep bytes.
+    /// The content store, for operations that keep bytes. An object is stored under the hash
+    /// of its content, so an operation run again after a deadlock writes the same object.
     pub fn blobs(&self) -> Result<&BlobService> {
         self.blobs
             .as_ref()
             .ok_or_else(|| Error::internal("no content store is configured"))
+    }
+
+    /// The user codes typed on the device page that matched no sign-in, per member.
+    pub(crate) fn device_lookups(&self) -> std::sync::Arc<crate::credentials::Throttle> {
+        self.device_lookups.clone()
+    }
+
+    /// The failed pairing lookups per member. A count is not part of the transaction, so an
+    /// operation that used it is not run again after a deadlock.
+    pub(crate) fn pairing_lookups(&self) -> std::sync::Arc<crate::ops::PairingLookups> {
+        self.reach_outside();
+        self.pairing_lookups.clone()
+    }
+
+    /// Notes that the operation is about to act on something outside its transaction that a
+    /// second run would act on again. From here on no failure is retried or left for the
+    /// sweep: a deadlock, or an internal failure such as GitHub answering 5xx or not at all,
+    /// answers `outcome_unknown`, and an approved call is recorded as failed.
+    pub fn reach_outside(&self) {
+        self.outside
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn principal(&self) -> &Principal {

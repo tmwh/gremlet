@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE issue SET target_worker_id = NULL, target_pool = NULL\n            WHERE assignee_team_id = $1 AND (target_worker_id IS NOT NULL OR target_pool IS NOT NULL)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c97dda321ca9e110feb6511359db9fed33113b09e06a4ecec1af76892cd2be7"
+}

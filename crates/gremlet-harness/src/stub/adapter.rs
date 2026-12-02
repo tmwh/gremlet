@@ -36,6 +36,7 @@ use crate::session::{
 pub struct StubAdapter {
     program: PathBuf,
     script: PathBuf,
+    native_fetch: bool,
 }
 
 impl StubAdapter {
@@ -43,7 +44,16 @@ impl StubAdapter {
         Self {
             program: program.into(),
             script: script.into(),
+            native_fetch: false,
         }
+    }
+
+    /// Declares a native fetch, as a harness with its own does, so the worker lists no
+    /// `web_fetch` for it.
+    #[must_use]
+    pub fn with_native_fetch(mut self) -> Self {
+        self.native_fetch = true;
+        self
     }
 
     fn sessions(home: &AccountHome) -> PathBuf {
@@ -80,6 +90,7 @@ impl HarnessAdapter for StubAdapter {
                     threshold: CompactionThreshold::Tokens,
                     always_text: AlwaysTextAfterCompaction::Unverified,
                 },
+                native_fetch: self.native_fetch,
                 stated_limits: Vec::new(),
             },
         }
@@ -197,21 +208,19 @@ impl HarnessAdapter for StubAdapter {
     }
 
     async fn import_session(&self, cx: &SessionCx, bundle: &Bundle) -> Result<ImportReport> {
-        for file in &bundle.files {
-            let root = match file.root {
-                BundleRoot::AccountHome => &cx.account_home.dir,
-                BundleRoot::Meta => &cx.meta_dir,
-            };
-            let target = root.join(&file.rel);
-            if let Some(dir) = target.parent() {
-                tokio::fs::create_dir_all(dir)
-                    .await
-                    .context(|| format!("create {}", dir.display()))?;
-            }
-            tokio::fs::copy(bundle.path_of(file), &target)
-                .await
-                .context(|| format!("place {}", target.display()))?;
-        }
+        bundle.check_shape("stub")?;
+        let items: Vec<_> = bundle
+            .files
+            .iter()
+            .map(|file| {
+                let root = match file.root {
+                    BundleRoot::AccountHome => &cx.account_home.dir,
+                    BundleRoot::Meta => &cx.meta_dir,
+                };
+                (root.clone(), file.rel.clone(), bundle.path_of(file))
+            })
+            .collect();
+        crate::session::place(&items)?;
         Ok(ImportReport {
             harness_session_id: bundle.origin.harness_session_id.clone(),
             rewritten: Vec::new(),

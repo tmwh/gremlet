@@ -23,7 +23,7 @@ const CONNECT_ATTEMPTS: u32 = 30;
 
 /// The Gremlet platform server.
 #[derive(Parser)]
-#[command(version)]
+#[command(version = gremlet_core::build_info::version_with_commit())]
 struct Args {
     /// A TOML configuration file.
     #[arg(long, env = "GREMLET_CONFIG")]
@@ -80,7 +80,9 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
             .await?
             .with_blob_store(objects)
             .with_terminal_settings(config.terminal_settings())
-            .with_github(config.github_settings()?)?,
+            .with_drive_quota(config.drive_quota_mib)
+            .with_github(config.github_settings()?)?
+            .with_push(config.push_settings()?),
     );
     platform.serve_toolset();
     if config.database_migrate {
@@ -105,7 +107,9 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
             }
             Role::Gateway => {
                 let instance_id = platform.instance_id().await?;
-                let config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
+                let uploads = (config.database_max_connections as usize / 2).max(1);
+                let mut config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
+                config.max_uploads = uploads;
                 let sessions = platform
                     .sessions()
                     .context("blob storage is not configured")?;

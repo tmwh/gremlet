@@ -112,3 +112,16 @@ fn us_01_2_an_unknown_setting_and_a_bad_value_of_another_kind_are_named() {
     assert!(message.contains("GREMLET_PROT"), "{message}");
     assert!(message.contains("the settings are"), "{message}");
 }
+
+#[test]
+fn us_01_2_empty_github_settings_read_as_not_set() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let message = refusal(&server(directory.path(), |command| {
+        command
+            .env("GREMLET_PUBLIC_URL", "")
+            .env("GREMLET_GITHUB_URL", "")
+            .env("GREMLET_GITHUB_API_URL", "");
+    }));
+    assert!(message.contains("GREMLET_MASTER_KEY"), "{message}");
+    assert!(!message.to_lowercase().contains("github"), "{message}");
+}

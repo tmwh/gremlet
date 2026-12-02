@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM oauth_client\n            WHERE coalesce(last_used_at, fetched_at, created_at) < now() - interval '30 days'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "54132c12bfcfdcf94d873a3faed0ba25263ecb0155f66858929750736c500271"
+}

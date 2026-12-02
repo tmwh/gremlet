@@ -289,9 +289,11 @@ impl Operation for GitHubInstallationConnect {
         summary: "Start installing the GitHub App for the organization",
         description: "Returns the link to GitHub's page that installs the instance's GitHub \
             App on a GitHub account and the repositories chosen there. GitHub sends the browser \
-            back to the instance, which asks GitHub whether the person can see that \
-            installation and connects it to this organization. An installation another \
-            organization connected stays theirs. Only owners and admins can connect one.",
+            back to the instance, which connects the installation to this organization when \
+            the browser is still signed in as the member who asked for the link and GitHub \
+            shows that person as the account itself or an owner of its organization. An \
+            installation another organization connected stays theirs. Only owners and admins \
+            can connect one.",
         http: HttpBinding::post("/v1/github/installations/connect"),
         capability: Capability::Projects,
         effect: Effect::Write,

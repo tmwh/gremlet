@@ -13,6 +13,7 @@
 import { Route as rootRouteImport } from "./routes/__root";
 import { Route as IndexRouteImport } from "./routes/index";
 import { Route as WorkspaceRouteImport } from "./routes/_workspace";
+import { Route as DeviceRouteImport } from "./routes/device";
 import { Route as SetupRouteImport } from "./routes/setup";
 import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as WorkspaceDesignRouteImport } from "./routes/_workspace.design";
@@ -24,15 +25,26 @@ import { Route as WorkspaceSettingsRouteImport } from "./routes/_workspace.setti
 import { Route as WorkspaceTeamsRouteImport } from "./routes/_workspace.teams";
 import { Route as WorkspaceThisComputerRouteImport } from "./routes/_workspace.this-computer";
 import { Route as WorkspaceUsageRouteImport } from "./routes/_workspace.usage";
+import { Route as WorkspaceWelcomeRouteImport } from "./routes/_workspace.welcome";
 import { Route as WorkspaceWorkersRouteImport } from "./routes/_workspace.workers";
 import { Route as DesktopInstanceRouteImport } from "./routes/desktop.instance";
 import { Route as DesktopSignInRouteImport } from "./routes/desktop.sign-in";
+import { Route as OauthConsentRouteImport } from "./routes/oauth.consent";
+import { Route as WorkspaceDriveIndexRouteImport } from "./routes/_workspace.drive.index";
+import { Route as WorkspaceDriveSplatRouteImport } from "./routes/_workspace.drive.$";
 import { Route as WorkspaceProjectsIndexRouteImport } from "./routes/_workspace.projects.index";
 import { Route as WorkspaceProjectsProjectIdRouteImport } from "./routes/_workspace.projects.$projectId";
 import { Route as WorkspaceSettingsIndexRouteImport } from "./routes/_workspace.settings.index";
 import { Route as WorkspaceSettingsApiKeysRouteImport } from "./routes/_workspace.settings.api-keys";
+import { Route as WorkspaceSettingsApprovalsRouteImport } from "./routes/_workspace.settings.approvals";
 import { Route as WorkspaceSettingsGithubRouteImport } from "./routes/_workspace.settings.github";
+import { Route as WorkspaceSettingsGuardsRouteImport } from "./routes/_workspace.settings.guards";
+import { Route as WorkspaceSettingsHiringRouteImport } from "./routes/_workspace.settings.hiring";
+import { Route as WorkspaceSettingsNotificationsRouteImport } from "./routes/_workspace.settings.notifications";
+import { Route as WorkspaceSettingsRulesRouteImport } from "./routes/_workspace.settings.rules";
 import { Route as WorkspaceSettingsSecurityRouteImport } from "./routes/_workspace.settings.security";
+import { Route as WorkspaceSettingsTemplatesRouteImport } from "./routes/_workspace.settings.templates";
+import { Route as WorkspaceSettingsTokensRouteImport } from "./routes/_workspace.settings.tokens";
 import { Route as WorkspaceTeamsIndexRouteImport } from "./routes/_workspace.teams.index";
 import { Route as WorkspaceTeamsTeamIdRouteImport } from "./routes/_workspace.teams.$teamId";
 import { Route as WorkspaceWorkersIndexRouteImport } from "./routes/_workspace.workers.index";
@@ -46,6 +58,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any);
 const WorkspaceRoute = WorkspaceRouteImport.update({
   id: "/_workspace",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const DeviceRoute = DeviceRouteImport.update({
+  id: "/device",
+  path: "/device",
   getParentRoute: () => rootRouteImport,
 } as any);
 const SetupRoute = SetupRouteImport.update({
@@ -103,6 +120,11 @@ const WorkspaceUsageRoute = WorkspaceUsageRouteImport.update({
   path: "/usage",
   getParentRoute: () => WorkspaceRoute,
 } as any);
+const WorkspaceWelcomeRoute = WorkspaceWelcomeRouteImport.update({
+  id: "/welcome",
+  path: "/welcome",
+  getParentRoute: () => WorkspaceRoute,
+} as any);
 const WorkspaceWorkersRoute = WorkspaceWorkersRouteImport.update({
   id: "/workers",
   path: "/workers",
@@ -117,6 +139,21 @@ const DesktopSignInRoute = DesktopSignInRouteImport.update({
   id: "/desktop/sign-in",
   path: "/desktop/sign-in",
   getParentRoute: () => rootRouteImport,
+} as any);
+const OauthConsentRoute = OauthConsentRouteImport.update({
+  id: "/oauth/consent",
+  path: "/oauth/consent",
+  getParentRoute: () => rootRouteImport,
+} as any);
+const WorkspaceDriveIndexRoute = WorkspaceDriveIndexRouteImport.update({
+  id: "/drive/",
+  path: "/drive/",
+  getParentRoute: () => WorkspaceRoute,
+} as any);
+const WorkspaceDriveSplatRoute = WorkspaceDriveSplatRouteImport.update({
+  id: "/drive/$",
+  path: "/drive/$",
+  getParentRoute: () => WorkspaceRoute,
 } as any);
 const WorkspaceProjectsIndexRoute = WorkspaceProjectsIndexRouteImport.update({
   id: "/",
@@ -140,9 +177,36 @@ const WorkspaceSettingsApiKeysRoute =
     path: "/api-keys",
     getParentRoute: () => WorkspaceSettingsRoute,
   } as any);
+const WorkspaceSettingsApprovalsRoute =
+  WorkspaceSettingsApprovalsRouteImport.update({
+    id: "/approvals",
+    path: "/approvals",
+    getParentRoute: () => WorkspaceSettingsRoute,
+  } as any);
 const WorkspaceSettingsGithubRoute = WorkspaceSettingsGithubRouteImport.update({
   id: "/github",
   path: "/github",
+  getParentRoute: () => WorkspaceSettingsRoute,
+} as any);
+const WorkspaceSettingsGuardsRoute = WorkspaceSettingsGuardsRouteImport.update({
+  id: "/guards",
+  path: "/guards",
+  getParentRoute: () => WorkspaceSettingsRoute,
+} as any);
+const WorkspaceSettingsHiringRoute = WorkspaceSettingsHiringRouteImport.update({
+  id: "/hiring",
+  path: "/hiring",
+  getParentRoute: () => WorkspaceSettingsRoute,
+} as any);
+const WorkspaceSettingsNotificationsRoute =
+  WorkspaceSettingsNotificationsRouteImport.update({
+    id: "/notifications",
+    path: "/notifications",
+    getParentRoute: () => WorkspaceSettingsRoute,
+  } as any);
+const WorkspaceSettingsRulesRoute = WorkspaceSettingsRulesRouteImport.update({
+  id: "/rules",
+  path: "/rules",
   getParentRoute: () => WorkspaceSettingsRoute,
 } as any);
 const WorkspaceSettingsSecurityRoute =
@@ -151,6 +215,17 @@ const WorkspaceSettingsSecurityRoute =
     path: "/security",
     getParentRoute: () => WorkspaceSettingsRoute,
   } as any);
+const WorkspaceSettingsTemplatesRoute =
+  WorkspaceSettingsTemplatesRouteImport.update({
+    id: "/templates",
+    path: "/templates",
+    getParentRoute: () => WorkspaceSettingsRoute,
+  } as any);
+const WorkspaceSettingsTokensRoute = WorkspaceSettingsTokensRouteImport.update({
+  id: "/tokens",
+  path: "/tokens",
+  getParentRoute: () => WorkspaceSettingsRoute,
+} as any);
 const WorkspaceTeamsIndexRoute = WorkspaceTeamsIndexRouteImport.update({
   id: "/",
   path: "/",
@@ -180,6 +255,7 @@ const WorkspaceWorkersPairRoute = WorkspaceWorkersPairRouteImport.update({
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
+  "/device": typeof DeviceRoute;
   "/setup": typeof SetupRoute;
   "/sign-in": typeof SignInRoute;
   "/design": typeof WorkspaceDesignRoute;
@@ -191,16 +267,27 @@ export interface FileRoutesByFullPath {
   "/teams": typeof WorkspaceTeamsRouteWithChildren;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
+  "/welcome": typeof WorkspaceWelcomeRoute;
   "/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/oauth/consent": typeof OauthConsentRoute;
+  "/drive/$": typeof WorkspaceDriveSplatRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
+  "/settings/approvals": typeof WorkspaceSettingsApprovalsRoute;
   "/settings/github": typeof WorkspaceSettingsGithubRoute;
+  "/settings/guards": typeof WorkspaceSettingsGuardsRoute;
+  "/settings/hiring": typeof WorkspaceSettingsHiringRoute;
+  "/settings/notifications": typeof WorkspaceSettingsNotificationsRoute;
+  "/settings/rules": typeof WorkspaceSettingsRulesRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
+  "/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
+  "/settings/tokens": typeof WorkspaceSettingsTokensRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
+  "/drive/": typeof WorkspaceDriveIndexRoute;
   "/projects/": typeof WorkspaceProjectsIndexRoute;
   "/settings/": typeof WorkspaceSettingsIndexRoute;
   "/teams/": typeof WorkspaceTeamsIndexRoute;
@@ -208,6 +295,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
+  "/device": typeof DeviceRoute;
   "/setup": typeof SetupRoute;
   "/sign-in": typeof SignInRoute;
   "/design": typeof WorkspaceDesignRoute;
@@ -216,15 +304,26 @@ export interface FileRoutesByTo {
   "/more": typeof WorkspaceMoreRoute;
   "/this-computer": typeof WorkspaceThisComputerRoute;
   "/usage": typeof WorkspaceUsageRoute;
+  "/welcome": typeof WorkspaceWelcomeRoute;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/oauth/consent": typeof OauthConsentRoute;
+  "/drive/$": typeof WorkspaceDriveSplatRoute;
   "/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
+  "/settings/approvals": typeof WorkspaceSettingsApprovalsRoute;
   "/settings/github": typeof WorkspaceSettingsGithubRoute;
+  "/settings/guards": typeof WorkspaceSettingsGuardsRoute;
+  "/settings/hiring": typeof WorkspaceSettingsHiringRoute;
+  "/settings/notifications": typeof WorkspaceSettingsNotificationsRoute;
+  "/settings/rules": typeof WorkspaceSettingsRulesRoute;
   "/settings/security": typeof WorkspaceSettingsSecurityRoute;
+  "/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
+  "/settings/tokens": typeof WorkspaceSettingsTokensRoute;
   "/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/workers/pair": typeof WorkspaceWorkersPairRoute;
+  "/drive": typeof WorkspaceDriveIndexRoute;
   "/projects": typeof WorkspaceProjectsIndexRoute;
   "/settings": typeof WorkspaceSettingsIndexRoute;
   "/teams": typeof WorkspaceTeamsIndexRoute;
@@ -234,6 +333,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport;
   "/": typeof IndexRoute;
   "/_workspace": typeof WorkspaceRouteWithChildren;
+  "/device": typeof DeviceRoute;
   "/setup": typeof SetupRoute;
   "/sign-in": typeof SignInRoute;
   "/_workspace/design": typeof WorkspaceDesignRoute;
@@ -245,16 +345,27 @@ export interface FileRoutesById {
   "/_workspace/teams": typeof WorkspaceTeamsRouteWithChildren;
   "/_workspace/this-computer": typeof WorkspaceThisComputerRoute;
   "/_workspace/usage": typeof WorkspaceUsageRoute;
+  "/_workspace/welcome": typeof WorkspaceWelcomeRoute;
   "/_workspace/workers": typeof WorkspaceWorkersRouteWithChildren;
   "/desktop/instance": typeof DesktopInstanceRoute;
   "/desktop/sign-in": typeof DesktopSignInRoute;
+  "/oauth/consent": typeof OauthConsentRoute;
+  "/_workspace/drive/$": typeof WorkspaceDriveSplatRoute;
   "/_workspace/projects/$projectId": typeof WorkspaceProjectsProjectIdRoute;
   "/_workspace/settings/api-keys": typeof WorkspaceSettingsApiKeysRoute;
+  "/_workspace/settings/approvals": typeof WorkspaceSettingsApprovalsRoute;
   "/_workspace/settings/github": typeof WorkspaceSettingsGithubRoute;
+  "/_workspace/settings/guards": typeof WorkspaceSettingsGuardsRoute;
+  "/_workspace/settings/hiring": typeof WorkspaceSettingsHiringRoute;
+  "/_workspace/settings/notifications": typeof WorkspaceSettingsNotificationsRoute;
+  "/_workspace/settings/rules": typeof WorkspaceSettingsRulesRoute;
   "/_workspace/settings/security": typeof WorkspaceSettingsSecurityRoute;
+  "/_workspace/settings/templates": typeof WorkspaceSettingsTemplatesRoute;
+  "/_workspace/settings/tokens": typeof WorkspaceSettingsTokensRoute;
   "/_workspace/teams/$teamId": typeof WorkspaceTeamsTeamIdRoute;
   "/_workspace/workers/$workerId": typeof WorkspaceWorkersWorkerIdRoute;
   "/_workspace/workers/pair": typeof WorkspaceWorkersPairRoute;
+  "/_workspace/drive/": typeof WorkspaceDriveIndexRoute;
   "/_workspace/projects/": typeof WorkspaceProjectsIndexRoute;
   "/_workspace/settings/": typeof WorkspaceSettingsIndexRoute;
   "/_workspace/teams/": typeof WorkspaceTeamsIndexRoute;
@@ -264,6 +375,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
   fullPaths:
     | "/"
+    | "/device"
     | "/setup"
     | "/sign-in"
     | "/design"
@@ -275,16 +387,27 @@ export interface FileRouteTypes {
     | "/teams"
     | "/this-computer"
     | "/usage"
+    | "/welcome"
     | "/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/oauth/consent"
+    | "/drive/$"
     | "/projects/$projectId"
     | "/settings/api-keys"
+    | "/settings/approvals"
     | "/settings/github"
+    | "/settings/guards"
+    | "/settings/hiring"
+    | "/settings/notifications"
+    | "/settings/rules"
     | "/settings/security"
+    | "/settings/templates"
+    | "/settings/tokens"
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
+    | "/drive/"
     | "/projects/"
     | "/settings/"
     | "/teams/"
@@ -292,6 +415,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
+    | "/device"
     | "/setup"
     | "/sign-in"
     | "/design"
@@ -300,15 +424,26 @@ export interface FileRouteTypes {
     | "/more"
     | "/this-computer"
     | "/usage"
+    | "/welcome"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/oauth/consent"
+    | "/drive/$"
     | "/projects/$projectId"
     | "/settings/api-keys"
+    | "/settings/approvals"
     | "/settings/github"
+    | "/settings/guards"
+    | "/settings/hiring"
+    | "/settings/notifications"
+    | "/settings/rules"
     | "/settings/security"
+    | "/settings/templates"
+    | "/settings/tokens"
     | "/teams/$teamId"
     | "/workers/$workerId"
     | "/workers/pair"
+    | "/drive"
     | "/projects"
     | "/settings"
     | "/teams"
@@ -317,6 +452,7 @@ export interface FileRouteTypes {
     | "__root__"
     | "/"
     | "/_workspace"
+    | "/device"
     | "/setup"
     | "/sign-in"
     | "/_workspace/design"
@@ -328,16 +464,27 @@ export interface FileRouteTypes {
     | "/_workspace/teams"
     | "/_workspace/this-computer"
     | "/_workspace/usage"
+    | "/_workspace/welcome"
     | "/_workspace/workers"
     | "/desktop/instance"
     | "/desktop/sign-in"
+    | "/oauth/consent"
+    | "/_workspace/drive/$"
     | "/_workspace/projects/$projectId"
     | "/_workspace/settings/api-keys"
+    | "/_workspace/settings/approvals"
     | "/_workspace/settings/github"
+    | "/_workspace/settings/guards"
+    | "/_workspace/settings/hiring"
+    | "/_workspace/settings/notifications"
+    | "/_workspace/settings/rules"
     | "/_workspace/settings/security"
+    | "/_workspace/settings/templates"
+    | "/_workspace/settings/tokens"
     | "/_workspace/teams/$teamId"
     | "/_workspace/workers/$workerId"
     | "/_workspace/workers/pair"
+    | "/_workspace/drive/"
     | "/_workspace/projects/"
     | "/_workspace/settings/"
     | "/_workspace/teams/"
@@ -347,10 +494,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute;
   WorkspaceRoute: typeof WorkspaceRouteWithChildren;
+  DeviceRoute: typeof DeviceRoute;
   SetupRoute: typeof SetupRoute;
   SignInRoute: typeof SignInRoute;
   DesktopInstanceRoute: typeof DesktopInstanceRoute;
   DesktopSignInRoute: typeof DesktopSignInRoute;
+  OauthConsentRoute: typeof OauthConsentRoute;
 }
 
 declare module "@tanstack/react-router" {
@@ -367,6 +516,13 @@ declare module "@tanstack/react-router" {
       path: "";
       fullPath: "/";
       preLoaderRoute: typeof WorkspaceRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/device": {
+      id: "/device";
+      path: "/device";
+      fullPath: "/device";
+      preLoaderRoute: typeof DeviceRouteImport;
       parentRoute: typeof rootRouteImport;
     };
     "/setup": {
@@ -446,6 +602,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceUsageRouteImport;
       parentRoute: typeof WorkspaceRoute;
     };
+    "/_workspace/welcome": {
+      id: "/_workspace/welcome";
+      path: "/welcome";
+      fullPath: "/welcome";
+      preLoaderRoute: typeof WorkspaceWelcomeRouteImport;
+      parentRoute: typeof WorkspaceRoute;
+    };
     "/_workspace/workers": {
       id: "/_workspace/workers";
       path: "/workers";
@@ -466,6 +629,27 @@ declare module "@tanstack/react-router" {
       fullPath: "/desktop/sign-in";
       preLoaderRoute: typeof DesktopSignInRouteImport;
       parentRoute: typeof rootRouteImport;
+    };
+    "/oauth/consent": {
+      id: "/oauth/consent";
+      path: "/oauth/consent";
+      fullPath: "/oauth/consent";
+      preLoaderRoute: typeof OauthConsentRouteImport;
+      parentRoute: typeof rootRouteImport;
+    };
+    "/_workspace/drive/": {
+      id: "/_workspace/drive/";
+      path: "/drive";
+      fullPath: "/drive/";
+      preLoaderRoute: typeof WorkspaceDriveIndexRouteImport;
+      parentRoute: typeof WorkspaceRoute;
+    };
+    "/_workspace/drive/$": {
+      id: "/_workspace/drive/$";
+      path: "/drive/$";
+      fullPath: "/drive/$";
+      preLoaderRoute: typeof WorkspaceDriveSplatRouteImport;
+      parentRoute: typeof WorkspaceRoute;
     };
     "/_workspace/projects/": {
       id: "/_workspace/projects/";
@@ -495,6 +679,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceSettingsApiKeysRouteImport;
       parentRoute: typeof WorkspaceSettingsRoute;
     };
+    "/_workspace/settings/approvals": {
+      id: "/_workspace/settings/approvals";
+      path: "/approvals";
+      fullPath: "/settings/approvals";
+      preLoaderRoute: typeof WorkspaceSettingsApprovalsRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
     "/_workspace/settings/github": {
       id: "/_workspace/settings/github";
       path: "/github";
@@ -502,11 +693,53 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof WorkspaceSettingsGithubRouteImport;
       parentRoute: typeof WorkspaceSettingsRoute;
     };
+    "/_workspace/settings/guards": {
+      id: "/_workspace/settings/guards";
+      path: "/guards";
+      fullPath: "/settings/guards";
+      preLoaderRoute: typeof WorkspaceSettingsGuardsRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
+    "/_workspace/settings/hiring": {
+      id: "/_workspace/settings/hiring";
+      path: "/hiring";
+      fullPath: "/settings/hiring";
+      preLoaderRoute: typeof WorkspaceSettingsHiringRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
+    "/_workspace/settings/notifications": {
+      id: "/_workspace/settings/notifications";
+      path: "/notifications";
+      fullPath: "/settings/notifications";
+      preLoaderRoute: typeof WorkspaceSettingsNotificationsRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
+    "/_workspace/settings/rules": {
+      id: "/_workspace/settings/rules";
+      path: "/rules";
+      fullPath: "/settings/rules";
+      preLoaderRoute: typeof WorkspaceSettingsRulesRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
     "/_workspace/settings/security": {
       id: "/_workspace/settings/security";
       path: "/security";
       fullPath: "/settings/security";
       preLoaderRoute: typeof WorkspaceSettingsSecurityRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
+    "/_workspace/settings/templates": {
+      id: "/_workspace/settings/templates";
+      path: "/templates";
+      fullPath: "/settings/templates";
+      preLoaderRoute: typeof WorkspaceSettingsTemplatesRouteImport;
+      parentRoute: typeof WorkspaceSettingsRoute;
+    };
+    "/_workspace/settings/tokens": {
+      id: "/_workspace/settings/tokens";
+      path: "/tokens";
+      fullPath: "/settings/tokens";
+      preLoaderRoute: typeof WorkspaceSettingsTokensRouteImport;
       parentRoute: typeof WorkspaceSettingsRoute;
     };
     "/_workspace/teams/": {
@@ -562,15 +795,29 @@ const WorkspaceProjectsRouteWithChildren =
 
 interface WorkspaceSettingsRouteChildren {
   WorkspaceSettingsApiKeysRoute: typeof WorkspaceSettingsApiKeysRoute;
+  WorkspaceSettingsApprovalsRoute: typeof WorkspaceSettingsApprovalsRoute;
   WorkspaceSettingsGithubRoute: typeof WorkspaceSettingsGithubRoute;
+  WorkspaceSettingsGuardsRoute: typeof WorkspaceSettingsGuardsRoute;
+  WorkspaceSettingsHiringRoute: typeof WorkspaceSettingsHiringRoute;
+  WorkspaceSettingsNotificationsRoute: typeof WorkspaceSettingsNotificationsRoute;
+  WorkspaceSettingsRulesRoute: typeof WorkspaceSettingsRulesRoute;
   WorkspaceSettingsSecurityRoute: typeof WorkspaceSettingsSecurityRoute;
+  WorkspaceSettingsTemplatesRoute: typeof WorkspaceSettingsTemplatesRoute;
+  WorkspaceSettingsTokensRoute: typeof WorkspaceSettingsTokensRoute;
   WorkspaceSettingsIndexRoute: typeof WorkspaceSettingsIndexRoute;
 }
 
 const WorkspaceSettingsRouteChildren: WorkspaceSettingsRouteChildren = {
   WorkspaceSettingsApiKeysRoute: WorkspaceSettingsApiKeysRoute,
+  WorkspaceSettingsApprovalsRoute: WorkspaceSettingsApprovalsRoute,
   WorkspaceSettingsGithubRoute: WorkspaceSettingsGithubRoute,
+  WorkspaceSettingsGuardsRoute: WorkspaceSettingsGuardsRoute,
+  WorkspaceSettingsHiringRoute: WorkspaceSettingsHiringRoute,
+  WorkspaceSettingsNotificationsRoute: WorkspaceSettingsNotificationsRoute,
+  WorkspaceSettingsRulesRoute: WorkspaceSettingsRulesRoute,
   WorkspaceSettingsSecurityRoute: WorkspaceSettingsSecurityRoute,
+  WorkspaceSettingsTemplatesRoute: WorkspaceSettingsTemplatesRoute,
+  WorkspaceSettingsTokensRoute: WorkspaceSettingsTokensRoute,
   WorkspaceSettingsIndexRoute: WorkspaceSettingsIndexRoute,
 };
 
@@ -616,7 +863,10 @@ interface WorkspaceRouteChildren {
   WorkspaceTeamsRoute: typeof WorkspaceTeamsRouteWithChildren;
   WorkspaceThisComputerRoute: typeof WorkspaceThisComputerRoute;
   WorkspaceUsageRoute: typeof WorkspaceUsageRoute;
+  WorkspaceWelcomeRoute: typeof WorkspaceWelcomeRoute;
   WorkspaceWorkersRoute: typeof WorkspaceWorkersRouteWithChildren;
+  WorkspaceDriveSplatRoute: typeof WorkspaceDriveSplatRoute;
+  WorkspaceDriveIndexRoute: typeof WorkspaceDriveIndexRoute;
 }
 
 const WorkspaceRouteChildren: WorkspaceRouteChildren = {
@@ -629,7 +879,10 @@ const WorkspaceRouteChildren: WorkspaceRouteChildren = {
   WorkspaceTeamsRoute: WorkspaceTeamsRouteWithChildren,
   WorkspaceThisComputerRoute: WorkspaceThisComputerRoute,
   WorkspaceUsageRoute: WorkspaceUsageRoute,
+  WorkspaceWelcomeRoute: WorkspaceWelcomeRoute,
   WorkspaceWorkersRoute: WorkspaceWorkersRouteWithChildren,
+  WorkspaceDriveSplatRoute: WorkspaceDriveSplatRoute,
+  WorkspaceDriveIndexRoute: WorkspaceDriveIndexRoute,
 };
 
 const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(
@@ -639,10 +892,12 @@ const WorkspaceRouteWithChildren = WorkspaceRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   WorkspaceRoute: WorkspaceRouteWithChildren,
+  DeviceRoute: DeviceRoute,
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,
   DesktopInstanceRoute: DesktopInstanceRoute,
   DesktopSignInRoute: DesktopSignInRoute,
+  OauthConsentRoute: OauthConsentRoute,
 };
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

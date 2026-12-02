@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { appendFile, chmod, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "./fixtures.mjs";
 import { freePort, host, installScript, release, targets } from "./install.mjs";
@@ -130,6 +130,14 @@ test("smoke/install installing a newer version in the same directory keeps the s
     const first = await release(resolve(scratch, "v1"));
     const installed = await machine.install(args, { GREMLET_RELEASE_BASE: first.directory });
     expect(installed.code, installed.stderr).toBe(0);
+    for (const setting of githubSettings)
+      expect(
+        serverEnvironment(await readFile(resolve(directory, "compose.yaml"), "utf8")),
+      ).toContain(setting + ": ${" + setting + ":-}");
+    await appendFile(
+      resolve(directory, ".env"),
+      "GREMLET_PUBLIC_URL=https://gremlet.example.com\n",
+    );
     const before = await readFile(resolve(directory, ".env"), "utf8");
 
     const second = await release(resolve(scratch, "v2"), { image: "c".repeat(64) });
@@ -144,6 +152,7 @@ test("smoke/install installing a newer version in the same directory keeps the s
       "GREMLET_MASTER_KEY",
       "GREMLET_ADDRESS",
       "GREMLET_PORT",
+      "GREMLET_PUBLIC_URL",
     ]) {
       expect(env(after, name)).toBe(env(before, name));
     }
@@ -159,6 +168,28 @@ test("smoke/install installing a newer version in the same directory keeps the s
   } finally {
     await machine.stop();
   }
+});
+
+const githubSettings = ["GREMLET_PUBLIC_URL", "GREMLET_GITHUB_URL", "GREMLET_GITHUB_API_URL"];
+
+// The server service's environment block of a compose file.
+const serverEnvironment = (compose) =>
+  compose.match(/^ {2}server:\n(?:.*\n)*? {4}environment:\n((?: {6}.*\n)+)/m)?.[1] ?? "";
+
+test("smoke/install both compose files pass the GitHub settings to the server, empty when unset", async () => {
+  const written = await readFile(installScript, "utf8");
+  const source = await readFile(resolve(installScript, "../compose/compose.yaml"), "utf8");
+  const example = await readFile(resolve(installScript, "../compose/.env.example"), "utf8");
+  for (const [name, compose] of [
+    ["install.sh", written.slice(written.indexOf("cat > compose.yaml"))],
+    ["compose.yaml", source],
+  ])
+    for (const setting of githubSettings) {
+      expect(serverEnvironment(compose), name + " passes " + setting).toContain(
+        "      " + setting + ": ${" + setting + ":-}\n",
+      );
+      expect(example).toMatch(new RegExp("^" + setting + "=$", "m"));
+    }
 });
 
 test("smoke/install the default version is the workspace version", async () => {

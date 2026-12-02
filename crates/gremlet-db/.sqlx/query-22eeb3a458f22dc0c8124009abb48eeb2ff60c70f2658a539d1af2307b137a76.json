@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workspace_checkpoint SET decided_at = now()\n            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover' AND decided_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "22eeb3a458f22dc0c8124009abb48eeb2ff60c70f2658a539d1af2307b137a76"
+}

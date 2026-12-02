@@ -15,7 +15,7 @@ var DATA = {
     mgmt: {
       id: "mgmt", project: "GRM", parent: null, template: "Product organization", name: "Management",
       // Staffing: Management gives each issue to a free team of its subtree, or hires another from a template, inside ranges a person set.
-      staffing: { mode: "auto", runAs: "Claude Code · pool servers", idle: "a day", ranges: [
+      staffing: { mode: "auto", runAs: "Claude Code · pool servers", idle: "a day", counts: { onDemand: 1, onDemandMax: 3, hires: 2, hiresMax: 5, level: 1, levelMax: 3 }, ranges: [
         { tpl: "dev", name: "Development", project: "GRM", min: 2, max: 3, now: 3 },
         { tpl: "writing", name: "Writing", project: "LCH", min: 1, max: 2, now: 1 }] }, purpose: "Plans the work, breaks it into issues, and reviews what comes back.",
       harness: "Claude Code", harnessVersion: "2.1.332", disciplines: ["management"], lead: "Sprocket", worker: "atlas",
@@ -96,10 +96,12 @@ var DATA = {
     GRM: { key: "GRM", name: "Gremlet", purpose: "The platform, the worker, and the clients.", repo: "gremlet/gremlet", pool: "laptops", open: 15, budget: "31.9 of 55 h", staffedBy: "mgmt",
       // Intake (D68): issues nobody assigns go to the first rule that matches, or to the intake team.
       intake: "mgmt", rules: [{ when: "Label <i>pwa</i> or <i>design</i>", to: "web" }, { when: "Label <i>worker</i>, or a label for <i>engineering</i>", to: "core" }],
-      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "GRM-118 and GRM-126" }] },
-    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt" },
+      dismissed: [] },
+    LCH: { key: "LCH", name: "Launch", purpose: "Everything written for the launch. No repository: its files live in the project Drive.", repo: null, pool: "servers", open: 5, budget: "2.1 of 6 h", staffedBy: "mgmt",
+      dismissed: [{ name: "Docs team", lead: "Inkwell", template: "Writing", hired: "Thursday", when: "Friday", did: "LCH-3 and LCH-5" }] },
   },
   issues: [
+    { key: "GRM-147", title: "Retry a checkout that a stale run holds", status: "todo", statusLabel: "Todo", team: null, project: "GRM", priority: "Medium", labels: ["bug"], by: "mira", updated: "just now", unrouted: true, run: "Not started" },
     { key: "GRM-142", title: "Worker pairing by short-lived code", status: "working", statusLabel: "In progress", team: "core", project: "GRM", priority: "High", labels: ["feature", "worker"], parent: "GRM-120", by: "Sprocket", updated: "now", run: "Run 3 live · Fizz is running tests" },
     { key: "GRM-120", title: "Pair laptops and a server", status: "waiting", statusLabel: "In progress", team: "mgmt", project: "GRM", priority: "High", labels: ["epic"], by: "mira", updated: "6m", run: "Waiting on GRM-142 and GRM-143" },
     { key: "GRM-138", title: "Inbox list with one-tap answers on the phone", status: "waiting", statusLabel: "In progress", team: "web", project: "GRM", priority: "High", labels: ["feature", "pwa"], by: "Sprocket", updated: "22m", run: "Waiting on a limit · tomas-mbp's ChatGPT Pro resets 14:20" },

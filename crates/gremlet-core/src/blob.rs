@@ -8,6 +8,14 @@ use sha2::{Digest, Sha256};
 /// Each worker HTTP request carries one chunk, not a whole bundle.
 pub const MAX_WORKER_BLOB_BYTES: usize = 8 * 1024 * 1024;
 
+/// The most bytes of Drive files one run's workspace is prepared with (section 8.8): the
+/// platform puts no more into an assignment, and the worker copies no more.
+pub const DRIVE_SYNC_MAX_BYTES: u64 = 100 * 1024 * 1024;
+
+/// The most Drive files one run's workspace is prepared with (section 8.8), counted like
+/// [`DRIVE_SYNC_MAX_BYTES`].
+pub const DRIVE_SYNC_MAX_FILES: usize = 10_000;
+
 /// SHA-256 of the plaintext, encoded as 64 lowercase hexadecimal digits on the wire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlobHash([u8; 32]);

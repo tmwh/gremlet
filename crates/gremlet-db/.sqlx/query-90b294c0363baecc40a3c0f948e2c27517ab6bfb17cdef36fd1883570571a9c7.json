@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT (\n                EXISTS (\n                    SELECT 1 FROM attempt_holder r\n                    JOIN session s ON s.issue_id = r.issue_id AND s.team_id = r.team_id\n                    JOIN session_manifest m ON m.session_id = s.id AND m.version = s.manifest_version\n                    WHERE r.worker_id = $1 AND r.state IN ('starting', 'running', 'ending')\n                      AND m.chunks @> ARRAY[$2::bytea]\n                )\n                OR EXISTS (\n                    SELECT 1 FROM workspace w\n                    JOIN workspace_checkpoint c ON c.workspace_id = w.id\n                    WHERE w.worker_id = $1 AND c.chunks @> ARRAY[$2::bytea]\n                )\n                OR EXISTS (\n                    SELECT 1 FROM attempt_holder r\n                    JOIN run x ON x.id = r.run_id\n                    JOIN drive d ON drive_readable(d.id, x.responsible_member_id, false, r.team_id)\n                    JOIN drive_file f ON f.drive_id = d.id AND f.deleted_at IS NULL\n                    JOIN drive_file_version v\n                        ON v.file_id = f.id AND v.version = f.current_version\n                    WHERE r.worker_id = $1 AND r.state IN ('starting', 'running', 'ending')\n                      AND v.blob_hash = $2\n                      AND split_part(f.path, '/', 1) NOT IN ('rules', 'skills', 'memory')\n                      AND d.scope_type <> 'member'\n                )\n            ) AS \"allowed!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allowed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "90b294c0363baecc40a3c0f948e2c27517ab6bfb17cdef36fd1883570571a9c7"
+}

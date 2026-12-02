@@ -9,6 +9,7 @@ use gremlet_db::{BlobRow, Db};
 use gremlet_store::{BlobError, BlobStore, PLAINTEXT_KEY_VERSION};
 
 use crate::keys::{Keyring, KeyringError};
+use crate::platform::ended;
 
 /// A failed blob-store operation. API boundaries return a static public error.
 #[derive(Debug, thiserror::Error)]
@@ -23,6 +24,20 @@ pub enum BlobServiceError {
     Size,
     #[error("blob keys failed")]
     Keys(#[source] KeyringError),
+    #[error("busy: another upload of the same content is in progress; try again")]
+    Busy,
+}
+
+/// The longest an upload waits for another upload or deletion of the same content.
+pub const UPLOAD_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// `Busy` when `error` is a lock wait past [`UPLOAD_LOCK_WAIT`], the index failure otherwise.
+fn busy(error: gremlet_db::Error) -> BlobServiceError {
+    if gremlet_db::lock_not_available(&error) {
+        BlobServiceError::Busy
+    } else {
+        BlobServiceError::Index(error)
+    }
 }
 
 impl From<BlobError> for BlobServiceError {
@@ -145,13 +160,27 @@ impl BlobService {
         self.read(org, hash, &row).await
     }
 
-    /// Delete the object of an index row retention removed.
-    pub(crate) async fn delete_object(
+    /// Deletes the object of an index row retention removed, unless an upload indexed the hash
+    /// again in the meantime. It holds the hash's lock from that check until the object is
+    /// gone, and an upload holds it while it stores the object and indexes it, so an upload
+    /// either finishes first and the object stays, or starts after and stores it again. Returns
+    /// whether the object was deleted.
+    pub async fn delete_unindexed_object(
         &self,
         org: OrganizationId,
         hash: BlobHash,
-    ) -> Result<(), BlobServiceError> {
-        Ok(self.objects.delete(org, hash).await?)
+    ) -> Result<bool, BlobServiceError> {
+        let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+        let deleted: Result<bool, BlobServiceError> = async {
+            tenant.lock_blob_hash(hash).await?;
+            if tenant.blob(hash).await?.is_some() {
+                return Ok(false);
+            }
+            self.objects.delete(org, hash).await?;
+            Ok(true)
+        }
+        .await;
+        ended(tenant, deleted, BlobServiceError::Index).await
     }
 
     /// Opens an object under the key version its index row records. Plaintext objects
@@ -223,17 +252,26 @@ impl BlobService {
             .keys
             .keys(&mut tenant)
             .await
-            .map_err(BlobServiceError::Keys)?;
-        tenant.commit().await?;
-        let key_version = self.objects.put(org, hash, bytes, &keys).await?;
+            .map_err(BlobServiceError::Keys);
+        let keys = ended(tenant, keys, BlobServiceError::Index).await?;
         let mut tenant = self.db.begin_tenant(org.uuid()).await?;
-        tenant.index_blob(hash, size, key_version).await?;
-        if let Some(worker) = uploader {
+        let stored: Result<(), BlobServiceError> = async {
+            tenant.set_lock_timeout(UPLOAD_LOCK_WAIT).await?;
+            tenant.lock_blob_hash(hash).await.map_err(busy)?;
+            let key_version = self.objects.put(org, hash, bytes, &keys).await?;
             tenant
-                .record_blob_upload(hash, worker.worker_id.uuid())
-                .await?;
+                .index_blob(hash, size, key_version)
+                .await
+                .map_err(busy)?;
+            if let Some(worker) = uploader {
+                tenant
+                    .record_blob_upload(hash, worker.worker_id.uuid())
+                    .await
+                    .map_err(busy)?;
+            }
+            Ok(())
         }
-        tenant.commit().await?;
-        Ok(())
+        .await;
+        ended(tenant, stored, BlobServiceError::Index).await
     }
 }

@@ -184,7 +184,7 @@ pub fn openapi(registry: &Registry) -> Value {
     })
 }
 
-/// The MCP tool catalog: every operation exposed on an MCP surface.
+/// The MCP tools and the separate CLI projection of the operation catalogue.
 pub fn tools(registry: &Registry) -> Value {
     let mut generator = SchemaSettings::draft2020_12()
         .with(|settings| {
@@ -193,10 +193,33 @@ pub fn tools(registry: &Registry) -> Value {
         })
         .into_generator();
     let mut tools = Vec::new();
-    for def in registry.definitions().filter(|def| def.exposure.mcp()) {
+    let mut cli = Vec::new();
+    for def in registry
+        .definitions()
+        .filter(|def| def.exposure.mcp() || def.exposure.cli)
+    {
         let (input, output) = registry
             .schemas(def.name, &mut generator)
             .expect("a definition the registry listed has schemas");
+        if def.exposure.cli {
+            assert!(
+                def.exposure.api,
+                "{} needs a REST route for the CLI",
+                def.name
+            );
+            cli.push(json!({
+                "operation": def.name,
+                "operationId": def.tool_name(),
+                "method": def.http.method.as_str(),
+                "path": def.http.path,
+                "summary": def.summary,
+                "description": def.description,
+                "inputSchema": input,
+            }));
+        }
+        if !def.exposure.mcp() {
+            continue;
+        }
         let read_only = def.effect == Effect::Read;
         tools.push(json!({
             "name": def.tool_name(),
@@ -217,7 +240,7 @@ pub fn tools(registry: &Registry) -> Value {
             },
         }));
     }
-    json!({ "version": API_VERSION, "tools": tools })
+    json!({ "version": API_VERSION, "tools": tools, "cli": cli })
 }
 
 /// The routes outside the registry: first-run setup, sessions, and the stream.
@@ -418,7 +441,7 @@ fn problem_schema() -> Value {
             "code": {
                 "type": "string",
                 "description": "The stable error code.",
-                "enum": ["invalid_input", "unauthenticated", "forbidden", "not_found", "conflict", "rate_limited", "internal"],
+                "enum": ["invalid_input", "unauthenticated", "forbidden", "session_required", "not_found", "conflict", "rate_limited", "try_again", "outcome_unknown", "internal"],
             },
         },
     })

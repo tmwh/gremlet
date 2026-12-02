@@ -14,6 +14,7 @@ use gremlet_core::principal::Principal;
 use gremlet_core::worker::{
     AccountReport, Capabilities, HarnessInstallation, RepositoryHolding, WorkerStore,
 };
+use gremlet_ops::runs::{EndReport, ReportedPhase, StatusReport};
 use gremlet_ops::scheduler::{Scheduler, accepts};
 use gremlet_ops::testing::{RecordingChannel, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
@@ -333,6 +334,86 @@ impl World {
             .collect()
     }
 
+    /// Passes as the platform does, through its own run channel, which records each attempt.
+    async fn dispatch(&self) {
+        self.test
+            .platform
+            .orchestrate(self.org.id, &Scheduler, self.test.platform.runs())
+            .await
+            .unwrap();
+    }
+
+    /// The issue's latest attempt: its run, number and worker.
+    async fn attempt(&self, issue: &str) -> Option<(Uuid, i32, Uuid)> {
+        let issue: IssueId = issue.parse().unwrap();
+        sqlx::query_as(
+            "SELECT a.run_id, a.attempt, a.worker_id FROM run_attempt a \
+             JOIN run r ON r.id = a.run_id WHERE r.issue_id = $1 \
+             ORDER BY a.created_at DESC LIMIT 1",
+        )
+        .bind(issue.uuid())
+        .fetch_optional(self.test.database().pool())
+        .await
+        .unwrap()
+    }
+
+    /// The issue's latest attempt reports running, then ends at its login's limit with no reset
+    /// named, as a harness's limit error does. Returns how long the login is limited for.
+    async fn end_at_limit(
+        &self,
+        worker: &Worker,
+        issue: &str,
+        account: AccountId,
+    ) -> time::Duration {
+        let (run_id, attempt, worker_id) = self.attempt(issue).await.unwrap();
+        assert_eq!(worker_id, worker.id.uuid());
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
+        for end in [
+            None,
+            Some(EndReport {
+                reason: "limit".to_owned(),
+                harness_session_id: "session-1".to_owned(),
+                ..EndReport::default()
+            }),
+        ] {
+            self.test
+                .platform
+                .worker_status(
+                    &credential,
+                    &StatusReport {
+                        run_id: gremlet_core::id::RunId::from_uuid(run_id).to_string(),
+                        attempt: u32::try_from(attempt).unwrap(),
+                        phase: if end.is_some() {
+                            ReportedPhase::Ended
+                        } else {
+                            ReportedPhase::Running
+                        },
+                        end,
+                        reason: String::new(),
+                        blocked_reason: None,
+                        disk: Value::Null,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        let (until, observed): (OffsetDateTime, OffsetDateTime) = sqlx::query_as(
+            "SELECT limited_until, observed_at FROM account_limit \
+             WHERE account_id = $1 AND \"window\" = 'turn'",
+        )
+        .bind(account.uuid())
+        .fetch_one(self.test.database().pool())
+        .await
+        .unwrap();
+        until - observed
+    }
+
     fn last_triggers(&self) -> Vec<TriggerKind> {
         self.channel
             .assignments()
@@ -392,7 +473,12 @@ async fn us_23_1_a_run_held_only_by_a_limited_login_waits_again_until_the_limit_
     assert_eq!(w.timers(&issue).await, vec![first_lift]);
     let notices = w.limit_notices(&issue).await;
     assert_eq!(notices.len(), 1);
-    assert_eq!(notices[0]["account_id"], login["id"]);
+    assert_eq!(notices[0]["worker_id"], json!(shared.id));
+    assert_eq!(notices[0]["harness"], login["harness"]);
+    assert!(
+        notices[0].get("account_id").is_none(),
+        "a transcript never names a login"
+    );
     assert_eq!(at(&notices[0]["limited_until"]), first_lift);
 
     let second_lift = w.limit(&login, time::Duration::hours(2)).await;
@@ -412,7 +498,12 @@ async fn us_23_1_a_run_held_only_by_a_limited_login_waits_again_until_the_limit_
     );
     let notices = w.limit_notices(&issue).await;
     assert_eq!(notices.len(), 2);
-    assert_eq!(notices[1]["account_id"], login["id"]);
+    assert_eq!(notices[1]["worker_id"], json!(shared.id));
+    assert_eq!(notices[1]["harness"], login["harness"]);
+    assert!(
+        notices[1].get("account_id").is_none(),
+        "a transcript never names a login"
+    );
     assert_eq!(at(&notices[1]["limited_until"]), second_lift);
 
     w.limit(&login, -time::Duration::minutes(1)).await;
@@ -427,6 +518,80 @@ async fn us_23_1_a_run_held_only_by_a_limited_login_waits_again_until_the_limit_
             TriggerKind::Timer
         ],
         "the lead sees its assignment and both waits"
+    );
+    w.test.drop().await;
+}
+
+/// US-23.1, from the limit error itself: an attempt that ends at its login's limit with no
+/// reset named marks the login limited for a backoff of 30 seconds, doubling while the errors
+/// follow one another. The run ends as waiting, the issue waits on a timer until the login
+/// lifts with a notice naming that time, the timer starts a new run of the same issue by
+/// itself, and the team takes other work on another login meanwhile.
+#[tokio::test]
+async fn us_23_1_a_limit_error_without_a_reset_waits_out_a_doubling_backoff() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let first = w.worker("first", None).await;
+    w.offer(&first, &["0.9.0"], Some(4)).await;
+    let login = w.login(&w.admin(), &first).await;
+    w.signed_in(&first, &[&login]).await;
+    let account: AccountId = login["id"].as_str().unwrap().parse().unwrap();
+    let near = |span: time::Duration, seconds: i64| {
+        (span - time::Duration::seconds(seconds)).abs() < time::Duration::seconds(2)
+    };
+
+    let issue = w.issue(&w.admin(), &team).await;
+    w.dispatch().await;
+    assert_eq!(w.attempt(&issue).await.map(|a| a.2), Some(first.id.uuid()));
+    let span = w.end_at_limit(&first, &issue, account).await;
+    assert!(near(span, 30), "the first backoff is 30 seconds: {span}");
+    let runs = w.runs(&issue).await;
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["state"], "ended", "{runs:?}");
+    assert_eq!(runs[0]["outcome"], "waiting", "{runs:?}");
+    let timers = w.timers(&issue).await;
+    assert_eq!(timers.len(), 1);
+    let notices = w.limit_notices(&issue).await;
+    assert_eq!(notices.len(), 1);
+    assert_eq!(at(&notices[0]["limited_until"]), timers[0]);
+
+    w.sql(
+        "UPDATE account_limit SET limited_until = limited_until - interval '31 seconds', \
+         observed_at = observed_at - interval '31 seconds' WHERE account_id = $1",
+        account.uuid(),
+    )
+    .await;
+    w.fire_timers(&issue).await;
+    w.dispatch().await;
+    assert_eq!(w.runs(&issue).await.len(), 2, "the timer starts a new run");
+    assert_eq!(w.attempt(&issue).await.map(|a| a.2), Some(first.id.uuid()));
+    let span = w.end_at_limit(&first, &issue, account).await;
+    assert!(near(span, 60), "the backoff doubles: {span}");
+    let runs = w.runs(&issue).await;
+    assert!(
+        runs.iter()
+            .all(|run| run["state"] == "ended" && run["outcome"] == "waiting"),
+        "{runs:?}"
+    );
+    assert_eq!(w.limit_notices(&issue).await.len(), 2);
+
+    let second = w.worker("second", None).await;
+    w.offer(&second, &["0.9.0"], Some(4)).await;
+    let other_login = w.login(&w.admin(), &second).await;
+    w.signed_in(&second, &[&other_login]).await;
+    let other = w.issue(&w.admin(), &team).await;
+    w.dispatch().await;
+    assert_eq!(
+        w.attempt(&other).await.map(|a| a.2),
+        Some(second.id.uuid()),
+        "the team takes other work"
+    );
+    assert_eq!(
+        w.runs(&issue).await.len(),
+        2,
+        "the waiting issue starts only at its timer"
     );
     w.test.drop().await;
 }
