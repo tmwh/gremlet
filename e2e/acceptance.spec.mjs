@@ -5,6 +5,7 @@ import { admin, expect, test } from "./fixtures.mjs";
 import { freePort, host, release } from "./install.mjs";
 import { registry } from "./registry.mjs";
 import { createIssue, pairWorker, runs, signIn, startRunWorker } from "./runs.mjs";
+import { checkPreviousWorker } from "./worker-compatibility.mjs";
 
 async function fillSetup(page, code) {
   await page.getByLabel("Setup code").fill(code);
@@ -2378,6 +2379,12 @@ acceptance(
     await other.close();
     await theirs.close();
   },
+);
+
+acceptance(
+  "US-28.2",
+  "the pinned 1.0 worker pairs, finishes work and checkpoints on the 1.1 platform",
+  checkPreviousWorker,
 );
 
 assert.deepEqual(

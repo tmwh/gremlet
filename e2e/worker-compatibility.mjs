@@ -1,14 +1,10 @@
 import assert from "node:assert/strict";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
-import { expect, test } from "./fixtures.mjs";
+import { expect } from "./fixtures.mjs";
 import { createIssue, pairWorker, runs, startRunWorker } from "./runs.mjs";
 
-test("US-28.2 the pinned 1.0 worker pairs, finishes work and checkpoints on the 1.1 platform", async ({
-  platform,
-  scratch,
-  stub,
-}) => {
+export async function checkPreviousWorker({ platform, scratch, stub }) {
   const workerBin = process.env.GREMLET_COMPAT_WORKER_BIN;
   const stubBin = process.env.GREMLET_COMPAT_STUB_BIN;
   assert.ok(workerBin && stubBin, "the pinned worker and stub harness are required");
@@ -56,4 +52,4 @@ test("US-28.2 the pinned 1.0 worker pairs, finishes work and checkpoints on the 
     .worker("current-worker")
     .run("--stub-harness", stub.program, "--stub-script", stub.script);
   await expect.poll(() => platform.workerProtocolMinor(currentId)).toBe(1);
-});
+}

@@ -132,6 +132,7 @@ jobs:
             exit 1
           fi
           PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:30777/ just e2e
+          node -e 'const result = require("./target/e2e/browser-results.json")["US-28.2"]; if (result !== "passed") throw new Error("US-28.2 did not pass")'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
