@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { misfits } from "./fit-check.mjs";
 import { expect, test } from "./fixtures.mjs";
-import { signIn } from "./runs.mjs";
+import { createIssue, signIn } from "./runs.mjs";
 
 const shots = process.env.GREMLET_FIT_SHOTS;
 const widths = [320, 360, 390, 430];
@@ -63,6 +63,29 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
     status: 200,
     data: { scope: "organization", path: "reports/plan.md", text: `# Plan\n\n${table}\n` },
   });
+  await createIssue(api, {
+    title: "Fix the cart total when a coupon and a gift card are both applied at checkout",
+    project_id: project.id,
+  });
+  await api(`/v1/projects/${project.id}/update`, {
+    method: "POST",
+    data: {
+      instructions: "# Ship small\n\nOne change per pull request, with the test that proves it.",
+    },
+  });
+  await api("/v1/rules", {
+    method: "POST",
+    data: {
+      owner_type: "project",
+      project_id: project.id,
+      key: "review-before-merging-anything-that-touches-checkout",
+      description: "A second person reads every change to checkout before it merges",
+      load_mode: "always",
+      selector: {},
+      body: "Ask for a review.",
+      enabled: true,
+    },
+  });
   await signIn(page, platform);
 
   const routes = [
@@ -72,6 +95,8 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
     "/settings/rules",
     "/settings/github",
     "/usage",
+    `/projects/${project.id}?tab=issues`,
+    `/projects/${project.id}?tab=context`,
     "/drive/organization/",
     "/drive/organization/reports/",
     "/drive/organization/reports/plan.md",

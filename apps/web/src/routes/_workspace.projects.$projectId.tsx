@@ -3,7 +3,12 @@ import { ProjectPage, type ProjectTab } from "../company/projects/project-page";
 
 export const Route = createFileRoute("/_workspace/projects/$projectId")({
   validateSearch: (search): { tab?: ProjectTab } =>
-    search.tab === "workspace" || search.tab === "settings" ? { tab: search.tab } : {},
+    search.tab === "issues" ||
+    search.tab === "context" ||
+    search.tab === "workspace" ||
+    search.tab === "settings"
+      ? { tab: search.tab }
+      : {},
   component: ProjectRoute,
 });
 

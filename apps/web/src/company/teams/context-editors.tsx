@@ -32,6 +32,7 @@ const keyPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function RuleEditor({
   team,
+  projectId,
   rule,
   initialKey,
   readOnly,
@@ -39,6 +40,7 @@ export function RuleEditor({
   onClose,
 }: {
   team?: Team;
+  projectId?: string;
   rule?: Rule;
   initialKey?: string;
   readOnly: boolean;
@@ -56,15 +58,16 @@ export function RuleEditor({
   const [roles, setRoles] = useState((selector.roles ?? []).join(", "));
   const [labels, setLabels] = useState((selector.labels ?? []).join(", "));
   const [body, setBody] = useState(current?.body ?? "");
-  const scope = team?.id ?? "organization";
+  const scope = team?.id ?? (projectId ? `project:${projectId}` : "organization");
   const effective = useEffectiveContext(team?.id, []);
   const agentName = useAgentName(team);
   const save = useContextWrite(scope, ({ client, header }) =>
     client.POST("/v1/rules", {
       params: { header },
       body: {
-        owner_type: team ? "team" : "organization",
+        owner_type: team ? "team" : projectId ? "project" : "organization",
         team_id: team?.id,
+        project_id: team ? undefined : projectId,
         key,
         description: description.trim(),
         load_mode: mode,
@@ -120,6 +123,8 @@ export function RuleEditor({
           <DialogDescription>
             {team ? (
               <Trans>Owned by {team.name}.</Trans>
+            ) : projectId ? (
+              <Trans>Owned by this project.</Trans>
             ) : (
               <Trans>Owned by the organization.</Trans>
             )}

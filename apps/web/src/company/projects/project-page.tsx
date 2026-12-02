@@ -9,11 +9,15 @@ import { useProject, useTeams } from "../queries";
 import { ProjectHiring } from "../staffing/hiring-policy";
 import { HireDialog, useCanAddTeam } from "../teams/hire-dialog";
 import { ProjectWorkspace } from "../workspace/project-workspace";
+import { ProjectContext } from "./project-context";
 import { ProjectIntake } from "./project-intake";
+import { ProjectIssues } from "./project-issues";
 import { ProjectSummary } from "./project-summary";
 import { ProjectTeams } from "./team-tree";
 
-export type ProjectTab = "teams" | "workspace" | "settings";
+export type ProjectTab = "teams" | "issues" | "context" | "workspace" | "settings";
+
+const tabs: ProjectTab[] = ["teams", "issues", "context", "workspace", "settings"];
 
 export function ProjectPage({
   projectId,
@@ -61,9 +65,8 @@ export function ProjectPage({
             key={projectId}
             value={tab}
             onValueChange={(value) => {
-              if (value === "teams" || value === "workspace" || value === "settings") {
-                onTabChange(value);
-              }
+              const next = tabs.find((tab) => tab === value);
+              if (next) onTabChange(next);
             }}
             className="gap-5"
           >
@@ -78,6 +81,18 @@ export function ProjectPage({
                   className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
                 >
                   <Trans>Teams</Trans>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="issues"
+                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
+                >
+                  <Trans>Issues</Trans>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="context"
+                  className="px-3 max-[430px]:flex-1 max-[430px]:px-1 max-[360px]:text-xs"
+                >
+                  <Trans>Context</Trans>
                 </TabsTrigger>
                 <TabsTrigger
                   value="workspace"
@@ -109,6 +124,12 @@ export function ProjectPage({
                 {canAddTeam && !project.data.archived_at && <HireDialog projectId={projectId} />}
               </div>
               <ProjectTeams projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="issues">
+              <ProjectIssues projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="context">
+              <ProjectContext project={project.data} />
             </TabsContent>
             <TabsContent value="workspace">
               <ProjectWorkspace project={project.data} />

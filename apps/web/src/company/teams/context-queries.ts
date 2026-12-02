@@ -92,6 +92,21 @@ export function useOrganizationRules() {
   });
 }
 
+export function useProjectRules(projectId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: contextKey(company, `project:${projectId}`, "rules"),
+    enabled: Boolean(company.scope && projectId),
+    retry: false,
+    queryFn: ({ signal }) =>
+      listRules(
+        company.request(),
+        { owner_type: "project", project_id: projectId, kind: "rule", include_archived: true },
+        signal,
+      ),
+  });
+}
+
 export function useBroaderRules(teamId: string, projectId: string) {
   const company = useCompany();
   return useQuery({

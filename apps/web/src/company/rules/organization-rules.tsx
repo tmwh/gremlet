@@ -8,13 +8,27 @@ import { ApiSessionContext } from "../../api-session";
 import { useMembers } from "../../issue-view/queries";
 import { useCompany } from "../queries";
 import { RuleEditor } from "../teams/context-editors";
-import { type Rule, useOrganizationRules } from "../teams/context-queries";
+import { type Rule, useOrganizationRules, useProjectRules } from "../teams/context-queries";
 import { loadModes, useAddressee } from "../teams/team-context";
 
 /** Settings → Rules: the rules the organization owns, which every team inherits. */
 export function OrganizationRules() {
+  return <OwnedRules rules={useOrganizationRules()} />;
+}
+
+/** A project's Context tab: the rules the project owns, which its teams inherit. */
+export function ProjectRules({ projectId }: { projectId: string }) {
+  return <OwnedRules rules={useProjectRules(projectId)} projectId={projectId} />;
+}
+
+function OwnedRules({
+  rules,
+  projectId,
+}: {
+  rules: ReturnType<typeof useOrganizationRules>;
+  projectId?: string;
+}) {
   const { t, i18n } = useLingui();
-  const rules = useOrganizationRules();
   const addressee = useAddressee();
   const members = useMembers().data ?? [];
   const session = useContext(ApiSessionContext);
@@ -28,10 +42,15 @@ export function OrganizationRules() {
   const listed = rules.data ?? [];
 
   return (
-    <section aria-label={t`Organization rules`} className="grid gap-3" data-organization-rules>
+    <section
+      aria-label={projectId ? t`Project rules` : t`Organization rules`}
+      className="grid gap-3"
+      data-organization-rules={projectId ? undefined : ""}
+      data-project-rules={projectId ? "" : undefined}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">
-          <Trans>Organization rules</Trans>
+          {projectId ? <Trans>Project rules</Trans> : <Trans>Organization rules</Trans>}
         </h2>
         {!readOnly && (
           <Button size="sm" variant="outline" onClick={() => setEditing({})}>
@@ -42,14 +61,25 @@ export function OrganizationRules() {
       </div>
       {readOnly && (
         <p className="text-sm text-muted-foreground" data-read-only>
-          <Trans>Only owners and admins can change the organization’s rules.</Trans>
+          {projectId ? (
+            <Trans>Only owners and admins can change the project’s rules.</Trans>
+          ) : (
+            <Trans>Only owners and admins can change the organization’s rules.</Trans>
+          )}
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        <Trans>
-          Every team inherits these. A team or a project can replace one with a rule of the same
-          key, and a team can switch one off for itself.
-        </Trans>
+        {projectId ? (
+          <Trans>
+            Every team in the project inherits these. A team can replace one with a rule of the same
+            key, or switch one off for itself.
+          </Trans>
+        ) : (
+          <Trans>
+            Every team inherits these. A team or a project can replace one with a rule of the same
+            key, and a team can switch one off for itself.
+          </Trans>
+        )}
       </p>
       {!rules.data ? (
         rules.isError ? (
@@ -60,8 +90,16 @@ export function OrganizationRules() {
           <Skeleton className="h-16 w-full" />
         )
       ) : listed.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-organization-rules-empty>
-          <Trans>The organization owns no rules yet.</Trans>
+        <p
+          className="text-sm text-muted-foreground"
+          data-organization-rules-empty={projectId ? undefined : ""}
+          data-project-rules-empty={projectId ? "" : undefined}
+        >
+          {projectId ? (
+            <Trans>The project owns no rules yet.</Trans>
+          ) : (
+            <Trans>The organization owns no rules yet.</Trans>
+          )}
         </p>
       ) : (
         <ul className="divide-y rounded-lg border">
@@ -102,6 +140,7 @@ export function OrganizationRules() {
       )}
       {editing && (
         <RuleEditor
+          projectId={projectId}
           rule={editing.rule && (listed.find(({ id }) => id === editing.rule?.id) ?? editing.rule)}
           readOnly={readOnly}
           memberName={memberName}
