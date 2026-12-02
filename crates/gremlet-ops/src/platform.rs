@@ -620,9 +620,8 @@ impl Platform {
         Ok((caller, live))
     }
 
-    /// A call held to what the caller's credential allows: a token calls only what its scopes
-    /// name, never a session-only operation, and approves a stored call only when its scopes
-    /// cover the call that approval runs.
+    /// A call held to what the caller's credential allows: a token calls only an operation
+    /// tokens may call, and only within its scopes.
     pub async fn call_as(
         &self,
         caller: &Caller,
@@ -632,25 +631,6 @@ impl Platform {
     ) -> Result<Value> {
         if let Some(def) = self.registry.definition(name) {
             caller.grant.allows(&def)?;
-        }
-        if name == ApprovalDecide::DEF.name
-            && matches!(caller.grant, Grant::Token { .. })
-            && let Some(id) = input.get("id").cloned()
-        {
-            let approval = self
-                .call(
-                    caller.principal.clone(),
-                    via,
-                    ApprovalGet::DEF.name,
-                    serde_json::json!({ "id": id }),
-                )
-                .await?;
-            if let Some(def) = approval["operation"]
-                .as_str()
-                .and_then(|operation| self.registry.definition(operation))
-            {
-                caller.grant.allows(&def)?;
-            }
         }
         self.call(caller.principal.clone(), via, name, input).await
     }

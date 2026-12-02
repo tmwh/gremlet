@@ -79,7 +79,7 @@ export interface paths {
         put?: never;
         /**
          * Create a personal access token
-         * @description Creates a token that acts as you in the current organization, for the CLI, scripts, and MCP clients that do not sign in with OAuth. It is accepted only where its audiences say and only for what its scopes name, and never for more than your role allows at the time of each call. It expires after expires_in_days and can be revoked at any time. The token is returned only once and stored only as a hash. Only a signed-in session can create one: a token never makes another.
+         * @description Creates a token that acts as you in the current organization, for the CLI, scripts, and MCP clients that do not sign in with OAuth. It is accepted only where its audiences say and only for what its scopes name, and never for more than your role allows at the time of each call. It expires after expires_in_days and can be revoked at any time. The token is returned only once and stored only as a hash. Only a signed-in session can create one: a token that calls it is refused with session_required. A scope your role does not hold is refused; api_token.scopes lists the scopes and which of them your role holds.
          */
         post: operations["api_token_create"];
         delete?: never;
@@ -102,6 +102,26 @@ export interface paths {
          * @description Revokes one of your personal access tokens: the next request with it is refused. Revoking a revoked token changes nothing.
          */
         post: operations["api_token_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/api-tokens/scopes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the scopes a personal access token may hold
+         * @description Lists every scope a personal access token may hold, each with what it lets a token call and whether your role holds it. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.
+         */
+        get: operations["api_token_scopes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1323,7 +1343,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke a member's tokens
-         * @description Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. Sessions belong to the person in every organization and are not ended here. Owners and admins only, and only an owner revokes an owner's tokens. Only a signed-in session can call it.
+         * @description Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.
          */
         post: operations["member_revoke_credentials"];
         delete?: never;
@@ -3355,8 +3375,9 @@ export interface components {
             name: string;
             /**
              * @description What it may call, at least one: `read` for every read, and capability groups such as
-             *     `issues`, `projects.manage`, or `teams.manage` for their reads and writes. The member's
-             *     role still bounds every call.
+             *     `issues` or `teams.manage` for their reads and writes; api_token.scopes lists them
+             *     all. Each must be one your role holds, and your role at the time of each call still
+             *     bounds it.
              */
             scopes: string[];
         };
@@ -3394,6 +3415,22 @@ export interface components {
             /** @description The token's identifier. */
             id: components["schemas"]["ApiTokenId"];
         };
+        /** @description A scope a personal access token may hold. */
+        ApiTokenScope: {
+            /** @description Whether your role holds it now, so a token of yours may have it. */
+            allowed_by_role: boolean;
+            /** @description One line on what it lets a token call. */
+            description: string;
+            /** @description The scope as `api_token.create` takes it, such as `read` or `teams.manage`. */
+            name: string;
+        };
+        /** @description Every scope a personal access token may hold. */
+        ApiTokenScopes: {
+            /** @description The scopes, `read` first and then the capability groups. */
+            items: components["schemas"]["ApiTokenScope"][];
+        };
+        /** @description No input. */
+        ApiTokenScopesInput: Record<string, never>;
         /** @description A rule that reaches the agent. */
         Applied: {
             /** @description How it is delivered: its own load mode, or `index` when it was demoted. */
@@ -7033,7 +7070,7 @@ export interface components {
              * @description The stable error code.
              * @enum {string}
              */
-            code: "invalid_input" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "try_again" | "outcome_unknown" | "internal";
+            code: "invalid_input" | "unauthenticated" | "forbidden" | "session_required" | "not_found" | "conflict" | "rate_limited" | "try_again" | "outcome_unknown" | "internal";
             /** @description An explanation specific to this occurrence. */
             detail?: string;
             /** @description The HTTP status code. */
@@ -10291,6 +10328,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiToken"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    api_token_scopes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List the scopes a personal access token may hold */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenScopes"];
                 };
             };
             default: components["responses"]["Problem"];

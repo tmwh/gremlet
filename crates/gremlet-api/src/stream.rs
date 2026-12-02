@@ -407,10 +407,10 @@ async fn run(
                 }
                 _ = poll.tick() => {}
                 _ = heartbeat.tick() => {
-                    if platform
+                    if !platform
                         .authenticate(&token, Some(principal.org_id()), Audience::Api)
                         .await
-                        .is_err()
+                        .is_ok_and(|caller| caller.principal == principal)
                     {
                         return;
                     }

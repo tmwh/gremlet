@@ -35,7 +35,9 @@ pub(crate) mod workspace;
 mod workspace_terminal;
 
 pub use agent::{Agent, AgentAdd, AgentArchive, AgentGet, AgentList, AgentUpdate};
-pub use api_token::{ApiTokenCreate, ApiTokenList, ApiTokenRevoke, MemberRevokeCredentials};
+pub use api_token::{
+    ApiTokenCreate, ApiTokenList, ApiTokenRevoke, ApiTokenScopesList, MemberRevokeCredentials,
+};
 pub use attachment::{AttachmentAdd, AttachmentList, AttachmentRead};
 pub use change::{
     ChangeDiff, ChangeDocument, ChangeScope, CommitSummary, DIFF_LIMIT_BYTES, DiffState,

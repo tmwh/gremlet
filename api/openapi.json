@@ -639,7 +639,7 @@
             "type": "string"
           },
           "scopes": {
-            "description": "What it may call, at least one: `read` for every read, and capability groups such as\n`issues`, `projects.manage`, or `teams.manage` for their reads and writes. The member's\nrole still bounds every call.",
+            "description": "What it may call, at least one: `read` for every read, and capability groups such as\n`issues` or `teams.manage` for their reads and writes; api_token.scopes lists them\nall. Each must be one your role holds, and your role at the time of each call still\nbounds it.",
             "items": {
               "type": "string"
             },
@@ -738,6 +738,50 @@
         "required": [
           "id"
         ],
+        "type": "object"
+      },
+      "ApiTokenScope": {
+        "description": "A scope a personal access token may hold.",
+        "properties": {
+          "allowed_by_role": {
+            "description": "Whether your role holds it now, so a token of yours may have it.",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "One line on what it lets a token call.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The scope as `api_token.create` takes it, such as `read` or `teams.manage`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "allowed_by_role"
+        ],
+        "type": "object"
+      },
+      "ApiTokenScopes": {
+        "description": "Every scope a personal access token may hold.",
+        "properties": {
+          "items": {
+            "description": "The scopes, `read` first and then the capability groups.",
+            "items": {
+              "$ref": "#/components/schemas/ApiTokenScope"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ApiTokenScopesInput": {
+        "additionalProperties": false,
+        "description": "No input.",
         "type": "object"
       },
       "Applied": {
@@ -10581,6 +10625,7 @@
               "invalid_input",
               "unauthenticated",
               "forbidden",
+              "session_required",
               "not_found",
               "conflict",
               "rate_limited",
@@ -19141,7 +19186,7 @@
         "x-gremlet-effect": "read"
       },
       "post": {
-        "description": "Creates a token that acts as you in the current organization, for the CLI, scripts, and MCP clients that do not sign in with OAuth. It is accepted only where its audiences say and only for what its scopes name, and never for more than your role allows at the time of each call. It expires after expires_in_days and can be revoked at any time. The token is returned only once and stored only as a hash. Only a signed-in session can create one: a token never makes another.",
+        "description": "Creates a token that acts as you in the current organization, for the CLI, scripts, and MCP clients that do not sign in with OAuth. It is accepted only where its audiences say and only for what its scopes name, and never for more than your role allows at the time of each call. It expires after expires_in_days and can be revoked at any time. The token is returned only once and stored only as a hash. Only a signed-in session can create one: a token that calls it is refused with session_required. A scope your role does not hold is refused; api_token.scopes lists the scopes and which of them your role holds.",
         "operationId": "api_token_create",
         "parameters": [
           {
@@ -19251,6 +19296,46 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/api-tokens/scopes": {
+      "get": {
+        "description": "Lists every scope a personal access token may hold, each with what it lets a token call and whether your role holds it. api_token.create refuses a scope your role does not hold, and every call a token makes is still checked against your role at that time.",
+        "operationId": "api_token_scopes",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenScopes"
+                }
+              }
+            },
+            "description": "List the scopes a personal access token may hold"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List the scopes a personal access token may hold",
+        "tags": [
+          "api_token"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/approvals": {
@@ -24367,7 +24452,7 @@
     },
     "/v1/members/revoke-credentials": {
       "post": {
-        "description": "Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. Sessions belong to the person in every organization and are not ended here. Owners and admins only, and only an owner revokes an owner's tokens. Only a signed-in session can call it.",
+        "description": "Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.",
         "operationId": "member_revoke_credentials",
         "parameters": [
           {

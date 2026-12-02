@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use super::worker::{MEMBERS_ONLY, limit};
-use crate::credentials::{self, Audience, is_scope};
+use crate::credentials::{self, Audience, SCOPES};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
 };
@@ -94,8 +94,9 @@ pub struct ApiTokenCreateInput {
     /// `mcp` (MCP clients).
     pub audiences: Vec<Audience>,
     /// What it may call, at least one: `read` for every read, and capability groups such as
-    /// `issues`, `projects.manage`, or `teams.manage` for their reads and writes. The member's
-    /// role still bounds every call.
+    /// `issues` or `teams.manage` for their reads and writes; api_token.scopes lists them
+    /// all. Each must be one your role holds, and your role at the time of each call still
+    /// bounds it.
     pub scopes: Vec<String>,
     /// How long it is accepted, in days, 1 to 365. Defaults to 30.
     #[schemars(range(min = 1, max = 365))]
@@ -125,7 +126,9 @@ impl Operation for ApiTokenCreate {
             audiences say and only for what its scopes name, and never for more than your role \
             allows at the time of each call. It expires after expires_in_days and can be revoked \
             at any time. The token is returned only once and stored only as a hash. Only a \
-            signed-in session can create one: a token never makes another.",
+            signed-in session can create one: a token that calls it is refused with \
+            session_required. A scope your role does not hold is refused; api_token.scopes \
+            lists the scopes and which of them your role holds.",
         http: HttpBinding::post("/v1/api-tokens").created(),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -156,10 +159,18 @@ impl Operation for ApiTokenCreate {
         if scopes.is_empty() {
             return Err(Error::invalid_input("scopes must name at least one scope"));
         }
-        if let Some(unknown) = scopes.iter().find(|scope| !is_scope(scope)) {
-            return Err(Error::invalid_input(format!(
-                "there is no scope {unknown:?}; the scopes are read and the capability groups"
-            )));
+        let role = cx.principal().role();
+        for name in &scopes {
+            let Some(scope) = credentials::scope(name) else {
+                return Err(Error::invalid_input(format!(
+                    "there is no scope {name:?}; api_token.scopes lists them"
+                )));
+            };
+            if !scope.allowed_by_role(role) {
+                return Err(Error::forbidden(format!(
+                    "your role does not hold the scope {name}, so a token of yours cannot have it"
+                )));
+            }
         }
         let days = input.expires_in_days.unwrap_or(DEFAULT_LIFETIME_DAYS);
         if !(1..=MAX_LIFETIME_DAYS).contains(&days) {
@@ -279,6 +290,68 @@ impl Operation for ApiTokenList {
     }
 }
 
+/// No input.
+#[derive(Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ApiTokenScopesInput {}
+
+/// A scope a personal access token may hold.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ApiTokenScope {
+    /// The scope as `api_token.create` takes it, such as `read` or `teams.manage`.
+    pub name: &'static str,
+    /// One line on what it lets a token call.
+    pub description: &'static str,
+    /// Whether your role holds it now, so a token of yours may have it.
+    pub allowed_by_role: bool,
+}
+
+/// Every scope a personal access token may hold.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ApiTokenScopes {
+    /// The scopes, `read` first and then the capability groups.
+    pub items: Vec<ApiTokenScope>,
+}
+
+pub struct ApiTokenScopesList;
+
+impl Operation for ApiTokenScopesList {
+    type Input = ApiTokenScopesInput;
+    type Output = ApiTokenScopes;
+
+    const DEF: OperationDef = OperationDef {
+        name: "api_token.scopes",
+        summary: "List the scopes a personal access token may hold",
+        description: "Lists every scope a personal access token may hold, each with what it \
+            lets a token call and whether your role holds it. api_token.create refuses a scope \
+            your role does not hold, and every call a token makes is still checked against your \
+            role at that time.",
+        http: HttpBinding::get("/v1/api-tokens/scopes"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: MEMBERS_ONLY,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        let role = cx.principal().role();
+        Ok(ApiTokenScopes {
+            items: SCOPES
+                .iter()
+                .map(|scope| ApiTokenScope {
+                    name: scope.name,
+                    description: scope.description,
+                    allowed_by_role: scope.allowed_by_role(role),
+                })
+                .collect(),
+        })
+    }
+}
+
 /// The personal access token to revoke.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -350,9 +423,10 @@ impl Operation for MemberRevokeCredentials {
         name: "member.revoke_credentials",
         summary: "Revoke a member's tokens",
         description: "Revokes every personal access token a member holds in the current \
-            organization: the next request with any of them is refused. Sessions belong to the \
-            person in every organization and are not ended here. Owners and admins only, and only \
-            an owner revokes an owner's tokens. Only a signed-in session can call it.",
+            organization: the next request with any of them is refused. It does not end the \
+            person's signed-in sessions, which belong to them in every organization, so it does \
+            not end their access to the organization. Owners and admins only, and only an owner \
+            revokes an owner's tokens, their own included. Only a signed-in session can call it.",
         http: HttpBinding::post("/v1/members/revoke-credentials"),
         capability: Capability::Issues,
         effect: Effect::Write,

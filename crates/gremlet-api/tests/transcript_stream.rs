@@ -17,6 +17,7 @@ use gremlet_core::model::{Harness, PresenceState, Role, Via, WorkerAvailability}
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{AccountReport, Connection, WorkerCredential};
 use gremlet_ops::AnyOnlineWorker;
+use gremlet_ops::credentials::Audience;
 use gremlet_ops::feed::format_cursor;
 use gremlet_ops::runs::{
     BatchOutcome, EndReport, HeldAttempt, IncomingDelta, IncomingEvent, ReportedPhase, StatusReport,
@@ -345,7 +346,12 @@ async fn wp_32_cli_foundation_dispatches_on_the_real_api_and_recovers_follow() {
     let id = source.organization.parse().unwrap();
     let alpha = TestOrganization {
         id,
-        principal: test.platform.authenticate(&source.token, id).await.unwrap(),
+        principal: test
+            .platform
+            .authenticate(&source.token, Some(id), Audience::Api)
+            .await
+            .unwrap()
+            .principal,
         token: source.token.clone(),
     };
     let active = running(&test, &alpha).await;

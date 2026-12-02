@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use gremlet_core::id::{ApiTokenId, OrganizationId};
+use gremlet_core::model::Role;
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -71,26 +72,287 @@ impl Audience {
     }
 }
 
-/// The scope that allows every read within what the member may see. The other scopes are the
-/// capability groups, each allowing that group's reads and writes.
+/// The scope that allows every read within what the member may see.
 pub const READ_SCOPE: &str = "read";
 
-/// Whether a scope exists.
-pub fn is_scope(scope: &str) -> bool {
-    scope == READ_SCOPE
-        || Capability::ALL
-            .iter()
-            .any(|capability| capability.as_str() == scope)
+/// A scope a token may hold: `read`, or a capability group with operations a token may call.
+#[derive(Clone, Copy, Debug)]
+pub struct Scope {
+    pub name: &'static str,
+    /// One line on what the scope lets a token call.
+    pub description: &'static str,
+    /// Whether only owners and admins hold it. A member's token is refused it at creation.
+    pub admins_only: bool,
 }
 
-/// Operations only a signed-in session may call: those that mint, approve, or extend a
-/// credential, and those that change what a person may do. A token never calls them, so it can
-/// never make another credential or widen anyone's access.
-pub const SESSION_ONLY: &[&str] = &[
+impl Scope {
+    /// Whether a member with `role` may give a token this scope. Every call is still checked
+    /// against the role the member has then.
+    pub fn allowed_by_role(&self, role: Role) -> bool {
+        !self.admins_only || matches!(role, Role::Owner | Role::Admin)
+    }
+}
+
+/// Every scope a token may hold. Creating a token, listing the scopes, and the check of every
+/// call read this one table. `secrets.manage` and `pull_requests` are not scopes: a token
+/// calls none of their operations.
+pub const SCOPES: &[Scope] = &[
+    Scope {
+        name: READ_SCOPE,
+        description: "Every read, within what you may see.",
+        admins_only: false,
+    },
+    Scope {
+        name: "issues",
+        description: "Issues, comments, attachments, deliverables, rules, memory, Drives, holds, \
+            runs, notifications, and your own tokens.",
+        admins_only: false,
+    },
+    Scope {
+        name: "workers",
+        description: "Remove your own workers; owners and admins also manage every worker and \
+            pool.",
+        admins_only: false,
+    },
+    Scope {
+        name: "projects.manage",
+        description: "Create, change, and archive projects, their repositories, and their \
+            intake.",
+        admins_only: true,
+    },
+    Scope {
+        name: "teams.manage",
+        description: "Create and change teams, agents, and templates, and restore a team's \
+            memory.",
+        admins_only: false,
+    },
+    Scope {
+        name: "accounts.manage",
+        description: "Change the organization's settings.",
+        admins_only: true,
+    },
+    Scope {
+        name: "budgets.manage",
+        description: "Set budgets and model prices.",
+        admins_only: true,
+    },
+    Scope {
+        name: "usage.read",
+        description: "Read budgets, model prices, and what runs used.",
+        admins_only: false,
+    },
+    Scope {
+        name: "staffing",
+        description: "Draft, submit, and withdraw hires, and dismiss hired teams.",
+        admins_only: false,
+    },
+];
+
+/// The scope with this name.
+pub fn scope(name: &str) -> Option<&'static Scope> {
+    SCOPES.iter().find(|scope| scope.name == name)
+}
+
+/// The operations a token may call, within its scopes and its member's role. Every other
+/// operation refuses a token with `session_required`, so an operation added to the registry
+/// is not a token's until it is named here.
+pub const TOKENS_MAY_CALL: &[&str] = &[
+    "agent.get",
+    "agent.list",
+    "api_token.list",
+    "api_token.revoke",
+    "api_token.scopes",
+    "approval.get",
+    "approval.list",
+    "ask.get",
+    "ask.list",
+    "attachment.add",
+    "attachment.list",
+    "attachment.read",
+    "comment.add",
+    "comment.cancel",
+    "comment.list",
+    "comment.update",
+    "context.effective",
+    "deliverable.get",
+    "deliverable.list",
+    "deliverable.review",
+    "deliverable.submit",
+    "deliverable.withdraw",
+    "drive.delete",
+    "drive.history",
+    "drive.list",
+    "drive.read",
+    "drive.restore",
+    "drive.usage",
+    "drive.write",
+    "hold.list",
+    "hold.place",
+    "hold.release",
+    "issue.assign",
+    "issue.assignments",
+    "issue.change_diff",
+    "issue.change_document",
+    "issue.changes",
+    "issue.create",
+    "issue.get",
+    "issue.list",
+    "issue.mark_read",
+    "issue.move",
+    "issue.send_back",
+    "issue.session",
+    "issue.transcript",
+    "issue.update",
+    "issue_relation.add",
+    "issue_relation.remove",
+    "label.list",
+    "member.list",
+    "memory.delete",
+    "memory.get",
+    "memory.list",
+    "memory.write",
+    "notification.count",
+    "notification.list",
+    "notification.mark_all_read",
+    "notification.mark_read",
+    "notification_rules.get",
+    "notification_rules.update",
+    "organization.get",
+    "project.get",
+    "project.list",
+    "project_intake.get",
+    "project_repository.list",
+    "push.public_key",
+    "push_subscription.delete",
+    "push_subscription.list",
+    "rule.archive",
+    "rule.get",
+    "rule.list",
+    "rule.rollback",
+    "rule.upsert",
+    "run.force_end",
+    "run.get",
+    "run.list",
+    "run.stop",
+    "team.get",
+    "team.list",
+    "team.queue",
+    "team.waits",
+    "template.export",
+    "template.get",
+    "template.import_preview",
+    "template.instantiate_preview",
+    "template.list",
+    "wait.list",
+    "worker_repository.list",
+    "workspace_policy.get",
+    "workspace_policy.resolve",
+    "worker.list",
+    "worker.remove",
+    "worker_pool.list",
+    "worker_pool.set",
+    "worker_repository.prefetch",
+    "github_app.get",
+    "github_installation.list",
+    "github_installation.repositories",
+    "native_instructions.set",
+    "project.archive",
+    "project.create",
+    "project.update",
+    "project_intake.set",
+    "project_repository.add",
+    "project_repository.remove",
+    "agent.add",
+    "agent.archive",
+    "agent.update",
+    "gate_policy.list",
+    "hiring_policy.list",
+    "memory.restore",
+    "team.archive",
+    "team.create",
+    "team.keep",
+    "team.move",
+    "team.update",
+    "template.archive",
+    "template.create",
+    "template.import_apply",
+    "template.instantiate",
+    "template.publish",
+    "template.restore",
+    "template.save_team",
+    "secret.list",
+    "organization_key.list",
+    "organization_settings.update",
+    "worker_login.list",
+    "worker_login.notice",
+    "budget.archive",
+    "budget.set",
+    "model_price.set",
+    "budget.list",
+    "model_price.list",
+    "usage.summary",
+    "hire.draft",
+    "hire.get",
+    "hire.list",
+    "hire.submit",
+    "hire.update",
+    "hire.withdraw",
+    "hiring_policy.effective",
+    "team.dismiss",
+];
+
+/// The operations a token never calls: those that mint, approve, or end a credential, open a
+/// terminal or a sign-in, write a secret, decide what a person must approve, or change who may
+/// do what, and those only a team's run calls. With [`TOKENS_MAY_CALL`] it names every
+/// operation in the registry once, which the registry's tests hold.
+pub const TOKENS_NEVER_CALL: &[&str] = &[
     "api_token.create",
-    "enrollment_token.create",
-    "worker_pairing.confirm",
+    "approval.decide",
+    "ask.answer",
+    "ask.approval",
+    "ask.manual_step",
+    "ask.question",
+    "ask.secret",
+    "ask.withdraw",
     "member.revoke_credentials",
+    "pull_request.create",
+    "pull_request.get",
+    "push_subscription.create",
+    "run.report",
+    "wait.cancel",
+    "wait.command",
+    "wait.timer",
+    "workspace_terminal.attach",
+    "workspace_terminal.close",
+    "workspace_terminal.list",
+    "workspace_terminal.open",
+    "enrollment_token.create",
+    "enrollment_token.list",
+    "enrollment_token.revoke",
+    "worker_pairing.confirm",
+    "worker_pairing.lookup",
+    "github_app.create",
+    "github_installation.connect",
+    "workspace_policy.clear",
+    "workspace_policy.set",
+    "gate_policy.set",
+    "hiring_policy.set",
+    "secret.delete",
+    "secret.set",
+    "organization_key.delete",
+    "organization_key.set",
+    "worker_login.acknowledge",
+    "worker_login.choose",
+    "worker_login.sign_in",
+    "worker_login.sign_out",
+    "pull_request.check_log",
+    "pull_request.checks",
+    "pull_request.comment_create",
+    "pull_request.comment_list",
+    "pull_request.merge",
+    "pull_request.thread_resolve",
+    "pull_request.update",
+    "hire.execute",
 ];
 
 /// What a member's credential lets them call.
@@ -113,12 +375,17 @@ impl Grant {
         let Self::Token { scopes, .. } = self else {
             return Ok(());
         };
-        if SESSION_ONLY.contains(&def.name) {
-            return Err(Error::forbidden(format!(
-                "only a signed-in session can call {}: a token never makes a credential or \
-                 changes what anyone may do",
-                def.name
-            )));
+        if !TOKENS_MAY_CALL.contains(&def.name) {
+            return Err(Error::session_required(if def.name == "api_token.create" {
+                "a token cannot create a token: sign in to the web app or the CLI and create it \
+                 there"
+                    .to_owned()
+            } else {
+                format!(
+                    "only a signed-in session can call {}, never a token",
+                    def.name
+                )
+            }));
         }
         let needed = def.capability.as_str();
         let read = def.effect == Effect::Read;
@@ -278,12 +545,29 @@ mod tests {
     }
 
     #[test]
-    fn every_capability_is_a_scope() {
-        for capability in Capability::ALL {
-            assert!(is_scope(capability.as_str()));
+    fn every_scope_but_read_is_a_capability_group() {
+        for scope in SCOPES {
+            assert!(
+                scope.name == READ_SCOPE
+                    || Capability::ALL
+                        .iter()
+                        .any(|capability| capability.as_str() == scope.name),
+                "{}",
+                scope.name
+            );
         }
-        assert!(is_scope(READ_SCOPE));
-        assert!(!is_scope("admin"));
+        assert!(scope("admin").is_none());
+        assert!(
+            scope("budgets.manage")
+                .unwrap()
+                .allowed_by_role(Role::Admin)
+        );
+        assert!(
+            !scope("budgets.manage")
+                .unwrap()
+                .allowed_by_role(Role::Member)
+        );
+        assert!(scope("issues").unwrap().allowed_by_role(Role::Member));
     }
 
     #[test]

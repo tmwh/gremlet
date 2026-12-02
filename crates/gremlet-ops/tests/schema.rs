@@ -2,7 +2,7 @@
 //! every operation, schema, property, and enum value carries a description
 //! (architecture section 9.1), and every tool is a valid MCP tool definition.
 
-use gremlet_ops::{Registry, schema};
+use gremlet_ops::{Registry, credentials, schema};
 use serde_json::Value;
 
 fn check_described(path: &str, schema: &Value, problems: &mut Vec<String>) {
@@ -186,4 +186,35 @@ fn routes_are_unique() {
         count,
         "no two operations share a method and path"
     );
+}
+
+#[test]
+fn every_scope_the_api_description_names_is_a_scope() {
+    let openapi = schema::openapi(&Registry::standard());
+    let mut named = Vec::new();
+    for schema in openapi["components"]["schemas"]
+        .as_object()
+        .expect("schemas")
+        .values()
+    {
+        if let Some(text) = schema["properties"]["scopes"]["description"].as_str() {
+            named.extend(text.split('`').skip(1).step_by(2).map(str::to_owned));
+        }
+    }
+    for path in openapi["paths"].as_object().expect("paths").values() {
+        for operation in path.as_object().expect("operations").values() {
+            let example = &operation["requestBody"]["content"]["application/json"]["example"];
+            if let Some(scopes) = example["scopes"].as_array() {
+                named.extend(
+                    scopes
+                        .iter()
+                        .map(|scope| scope.as_str().expect("a scope").to_owned()),
+                );
+            }
+        }
+    }
+    assert!(named.len() >= 4, "{named:?}");
+    for name in named {
+        assert!(credentials::scope(&name).is_some(), "{name} is not a scope");
+    }
 }

@@ -9,6 +9,8 @@ pub enum ErrorCode {
     InvalidInput,
     Unauthenticated,
     Forbidden,
+    /// Only a signed-in session may call this, and the request came with a token.
+    SessionRequired,
     NotFound,
     Conflict,
     RateLimited,
@@ -27,6 +29,7 @@ impl ErrorCode {
             Self::InvalidInput => "invalid_input",
             Self::Unauthenticated => "unauthenticated",
             Self::Forbidden => "forbidden",
+            Self::SessionRequired => "session_required",
             Self::NotFound => "not_found",
             Self::Conflict => "conflict",
             Self::RateLimited => "rate_limited",
@@ -80,6 +83,10 @@ impl Error {
 
     pub fn forbidden(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::Forbidden, message)
+    }
+
+    pub fn session_required(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::SessionRequired, message)
     }
 
     pub fn not_found(message: impl Into<String>) -> Self {

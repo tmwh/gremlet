@@ -44,8 +44,7 @@ pub(crate) fn credential(headers: &HeaderMap) -> Option<Credential> {
 }
 
 /// The member behind a request's credential on the surface it reached, and what the credential
-/// lets them call. An address that sent too many credentials that were not valid is refused
-/// before the check, and a credential that fails it counts against its address.
+/// lets them call.
 pub(crate) async fn authenticate(
     platform: &Platform,
     headers: &HeaderMap,
@@ -54,16 +53,29 @@ pub(crate) async fn authenticate(
     org: Option<OrganizationId>,
     audience: Audience,
 ) -> Result<Caller> {
-    let address = client_address(headers, extensions);
-    platform.check_bearer_failures(&address)?;
     let caller = platform.authenticate(token, org, audience).await;
-    if caller
+    limit_failures(platform, headers, extensions, caller)
+}
+
+/// Counts a bearer credential the check refused against the client's address, and answers
+/// `rate_limited` instead once the address sent too many. The credential is checked first, so a
+/// valid one is never refused, and a session cookie never counts.
+fn limit_failures<T>(
+    platform: &Platform,
+    headers: &HeaderMap,
+    extensions: &Extensions,
+    checked: Result<T>,
+) -> Result<T> {
+    if checked
         .as_ref()
         .is_err_and(|error| error.code == ErrorCode::Unauthenticated)
+        && headers.contains_key(header::AUTHORIZATION)
     {
+        let address = client_address(headers, extensions);
+        platform.check_bearer_failures(&address)?;
         platform.bearer_failed(&address);
     }
-    caller
+    checked
 }
 
 /// The session token of a request that must be signed in. A state-changing
@@ -238,16 +250,9 @@ pub(crate) async fn current(
     respond(
         async {
             let token = session_token(&headers, &Method::GET)?;
-            let address = client_address(&headers, &extensions);
-            platform.check_bearer_failures(&address)?;
             let info = platform.current_session(&token).await;
-            if info
-                .as_ref()
-                .is_err_and(|error| error.code == ErrorCode::Unauthenticated)
-            {
-                platform.bearer_failed(&address);
-            }
-            Ok(axum::Json(info?).into_response())
+            let info = limit_failures(&platform, &headers, &extensions, info)?;
+            Ok(axum::Json(info).into_response())
         }
         .await,
     )

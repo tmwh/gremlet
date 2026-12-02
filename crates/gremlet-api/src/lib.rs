@@ -135,6 +135,7 @@ async fn handle(
     }
     let caller =
         session::authenticate(platform, headers, extensions, &token, org_id, Audience::Api).await?;
+    caller.grant.allows(&def)?;
     let input = platform
         .registry()
         .decode_http(def.name, path, query, body)?;

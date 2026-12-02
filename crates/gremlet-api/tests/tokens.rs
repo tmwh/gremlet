@@ -7,8 +7,10 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use gremlet_core::id::{MemberId, UserId};
+use gremlet_ops::credentials::{SCOPES, TOKENS_NEVER_CALL};
+use gremlet_ops::schema::SESSION_COOKIE;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
-use gremlet_ops::{Platform, new_session_token};
+use gremlet_ops::{Platform, Registry, new_session_token};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
@@ -114,6 +116,47 @@ impl Client {
         assert_eq!(status, StatusCode::CREATED, "{created}");
         created["token"].as_str().expect("the token").to_owned()
     }
+}
+
+/// The status and headers-free text of a stream until it ends, or until a heartbeat arrives:
+/// whether it ended, and what it sent.
+async fn follow_stream(client: &Client, bearer: &str) -> (bool, String) {
+    let response = client
+        .app
+        .clone()
+        .oneshot(client.request(Method::GET, "/v1/stream", bearer, None, None))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let mut body = response.into_body();
+    let mut seen = String::new();
+    tokio::time::timeout(std::time::Duration::from_secs(40), async {
+        while let Some(frame) = body.frame().await {
+            if let Ok(data) = frame.expect("a frame").into_data() {
+                seen.push_str(&String::from_utf8_lossy(&data));
+                if seen.contains("event: heartbeat") {
+                    return (false, seen);
+                }
+            }
+        }
+        (true, seen)
+    })
+    .await
+    .expect("the stream ends or sends a heartbeat within 40 seconds")
+}
+
+/// A path template with every parameter filled in.
+fn filled(path: &str) -> String {
+    path.split('/')
+        .map(|segment| {
+            if segment.starts_with('{') {
+                "x"
+            } else {
+                segment
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Another person in `org` with `role`, and their session token.
@@ -229,6 +272,22 @@ async fn a_token_acts_as_its_member_within_its_audience_and_scopes() {
         "another organization lists nothing of it"
     );
 
+    let secret = &token["gremlet_pat_".len() + 33..];
+    let swapped = format!("gremlet_pat_{}_{secret}", bravo.id.uuid().simple());
+    let forged = format!("gremlet_pat_{}_forged", alpha.id.uuid().simple());
+    let (swapped_status, swapped_error) = client
+        .send(Method::GET, "/v1/issues", &swapped, None, None)
+        .await;
+    let (forged_status, forged_error) = client
+        .send(Method::GET, "/v1/issues", &forged, None, None)
+        .await;
+    assert_eq!(swapped_status, StatusCode::UNAUTHORIZED, "{swapped_error}");
+    assert_eq!(
+        (swapped_status, swapped_error),
+        (forged_status, forged_error),
+        "a valid secret under another organization's id is refused as a bad token is"
+    );
+
     let reader = client.token(&alpha, &["api"], &["read"]).await;
     let (status, _) = client
         .send(Method::GET, "/v1/issues", &reader, None, None)
@@ -294,39 +353,44 @@ async fn a_token_never_makes_a_credential_or_changes_anyones_access() {
     };
     let alpha = test.organization("alpha", "ALP").await;
     let client = Client::new(test.platform.clone(), "198.51.100.11");
-    let all: Vec<&str> = [
-        "read",
-        "issues",
-        "workers",
-        "projects.manage",
-        "teams.manage",
-    ]
-    .into_iter()
-    .collect();
+    let all: Vec<&str> = SCOPES.iter().map(|scope| scope.name).collect();
     let token = client.token(&alpha, &["api"], &all).await;
-    for (uri, body) in [
-        (
-            "/v1/api-tokens",
-            json!({ "name": "child", "audiences": ["api"], "scopes": ["read"] }),
-        ),
-        ("/v1/enrollment-tokens", json!({ "description": "servers" })),
-        (
-            "/v1/members/revoke-credentials",
-            json!({ "member_id": alpha.principal.member_id().to_string() }),
-        ),
-    ] {
+    let registry = Registry::standard();
+    let mut refused = 0;
+    for def in registry
+        .definitions()
+        .filter(|def| def.exposure.api && TOKENS_NEVER_CALL.contains(&def.name))
+    {
+        let method = if def.http.method.as_str() == "get" {
+            Method::GET
+        } else {
+            Method::POST
+        };
+        let body = (method == Method::POST).then(|| json!({}));
         let (status, error) = client
-            .send(Method::POST, uri, &token, None, Some(body))
+            .send(method, &filled(def.http.path), &token, None, body)
             .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {error}");
-        assert!(
-            error["detail"]
-                .as_str()
-                .unwrap()
-                .contains("signed-in session"),
-            "{uri}: {error}"
-        );
+        assert_eq!(status, StatusCode::FORBIDDEN, "{}: {error}", def.name);
+        assert_eq!(error["code"], "session_required", "{}: {error}", def.name);
+        refused += 1;
     }
+    assert!(refused >= 25, "{refused}");
+    let (_, error) = client
+        .send(
+            Method::POST,
+            "/v1/api-tokens",
+            &token,
+            None,
+            Some(json!({ "name": "child", "audiences": ["api"], "scopes": ["read"] })),
+        )
+        .await;
+    assert!(
+        error["detail"]
+            .as_str()
+            .unwrap()
+            .contains("a token cannot create a token"),
+        "{error}"
+    );
 
     let org = alpha.id.to_string();
     let (status, error) = client
@@ -367,14 +431,22 @@ async fn revoking_demoting_or_expiring_counts_from_the_next_request() {
         token: admin_session,
     };
 
-    let token = client.token(&admin, &["api"], &["read", "workers"]).await;
-    let (status, _) = client
-        .send(Method::GET, "/v1/enrollment-tokens", &token, None, None)
+    let token = client
+        .token(&admin, &["api"], &["read", "projects.manage"])
+        .await;
+    let (status, created) = client
+        .send(
+            Method::POST,
+            "/v1/projects",
+            &token,
+            None,
+            Some(json!({ "name": "By token", "key": "BYT" })),
+        )
         .await;
     assert_eq!(
         status,
-        StatusCode::OK,
-        "an admin's token lists enrollment tokens"
+        StatusCode::CREATED,
+        "an admin's token creates a project: {created}"
     );
     sqlx::query("UPDATE member SET role = 'member' WHERE id = $1")
         .bind(admin_id.uuid())
@@ -382,7 +454,13 @@ async fn revoking_demoting_or_expiring_counts_from_the_next_request() {
         .await
         .unwrap();
     let (status, _) = client
-        .send(Method::GET, "/v1/enrollment-tokens", &token, None, None)
+        .send(
+            Method::POST,
+            "/v1/projects",
+            &token,
+            None,
+            Some(json!({ "name": "Demoted", "key": "DEM" })),
+        )
         .await;
     assert_eq!(
         status,
@@ -534,7 +612,9 @@ async fn credentials_that_are_not_valid_are_limited_per_address() {
         return;
     };
     let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
     let client = Client::new(test.platform.clone(), "198.51.100.14");
+    let token = client.token(&alpha, &["api"], &["read"]).await;
     let forged = format!("gremlet_pat_{}_forged", alpha.id.uuid().simple());
     for _ in 0..60 {
         let (status, _) = client
@@ -542,16 +622,194 @@ async fn credentials_that_are_not_valid_are_limited_per_address() {
             .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
-    let real = alpha.token.clone();
-    let org = alpha.id.to_string();
     let (status, error) = client
-        .send(Method::GET, "/v1/issues", &real, Some(&org), None)
+        .send(Method::GET, "/v1/issues", &forged, None, None)
         .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{error}");
+    let (status, error) = client
+        .send(Method::GET, "/v1/issues", &alpha.token, Some(&org), None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a valid session is never refused: {error}"
+    );
+    let (status, error) = client
+        .send(Method::GET, "/v1/issues", &token, None, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a valid token is never refused: {error}"
+    );
     let other = Client::new(test.platform.clone(), "198.51.100.15");
     let (status, _) = other
-        .send(Method::GET, "/v1/issues", &real, Some(&org), None)
+        .send(Method::GET, "/v1/issues", &forged, None, None)
         .await;
-    assert_eq!(status, StatusCode::OK, "another address is not held up");
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "another address is not held up"
+    );
+
+    let cookies = Client::new(test.platform.clone(), "198.51.100.16");
+    for _ in 0..70 {
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri("/v1/issues")
+            .header(header::COOKIE, format!("{SESSION_COOKIE}=ended"))
+            .header("Gremlet-Organization", &org)
+            .header("x-forwarded-for", cookies.address)
+            .body(Body::empty())
+            .unwrap();
+        let response = cookies.app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let (status, error) = cookies
+        .send(Method::GET, "/v1/issues", &forged, None, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "a session cookie that ended never counts: {error}"
+    );
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_token_holds_only_the_scopes_its_members_role_holds() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.17");
+    let (member_id, session) = member(&test, &alpha, "pat", "member").await;
+    let plain = TestOrganization {
+        id: alpha.id,
+        principal: gremlet_core::principal::Principal::Member {
+            org_id: alpha.id,
+            member_id,
+            user_id: UserId::new(),
+            role: gremlet_core::model::Role::Member,
+        },
+        token: session.clone(),
+    };
+
+    let (status, scopes) = client
+        .send(
+            Method::GET,
+            "/v1/api-tokens/scopes",
+            &session,
+            Some(&org),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{scopes}");
+    let names: Vec<&str> = scopes["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|scope| scope["name"].as_str().unwrap())
+        .collect();
+    let expected: Vec<&str> = SCOPES.iter().map(|scope| scope.name).collect();
+    assert_eq!(names, expected);
+    let allowed = |list: &Value, name: &str| {
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|scope| scope["name"] == name)
+            .unwrap()["allowed_by_role"]
+            .clone()
+    };
+    assert_eq!(allowed(&scopes, "budgets.manage"), json!(false));
+    assert_eq!(allowed(&scopes, "issues"), json!(true));
+    let (_, owners) = client
+        .send(
+            Method::GET,
+            "/v1/api-tokens/scopes",
+            &alpha.token,
+            Some(&org),
+            None,
+        )
+        .await;
+    assert_eq!(allowed(&owners, "budgets.manage"), json!(true));
+
+    let (status, error) = client
+        .send(
+            Method::POST,
+            "/v1/api-tokens",
+            &session,
+            Some(&org),
+            Some(json!({ "name": "wide", "audiences": ["api"], "scopes": ["read", "budgets.manage"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert!(
+        error["detail"].as_str().unwrap().contains("budgets.manage"),
+        "{error}"
+    );
+    let (status, error) = client
+        .send(
+            Method::POST,
+            "/v1/api-tokens",
+            &session,
+            Some(&org),
+            Some(json!({ "name": "secrets", "audiences": ["api"], "scopes": ["secrets.manage"] })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "no token writes a secret: {error}"
+    );
+    let token = client.token(&plain, &["api"], &["read", "issues"]).await;
+    let (status, _) = client
+        .send(Method::GET, "/v1/api-tokens/scopes", &token, None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_tokens_stream_ends_at_its_heartbeat_once_its_members_role_changed() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let client = Client::new(test.platform.clone(), "198.51.100.18");
+    let (admin_id, admin_session) = member(&test, &alpha, "ada", "admin").await;
+    let admin = TestOrganization {
+        id: alpha.id,
+        principal: gremlet_core::principal::Principal::Member {
+            org_id: alpha.id,
+            member_id: admin_id,
+            user_id: UserId::new(),
+            role: gremlet_core::model::Role::Admin,
+        },
+        token: admin_session,
+    };
+    let demoted = client.token(&admin, &["api"], &["read"]).await;
+    let kept = client.token(&alpha, &["api"], &["read"]).await;
+    let demote = async {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        sqlx::query("UPDATE member SET role = 'member' WHERE id = $1")
+            .bind(admin_id.uuid())
+            .execute(test.database().pool())
+            .await
+            .unwrap();
+    };
+    let ((ended, seen), (kept_ended, _), ()) = tokio::join!(
+        follow_stream(&client, &demoted),
+        follow_stream(&client, &kept),
+        demote
+    );
+    assert!(ended, "the demoted member's stream ends: {seen}");
+    assert!(!seen.contains("event: heartbeat"), "{seen}");
+    assert!(
+        !kept_ended,
+        "a member whose role is unchanged keeps the stream"
+    );
     test.drop().await;
 }

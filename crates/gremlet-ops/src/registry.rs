@@ -213,6 +213,7 @@ impl Registry {
             .with::<crate::ops::ApiTokenCreate>()
             .with::<crate::ops::ApiTokenList>()
             .with::<crate::ops::ApiTokenRevoke>()
+            .with::<crate::ops::ApiTokenScopesList>()
             .with::<crate::ops::MemberRevokeCredentials>()
             .with::<crate::ops::ProjectCreate>()
             .with::<crate::ops::ProjectGet>()

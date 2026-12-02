@@ -4,6 +4,7 @@
 use gremlet_core::model::Via;
 use gremlet_core::{ErrorCode, Result};
 use gremlet_db::{NewAuditEvent, audit_hash};
+use gremlet_ops::credentials::{READ_SCOPE, SCOPES, TOKENS_MAY_CALL, TOKENS_NEVER_CALL, scope};
 use gremlet_ops::testing::TestPlatform;
 use gremlet_ops::{
     Capability, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef, Registry,
@@ -445,4 +446,79 @@ async fn the_same_content_stored_twice_is_one_object() {
         .unwrap();
     assert_eq!(indexed, 1);
     test.drop().await;
+}
+
+#[test]
+fn every_operation_says_whether_a_token_may_call_it() {
+    let registry = Registry::standard();
+    let defs: Vec<OperationDef> = registry.definitions().collect();
+    for def in &defs {
+        let may = TOKENS_MAY_CALL.contains(&def.name);
+        assert!(
+            may != TOKENS_NEVER_CALL.contains(&def.name),
+            "{} must be in exactly one of TOKENS_MAY_CALL and TOKENS_NEVER_CALL",
+            def.name
+        );
+        assert!(
+            !may || def.exposure.api || def.exposure.mcp_remote,
+            "{} is on no surface a token reaches",
+            def.name
+        );
+        assert!(
+            !may || def.effect == Effect::Read || scope(def.capability.as_str()).is_some(),
+            "{} writes, and no scope names {}",
+            def.name,
+            def.capability.as_str()
+        );
+    }
+    for listed in TOKENS_MAY_CALL.iter().chain(TOKENS_NEVER_CALL) {
+        assert!(
+            defs.iter().any(|def| def.name == *listed),
+            "{listed} is not in the registry"
+        );
+    }
+    for scope in SCOPES.iter().filter(|scope| scope.name != READ_SCOPE) {
+        assert!(
+            defs.iter()
+                .any(|def| def.capability.as_str() == scope.name
+                    && TOKENS_MAY_CALL.contains(&def.name)),
+            "a token calls nothing with the scope {}",
+            scope.name
+        );
+    }
+
+    let session_only = defs.iter().filter(|def| {
+        [
+            "workspace_terminal.",
+            "enrollment_token.",
+            "worker_pairing.",
+        ]
+        .iter()
+        .any(|prefix| def.name.starts_with(prefix))
+            || (def.name.starts_with("worker_login.") && def.effect == Effect::Write)
+            || [
+                "api_token.create",
+                "member.revoke_credentials",
+                "secret.set",
+                "secret.delete",
+                "organization_key.set",
+                "organization_key.delete",
+                "ask.answer",
+                "approval.decide",
+                "gate_policy.set",
+                "github_app.create",
+                "github_installation.connect",
+            ]
+            .contains(&def.name)
+    });
+    let mut count = 0;
+    for def in session_only {
+        count += 1;
+        assert!(
+            TOKENS_NEVER_CALL.contains(&def.name),
+            "a token must never call {}",
+            def.name
+        );
+    }
+    assert!(count >= 24, "{count}");
 }
