@@ -385,7 +385,7 @@
     "waitsFor": [],
     "needs": "a live proof on Codex, which the cheapest model does not give (spike S14 layer B: Claude Code and oh-my-pi pass the contract suite's compaction test on the Mac), and its nightly real-harness case"
   },
-  { "id": "US-21.1", "tag": "stub", "waitsFor": ["WP-29", "WP-41"] },
+  { "id": "US-21.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-21.2", "tag": "manual", "waitsFor": ["WP-29", "WP-37", "WP-41", "WP-42"] },
   { "id": "US-21.3", "tag": "stub", "waitsFor": [] },
   {
