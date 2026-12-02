@@ -1,4 +1,4 @@
-//! Using a password reset link (TMW-158): the two requests the reset page makes without a
+//! Using a password reset link: the two requests the reset page makes without a
 //! session. Both answer the same for a token that is unknown, used, revoked, or expired, and
 //! both are limited per address.
 

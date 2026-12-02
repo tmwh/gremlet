@@ -1,4 +1,4 @@
-//! People (TMW-158): deactivating and reactivating a member, what a member is responsible for,
+//! People: deactivating and reactivating a member, what a member is responsible for,
 //! and the password reset link an owner or admin creates and sends by hand.
 
 use gremlet_core::id::{ApprovalId, HiringPolicyId, IssueId, MemberId, TeamId, WorkerId};

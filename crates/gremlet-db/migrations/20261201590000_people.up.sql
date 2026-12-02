@@ -1,4 +1,4 @@
--- People (TMW-158): deactivated members and password reset links.
+-- People: deactivated members and password reset links.
 --
 -- member.deactivated_at: when an owner or admin deactivated the member, by whom. A deactivated
 -- member keeps every row that names them and is refused wherever a request resolves a member.

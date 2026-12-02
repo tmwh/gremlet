@@ -1,4 +1,4 @@
-//! People (TMW-158): deactivating members, what a member is responsible for, and password reset
+//! People: deactivating members, what a member is responsible for, and password reset
 //! links.
 
 use time::OffsetDateTime;
