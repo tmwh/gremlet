@@ -970,6 +970,10 @@ msgstr "A person can end any run."
 msgid "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 msgstr "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 
+#: src/consent/consent-page.tsx:60
+msgid "A program on this computer."
+msgstr "A program on this computer."
+
 #: src/company/staffing/hiring-policy.tsx:666
 #: src/usage/budgets-block.tsx:147
 msgid "A project"
@@ -1341,6 +1345,10 @@ msgstr "After a failed start or a passing harness error. Each retry waits twice 
 msgid "After this wait, a worker that has to fetch the repository can be used."
 msgstr "After this wait, a worker that has to fetch the repository can be used."
 
+#: src/consent/consent-page.tsx:53
+msgid "After you answer, you are sent to"
+msgstr "After you answer, you are sent to"
+
 #: src/company/teams/team-context.tsx:158
 #: src/design-reference.tsx:517
 #: src/issue-view/issue-view.tsx:142
@@ -1401,6 +1409,10 @@ msgstr "All teams are paused. {who} paused them on {when}. Nothing new starts un
 #: src/company/orchestration/controls.tsx:245
 msgid "All teams paused"
 msgstr "All teams paused"
+
+#: src/consent/consent-page.tsx:444
+msgid "Allow"
+msgstr "Allow"
 
 #. placeholder {0}: tried.tool
 #: src/issue-view/request-cards.tsx:523
@@ -1595,7 +1607,7 @@ msgstr "API keys"
 msgid "API keys by harness"
 msgstr "API keys by harness"
 
-#: src/device/device-page.tsx:351
+#: src/device/device-page.tsx:356
 msgid "App"
 msgstr "App"
 
@@ -1639,13 +1651,13 @@ msgstr "Approval decided"
 msgid "Approvals"
 msgstr "Approvals"
 
-#: src/device/device-page.tsx:489
+#: src/device/device-page.tsx:435
 #: src/issue-view/deliverables-view.tsx:63
 #: src/issue-view/request-cards.tsx:609
 msgid "Approve"
 msgstr "Approve"
 
-#: src/device/device-page.tsx:325
+#: src/device/device-page.tsx:330
 msgid "Approve only a sign-in you started yourself, just now, on a machine in front of you. Anyone can start one and send you a link with its code, and approving that signs them in as you."
 msgstr "Approve only a sign-in you started yourself, just now, on a machine in front of you. Anyone can start one and send you a link with its code, and approving that signs them in as you."
 
@@ -2243,7 +2255,7 @@ msgstr "Check that its terminal printed this key fingerprint beside the code. If
 msgid "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."
 msgstr "Check that the terminal printed this key fingerprint. If it did not, the code came from another machine: remove it now."
 
-#: src/auth-page.tsx:117
+#: src/auth-page.tsx:119
 msgid "Check the fields and try again."
 msgstr "Check the fields and try again."
 
@@ -2260,9 +2272,18 @@ msgid "Checking {targetName}…"
 msgstr "Checking {targetName}…"
 
 #. placeholder {0}: view.organizationName
-#: src/device/device-page.tsx:243
+#: src/device/device-page.tsx:239
 msgid "Checking the code in {0}…"
 msgstr "Checking the code in {0}…"
+
+#. placeholder {0}: view.organizationName
+#: src/consent/consent-page.tsx:278
+msgid "Checking the request in {0}…"
+msgstr "Checking the request in {0}…"
+
+#: src/consent/consent-page.tsx:280
+msgid "Checking the request…"
+msgstr "Checking the request…"
 
 #: src/inbox/push-settings.tsx:21
 msgid "Checking this browser…"
@@ -2272,7 +2293,7 @@ msgstr "Checking this browser…"
 msgid "Checking what is set up…"
 msgstr "Checking what is set up…"
 
-#: src/auth-page.tsx:60
+#: src/auth-page.tsx:62
 msgid "Checking your session"
 msgstr "Checking your session"
 
@@ -2422,11 +2443,11 @@ msgstr "Closed"
 msgid "Closed without merging."
 msgstr "Closed without merging."
 
-#: src/device/device-page.tsx:335
+#: src/device/device-page.tsx:340
 msgid "Code"
 msgstr "Code"
 
-#: src/device/device-page.tsx:218
+#: src/device/device-page.tsx:214
 msgid "Code from your terminal"
 msgstr "Code from your terminal"
 
@@ -2535,6 +2556,12 @@ msgstr "Confirming…"
 msgid "Connect a machine that can run agents for your organization."
 msgstr "Connect a machine that can run agents for your organization."
 
+#: src/consent/consent-page.tsx:79
+#: src/consent/consent-page.tsx:127
+#: src/consent/consent-page.tsx:263
+msgid "Connect an app to Gremlet?"
+msgstr "Connect an app to Gremlet?"
+
 #: src/issue-list-page.tsx:67
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
@@ -2596,7 +2623,7 @@ msgid "Context views"
 msgstr "Context views"
 
 #: src/company/teams/hire-dialog.tsx:274
-#: src/device/device-page.tsx:233
+#: src/device/device-page.tsx:229
 #: src/routes/desktop.instance.tsx:48
 msgid "Continue"
 msgstr "Continue"
@@ -2679,7 +2706,11 @@ msgstr "Could not acknowledge the notice. Check whether it has changed and try a
 msgid "Could not add the templates. Nothing was added."
 msgstr "Could not add the templates. Nothing was added."
 
-#: src/device/device-page.tsx:176
+#: src/consent/consent-page.tsx:257
+msgid "Could not allow it. Try again."
+msgstr "Could not allow it. Try again."
+
+#: src/device/device-page.tsx:172
 msgid "Could not approve it. Try again."
 msgstr "Could not approve it. Try again."
 
@@ -2724,13 +2755,23 @@ msgstr "Could not check enrollment. Retrying…"
 
 #. placeholder {0}: nameOf(organizationId)
 #. placeholder {1}: keep.request.organization.name
-#: src/device/device-page.tsx:118
+#: src/device/device-page.tsx:119
 msgid "Could not check the code in {0}, so this is still for {1}. Choose it again to try once more."
 msgstr "Could not check the code in {0}, so this is still for {1}. Choose it again to try once more."
 
-#: src/device/device-page.tsx:261
+#: src/device/device-page.tsx:267
 msgid "Could not check the code. Nothing was signed in."
 msgstr "Could not check the code. Nothing was signed in."
+
+#. placeholder {0}: nameOf(organizationId)
+#. placeholder {1}: keep.request.organization.name
+#: src/consent/consent-page.tsx:200
+msgid "Could not check the request in {0}, so this is still for {1}. Choose it again to try once more."
+msgstr "Could not check the request in {0}, so this is still for {1}. Choose it again to try once more."
+
+#: src/consent/consent-page.tsx:294
+msgid "Could not check the request. Nothing was allowed."
+msgstr "Could not check the request. Nothing was allowed."
 
 #: src/company/workspace/policy-editor.tsx:347
 msgid "Could not clear the workspace policy. Try again."
@@ -2765,7 +2806,8 @@ msgstr "Could not delete it."
 msgid "Could not delete the secret."
 msgstr "Could not delete the secret."
 
-#: src/device/device-page.tsx:176
+#: src/consent/consent-page.tsx:257
+#: src/device/device-page.tsx:172
 msgid "Could not deny it. Try again."
 msgstr "Could not deny it. Try again."
 
@@ -3026,11 +3068,11 @@ msgstr "Could not prepare the hire. Try again."
 msgid "Could not publish the new version. Try again."
 msgstr "Could not publish the new version. Try again."
 
-#: src/auth-page.tsx:51
+#: src/auth-page.tsx:53
 msgid "Could not reach the instance"
 msgstr "Could not reach the instance"
 
-#: src/auth-page.tsx:132
+#: src/auth-page.tsx:134
 msgid "Could not reach the instance. Try again."
 msgstr "Could not reach the instance. Try again."
 
@@ -3411,11 +3453,12 @@ msgid "denied"
 msgstr "denied"
 
 #: src/company/staffing/hire-card.tsx:267
-#: src/device/device-page.tsx:283
+#: src/device/device-page.tsx:289
 msgid "Denied"
 msgstr "Denied"
 
-#: src/device/device-page.tsx:481
+#: src/consent/consent-page.tsx:436
+#: src/device/device-page.tsx:427
 #: src/issue-view/request-cards.tsx:603
 msgid "Deny"
 msgstr "Deny"
@@ -3667,13 +3710,21 @@ msgstr "Effort"
 msgid "Effort of {agent}"
 msgstr "Effort of {agent}"
 
-#: src/device/device-page.tsx:426
+#: src/consent/consent-page.tsx:448
+msgid "Either answer sends you to {host}. To go nowhere, close this page."
+msgstr "Either answer sends you to {host}. To go nowhere, close this page."
+
+#: src/device/device-page.tsx:383
 msgid "Elevated: only for a terminal you would trust with this."
 msgstr "Elevated: only for a terminal you would trust with this."
 
 #: src/tokens/tokens-settings.tsx:437
 msgid "Elevated: only for a token you would trust with this."
 msgstr "Elevated: only for a token you would trust with this."
+
+#: src/consent/consent-page.tsx:393
+msgid "Elevated: only for an app you would trust with this."
+msgstr "Elevated: only for an app you would trust with this."
 
 #: src/routes/desktop.sign-in.tsx:76
 #: src/routes/setup.tsx:87
@@ -3713,7 +3764,7 @@ msgstr "Enter a whole number of tokens."
 msgid "Enter an API key between 1 byte and 64 KiB with no null characters."
 msgstr "Enter an API key between 1 byte and 64 KiB with no null characters."
 
-#: src/device/device-page.tsx:194
+#: src/device/device-page.tsx:190
 msgid "Enter another code"
 msgstr "Enter another code"
 
@@ -4083,6 +4134,10 @@ msgstr "Goes to its queue instead of this issue"
 msgid "Gremlet design system"
 msgstr "Gremlet design system"
 
+#: src/consent/consent-page.tsx:151
+msgid "Gremlet does not know this app. Nothing was allowed, and you are not sent back to it. The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app's maker has to fix it."
+msgstr "Gremlet does not know this app. Nothing was allowed, and you are not sent back to it. The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app's maker has to fix it."
+
 #: src/workers/worker-logins.tsx:738
 msgid "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 msgstr "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
@@ -4380,9 +4435,9 @@ msgstr "Imported"
 msgid "in {0}"
 msgstr "in {0}"
 
-#. placeholder {0}: request.organization.name
-#. placeholder {1}: request.organization.role
-#: src/device/device-page.tsx:388
+#. placeholder {0}: chosen.name
+#. placeholder {1}: chosen.role
+#: src/device/grant-parts.tsx:32
 msgid "In {0}, where you are {1}."
 msgstr "In {0}, where you are {1}."
 
@@ -4646,9 +4701,27 @@ msgstr "Issues that are ready and have no assignee go here, unless a rule below 
 msgid "It acts as you, and never for more than your role allows at the time."
 msgstr "It acts as you, and never for more than your role allows at the time."
 
+#: src/consent/consent-page.tsx:145
+msgid "It asked to send you to {host}."
+msgstr "It asked to send you to {host}."
+
 #: src/company/staffing/hiring-policy.tsx:81
 msgid "It asks for each team it wants, and nothing is hired until a person approves."
 msgstr "It asks for each team it wants, and nothing is hired until a person approves."
+
+#: src/consent/consent-page.tsx:335
+msgid "It asks to use Gremlet's tools as you."
+msgstr "It asks to use Gremlet's tools as you."
+
+#. placeholder {0}: client.name
+#: src/consent/consent-page.tsx:356
+msgid "It calls itself “{0}”."
+msgstr "It calls itself “{0}”."
+
+#. placeholder {0}: client.name
+#: src/consent/consent-page.tsx:347
+msgid "It calls itself “{0}”. The app chose that name itself, and nothing proves who made it, whatever it is called. Allow it only if you started this yourself, just now, and {host} is where you expect to go."
+msgstr "It calls itself “{0}”. The app chose that name itself, and nothing proves who made it, whatever it is called. Allow it only if you started this yourself, just now, and {host} is where you expect to go."
 
 #: src/relocation/move-dialog.tsx:716
 msgid "It cannot be cancelled now: the cut-over has begun."
@@ -4690,6 +4763,10 @@ msgstr "It opens in the workspace’s directory, in a container without the run�
 msgid "It prints a code and a link. Open the link, or enter the code here."
 msgstr "It prints a code and a link. Open the link, or enter the code here."
 
+#: src/consent/consent-page.tsx:365
+msgid "It sends you to another host than the one it is published at."
+msgstr "It sends you to another host than the one it is published at."
+
 #: src/company/staffing/hire-card.tsx:320
 msgid "It waits for a person to approve it, on the issue it is for and in their inbox."
 msgstr "It waits for a person to approve it, on the issue it is for and in their inbox."
@@ -4704,7 +4781,7 @@ msgid "It was hired {when} by the team it reports to."
 msgstr "It was hired {when} by the team it reports to."
 
 #. placeholder {0}: grantedElevated.map((scope) => scope.name).join(", ")
-#: src/device/device-page.tsx:458
+#: src/device/device-page.tsx:404
 msgid "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the sign-in can use them as you."
 msgstr "It will hold these elevated scopes, which change what teams may do or where they run: {0}. Anything that holds the sign-in can use them as you."
 
@@ -5141,7 +5218,7 @@ msgstr "Loading your push rules…"
 msgid "Loading your tokens…"
 msgstr "Loading your tokens…"
 
-#: src/auth-page.tsx:62
+#: src/auth-page.tsx:64
 #: src/company/teams/team-settings.tsx:365
 #: src/desktop/this-computer.tsx:172
 #: src/relocation/move-dialog.tsx:563
@@ -5802,7 +5879,7 @@ msgstr "No shared worker runs attempts in containers. Pair your own computer as 
 msgid "No shared worker runs containers · pair a personal worker"
 msgstr "No shared worker runs containers · pair a personal worker"
 
-#: src/device/device-page.tsx:254
+#: src/device/device-page.tsx:255
 msgid "No sign-in is waiting with this code. Check it in your terminal, or run the command again for a new one. A code lasts 10 minutes and works once."
 msgstr "No sign-in is waiting with this code. Check it in your terminal, or run the command again for a new one. A code lasts 10 minutes and works once."
 
@@ -6100,6 +6177,10 @@ msgstr "Not stated"
 msgid "Not used: this organization forbids subscription logins through unofficial clients"
 msgstr "Not used: this organization forbids subscription logins through unofficial clients"
 
+#: src/consent/consent-page.tsx:345
+msgid "Not verified."
+msgstr "Not verified."
+
 #: src/issue-view/request-cards.tsx:414
 #: src/issue-view/request-cards.tsx:575
 msgid "Note"
@@ -6173,7 +6254,7 @@ msgstr "Nothing was hired."
 msgid "Nothing was saved. One value is looser than a broader scope allows."
 msgstr "Nothing was saved. One value is looser than a broader scope allows."
 
-#: src/device/device-page.tsx:292
+#: src/device/device-page.tsx:298
 msgid "Nothing was signed in. You can close this page."
 msgstr "Nothing was signed in. You can close this page."
 
@@ -6451,7 +6532,8 @@ msgstr "Open the roster"
 msgid "Open the template"
 msgstr "Open the template"
 
-#: src/device/device-page.tsx:52
+#: src/consent/consent-page.tsx:86
+#: src/device/device-page.tsx:53
 msgid "Open this page in a browser, where you are signed in."
 msgstr "Open this page in a browser, where you are signed in."
 
@@ -6520,7 +6602,7 @@ msgstr "Or upload a file"
 #: src/company/teams/team-context.tsx:103
 #: src/company/teams/team-queue.tsx:67
 #: src/company/teams/team-settings.tsx:285
-#: src/device/device-page.tsx:362
+#: src/device/grant-parts.tsx:41
 #: src/drive/drive-page.tsx:22
 #: src/drive/drive-page.tsx:23
 #: src/routes/setup.tsx:112
@@ -7901,6 +7983,11 @@ msgstr "Send now"
 msgid "Send this answer instead"
 msgstr "Send this answer instead"
 
+#. placeholder {0}: view.host
+#: src/consent/consent-page.tsx:313
+msgid "Sending you to {0}…"
+msgstr "Sending you to {0}…"
+
 #. placeholder {0}: by(assignment)
 #: src/issue-view/assignment.ts:73
 msgid "Sent back by {0}"
@@ -8126,7 +8213,11 @@ msgstr "Sign a worker in"
 msgid "Sign in"
 msgstr "Sign in"
 
-#: src/device/device-page.tsx:71
+#: src/consent/consent-page.tsx:107
+msgid "Sign in here first. Then this page asks about the app."
+msgstr "Sign in here first. Then this page asks about the app."
+
+#: src/device/device-page.tsx:72
 msgid "Sign in here first. Then this page asks about the CLI's code."
 msgstr "Sign in here first. Then this page asks about the CLI's code."
 
@@ -8134,10 +8225,10 @@ msgstr "Sign in here first. Then this page asks about the CLI's code."
 msgid "Sign in on that worker"
 msgstr "Sign in on that worker"
 
-#: src/device/device-page.tsx:51
-#: src/device/device-page.tsx:62
-#: src/device/device-page.tsx:70
-#: src/device/device-page.tsx:183
+#: src/device/device-page.tsx:52
+#: src/device/device-page.tsx:63
+#: src/device/device-page.tsx:71
+#: src/device/device-page.tsx:179
 msgid "Sign in the Gremlet CLI"
 msgstr "Sign in the Gremlet CLI"
 
@@ -8195,7 +8286,7 @@ msgstr "Sign-in state unknown"
 msgid "Sign-in terminal"
 msgstr "Sign-in terminal"
 
-#: src/device/device-page.tsx:283
+#: src/device/device-page.tsx:289
 #: src/workers/worker-logins.tsx:145
 msgid "Signed in"
 msgstr "Signed in"
@@ -8314,7 +8405,7 @@ msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generat
 
 #. placeholder {0}: i18n.date(new Date(request.requested_at), { timeStyle: "short" })
 #. placeholder {1}: request.requested_from
-#: src/device/device-page.tsx:319
+#: src/device/device-page.tsx:324
 msgid "Started {minutes, plural, one {# minute} other {# minutes}} ago, at {0}, from {1}."
 msgstr "Started {minutes, plural, one {# minute} other {# minutes}} ago, at {0}, from {1}."
 
@@ -8324,7 +8415,7 @@ msgstr "started by {source}"
 
 #. placeholder {0}: i18n.date(new Date(request.requested_at), { timeStyle: "short" })
 #. placeholder {1}: request.requested_from
-#: src/device/device-page.tsx:313
+#: src/device/device-page.tsx:318
 msgid "Started just now, at {0}, from {1}."
 msgstr "Started just now, at {0}, from {1}."
 
@@ -8448,7 +8539,7 @@ msgstr "Subagent"
 msgid "Submitted {0}"
 msgstr "Submitted {0}"
 
-#: src/auth-page.tsx:102
+#: src/auth-page.tsx:104
 msgid "Submitting…"
 msgstr "Submitting…"
 
@@ -8691,6 +8782,20 @@ msgstr "The active run is asked to stop. This issue starts no new runs until som
 msgid "The agent sees the description and opens the text when it is relevant"
 msgstr "The agent sees the description and opens the text when it is relevant"
 
+#. placeholder {0}: request.organization.name
+#: src/consent/consent-page.tsx:420
+msgid "The app will act as you in {0}, within the scopes you choose. It reaches Gremlet's tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days."
+msgstr "The app will act as you in {0}, within the scopes you choose. It reaches Gremlet's tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days."
+
+#. placeholder {0}: grantedElevated.map((scope) => scope.name).join(", ")
+#: src/consent/consent-page.tsx:413
+msgid "The app will hold these elevated scopes, which change what teams may do or where they run: {0}. It can use them as you."
+msgstr "The app will hold these elevated scopes, which change what teams may do or where they run: {0}. It can use them as you."
+
+#: src/consent/consent-page.tsx:382
+msgid "The app will work in the one you choose and in no other. What it may do is listed for that one."
+msgstr "The app will work in the one you choose and in no other. What it may do is listed for that one."
+
 #. placeholder {0}: key ?? t`its issue`
 #: src/relocation/move-dialog.tsx:491
 msgid "The ask is on <0>{0}</0>."
@@ -8730,11 +8835,11 @@ msgid "The checkout has uncommitted changes."
 msgstr "The checkout has uncommitted changes."
 
 #. placeholder {0}: request.organization.name
-#: src/device/device-page.tsx:466
+#: src/device/device-page.tsx:412
 msgid "The CLI will act as you in {0}, within what is ticked and never beyond your role there, until you revoke it in Settings → Tokens. It signs in again after 90 days."
 msgstr "The CLI will act as you in {0}, within what is ticked and never beyond your role there, until you revoke it in Settings → Tokens. It signs in again after 90 days."
 
-#: src/device/device-page.tsx:379
+#: src/device/device-page.tsx:372
 msgid "The CLI will work in the one you choose and in no other. What it may do is listed for that one."
 msgstr "The CLI will work in the one you choose and in no other. What it may do is listed for that one."
 
@@ -8786,7 +8891,7 @@ msgstr "The Drive could not be listed."
 msgid "The Drive could not be read."
 msgstr "The Drive could not be read."
 
-#: src/auth-page.tsx:119
+#: src/auth-page.tsx:121
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
 
@@ -8837,7 +8942,7 @@ msgid "The GitHub App was created. Install it on the repositories your teams wor
 msgstr "The GitHub App was created. Install it on the repositories your teams work on."
 
 #. placeholder {0}: view.organizationName
-#: src/device/device-page.tsx:287
+#: src/device/device-page.tsx:293
 msgid "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You can close this page."
 msgstr "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You can close this page."
 
@@ -9135,7 +9240,7 @@ msgstr "The pull request is at {0}. This report is at {1}: the pull request has 
 msgid "The repository"
 msgstr "The repository"
 
-#: src/auth-page.tsx:122
+#: src/auth-page.tsx:124
 msgid "The request was rejected. For first-run setup, check the current setup code in the server log."
 msgstr "The request was rejected. For first-run setup, check the current setup code in the server log."
 
@@ -9188,10 +9293,6 @@ msgstr "The shell exited."
 #: src/workers/sign-in-terminal.tsx:191
 msgid "The sign-in terminal did not complete. Check that the worker is online and try again."
 msgstr "The sign-in terminal did not complete. Check that the worker is online and try again."
-
-#: src/device/device-page.tsx:172
-msgid "The sign-in was shown for another organization. Check what it shows now, then approve."
-msgstr "The sign-in was shown for another organization. Check what it shows now, then approve."
 
 #: src/company/workspace/policy-editor.tsx:321
 msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
@@ -9342,6 +9443,10 @@ msgstr "This"
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
 
+#: src/consent/consent-page.tsx:136
+msgid "This app asked to send you somewhere it did not register. Nothing was allowed, and you are not sent there. An app may send people back only to an address it registered. If you did not start this yourself, someone may be using the app's name: close this page."
+msgstr "This app asked to send you somewhere it did not register. Nothing was allowed, and you are not sent there. An app may send people back only to an address it registered. If you did not start this yourself, someone may be using the app's name: close this page."
+
 #: src/desktop/this-computer.tsx:235
 msgid "This app is connected to {current}."
 msgstr "This app is connected to {current}."
@@ -9402,7 +9507,7 @@ msgstr "This hires one team with one agent, its lead. Nothing else is created."
 msgid "This instance already has a GitHub App. Delete the one GitHub just created."
 msgstr "This instance already has a GitHub App. Delete the one GitHub just created."
 
-#: src/auth-page.tsx:128
+#: src/auth-page.tsx:130
 msgid "This instance has already been set up."
 msgstr "This instance has already been set up."
 
@@ -9414,7 +9519,8 @@ msgstr "This instance has no GitHub App yet. Create it, then install it."
 msgid "This instance is not configured for GitHub."
 msgstr "This instance is not configured for GitHub."
 
-#: src/device/device-page.tsx:63
+#: src/consent/consent-page.tsx:98
+#: src/device/device-page.tsx:64
 msgid "This instance is not set up yet."
 msgstr "This instance is not set up yet."
 
@@ -9486,6 +9592,15 @@ msgstr "This project has no teams. This issue will be unassigned."
 msgid "This project takes no hires by managing teams."
 msgstr "This project takes no hires by managing teams."
 
+#: src/consent/consent-page.tsx:292
+msgid "This request is no longer valid. Go back to the app and start again."
+msgstr "This request is no longer valid. Go back to the app and start again."
+
+#. placeholder {0}: review.request.organization.name
+#: src/consent/consent-page.tsx:254
+msgid "This request was decided or expired in the meantime. Nothing was allowed. It is read again for {0}, and this is what it shows now."
+msgstr "This request was decided or expired in the meantime. Nothing was allowed. It is read again for {0}, and this is what it shows now."
+
 #: src/issue-view/changes-view.tsx:558
 msgid "This run reported no repository, so it changed none."
 msgstr "This run reported no repository, so it changed none."
@@ -9497,6 +9612,10 @@ msgstr "This screen is only available in the Gremlet desktop app."
 #: src/workers/worker-repositories.tsx:49
 msgid "This shows reported repository copies for projects you can view. Sizes don’t include workspaces or show this machine’s disk budget."
 msgstr "This shows reported repository copies for projects you can view. Sizes don’t include workspaces or show this machine’s disk budget."
+
+#: src/device/device-page.tsx:260
+msgid "This sign-in was decided or expired in the meantime. Nothing was signed in. Run the command again in your terminal for a new code."
+msgstr "This sign-in was decided or expired in the meantime. Nothing was signed in. Run the command again in your terminal for a new code."
 
 #: src/company/teams/team-roster.tsx:479
 msgid "This subagent will no longer be part of the team’s roster."
@@ -9567,7 +9686,7 @@ msgstr "Thought"
 msgid "Tick at least one thing it may do."
 msgstr "Tick at least one thing it may do."
 
-#: src/device/device-page.tsx:448
+#: src/device/grant-parts.tsx:126
 msgid "Tick at least one."
 msgstr "Tick at least one."
 
@@ -9639,11 +9758,11 @@ msgstr "Too late: {leadName} has already read this."
 msgid "Too late: {leadName} has already read this. Your text is still in the box; send it as a new message."
 msgstr "Too late: {leadName} has already read this. Your text is still in the box; send it as a new message."
 
-#: src/auth-page.tsx:130
+#: src/auth-page.tsx:132
 msgid "Too many attempts. Wait before trying again."
 msgstr "Too many attempts. Wait before trying again."
 
-#: src/device/device-page.tsx:259
+#: src/device/device-page.tsx:265
 msgid "Too many wrong codes. Wait 10 minutes and try again."
 msgstr "Too many wrong codes. Wait 10 minutes and try again."
 
@@ -9694,7 +9813,7 @@ msgstr "Tree"
 msgid "Trigger"
 msgstr "Trigger"
 
-#: src/auth-page.tsx:53
+#: src/auth-page.tsx:55
 #: src/company/orchestration/controls.tsx:120
 #: src/company/orchestration/controls.tsx:268
 #: src/company/projects/project-issues.tsx:28
@@ -9712,7 +9831,8 @@ msgstr "Trigger"
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
-#: src/device/device-page.tsx:271
+#: src/consent/consent-page.tsx:304
+#: src/device/device-page.tsx:277
 #: src/drive/drive-file.tsx:332
 #: src/drive/drive-folder.tsx:113
 #: src/inbox/inbox-page.tsx:307
@@ -9764,7 +9884,7 @@ msgstr "Type {0} exactly to accept the risk."
 msgid "type changed"
 msgstr "type changed"
 
-#: src/device/device-page.tsx:208
+#: src/device/device-page.tsx:204
 msgid "Type the code your terminal shows."
 msgstr "Type the code your terminal shows."
 
@@ -9933,6 +10053,11 @@ msgstr "v{0} · written by {1}"
 #: src/secrets/secret-settings.tsx:185
 msgid "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
 msgstr "Values are never shown again. A value a program prints can enter the transcript. Use scoped, revocable credentials."
+
+#. placeholder {0}: client.host
+#: src/consent/consent-page.tsx:360
+msgid "Verified: the app is published at {0}."
+msgstr "Verified: the app is published at {0}."
 
 #: src/company/templates/child-entries.tsx:83
 msgid "Version"
@@ -10204,7 +10329,7 @@ msgstr "What it is for"
 
 #: src/company/templates/template-hire.tsx:312
 #: src/company/templates/templates-page.tsx:309
-#: src/device/device-page.tsx:395
+#: src/device/grant-parts.tsx:85
 #: src/tokens/tokens-settings.tsx:398
 msgid "What it may do"
 msgstr "What it may do"
@@ -10213,7 +10338,11 @@ msgstr "What it may do"
 msgid "What needs doing?"
 msgstr "What needs doing?"
 
-#: src/device/device-page.tsx:398
+#: src/consent/consent-page.tsx:392
+msgid "What the app asked for. Only what is ticked is granted."
+msgstr "What the app asked for. Only what is ticked is granted."
+
+#: src/device/device-page.tsx:382
 msgid "What the CLI asked for. Only what is ticked is granted."
 msgstr "What the CLI asked for. Only what is ticked is granted."
 
@@ -10537,11 +10666,16 @@ msgstr "you"
 msgid "You"
 msgstr "You"
 
+#: src/consent/consent-page.tsx:316
+msgid "You allowed it."
+msgstr "You allowed it."
+
 #: src/issue-view/request-cards.tsx:228
 msgid "You answer this: you are responsible for this issue."
 msgstr "You answer this: you are responsible for this issue."
 
-#: src/device/device-page.tsx:202
+#: src/consent/consent-page.tsx:269
+#: src/device/device-page.tsx:198
 msgid "You are not a member of an organization here."
 msgstr "You are not a member of an organization here."
 
@@ -10577,6 +10711,10 @@ msgstr "You closed this terminal."
 #: src/issue-view/request-cards.tsx:229
 msgid "You decide this: you are responsible for this issue."
 msgstr "You decide this: you are responsible for this issue."
+
+#: src/consent/consent-page.tsx:318
+msgid "You denied it. Nothing was allowed."
+msgstr "You denied it. Nothing was allowed."
 
 #: src/company/staffing/staffing-dialogs.tsx:97
 msgid "You hire it yourself, so nobody is asked to approve it. It is checked against the hiring policy, and a limit it passes is shown on the request."
@@ -10620,16 +10758,21 @@ msgstr "Your personal worker"
 msgid "Your personal worker. Your teams run on it, as your user."
 msgstr "Your personal worker. Your teams run on it, as your user."
 
-#: src/device/device-page.tsx:431
+#: src/device/grant-parts.tsx:112
 #: src/tokens/tokens-settings.tsx:443
 msgid "Your role does not allow this."
 msgstr "Your role does not allow this."
 
 #. placeholder {0}: request.organization.name
 #. placeholder {1}: request.client.name
-#: src/device/device-page.tsx:440
+#: src/device/device-page.tsx:385
 msgid "Your role in {0} allows nothing of what the {1} asks for."
 msgstr "Your role in {0} allows nothing of what the {1} asks for."
+
+#. placeholder {0}: request.organization.name
+#: src/consent/consent-page.tsx:395
+msgid "Your role in {0} allows nothing of what the app asks for."
+msgstr "Your role in {0} allows nothing of what the app asks for."
 
 #: src/issue-view/issue-view.tsx:372
 msgid "Your session has ended. Sign in again to follow this issue live."
@@ -10644,7 +10787,7 @@ msgid "Your team leads and their rosters will appear here once teams are set up.
 msgstr "Your team leads and their rosters will appear here once teams are set up."
 
 #. placeholder {0}: i18n.date(new Date(request.expires_at), { timeStyle: "short" })
-#: src/device/device-page.tsx:342
+#: src/device/device-page.tsx:347
 msgid "Your terminal must show this code. It works until {0}."
 msgstr "Your terminal must show this code. It works until {0}."
 

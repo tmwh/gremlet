@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AuthPage, AuthStatus } from "../auth-page";
 import { OrganizationChoice, ScopeChoice } from "../device/grant-parts";
 import { getInstanceUrl } from "../instance-config";
+import { navigateAway } from "../safe-link";
 import { SignInForm } from "../sign-in-form";
 import { useWebAuth } from "../web-auth";
 import {
@@ -164,12 +165,12 @@ export function ConsentAnswer({
   origin,
   organizations,
   request: id,
-  go = (address) => window.location.assign(address),
+  go = navigateAway,
 }: {
   origin: string;
   organizations: { id: string; name: string; role: string }[];
   request?: string;
-  go?: (address: string) => void;
+  go?: (address: string) => boolean | undefined;
 }) {
   const { t } = useLingui();
   const first = organizations[0];
@@ -243,7 +244,7 @@ export function ConsentAnswer({
         decision: approve ? "approved" : "denied",
         host: hostOf(request.redirect_uri),
       });
-      go(decided.redirect_to);
+      if (go(decided.redirect_to) === false) setView({ kind: "invalid" });
     } catch (error) {
       const status = error instanceof ConsentError ? error.status : 0;
       if (status === 404) setView({ kind: "invalid" });
