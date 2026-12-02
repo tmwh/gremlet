@@ -433,6 +433,7 @@ impl World {
             public_key: key.verifying_key().to_bytes(),
             revoked_at: None,
             shared: false,
+            owner_deactivated: false,
         };
         self.platform
             .worker_store()

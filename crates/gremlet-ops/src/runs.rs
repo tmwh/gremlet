@@ -1608,6 +1608,16 @@ impl RunService {
         {
             return Err(Error::forbidden("the worker was removed"));
         }
+        if tenant
+            .worker_owner_deactivated(worker.worker_id.uuid())
+            .await
+            .map_err(internal)?
+        {
+            return Err(Error::forbidden(
+                "this worker belongs to a deactivated member: it takes no runs until they are \
+                 reactivated",
+            ));
+        }
         let rows = tenant
             .worker_outbox(worker.worker_id.uuid(), OUTBOX_BATCH)
             .await

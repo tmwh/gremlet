@@ -770,7 +770,15 @@ impl Platform {
         if let Some(def) = self.registry.definition(name) {
             caller.grant.allows(&def)?;
         }
-        self.call(caller.principal.clone(), via, name, input).await
+        self.call_keyed(
+            caller.principal.clone(),
+            via,
+            name,
+            input,
+            None,
+            caller.grant.is_session(),
+        )
+        .await
     }
 
     /// The person a live session signs in, or None for anything else: a browser coming back
@@ -813,7 +821,8 @@ impl Platform {
         name: &str,
         input: Value,
     ) -> Result<Value> {
-        self.call_keyed(principal, via, name, input, None).await
+        self.call_keyed(principal, via, name, input, None, true)
+            .await
     }
 
     /// A team's toolset call. `call_id` is the worker's id for the call: a writing call seen
@@ -825,8 +834,15 @@ impl Platform {
         input: Value,
         call_id: &str,
     ) -> Result<Value> {
-        self.call_keyed(principal, Via::McpInjected, name, input, Some(call_id))
-            .await
+        self.call_keyed(
+            principal,
+            Via::McpInjected,
+            name,
+            input,
+            Some(call_id),
+            false,
+        )
+        .await
     }
 
     async fn call_keyed(
@@ -836,11 +852,20 @@ impl Platform {
         name: &str,
         input: Value,
         call_id: Option<&str>,
+        session: bool,
     ) -> Result<Value> {
         let decider = principal.clone();
         let mut output = self
             .registry
-            .call(self.services(), principal, via, name, input, call_id)
+            .call(
+                self.services(),
+                principal,
+                via,
+                name,
+                input,
+                call_id,
+                session,
+            )
             .await?;
         if name == ApprovalDecide::DEF.name
             && let Some(id) = guardrails::runs_now(&output)
@@ -855,6 +880,7 @@ impl Platform {
                     ApprovalGet::DEF.name,
                     serde_json::json!({ "id": id }),
                     None,
+                    session,
                 )
                 .await?;
         }

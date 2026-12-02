@@ -157,6 +157,13 @@ async fn live_credential(gateway: &Gateway, id: WorkerId) -> Result<WorkerCreden
     if credential.revoked_at.is_some() {
         return Err(Failure(StatusCode::FORBIDDEN, "the worker was revoked"));
     }
+    if credential.owner_deactivated {
+        return Err(Failure(
+            StatusCode::FORBIDDEN,
+            "this worker belongs to a deactivated member: it takes no runs until they are \
+             reactivated",
+        ));
+    }
     Ok(credential)
 }
 

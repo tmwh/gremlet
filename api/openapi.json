@@ -8662,7 +8662,7 @@
             ]
           },
           "email": {
-            "description": "Their email address. Shown to owners and admins only; null for everyone else.",
+            "description": "Their email address. Shown to an owner or admin signing in, never to a token, whatever\nits rights; null for everyone else.",
             "type": [
               "string",
               "null"

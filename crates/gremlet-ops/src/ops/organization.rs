@@ -98,7 +98,8 @@ pub struct Member {
     pub id: MemberId,
     /// The name they go by.
     pub name: String,
-    /// Their email address. Shown to owners and admins only; null for everyone else.
+    /// Their email address. Shown to an owner or admin signing in, never to a token, whatever
+    /// its rights; null for everyone else.
     pub email: Option<String>,
     /// owner, admin, or member.
     pub role: Role,
@@ -159,6 +160,7 @@ impl Operation for MemberList {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let manager = manager(cx);
+        let email = manager && cx.session();
         let counts = if manager {
             cx.tenant().credential_counts().await.map_err(internal)?
         } else {
@@ -173,7 +175,7 @@ impl Operation for MemberList {
                 .into_iter()
                 .map(|row| {
                     let count = counts.iter().find(|count| count.member_id == row.id);
-                    let mut member = Member::from_row(row, manager)?;
+                    let mut member = Member::from_row(row, email)?;
                     member.live_tokens = count.map(|count| count.tokens);
                     member.connected_apps = count.map(|count| count.authorizations);
                     Ok(member)
@@ -189,12 +191,13 @@ pub(super) fn manager(cx: &Cx) -> bool {
 }
 
 impl Member {
-    /// A member as the caller may see them: the email only for an owner or admin.
-    pub(super) fn from_row(row: gremlet_db::ColleagueRow, manager: bool) -> Result<Self> {
+    /// A member as the caller may see them: the email only when `email` says the caller sees
+    /// their colleagues' addresses.
+    pub(super) fn from_row(row: gremlet_db::ColleagueRow, email: bool) -> Result<Self> {
         Ok(Self {
             id: MemberId::from_uuid(row.id),
             name: row.name,
-            email: manager.then_some(row.email),
+            email: email.then_some(row.email),
             role: row.role.parse().map_err(internal)?,
             deactivated_at: row.deactivated_at.map(Into::into),
             live_tokens: None,

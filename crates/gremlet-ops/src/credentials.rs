@@ -586,6 +586,11 @@ pub enum Grant {
 }
 
 impl Grant {
+    /// Whether this is a signed-in session rather than a token.
+    pub fn is_session(&self) -> bool {
+        matches!(self, Self::Session)
+    }
+
     /// The scopes that bound the credential; None for a session, which has none.
     pub fn scopes(&self) -> Option<&[String]> {
         match self {

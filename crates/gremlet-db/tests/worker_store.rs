@@ -203,6 +203,7 @@ async fn availability_is_recorded_for_the_current_connection_only() {
         public_key: [9; 32],
         revoked_at: None,
         shared: true,
+        owner_deactivated: false,
     };
     let connection = Uuid::now_v7();
     db.connected(

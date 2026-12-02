@@ -88,6 +88,9 @@ pub struct WorkerCredential {
     /// It belongs to the organization rather than to one member, so it runs attempts only in
     /// containers (section 7.2).
     pub shared: bool,
+    /// Its owner is deactivated: it is never authenticated again, and takes no runs, until the
+    /// owner is reactivated.
+    pub owner_deactivated: bool,
 }
 
 /// A new connection of a worker.

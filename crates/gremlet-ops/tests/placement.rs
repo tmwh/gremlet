@@ -860,6 +860,89 @@ async fn us_05_4_a_personal_worker_takes_only_its_owners_runs() {
 }
 
 #[tokio::test]
+async fn a_personal_worker_whose_owner_is_deactivated_takes_no_run_and_is_not_authenticated() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let team = w.team(json!({})).await;
+    let b = w.member("b@acme.example").await;
+    let laptop = w.worker("b-laptop", None).await;
+    w.sql(
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            member_uuid(&b)
+        ),
+        laptop.id.uuid(),
+    )
+    .await;
+    w.offer(&laptop, &["0.9.0"], Some(4)).await;
+    w.api_key().await;
+
+    // The only worker that may take b's runs is b's own, and it is paused while the run is
+    // queued.
+    w.sql(
+        "UPDATE worker SET availability = 'paused' WHERE id = $1",
+        laptop.id.uuid(),
+    )
+    .await;
+    let issue = w.issue(&b, &team).await;
+    assert_eq!(w.blocked(&issue).await.as_deref(), Some("no_worker"));
+    assert_eq!(w.placed_on(&issue), None);
+
+    w.call(
+        &w.admin(),
+        "member.deactivate",
+        json!({ "member_id": b.member_id() }),
+    )
+    .await;
+    w.sql(
+        "UPDATE worker SET availability = 'accepting' WHERE id = $1",
+        laptop.id.uuid(),
+    )
+    .await;
+    let credential = w
+        .test
+        .database()
+        .credential(laptop.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        credential.owner_deactivated,
+        "the worker knows its owner is gone"
+    );
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&issue),
+        None,
+        "a deactivated member's laptop takes no run, even though it is the only one that may"
+    );
+    let refused = w
+        .test
+        .platform
+        .runs()
+        .outbox(&credential)
+        .await
+        .expect_err("its authentication is refused");
+    assert_eq!(refused.code, gremlet_core::ErrorCode::Forbidden);
+    assert!(refused.to_string().contains("deactivated"), "{refused}");
+
+    w.call(
+        &w.admin(),
+        "member.reactivate",
+        json!({ "member_id": b.member_id() }),
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&issue),
+        Some(laptop.id),
+        "reactivating the owner puts its laptop back to work"
+    );
+    w.test.drop().await;
+}
+
+#[tokio::test]
 async fn a_worker_that_holds_the_repository_is_preferred_and_a_cold_one_waits_its_turn() {
     let Some(w) = world(None, true).await else {
         return;

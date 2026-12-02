@@ -72,14 +72,14 @@ async fn load(cx: &mut Cx, member_id: MemberId) -> Result<MemberRow> {
         .ok_or_else(|| Error::not_found("there is no member with this id"))
 }
 
-async fn view(cx: &mut Cx, member_id: MemberId, manager: bool) -> Result<Member> {
+async fn view(cx: &mut Cx, member_id: MemberId, email: bool) -> Result<Member> {
     let row = cx
         .tenant()
         .colleague(member_id.uuid())
         .await
         .map_err(internal)?
         .ok_or_else(|| internal("a member read back as missing"))?;
-    Member::from_row(row, manager)
+    Member::from_row(row, email)
 }
 
 /// The member as the change feed shows them to every colleague: without the email.
@@ -92,7 +92,8 @@ async fn changed(cx: &mut Cx, member_id: MemberId, label: String) -> Result<Memb
         label,
         &public,
     )?);
-    view(cx, member_id, true).await
+    let email = manager(cx) && cx.session();
+    view(cx, member_id, email).await
 }
 
 /// A team, by id and name.

@@ -32,6 +32,8 @@ pub struct PlacementWorkerRow {
     pub id: Uuid,
     pub pool: Option<String>,
     pub owner_member_id: Option<Uuid>,
+    /// Its owner is deactivated, so it is offered to no run.
+    pub owner_deactivated: bool,
     /// Connected, taking new runs, and not revoked.
     pub available: bool,
     pub max_attempts: Option<i32>,
@@ -143,6 +145,11 @@ impl Tenant {
             PlacementWorkerRow,
             r#"
             SELECT w.id, w.pool, w.owner_member_id,
+                EXISTS (
+                    SELECT 1 FROM member m
+                    WHERE m.org_id = w.org_id AND m.id = w.owner_member_id
+                      AND m.deactivated_at IS NOT NULL
+                ) AS "owner_deactivated!",
                 (w.status = 'online' AND w.availability = 'accepting' AND k.revoked_at IS NULL)
                     AS "available!",
                 w.max_attempts,

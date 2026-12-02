@@ -430,6 +430,7 @@ impl Registry {
     /// most [`ATTEMPTS`] times in all, and the caller gets `try_again` when the last attempt
     /// fails the same way. An operation that reached outside the database before it failed
     /// (GitHub, the pairing lookups) is not run again: the caller gets `outcome_unknown`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn call(
         &self,
         services: Services<'_>,
@@ -438,6 +439,7 @@ impl Registry {
         name: &str,
         input: Value,
         call_id: Option<&str>,
+        session: bool,
     ) -> Result<Value> {
         let mut attempt = 1;
         loop {
@@ -450,6 +452,7 @@ impl Registry {
                     name,
                     input.clone(),
                     call_id,
+                    session,
                     &outside,
                 )
                 .await;
@@ -484,6 +487,7 @@ impl Registry {
         name: &str,
         input: Value,
         call_id: Option<&str>,
+        session: bool,
         outside: &Arc<AtomicBool>,
     ) -> Result<Value> {
         let entry = self.entry(name)?;
@@ -558,6 +562,7 @@ impl Registry {
             push: services.push.clone(),
             drive_quota: services.drive_quota,
             outside: outside.clone(),
+            session,
         };
         let outcome = match cx.principal.team().cloned() {
             Some(caller) if def.effect == Effect::Write => {
@@ -989,6 +994,7 @@ impl Registry {
             push: services.push.clone(),
             drive_quota: services.drive_quota,
             outside: outside.clone(),
+            session: false,
         };
         let reason = match entry.run(&mut cx, row.arguments.clone()).await {
             Ok(Outcome::Done(output)) => {
@@ -1061,6 +1067,7 @@ impl Registry {
             push: services.push.clone(),
             drive_quota: services.drive_quota,
             outside: Arc::default(),
+            session: false,
         };
         let dismissed = crate::ops::dismiss_if_idle(&mut cx, idle).await;
         let Some(summary) = or_abandon!(cx.tenant, dismissed) else {

@@ -230,6 +230,27 @@ impl Tenant {
             .map(Option::flatten)
     }
 
+    /// Whether a personal worker's owner is deactivated: it takes no runs and is never
+    /// authenticated again until the owner is reactivated. A shared worker, and a worker this
+    /// organization does not have, answer false.
+    pub async fn worker_owner_deactivated(&mut self, id: Uuid) -> Result<bool, Error> {
+        let org_id = self.org_id;
+        let deactivated = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM worker w
+                JOIN member m ON m.org_id = w.org_id AND m.id = w.owner_member_id
+                WHERE w.id = $1 AND w.org_id = $2 AND m.deactivated_at IS NOT NULL
+            )
+            "#,
+            id,
+            org_id,
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(deactivated.unwrap_or(false))
+    }
+
     /// Whether a worker's key is revoked. A worker this organization does not have counts as
     /// revoked.
     pub async fn worker_revoked(&mut self, id: Uuid) -> Result<bool, Error> {
@@ -508,14 +529,24 @@ impl WorkerStore for Db {
             return Ok(None);
         };
         let mut tenant = self.begin_tenant(row.org_id).await.map_err(backend)?;
-        let shared = sqlx::query_scalar!(
-            r#"SELECT owner_member_id IS NULL AS "shared!" FROM worker WHERE id = $1"#,
+        let owner = sqlx::query!(
+            r#"
+            SELECT w.owner_member_id IS NULL AS "shared!",
+                EXISTS (
+                    SELECT 1 FROM member m
+                    WHERE m.org_id = w.org_id AND m.id = w.owner_member_id
+                      AND m.deactivated_at IS NOT NULL
+                ) AS "owner_deactivated!"
+            FROM worker w
+            WHERE w.id = $1
+            "#,
             worker_id.uuid(),
         )
         .fetch_optional(tenant.conn())
         .await
-        .map_err(backend)?
-        .unwrap_or(false);
+        .map_err(backend)?;
+        let shared = owner.as_ref().is_some_and(|row| row.shared);
+        let owner_deactivated = owner.is_some_and(|row| row.owner_deactivated);
         tenant.commit().await.map_err(backend)?;
         Ok(Some(WorkerCredential {
             worker_id,
@@ -523,6 +554,7 @@ impl WorkerStore for Db {
             public_key: key(&row.public_key)?,
             revoked_at: row.revoked_at.map(SystemTime::from),
             shared,
+            owner_deactivated,
         }))
     }
 

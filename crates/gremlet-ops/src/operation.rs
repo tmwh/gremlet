@@ -304,9 +304,18 @@ pub struct Cx {
     /// Set once the operation reaches outside the database in a way a second run would
     /// repeat, so the registry does not run it again after a deadlock.
     pub(crate) outside: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Whether a signed-in session made the call, rather than a personal access token or an
+    /// OAuth token. A worker's runs and the platform itself count as no session.
+    pub(crate) session: bool,
 }
 
 impl Cx {
+    /// Whether a signed-in session made the call, rather than a token: what a person sees in
+    /// the web app and a token of the same rights does not.
+    pub(crate) fn session(&self) -> bool {
+        self.session
+    }
+
     /// The instance's GitHub App, for operations that call GitHub. An operation that writes to
     /// GitHub calls [`Cx::reach_outside`] right before its first writing request.
     pub(crate) fn github(&self) -> Result<&GitHubService> {

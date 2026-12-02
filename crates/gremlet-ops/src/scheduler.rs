@@ -180,7 +180,7 @@ pub fn place(input: &PlacementInput) -> Placement {
     }
     let allowed: Vec<_> = available
         .into_iter()
-        .filter(|w| w.owner_member_id.is_none_or(|owner| owner == member))
+        .filter(|w| w.owner_member_id.is_none_or(|owner| owner == member) && !w.owner_deactivated)
         .collect();
     if allowed.is_empty() {
         return Placement::Blocked(RunBlockedReason::NoWorker);

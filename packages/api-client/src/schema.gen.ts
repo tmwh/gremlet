@@ -6582,7 +6582,10 @@ export interface components {
              *     member is listed only when include_deactivated asks for them.
              */
             deactivated_at?: string | null;
-            /** @description Their email address. Shown to owners and admins only; null for everyone else. */
+            /**
+             * @description Their email address. Shown to an owner or admin signing in, never to a token, whatever
+             *     its rights; null for everyone else.
+             */
             email?: string | null;
             /** @description The member's identifier, as comments, runs, and accounts name them. */
             id: components["schemas"]["MemberId"];
