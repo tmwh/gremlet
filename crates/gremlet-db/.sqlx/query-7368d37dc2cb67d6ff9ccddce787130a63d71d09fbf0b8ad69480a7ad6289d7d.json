@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT r.id FROM relocation r\n            WHERE r.finished_at IS NULL AND r.id IS DISTINCT FROM $2\n              AND (r.issue_id = $1 OR EXISTS (\n                  SELECT 1 FROM relocation_issue ri\n                  WHERE ri.relocation_id = r.id AND ri.issue_id = $1))\n            ORDER BY r.created_at\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "relocation",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7368d37dc2cb67d6ff9ccddce787130a63d71d09fbf0b8ad69480a7ad6289d7d"
+}

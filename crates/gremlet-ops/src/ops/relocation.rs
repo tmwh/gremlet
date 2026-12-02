@@ -477,7 +477,10 @@ impl Operation for RelocationCancel {
             RelocationState::WaitingCredential | RelocationState::Prefetching
         ) {
             return Err(Error::conflict(format!(
-                "the move is {}: only one that has not begun its cut-over is cancelled",
+                "the move is {}: only one that has not begun its cut-over is cancelled. A \
+                 cut-over ends by itself at the latest ten minutes after it began, going on with \
+                 the last checkpoint of any issue whose worker has not answered; run.force_end \
+                 ends a stopped run sooner",
                 state.as_str().replace('_', " ")
             )));
         }

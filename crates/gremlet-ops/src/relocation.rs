@@ -423,7 +423,28 @@ pub(crate) async fn assess(
     let mut planned = Vec::new();
     let mut everything_there = issue.is_some()
         || (team.target_worker_id == target.worker_id && team.target_pool == target.pool);
+    let team_move = tenant
+        .unfinished_relocation(team.id)
+        .await
+        .map_err(internal)?
+        .map(|row| row.id);
     for issue in &issues {
+        if let Some(other) = tenant
+            .issue_moving(*issue, moving)
+            .await
+            .map_err(internal)?
+            && Some(other) != team_move
+        {
+            blocking.push(blocker(
+                RelocationCause::AlreadyMoving,
+                Some(*issue),
+                format!(
+                    "The issue is in another move under way ({}), whichever team has it now; \
+                     wait for that move to end.",
+                    RelocationId::from_uuid(other)
+                ),
+            ));
+        }
         let workspace = tenant.lock_workspace(*issue).await.map_err(internal)?;
         let source = workspace.as_ref().and_then(|w| w.worker_id);
         let source_row = workers.iter().find(|w| Some(w.id) == source);
@@ -591,7 +612,8 @@ pub enum SourceCopy {
     /// target has restored the issue, or 7 days after the cut-over. A copy that may hold newer
     /// work than the platform's stays the 7 days.
     Kept,
-    /// The source was told to delete its copy.
+    /// No longer this move's: the source was told to delete its copy, or a run of the issue went
+    /// back to the source after the cut-over, so what it holds belongs to a later move.
     Released,
 }
 
@@ -799,31 +821,75 @@ pub(crate) async fn withdraw_ask(tenant: &mut Tenant, row: &RelocationRow) -> Re
 }
 
 impl Platform {
-    /// Advances every move under way by one step, and deletes the source copies whose time has
-    /// come (section 6.6). Returns whether any move is still under way.
+    /// Advances every move under way by one step, each in a transaction of its own, and deletes
+    /// the source copies whose time has come (section 6.6). A move whose step fails keeps the
+    /// error as its detail and is tried again on the next pass; it never stops the pass or the
+    /// other moves. Returns whether any move is still under way.
     pub async fn advance_relocations(&self, org: gremlet_core::id::OrganizationId) -> Result<bool> {
-        let mut work = self.work(org.uuid()).await?;
-        let rows = work
-            .tenant
-            .lock_unfinished_relocations(BATCH)
+        let ids = self
+            .tenant(org.uuid())
+            .await?
+            .unfinished_relocations(BATCH)
             .await
             .map_err(internal)?;
         let mut under_way = false;
-        for row in rows {
-            let id = row.id;
-            advance(&mut work, row).await?;
-            work.changes
-                .push(relocation_change(&mut work.tenant, id).await?);
-            under_way |= work
-                .tenant
-                .get_relocation(id)
-                .await
-                .map_err(internal)?
-                .is_some_and(|row| row.finished_at.is_none());
+        for id in ids {
+            match self.advance_relocation(org, id).await {
+                Ok(going) => under_way |= going,
+                Err(error) => {
+                    under_way = true;
+                    tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(id), %error, "cannot advance a move");
+                    let recorded = async {
+                        let mut work = self.work(org.uuid()).await?;
+                        work.tenant
+                            .set_relocation_detail(
+                                id,
+                                "The move's last step failed; it is tried again on the next pass.",
+                            )
+                            .await
+                            .map_err(internal)?;
+                        if let Ok(change) = relocation_change(&mut work.tenant, id).await {
+                            work.changes.push(change);
+                        }
+                        self.commit(work).await
+                    };
+                    if let Err(error) = recorded.await {
+                        tracing::warn!(%org, %error, "cannot record why a move did not advance");
+                    }
+                }
+            }
         }
+        let mut work = self.work(org.uuid()).await?;
         release_source_copies(&mut work.tenant).await?;
         self.commit(work).await?;
         Ok(under_way)
+    }
+
+    /// One step of one move, in its own transaction. Returns whether the move is still under
+    /// way.
+    async fn advance_relocation(
+        &self,
+        org: gremlet_core::id::OrganizationId,
+        id: Uuid,
+    ) -> Result<bool> {
+        let mut work = self.work(org.uuid()).await?;
+        let Some(row) = work.tenant.lock_relocation(id).await.map_err(internal)? else {
+            return Ok(false);
+        };
+        if row.finished_at.is_some() {
+            return Ok(false);
+        }
+        advance(&mut work, row).await?;
+        work.changes
+            .push(relocation_change(&mut work.tenant, id).await?);
+        let going = work
+            .tenant
+            .get_relocation(id)
+            .await
+            .map_err(internal)?
+            .is_some_and(|row| row.finished_at.is_none());
+        self.commit(work).await?;
+        Ok(going)
     }
 }
 
@@ -857,10 +923,31 @@ async fn advance(work: &mut Work, row: RelocationRow) -> Result<()> {
             Ok(())
         }
         RelocationState::Prefetching => {
-            if fetched(tenant, &team, &target).await? {
-                begin_cut(work, &row).await?;
+            if !fetched(tenant, &team, &target).await? {
+                return Ok(());
             }
-            Ok(())
+            let assessment =
+                assess(tenant, &team, row.issue_id, &target, None, Some(row.id)).await?;
+            if !assessment.blocking.is_empty() {
+                let reasons: Vec<&str> = assessment
+                    .blocking
+                    .iter()
+                    .map(|blocker| blocker.text.as_str())
+                    .collect();
+                tenant
+                    .set_relocation_state(
+                        row.id,
+                        RelocationState::Failed.as_str(),
+                        Some(&format!(
+                            "Nothing moved: the target no longer passes the checks. {}",
+                            reasons.join(" ")
+                        )),
+                    )
+                    .await
+                    .map_err(internal)?;
+                return Ok(());
+            }
+            begin_cut(work, &row).await
         }
         RelocationState::Cutting => cut(work, &row).await,
         RelocationState::Done | RelocationState::Failed | RelocationState::Cancelled => Ok(()),
@@ -988,7 +1075,12 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
         .into_iter()
         .filter(|ri| ri.state == RelocationIssueState::Pending.as_str())
         .collect();
+    let waited = tenant
+        .cut_waited(row.id, CHECKPOINT_WAIT.as_seconds_f64())
+        .await
+        .map_err(internal)?;
     for ri in pending {
+        let mut run_kept = false;
         let source_online = match ri.source_worker_id {
             Some(source) => online(tenant, source).await?,
             None => false,
@@ -1000,9 +1092,10 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                 .map_err(internal)?
                 .ok_or_else(|| Error::internal("the run is gone"))?;
             if run.state != RunState::Ended.as_str() {
-                if source_online {
+                if source_online && !waited {
                     continue;
                 }
+                run_kept = source_online;
                 tenant.force_attempt_lost(run.id).await.map_err(internal)?;
                 let current = tenant
                     .get_run(run.id)
@@ -1021,7 +1114,7 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
             }
         }
         if let Some(source) = ri.source_worker_id {
-            let checkpointed = if source_online {
+            let checkpointed = if source_online && !run_kept {
                 match ri.command_id {
                     None => {
                         let command = queue(
@@ -1040,13 +1133,13 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                             .map_err(internal)?;
                         continue;
                     }
-                    Some(command) => match tenant.command_acked(command).await.map_err(internal)? {
-                        Some((_, true)) => true,
-                        Some((asked, false))
-                            if OffsetDateTime::now_utc() - asked < CHECKPOINT_WAIT =>
-                        {
-                            continue;
-                        }
+                    Some(command) => match tenant
+                        .command_waited(command, CHECKPOINT_WAIT.as_seconds_f64())
+                        .await
+                        .map_err(internal)?
+                    {
+                        Some((true, _)) => true,
+                        Some((false, false)) => continue,
                         _ => false,
                     },
                 }
@@ -1059,7 +1152,9 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                     .await
                     .map_err(internal)?
                     .map_or_else(String::new, |w| w.hostname);
-                let why = if source_online {
+                let why = if run_kept {
+                    "did not end its run in time"
+                } else if source_online {
                     "did not checkpoint it in time"
                 } else {
                     "was away"
@@ -1292,11 +1387,12 @@ async fn fail(
 }
 
 /// Tells each source to delete its copy of an issue that moved, once the target has restored
-/// the issue or SOURCE_COPY_KEPT has passed since the cut-over. A copy the source holds again,
-/// because the issue went back there, is kept and no longer tracked.
+/// the issue or SOURCE_COPY_KEPT has passed since the cut-over, by the database's clock. Once a
+/// run of the issue went back to the source after a move, what the source holds is no longer
+/// that move's copy: it is not deleted for it, and a later move off the source releases its own.
 async fn release_source_copies(tenant: &mut Tenant) -> Result<()> {
     let due = tenant
-        .source_copies_due(OffsetDateTime::now_utc() - SOURCE_COPY_KEPT, BATCH)
+        .source_copies_due(SOURCE_COPY_KEPT.as_seconds_f64(), BATCH)
         .await
         .map_err(internal)?;
     for copy in due {

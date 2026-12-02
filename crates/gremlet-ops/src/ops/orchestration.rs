@@ -1065,8 +1065,11 @@ impl Operation for HoldRelease {
             .ok_or_else(|| Error::not_found("no hold has this id"))?;
         if existing.reason == HoldReason::Moving.as_str() && existing.released_at.is_none() {
             return Err(Error::conflict(
-                "a move to another worker holds this, and releases it when its cut-over ends; \
-                 a move that has not cut over yet is cancelled with relocation.cancel",
+                "a move to another worker holds this and releases it when its cut-over ends, \
+                 at the latest ten minutes after it began, when the move goes on with the last \
+                 checkpoint of any issue whose worker has not answered; run.force_end ends a \
+                 stopped run sooner, and a move that has not cut over yet is cancelled with \
+                 relocation.cancel",
             ));
         }
         if let Some(runs) = input.no_progress_runs {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id AS \"source_worker_id!\",\n                ri.restored_at IS NOT NULL AS \"restored!\",\n                EXISTS (SELECT 1 FROM workspace w\n                        WHERE w.issue_id = ri.issue_id AND w.worker_id = ri.source_worker_id)\n                    AND EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id\n                                WHERE past.issue_id = ri.issue_id\n                                  AND a.worker_id = ri.source_worker_id\n                                  AND a.created_at > r.cut_at) AS \"back_on_source!\"\n            FROM relocation_issue ri\n            JOIN relocation r ON r.id = ri.relocation_id\n            WHERE ri.state = 'moved' AND ri.source_released_at IS NULL\n              AND ri.source_worker_id IS NOT NULL\n              AND ((ri.restored_at IS NOT NULL AND NOT ri.source_newer) OR r.cut_at <= $1)\n            ORDER BY r.cut_at, ri.issue_id\n            LIMIT $2\n            FOR UPDATE OF ri SKIP LOCKED\n            ",
+  "query": "\n            SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id AS \"source_worker_id!\",\n                ri.restored_at IS NOT NULL AS \"restored!\",\n                EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id\n                        WHERE past.issue_id = ri.issue_id\n                          AND a.worker_id = ri.source_worker_id\n                          AND a.created_at > r.cut_at) AS \"back_on_source!\"\n            FROM relocation_issue ri\n            JOIN relocation r ON r.id = ri.relocation_id\n            WHERE ri.state = 'moved' AND ri.source_released_at IS NULL\n              AND ri.source_worker_id IS NOT NULL\n              AND ((ri.restored_at IS NOT NULL AND NOT ri.source_newer)\n                OR r.cut_at <= now() - make_interval(secs => $1))\n            ORDER BY r.cut_at, ri.issue_id\n            LIMIT $2\n            FOR UPDATE OF ri SKIP LOCKED\n            ",
   "describe": {
     "columns": [
       {
@@ -51,7 +51,7 @@
     ],
     "parameters": {
       "Left": [
-        "Timestamptz",
+        "Float8",
         "Int8"
       ]
     },
@@ -63,5 +63,5 @@
       null
     ]
   },
-  "hash": "882054dd813c417a606fe3678f971fac256b19813b3c725e503a34a87673f9b1"
+  "hash": "a2e3dd9769c11ce2bccffa33267c6ecd776585797e19addf26c85ed314d39000"
 }

@@ -388,12 +388,10 @@ async fn us_22_1_a_move_to_a_target_without_a_credential_waits_with_an_ask_and_g
         w.unacked(&laptop, "destroy_workspace").await.is_empty(),
         "the source keeps its copy while the issue has not run on the target"
     );
-    w.sql(
-        &format!(
-            "UPDATE relocation SET cut_at = now() - interval '{} hours' WHERE id = $1",
-            SOURCE_COPY_KEPT.whole_hours() + 1
-        ),
-        uuid_of(&id),
+    age_cut(
+        &w,
+        &id,
+        &format!("{} hours", SOURCE_COPY_KEPT.whole_hours() + 1),
     )
     .await;
     w.pass().await;
@@ -679,12 +677,10 @@ async fn us_22_2_a_source_that_does_not_checkpoint_in_time_keeps_its_copy_for_th
         Err(SyncError::Stale)
     ));
 
-    w.sql(
-        &format!(
-            "UPDATE relocation SET cut_at = now() - interval '{} hours' WHERE id = $1",
-            SOURCE_COPY_KEPT.whole_hours() + 1
-        ),
-        uuid_of(&id),
+    age_cut(
+        &w,
+        &id,
+        &format!("{} hours", SOURCE_COPY_KEPT.whole_hours() + 1),
     )
     .await;
     w.pass().await;
@@ -968,5 +964,354 @@ async fn a_team_moves_to_a_pool() {
     w.pass().await;
     let placed = w.placed_on(&issue).await.unwrap();
     assert!(placed == first.id || placed == second.id, "{placed}");
+    w.test.drop().await;
+}
+
+/// Starts the team's move from `from` to `to` and lets it cut over on the issue's last
+/// checkpoint, as when `from` does not checkpoint in time. Returns the move's id.
+async fn moved_on_its_last_checkpoint(w: &World, team: &str, from: &Worker, to: &Worker) -> Value {
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": to.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+    w.sql(
+        "UPDATE worker_command SET created_at = now() - interval '11 minutes' \
+         WHERE worker_id = $1 AND payload->>'kind' = 'checkpoint_workspace'",
+        from.id.uuid(),
+    )
+    .await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert_eq!(done["issues"][0]["source_newer"], true, "{done}");
+    id
+}
+
+/// A comment wakes the issue, and its run goes to `worker` and ends there.
+async fn ran_again_on(w: &World, issue: &str, worker: &Worker) {
+    w.ok(
+        "comment.add",
+        json!({ "issue": issue, "body": "Carry on." }),
+    )
+    .await;
+    w.ran_on(issue, worker).await;
+}
+
+/// Moves the move's cut-over `by` into the past, and every run attempt made before it with it,
+/// so what ran after the cut-over still did.
+async fn age_cut(w: &World, id: &Value, by: &str) {
+    w.sql(
+        &format!(
+            "UPDATE run_attempt SET created_at = created_at - interval '{by}' \
+             WHERE created_at <= (SELECT cut_at FROM relocation WHERE id = $1)"
+        ),
+        uuid_of(id),
+    )
+    .await;
+    w.sql(
+        &format!("UPDATE relocation SET cut_at = cut_at - interval '{by}' WHERE id = $1"),
+        uuid_of(id),
+    )
+    .await;
+}
+
+/// An older move's retention never deletes the copy a later move keeps: the work went from the
+/// laptop to the server and back, then left the laptop again on its last checkpoint. When the
+/// first move's 7 days are up, what the laptop holds is the third move's copy, which may hold
+/// newer work; it goes only when the third move's own time is up.
+#[tokio::test]
+async fn an_older_moves_retention_never_deletes_the_copy_a_later_move_keeps() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+
+    let first = moved_on_its_last_checkpoint(&w, &team, &laptop, &server).await;
+    ran_again_on(&w, &issue, &server).await;
+    moved_on_its_last_checkpoint(&w, &team, &server, &laptop).await;
+    ran_again_on(&w, &issue, &laptop).await;
+    let third = moved_on_its_last_checkpoint(&w, &team, &laptop, &server).await;
+
+    let retention = format!("{} hours", SOURCE_COPY_KEPT.whole_hours() + 1);
+    age_cut(&w, &first, &retention).await;
+    w.pass().await;
+    assert!(
+        w.unacked(&laptop, "destroy_workspace").await.is_empty(),
+        "the laptop's copy is the third move's"
+    );
+    assert_eq!(
+        w.relocation(&first).await["issues"][0]["source_copy"],
+        "released"
+    );
+    assert_eq!(
+        w.relocation(&third).await["issues"][0]["source_copy"],
+        "kept"
+    );
+
+    age_cut(&w, &third, &retention).await;
+    w.pass().await;
+    assert_eq!(
+        w.unacked(&laptop, "destroy_workspace").await.len(),
+        1,
+        "the third move's own time is up"
+    );
+    assert_eq!(
+        w.relocation(&third).await["issues"][0]["source_copy"],
+        "released"
+    );
+    w.test.drop().await;
+}
+
+/// The target is checked again before the cut-over: one that no longer passes fails the move
+/// without the hold, the run goes on where it is, and the move says why.
+#[tokio::test]
+async fn a_target_that_stops_passing_before_the_cut_over_fails_the_move_and_stops_nothing() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run(&issue).await;
+    w.report(&run, RunReport::Running).await;
+    let server = w.worker("server", None).await;
+    let moving = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await;
+    assert_eq!(moving["state"], "prefetching");
+
+    let credential = w
+        .test
+        .database()
+        .credential(server.id)
+        .await
+        .unwrap()
+        .unwrap();
+    w.test
+        .database()
+        .set_capabilities(
+            &credential,
+            server.connection,
+            Capabilities {
+                harnesses: Vec::new(),
+                max_attempts: Some(4),
+            },
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+    w.pass().await;
+    let failed = w.relocation(&moving["id"]).await;
+    assert_eq!(failed["state"], "failed", "{failed}");
+    assert!(failed["hold_id"].is_null(), "no hold was placed: {failed}");
+    assert!(
+        failed["detail"]
+            .as_str()
+            .unwrap()
+            .contains("does not offer codex"),
+        "{failed}"
+    );
+    assert_eq!(w.run(&issue).await["state"], "running", "the run goes on");
+    w.test.drop().await;
+}
+
+/// A connected source that does not end its stopped run in time does not hold the cut-over
+/// forever: after the bound the attempt is lost, the issue moves with its last checkpoint, and
+/// the source keeps its copy for the whole retention. Until then, the refusals say what a
+/// person can do.
+#[tokio::test]
+async fn a_source_that_does_not_end_its_run_in_time_is_passed_by_the_cut_over() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let first = w.run(&issue).await;
+    w.report(&first, RunReport::Running).await;
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    let cutting = w.relocation(&id).await;
+    assert_eq!(cutting["state"], "cutting");
+    let release = w
+        .try_call(
+            &w.admin(),
+            "hold.release",
+            json!({ "hold_id": cutting["hold_id"] }),
+        )
+        .await
+        .unwrap_err();
+    assert!(release.to_string().contains("run.force_end"), "{release}");
+    let cancel = w
+        .try_call(
+            &w.admin(),
+            "relocation.cancel",
+            json!({ "relocation_id": id }),
+        )
+        .await
+        .unwrap_err();
+    assert!(cancel.to_string().contains("run.force_end"), "{cancel}");
+    w.pass().await;
+    assert_eq!(
+        w.relocation(&id).await["state"],
+        "cutting",
+        "the source is connected and the bound has not passed"
+    );
+
+    age_cut(&w, &id, "11 minutes").await;
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(done["state"], "done", "{done}");
+    assert!(
+        done["missing"]
+            .as_str()
+            .unwrap()
+            .contains("did not end its run in time"),
+        "{done}"
+    );
+    assert_eq!(done["issues"][0]["source_newer"], true);
+    assert_eq!(done["issues"][0]["source_copy"], "kept");
+    assert!(
+        w.unacked(&laptop, "checkpoint_workspace").await.is_empty(),
+        "the source that did not answer is not asked for a checkpoint"
+    );
+    let stopped = w
+        .runs(&issue)
+        .await
+        .into_iter()
+        .find(|run| run["id"] == first["id"])
+        .unwrap();
+    assert_eq!(stopped["state"], "ended", "{stopped}");
+    w.test.drop().await;
+}
+
+/// A move whose step fails keeps a note of it and is tried again, and the rest of the pass goes
+/// on: another team's issue is dispatched in the same pass.
+#[tokio::test]
+async fn a_move_that_fails_its_step_leaves_dispatch_running() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let builders = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": builders, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    sqlx::query("ALTER TABLE relocation DROP CONSTRAINT relocation_state_check")
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    w.sql(
+        "UPDATE relocation SET state = 'unknown' WHERE id = $1",
+        uuid_of(&id),
+    )
+    .await;
+
+    let writers = w
+        .team("Writers", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&writers).await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&issue).await,
+        Some(laptop.id),
+        "dispatch went on"
+    );
+    let detail: Option<String> = sqlx::query_scalar("SELECT detail FROM relocation WHERE id = $1")
+        .bind(uuid_of(&id))
+        .fetch_one(w.test.database().pool())
+        .await
+        .unwrap();
+    assert!(
+        detail.unwrap().contains("tried again on the next pass"),
+        "the move says its step failed"
+    );
+    w.test.drop().await;
+}
+
+/// One live move per issue: once a team's cut-over has taken an issue, a second move of it is
+/// refused, whichever team has it now.
+#[tokio::test]
+async fn an_issue_in_a_move_is_refused_by_a_second_move_after_a_reassignment() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    w.report(&w.run(&issue).await, RunReport::Running).await;
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+
+    let other = w
+        .team("Writers", json!({ "target_worker_id": laptop.id }))
+        .await;
+    w.ok("issue.assign", json!({ "issue": issue, "team_id": other }))
+        .await;
+    for input in [
+        json!({ "issue": issue, "target_worker_id": server.id }),
+        json!({ "team_id": other, "target_worker_id": server.id }),
+    ] {
+        let plan = w.ok("relocation.preflight", input.clone()).await;
+        assert!(
+            causes(&plan).contains(&"already_moving".to_owned()),
+            "{plan}"
+        );
+        let refused = w
+            .try_call(&w.admin(), "relocation.start", input)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Conflict);
+    }
     w.test.drop().await;
 }

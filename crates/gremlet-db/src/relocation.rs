@@ -57,7 +57,9 @@ pub struct SourceCopyRow {
     pub issue_id: Uuid,
     pub source_worker_id: Uuid,
     pub restored: bool,
-    /// The issue's workspace is held by the source again: a later run went back there.
+    /// A run of the issue went back to the source after this move's cut-over, so what the
+    /// source holds for it is no longer this move's copy to delete; a later move releases its
+    /// own.
     pub back_on_source: bool,
 }
 
@@ -137,26 +139,68 @@ impl Tenant {
         .await
     }
 
-    /// The moves that have not finished, oldest first, each locked for the rest of the
-    /// transaction; one another transaction holds is skipped.
-    pub async fn lock_unfinished_relocations(
-        &mut self,
-        limit: i64,
-    ) -> Result<Vec<RelocationRow>, Error> {
-        sqlx::query_as!(
-            RelocationRow,
+    /// The moves that have not finished, oldest first.
+    pub async fn unfinished_relocations(&mut self, limit: i64) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
             r#"
-            SELECT id, team_id, issue_id, target_worker_id, target_pool, requested_by_member_id,
-                state, detail, ask_id, hold_id, missing, created_at, cut_at, finished_at
-            FROM relocation WHERE finished_at IS NULL
+            SELECT id FROM relocation WHERE finished_at IS NULL
             ORDER BY created_at, id
             LIMIT $1
-            FOR UPDATE SKIP LOCKED
             "#,
             limit,
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// The unfinished move other than `except` that takes the issue: one of the issue alone,
+    /// or a team's move whose cut-over took it, whichever team has the issue now.
+    pub async fn issue_moving(
+        &mut self,
+        issue_id: Uuid,
+        except: Option<Uuid>,
+    ) -> Result<Option<Uuid>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT r.id FROM relocation r
+            WHERE r.finished_at IS NULL AND r.id IS DISTINCT FROM $2
+              AND (r.issue_id = $1 OR EXISTS (
+                  SELECT 1 FROM relocation_issue ri
+                  WHERE ri.relocation_id = r.id AND ri.issue_id = $1))
+            ORDER BY r.created_at
+            LIMIT 1
+            "#,
+            issue_id,
+            except,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
+    /// Whether the move's cut-over began at least `seconds` ago, by the database's clock.
+    pub async fn cut_waited(&mut self, id: Uuid, seconds: f64) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT COALESCE(cut_at <= now() - make_interval(secs => $2), false) AS "waited!"
+            FROM relocation WHERE id = $1
+            "#,
+            id,
+            seconds,
+        )
+        .fetch_one(self.conn())
+        .await
+    }
+
+    /// Records what went wrong with a move's last step, leaving its state as it is.
+    pub async fn set_relocation_detail(&mut self, id: Uuid, detail: &str) -> Result<(), Error> {
+        sqlx::query!(
+            "UPDATE relocation SET detail = $2 WHERE id = $1",
+            id,
+            detail,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 
     /// Moves of a team, or of one issue (including the team moves that took it), newest first.
@@ -406,10 +450,10 @@ impl Tenant {
     }
 
     /// The source copies to delete now: the target restored an issue whose source holds nothing
-    /// newer, or the cut-over is older than `kept_since`.
+    /// newer, or the cut-over is at least `kept_seconds` old by the database's clock.
     pub async fn source_copies_due(
         &mut self,
-        kept_since: OffsetDateTime,
+        kept_seconds: f64,
         limit: i64,
     ) -> Result<Vec<SourceCopyRow>, Error> {
         sqlx::query_as!(
@@ -417,22 +461,21 @@ impl Tenant {
             r#"
             SELECT ri.relocation_id, ri.issue_id, ri.source_worker_id AS "source_worker_id!",
                 ri.restored_at IS NOT NULL AS "restored!",
-                EXISTS (SELECT 1 FROM workspace w
-                        WHERE w.issue_id = ri.issue_id AND w.worker_id = ri.source_worker_id)
-                    AND EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
-                                WHERE past.issue_id = ri.issue_id
-                                  AND a.worker_id = ri.source_worker_id
-                                  AND a.created_at > r.cut_at) AS "back_on_source!"
+                EXISTS (SELECT 1 FROM run_attempt a JOIN run past ON past.id = a.run_id
+                        WHERE past.issue_id = ri.issue_id
+                          AND a.worker_id = ri.source_worker_id
+                          AND a.created_at > r.cut_at) AS "back_on_source!"
             FROM relocation_issue ri
             JOIN relocation r ON r.id = ri.relocation_id
             WHERE ri.state = 'moved' AND ri.source_released_at IS NULL
               AND ri.source_worker_id IS NOT NULL
-              AND ((ri.restored_at IS NOT NULL AND NOT ri.source_newer) OR r.cut_at <= $1)
+              AND ((ri.restored_at IS NOT NULL AND NOT ri.source_newer)
+                OR r.cut_at <= now() - make_interval(secs => $1))
             ORDER BY r.cut_at, ri.issue_id
             LIMIT $2
             FOR UPDATE OF ri SKIP LOCKED
             "#,
-            kept_since,
+            kept_seconds,
             limit,
         )
         .fetch_all(self.conn())
@@ -601,16 +644,24 @@ impl Tenant {
     }
 
     /// When the command was queued, and whether the worker acknowledged it.
-    pub async fn command_acked(
+    /// Whether the worker acknowledged the command, and whether it was queued at least
+    /// `seconds` ago by the database's clock.
+    pub async fn command_waited(
         &mut self,
         id: Uuid,
-    ) -> Result<Option<(OffsetDateTime, bool)>, Error> {
+        seconds: f64,
+    ) -> Result<Option<(bool, bool)>, Error> {
         let row = sqlx::query!(
-            r#"SELECT created_at, acked_at IS NOT NULL AS "acked!" FROM worker_command WHERE id = $1"#,
+            r#"
+            SELECT acked_at IS NOT NULL AS "acked!",
+                created_at <= now() - make_interval(secs => $2) AS "waited!"
+            FROM worker_command WHERE id = $1
+            "#,
             id,
+            seconds,
         )
         .fetch_optional(self.conn())
         .await?;
-        Ok(row.map(|row| (row.created_at, row.acked)))
+        Ok(row.map(|row| (row.acked, row.waited)))
     }
 }

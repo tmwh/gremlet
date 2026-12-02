@@ -13925,7 +13925,7 @@
           },
           {
             "const": "released",
-            "description": "The source was told to delete its copy.",
+            "description": "No longer this move's: the source was told to delete its copy, or a run of the issue went\nback to the source after the cut-over, so what it holds belongs to a later move.",
             "type": "string"
           }
         ]
