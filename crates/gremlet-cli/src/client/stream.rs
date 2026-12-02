@@ -274,7 +274,10 @@ where
                 Err(error) if error.exit == 3 && !tried_new_credential => {
                     let fresh = connect().await?;
                     if fresh.origin != client.origin || fresh.organization != client.organization {
-                        return Err(ClientError::new(3, "the active sign-in changed; run issue follow again"));
+                        return Err(ClientError::new(
+                            3,
+                            "the active sign-in changed; run issue follow again",
+                        ));
                     }
                     client = fresh;
                     tried_new_credential = true;

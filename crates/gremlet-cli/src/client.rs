@@ -712,7 +712,10 @@ where
         let input = op.map(|op| arguments(op, args)).transpose()?;
         let connect = || async {
             let credential = source(args).await?.ok_or_else(|| {
-                ClientError::new(3, "not signed in; run gremlet login or provide a private --token-file")
+                ClientError::new(
+                    3,
+                    "not signed in; run gremlet login or provide a private --token-file",
+                )
             })?;
             Client::new(credential)
         };
