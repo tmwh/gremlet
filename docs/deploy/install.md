@@ -116,7 +116,7 @@ gremlet worker pair
 
 `cli` picks the archive for the machine (Linux x86-64 or arm64, GNU libc 2.39 or newer, otherwise the static musl build; macOS Apple Silicon or Intel), checks it against the signed `SHA256SUMS`, and puts `gremlet` in `~/.local/bin` (`--dir` changes it). `gremlet worker pair` prints a code that you approve in the web app.
 
-The worker's key is tied to the instance you paired with. If `worker.json` in the state directory is changed to name another address or instance, `gremlet worker run` refuses to start; put the file back, or run `gremlet worker forget` and pair again. A worker paired with an earlier version ties its key the first time this version starts it.
+The worker's key is tied to the instance you paired with. If `worker.json` in the state directory is changed to name another address or instance, `gremlet worker run` refuses to start; put the file back, or run `gremlet worker forget` and pair again, which is also what moving the instance to a new address needs — pair every worker again rather than editing `worker.json`: a platform that moves to a new address refuses every worker paired with the old one until the worker is paired again. A worker paired with an earlier version ties its key the first time this version starts it.
 
 On a personal computer, agents run as your own user. Two things such a run can still do, unless it runs in a container: on Linux, where the key is a file of your user (`worker.key`, mode 0600), it can read the key and act as this worker; and on any system it can stop or pause the worker through its control socket. On macOS the key is in the Keychain, and only the running worker signs with it.
 
