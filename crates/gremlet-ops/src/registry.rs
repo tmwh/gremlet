@@ -624,8 +624,7 @@ impl Registry {
             return Ok(Outcome::Denied(reason));
         }
         if summary.is_none()
-            && let Some(reason) =
-                guardrails::direct_change_of_another_team(caller, def.name, &input)
+            && let Some(reason) = guardrails::change_only_a_person_makes(caller, def.name, &input)
         {
             return Ok(Outcome::Denied(reason));
         }

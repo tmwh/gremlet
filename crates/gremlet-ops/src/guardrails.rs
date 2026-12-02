@@ -66,19 +66,23 @@ const OWN_FIELDS: &[&str] = &[
 ];
 
 /// Fields of another team that a team changes only through a request a person approves
-/// (US-18.5): what bounds the team's permissions, and its harness.
+/// (US-18.5): what bounds the team's permissions, its harness, and where its runs go.
 const OTHER_TEAM_FIELDS: &[&str] = &[
     "grants",
     "repo_access",
     "responsible_member_id",
     "harness",
     "harness_version_pin",
+    "target_worker_id",
+    "target_pool",
 ];
 
-/// Why a team's own call is refused when it would change another team's grants, harness, or
-/// reporting line, or None (US-18.5). A person grants: the team asks for approval instead, and
-/// the change runs once a person approves it.
-pub(crate) fn direct_change_of_another_team(
+/// Why a team's own call is refused when only a person makes the change, or None (US-18.5):
+/// another team's grants, harness, or worker target, and any team's reporting line, its own
+/// included, since a team that leaves its managing team leaves that team's pause, reassignment
+/// and dismissal. The team asks for approval instead, and the change runs once a person
+/// approves it.
+pub(crate) fn change_only_a_person_makes(
     caller: &TeamCaller,
     operation: &str,
     input: &Value,
@@ -88,16 +92,20 @@ pub(crate) fn direct_change_of_another_team(
         .and_then(Value::as_str)?
         .parse::<TeamId>()
         .ok()?;
-    let changes = match operation {
-        "team.update" => OTHER_TEAM_FIELDS
-            .iter()
-            .any(|field| input.get(field).is_some()),
+    let refused = match operation {
+        "team.update" => {
+            target != caller.team_id
+                && OTHER_TEAM_FIELDS
+                    .iter()
+                    .any(|field| input.get(field).is_some())
+        }
         "team.move" => true,
         _ => false,
     };
-    (changes && target != caller.team_id).then(|| {
+    refused.then(|| {
         "a team cannot change another team's grants, repository access, member, harness, or \
-         reporting line itself: ask for approval, and the change runs once a person approves it"
+         worker target, or move a team, by its own call: ask for approval, and the change runs \
+         once a person approves it"
             .to_owned()
     })
 }
