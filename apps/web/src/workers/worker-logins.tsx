@@ -21,6 +21,7 @@ import {
   harnessNames,
   type Notice,
   useLoginActions,
+  useOrganizationKeyCoverage,
   useOrganizationKeys,
   useUnofficialLogins,
   useWorkerLogins,
@@ -47,6 +48,8 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   const session = useContext(ApiSessionContext);
   const logins = useWorkerLogins(worker.id);
   const keys = useOrganizationKeys();
+  const coverage = useOrganizationKeyCoverage(worker.id);
+  const keysKnown = keys.isSuccess || coverage.data !== undefined;
   const policy = useUnofficialLogins();
   const api = useLoginActions();
   const headingId = useId();
@@ -78,8 +81,9 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     ]),
   ];
 
-  function orgKey(harness: Harness) {
-    const providers = (keys.data ?? [])
+  function orgKey(harness: Harness): { provider?: string } | undefined {
+    if (!keys.isSuccess) return coverage.data?.[harness] ? {} : undefined;
+    const providers = keys.data
       .filter((entry) => entry.harness === harness)
       .map((entry) => entry.provider);
     if (providers.length === 0) return undefined;
@@ -125,9 +129,10 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
   function describe(harness: Harness, login?: WorkerLogin) {
     if (harness === "oh_my_pi" && worker.container_runtime) {
       const key = orgKey(harness);
-      return key
+      if (!key) return t`Login not used here · runs wait for an organization key`;
+      return key.provider
         ? t`Login not used here · runs use the organization's ${key.provider} API key`
-        : t`Login not used here · runs wait for an organization key`;
+        : t`Login not used here · runs use the organization's API key`;
     }
     const limited = login?.limited_until && Date.parse(login.limited_until) > Date.now();
     if (login && limited && login.limited_until)
@@ -141,30 +146,36 @@ export function WorkerLogins({ worker }: { worker: Worker }) {
     if (login?.state === "expired") return t`Sign-in expired`;
     if (login?.state === "unknown") return t`Sign-in state unknown`;
     const key = orgKey(harness);
-    return key
-      ? t`Not signed in · runs use the organization's ${key.provider} API key`
-      : keys.isSuccess
-        ? t`Not signed in · nothing can run`
-        : t`Not signed in`;
+    if (key)
+      return key.provider
+        ? t`Not signed in · runs use the organization's ${key.provider} API key`
+        : t`Not signed in · runs use the organization's API key`;
+    return keysKnown ? t`Not signed in · nothing can run` : t`Not signed in`;
   }
 
   function explain(harness: Harness, login?: WorkerLogin) {
     const name = harnessNames[harness];
     const key = orgKey(harness);
     if (harness === "oh_my_pi" && worker.container_runtime) {
-      const runs = key
-        ? t`Its runs here use the organization's ${key.provider} API key.`
-        : t`Its runs here wait until the organization has a key for it.`;
+      const runs = !key
+        ? t`Its runs here wait until the organization has a key for it.`
+        : key.provider
+          ? t`Its runs here use the organization's ${key.provider} API key.`
+          : t`Its runs here use the organization's API key.`;
       return `${t`${worker.name} runs attempts in containers, and ${name}'s login is never used in one.`} ${runs}`;
     }
     if (!login || login.state === "signed_out") return undefined;
-    const until = key
-      ? t`Until then runs use the organization's ${key.provider} API key.`
-      : t`Until then nothing can run ${name} here.`;
+    const until = !key
+      ? t`Until then nothing can run ${name} here.`
+      : key.provider
+        ? t`Until then runs use the organization's ${key.provider} API key.`
+        : t`Until then runs use the organization's API key.`;
     if (login.blocked === "unofficial_client_forbidden") {
-      return key
+      if (!key)
+        return t`The login stays on this computer. Nothing new can run ${name} here until the organization has a key for it.`;
+      return key.provider
         ? t`The login stays on this computer. New runs of ${name} here use the organization's ${key.provider} API key.`
-        : t`The login stays on this computer. Nothing new can run ${name} here until the organization has a key for it.`;
+        : t`The login stays on this computer. New runs of ${name} here use the organization's API key.`;
     }
     if (login.limited_until && Date.parse(login.limited_until) > Date.now()) {
       const at = time.format(new Date(login.limited_until));

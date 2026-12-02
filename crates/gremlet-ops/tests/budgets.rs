@@ -1118,3 +1118,83 @@ async fn usage_by_account_names_only_the_logins_a_member_may_list() {
     }
     assert!(!Value::Array(rows).to_string().contains("okey_"));
 }
+
+/// An attempt names the login it used only to a caller who may list that login, and the
+/// organization's key only to owners and admins; the change feed names neither, so nobody can
+/// rebuild another credential's usage from runs.
+#[tokio::test]
+async fn a_run_names_its_credential_only_to_who_may_read_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let run = w.run_id(&issue).await;
+    w.running(&worker, run).await;
+    let mia = w.member("mia", Role::Member).await;
+    let bo = w.member("bo", Role::Member).await;
+    let shared = codex_login(&w, &w.org.principal, worker.id).await;
+    let bos_worker = personal_worker(&w, &bo, "BXWK2345").await;
+    let bos = codex_login(&w, &bo, bos_worker).await;
+
+    let credential = |who: &Principal| {
+        let (w, who, issue) = (&w, who.clone(), issue.clone());
+        async move {
+            let session = w
+                .platform()
+                .call(who, Via::Api, "issue.session", json!({ "issue": issue }))
+                .await
+                .unwrap();
+            let attempt = &session["runs"][0]["attempts"][0];
+            (
+                attempt["account_id"].clone(),
+                attempt["organization_key_id"].clone(),
+            )
+        }
+    };
+    let (account, key) = credential(&w.org.principal).await;
+    assert!(account.is_null());
+    assert!(key.as_str().unwrap().starts_with("okey_"), "{key}");
+    assert_eq!(credential(&mia).await, (Value::Null, Value::Null));
+
+    let used = |account: AccountId| {
+        let w = &w;
+        async move {
+            sqlx::query(
+                "UPDATE run_attempt SET organization_key_id = NULL, account_id = $1 WHERE run_id = $2",
+            )
+            .bind(account.uuid())
+            .bind(run.uuid())
+            .execute(w.test.database().pool())
+            .await
+            .unwrap();
+        }
+    };
+    used(bos).await;
+    assert_eq!(credential(&mia).await, (Value::Null, Value::Null));
+    assert_eq!(credential(&bo).await, (json!(bos), Value::Null));
+    assert_eq!(
+        credential(&w.org.principal).await,
+        (json!(bos), Value::Null)
+    );
+    used(shared).await;
+    assert_eq!(credential(&mia).await, (json!(shared), Value::Null));
+
+    let session_runs: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM change_event WHERE entity_type = 'session_run'")
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap();
+    assert!(session_runs > 0, "the run's attempts were published");
+    let named: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM change_event c, jsonb_array_elements(c.data->'attempts') a
+        WHERE c.entity_type = 'session_run'
+          AND (a->>'account_id' IS NOT NULL OR a->>'organization_key_id' IS NOT NULL)",
+    )
+    .fetch_one(w.test.database().pool())
+    .await
+    .unwrap();
+    assert_eq!(named, 0, "the feed names no credential");
+}

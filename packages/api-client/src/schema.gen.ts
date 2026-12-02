@@ -2849,7 +2849,7 @@ export interface paths {
         };
         /**
          * List workers' harness logins
-         * @description Lists the harness logins of one worker, or of every worker: each one's harness and provider, whether it is signed in as the worker last reported, whether it is the one Gremlet uses, whether and why it is blocked, its current provider notice and who acknowledged it, and until when it is at its limit. A worker has one login per harness and provider; oh-my-pi lists one per provider it is signed in to, of which Gremlet uses the chosen one. A run on a worker without a usable login uses the organization's key for the harness. Owners and admins see every login; any other member sees the logins of the workers they own and those of the organization's shared workers, the latter without the notice, and nothing of another member's personal worker. Never returns a credential.
+         * @description Lists the harness logins of one worker, or of every worker: each one's harness and provider, whether it is signed in as the worker last reported, whether it is the one Gremlet uses, whether and why it is blocked, its current provider notice and who acknowledged it, and until when it is at its limit. A worker has one login per harness and provider; oh-my-pi lists one per provider it is signed in to, of which Gremlet uses the chosen one. A run on a worker without a usable login uses the organization's key for the harness. Owners and admins see every login; any other member sees the logins of the workers they own and those of the organization's shared workers, the latter without the notice, and nothing of another member's personal worker. organization_keys says, for a worker the caller may see, which harnesses the organization has a key for, without the keys themselves. Never returns a credential.
          */
         get: operations["worker_login_list"];
         put?: never;
@@ -6512,6 +6512,15 @@ export interface components {
             /** @description The provider it is a key of, such as anthropic. */
             provider: string;
         };
+        /** @description Whether the organization has a key for each harness: for oh_my_pi, a key for any provider. */
+        OrganizationKeyCoverage: {
+            /** @description Whether the organization has a key for claude_code. */
+            claude_code: boolean;
+            /** @description Whether the organization has a key for codex. */
+            codex: boolean;
+            /** @description Whether the organization has a key for oh_my_pi, for any provider. */
+            oh_my_pi: boolean;
+        };
         /** @description The key to delete. */
         OrganizationKeyDeleteInput: {
             /** @description The harness whose key to delete. */
@@ -7705,8 +7714,9 @@ export interface components {
         /** @description One attempt of a run on a worker. */
         RunAttempt: {
             /**
-             * @description The worker's login it used (D67). An attempt that ended at the login's limit has
-             *     end_reason limit.
+             * @description The worker's login it used (D67), for a caller who may list that login with
+             *     worker_login.list; null otherwise and in the change feed. An attempt that ended at the
+             *     login's limit has end_reason limit.
              */
             account_id?: components["schemas"]["AccountId"] | null;
             /**
@@ -7731,7 +7741,10 @@ export interface components {
              * @description When it finished.
              */
             ended_at?: string | null;
-            /** @description The organization's key it used, when its worker had no login for the harness (D67). */
+            /**
+             * @description The organization's key it used, when its worker had no login for the harness (D67), for
+             *     an owner or admin; null otherwise and in the change feed.
+             */
             organization_key_id?: components["schemas"]["OrganizationKeyId"] | null;
             /**
              * @description assigned, preparing, restoring_session, launching, running, ending, ended, rejected,
@@ -9473,6 +9486,11 @@ export interface components {
         WorkerLoginListing: {
             /** @description By worker, then harness, then provider. */
             items: components["schemas"]["WorkerLogin"][];
+            /**
+             * @description For each harness, whether the organization has a key that a run on a worker without a
+             *     usable login for it uses. Null when the list names no worker the caller may see.
+             */
+            organization_keys?: components["schemas"]["OrganizationKeyCoverage"] | null;
         };
         /** @description The login whose notice to read. */
         WorkerLoginNoticeInput: {

@@ -8,6 +8,7 @@ import { getInstanceUrl } from "../instance-config";
 type Schemas = components["schemas"];
 export type Harness = Schemas["Harness"];
 export type WorkerLogin = Schemas["WorkerLogin"];
+type WorkerLoginListing = Schemas["WorkerLoginListing"];
 export type Notice = Schemas["Notice"];
 export type OrganizationKey = Schemas["OrganizationKey"];
 export type UnofficialLogins = Schemas["UnofficialClientLogins"];
@@ -30,7 +31,7 @@ export const providerNames: Record<string, string> = {
   openai: "OpenAI",
 };
 
-export function useWorkerLogins(workerId: string) {
+function useWorkerLoginListing<T>(workerId: string, select: (listing: WorkerLoginListing) => T) {
   const company = useCompany();
   return useQuery({
     queryKey: company.key("worker-logins", workerId),
@@ -38,16 +39,25 @@ export function useWorkerLogins(workerId: string) {
     retry: false,
     queryFn: async ({ signal }) => {
       const { client, header } = company.request();
-      const { items } = result(
+      return result(
         await client.GET("/v1/workers/logins", {
           params: { header, query: { worker_id: workerId } },
           signal,
           cache: "no-store",
         }),
       );
-      return items;
     },
+    select,
   });
+}
+
+export function useWorkerLogins(workerId: string) {
+  return useWorkerLoginListing(workerId, (listing) => listing.items);
+}
+
+/** For a worker the member may see, which harnesses the organization has a key for. */
+export function useOrganizationKeyCoverage(workerId: string) {
+  return useWorkerLoginListing(workerId, (listing) => listing.organization_keys ?? undefined);
 }
 
 export function useAllWorkerLogins(enabled = true) {

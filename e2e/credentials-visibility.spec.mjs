@@ -38,6 +38,7 @@ test("smoke/Usage credentials: a member who is not an owner or admin is handed n
   const logins = await asMember("/v1/workers/logins");
   expect(logins.status).toBe(200);
   expect(logins.body.items).toEqual([]);
+  expect(logins.body.organization_keys).toBeNull();
   const usage = await asMember("/v1/usage?group_by=account");
   expect(usage.status).toBe(200);
   expect(usage.body.items.map((row) => row.key)).toEqual([null]);

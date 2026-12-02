@@ -2,6 +2,8 @@
 //! agent in order, and the tree of team sessions, agents, and runs it came from. Both read
 //! only an issue the caller may see.
 
+use std::collections::BTreeSet;
+
 use gremlet_core::id::{
     AccountId, AgentId, IssueId, OrganizationKeyId, RunId, SessionAgentId, TeamId, TeamSessionId,
     WorkerId,
@@ -17,6 +19,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::issue::find_row;
+use super::worker_login::{readable_logins, sees_credentials};
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
@@ -210,10 +213,12 @@ pub struct RunAttempt {
     pub attempt: i32,
     /// The worker it was assigned to.
     pub worker_id: WorkerId,
-    /// The worker's login it used (D67). An attempt that ended at the login's limit has
-    /// end_reason limit.
+    /// The worker's login it used (D67), for a caller who may list that login with
+    /// worker_login.list; null otherwise and in the change feed. An attempt that ended at the
+    /// login's limit has end_reason limit.
     pub account_id: Option<AccountId>,
-    /// The organization's key it used, when its worker had no login for the harness (D67).
+    /// The organization's key it used, when its worker had no login for the harness (D67), for
+    /// an owner or admin; null otherwise and in the change feed.
     pub organization_key_id: Option<OrganizationKeyId>,
     /// The team session it continued.
     pub session_id: TeamSessionId,
@@ -313,12 +318,25 @@ impl Operation for IssueSessionGet {
             .map_err(internal)?;
         runs.reverse();
         let attempts = tenant.attempts_of_issue(issue.id).await.map_err(internal)?;
+        let mut runs: Vec<SessionRun> =
+            runs.into_iter().map(|run| run_of(run, &attempts)).collect();
+        if !sees_credentials(cx) {
+            let readable: BTreeSet<AccountId> = readable_logins(cx, None)
+                .await?
+                .into_iter()
+                .map(|login| login.id)
+                .collect();
+            for attempt in runs.iter_mut().flat_map(|run| run.attempts.iter_mut()) {
+                attempt.account_id = attempt.account_id.filter(|id| readable.contains(id));
+                attempt.organization_key_id = None;
+            }
+        }
         Ok(IssueSession {
             sessions: sessions
                 .into_iter()
                 .map(|session| team_session(session, &agents))
                 .collect(),
-            runs: runs.into_iter().map(|run| run_of(run, &attempts)).collect(),
+            runs,
         })
     }
 }
@@ -359,7 +377,11 @@ pub(crate) async fn session_run_change(tenant: &mut Tenant, run_id: Uuid) -> Res
         .attempts_of_issue(run.issue_id)
         .await
         .map_err(internal)?;
-    let run = run_of(run, &attempts);
+    let mut run = run_of(run, &attempts);
+    for attempt in &mut run.attempts {
+        attempt.account_id = None;
+        attempt.organization_key_id = None;
+    }
     Change::new(
         "session_run",
         run_id,

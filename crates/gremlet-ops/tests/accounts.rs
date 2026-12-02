@@ -1581,6 +1581,23 @@ async fn a_plain_member_reads_only_their_own_and_the_shared_workers_logins_and_n
     assert!(login["limits"].is_array());
     assert_eq!(logins.len(), 2);
     assert!(self::logins(&test, &mia, bos).await.is_empty());
+    let coverage = |principal: &Principal, worker: Option<WorkerId>| {
+        let (test, principal) = (&test, principal.clone());
+        async move {
+            let input = worker.map_or_else(|| json!({}), |worker| json!({ "worker_id": worker }));
+            ok(test, &principal, "worker_login.list", input).await["organization_keys"].clone()
+        }
+    };
+    let codex_only = json!({ "claude_code": false, "codex": true, "oh_my_pi": false });
+    for worker in [mias, shared] {
+        assert_eq!(coverage(&mia, Some(worker)).await, codex_only, "{worker}");
+    }
+    assert_eq!(coverage(&mia, None).await, codex_only);
+    assert!(
+        coverage(&mia, Some(bos)).await.is_null(),
+        "nothing about another member's personal worker"
+    );
+    assert_eq!(coverage(owner, Some(bos)).await, codex_only);
     refused(
         &test,
         &mia,
