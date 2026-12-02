@@ -2,6 +2,8 @@
 //! running in this database holds the feed back, so nothing is released out of order, and a
 //! transaction running in another database on the same server does not.
 
+use std::time::{Duration, Instant};
+
 use gremlet_core::id::{IssueId, RunId};
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
@@ -24,6 +26,23 @@ async fn held_transaction(url: &str) -> PgConnection {
         .await
         .expect("a transaction id");
     connection
+}
+
+/// The feed a moment after a write. A row is released once no earlier transaction of this
+/// database can still write before it, so it can arrive just after the read that follows the
+/// write. The deadline is a hang, not a tolerance: what comes back at the deadline is exactly
+/// what the caller's own assertion then judges.
+macro_rules! settled {
+    ($read:expr, $done:expr) => {{
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let value = $read.await;
+            if $done(&value) || Instant::now() >= deadline {
+                break value;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }};
 }
 
 async fn create_issue(test: &TestPlatform, org: &TestOrganization, title: &str) -> String {
@@ -67,8 +86,10 @@ async fn a_transaction_open_in_another_database_does_not_hold_the_feed_back() {
         .expect("a start");
 
     let issue = create_issue(&test, &org, "Released").await;
+    let rows = settled!(released(&test, &org, start.position), |rows| rows
+        == std::slice::from_ref(&issue));
     assert_eq!(
-        released(&test, &org, start.position).await,
+        rows,
         [issue],
         "a transaction of another database cannot write this feed, so it does not delay it"
     );
@@ -96,7 +117,9 @@ async fn a_transaction_open_in_this_database_holds_the_feed_back_until_it_ends()
         "an older transaction of this database may still write a change before it"
     );
     held.close().await.expect("the held transaction ends");
-    assert_eq!(released(&test, &org, start.position).await, [issue]);
+    let rows = settled!(released(&test, &org, start.position), |rows| rows
+        == std::slice::from_ref(&issue));
+    assert_eq!(rows, [issue]);
     test.drop().await;
 }
 
@@ -858,7 +881,10 @@ async fn a_reader_who_loses_sight_of_an_entity_receives_its_removal() {
     )
     .await;
 
-    let lost = removals(&test, &member, start).await;
+    let lost = settled!(removals(&test, &member, start), |lost: &Vec<(
+        String,
+        String
+    )>| lost.len() == 4);
     for (kind, entity) in [
         ("project", id(&granted)),
         ("team", id(&team)),
