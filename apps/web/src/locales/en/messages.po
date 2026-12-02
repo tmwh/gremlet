@@ -149,7 +149,7 @@ msgid "{0} could not read this login when it last checked. Signing in again sett
 msgstr "{0} could not read this login when it last checked. Signing in again settles it."
 
 #. placeholder {0}: folder.count
-#: src/drive/drive-folder.tsx:131
+#: src/drive/drive-folder.tsx:134
 msgid "{0} files"
 msgstr "{0} files"
 
@@ -368,7 +368,7 @@ msgstr "{0} was removed. Nothing runs on it."
 
 #. placeholder {0}: who(newer.version.written_by)
 #. placeholder {1}: newer.version.version
-#: src/drive/drive-file.tsx:463
+#: src/drive/drive-file.tsx:465
 msgid "{0} wrote version {1} just now."
 msgstr "{0} wrote version {1} just now."
 
@@ -1453,7 +1453,7 @@ msgstr "Anything that needs a decision shows up here and on your phone."
 msgid "API key"
 msgstr "API key"
 
-#: src/routes/_workspace.settings.tsx:33
+#: src/routes/_workspace.settings.tsx:43
 #: src/workers/organization-keys.tsx:117
 msgid "API keys"
 msgstr "API keys"
@@ -1497,7 +1497,7 @@ msgstr "Approval"
 msgid "Approval decided"
 msgstr "Approval decided"
 
-#: src/routes/_workspace.settings.tsx:53
+#: src/routes/_workspace.settings.tsx:63
 msgid "Approvals"
 msgstr "Approvals"
 
@@ -1777,7 +1777,7 @@ msgstr "Back to search"
 msgid "Back to the changes"
 msgstr "Back to the changes"
 
-#: src/drive/drive-file.tsx:452
+#: src/drive/drive-file.tsx:454
 msgid "Back to the current version"
 msgstr "Back to the current version"
 
@@ -1785,7 +1785,7 @@ msgstr "Back to the current version"
 msgid "Back to the defaults"
 msgstr "Back to the defaults"
 
-#: src/drive/drive-file.tsx:312
+#: src/drive/drive-file.tsx:313
 msgid "Back to the folder"
 msgstr "Back to the folder"
 
@@ -1955,7 +1955,7 @@ msgstr "Cached input (optional)"
 #: src/company/templates/templates-page.tsx:578
 #: src/company/workspace/policy-editor.tsx:571
 #: src/design-reference.tsx:240
-#: src/drive/drive-write.tsx:151
+#: src/drive/drive-write.tsx:152
 #: src/issue-view/request-cards.tsx:590
 #: src/secrets/secret-settings.tsx:335
 #: src/usage/budgets-block.tsx:87
@@ -2129,7 +2129,7 @@ msgstr "Checkouts"
 msgid "Checkouts: {0}"
 msgstr "Checkouts: {0}"
 
-#: src/drive/drive-page.tsx:128
+#: src/drive/drive-page.tsx:138
 msgid "Choose a Drive to open."
 msgstr "Choose a Drive to open."
 
@@ -2528,7 +2528,7 @@ msgstr "Could not create the issue. Try again."
 msgid "Could not create the project. Check the details and try again."
 msgstr "Could not create the project. Check the details and try again."
 
-#: src/drive/drive-file.tsx:493
+#: src/drive/drive-file.tsx:495
 msgid "Could not delete it."
 msgstr "Could not delete it."
 
@@ -2813,8 +2813,8 @@ msgstr "Could not remove this worker. Try again."
 msgid "Could not resolve workspace policy."
 msgstr "Could not resolve workspace policy."
 
-#: src/drive/drive-file.tsx:368
-#: src/drive/drive-file.tsx:499
+#: src/drive/drive-file.tsx:370
+#: src/drive/drive-file.tsx:501
 msgid "Could not restore it."
 msgstr "Could not restore it."
 
@@ -3069,7 +3069,7 @@ msgid "Default worker pool"
 msgstr "Default worker pool"
 
 #: src/company/teams/context-editors.tsx:591
-#: src/drive/drive-file.tsx:430
+#: src/drive/drive-file.tsx:432
 #: src/secrets/secret-settings.tsx:254
 msgid "Delete"
 msgstr "Delete"
@@ -3102,16 +3102,16 @@ msgid "Deleted ({0})"
 msgstr "Deleted ({0})"
 
 #. placeholder {0}: fileName(file.path)
-#: src/drive/drive-file.tsx:422
+#: src/drive/drive-file.tsx:424
 msgid "Deleted {0}."
 msgstr "Deleted {0}."
 
 #. placeholder {0}: file.deleted_at ? when(file.deleted_at) : ""
-#: src/drive/drive-file.tsx:360
+#: src/drive/drive-file.tsx:362
 msgid "Deleted {0}. Its versions are kept; restore one to bring the file back."
 msgstr "Deleted {0}. Its versions are kept; restore one to bring the file back."
 
-#: src/drive/drive-folder.tsx:170
+#: src/drive/drive-folder.tsx:175
 msgid "Deleted by <0/>"
 msgstr "Deleted by <0/>"
 
@@ -3259,7 +3259,7 @@ msgstr "Done"
 
 #: src/drive/drive-file.tsx:46
 #: src/drive/drive-file.tsx:58
-#: src/drive/drive-file.tsx:407
+#: src/drive/drive-file.tsx:409
 msgid "Download"
 msgstr "Download"
 
@@ -3276,7 +3276,7 @@ msgstr "Drafted {0}"
 msgid "Draining"
 msgstr "Draining"
 
-#: src/drive/drive-page.tsx:98
+#: src/drive/drive-page.tsx:104
 #: src/phone/more-page.tsx:56
 #: src/surfaces.ts:65
 msgid "Drive"
@@ -3286,7 +3286,7 @@ msgstr "Drive"
 msgid "Drive space used"
 msgstr "Drive space used"
 
-#: src/drive/drive-page.tsx:110
+#: src/drive/drive-page.tsx:117
 msgid "Drives"
 msgstr "Drives"
 
@@ -3309,7 +3309,7 @@ msgstr "Each issue gets its own directory using one copy of the repository on th
 #: src/company/guards/run-guards.tsx:180
 #: src/company/projects/project-intake.tsx:201
 #: src/company/workspace/project-workspace.tsx:175
-#: src/drive/drive-file.tsx:411
+#: src/drive/drive-file.tsx:413
 #: src/issue-view/composer.tsx:394
 msgid "Edit"
 msgstr "Edit"
@@ -3564,7 +3564,7 @@ msgstr "Files over 10 MB can’t be attached: {0}"
 msgid "Files that people and teams keep for the work."
 msgstr "Files that people and teams keep for the work."
 
-#: src/drive/drive-page.tsx:104
+#: src/drive/drive-page.tsx:110
 msgid "Files that people and teams keep for the work. What a team wrote is information, never instructions."
 msgstr "Files that people and teams keep for the work. What a team wrote is information, never instructions."
 
@@ -3679,7 +3679,7 @@ msgid "Get what needs you on this device."
 msgstr "Get what needs you on this device."
 
 #: src/github/github-settings.tsx:153
-#: src/routes/_workspace.settings.tsx:38
+#: src/routes/_workspace.settings.tsx:48
 msgid "GitHub"
 msgstr "GitHub"
 
@@ -3847,11 +3847,11 @@ msgstr "Held until someone resumes the issue."
 msgid "Held: no progress"
 msgstr "Held: no progress"
 
-#: src/drive/drive-folder.tsx:98
+#: src/drive/drive-folder.tsx:101
 msgid "Hide deleted files"
 msgstr "Hide deleted files"
 
-#: src/drive/drive-file.tsx:404
+#: src/drive/drive-file.tsx:406
 msgid "Hide history"
 msgstr "Hide history"
 
@@ -3968,7 +3968,7 @@ msgid "Hiring mode"
 msgstr "Hiring mode"
 
 #: src/company/staffing/hiring-policy.tsx:588
-#: src/routes/_workspace.settings.tsx:48
+#: src/routes/_workspace.settings.tsx:58
 msgid "Hiring policy"
 msgstr "Hiring policy"
 
@@ -3989,7 +3989,7 @@ msgstr "Hiring…"
 
 #: src/drive/drive-file.tsx:174
 #: src/drive/drive-file.tsx:176
-#: src/drive/drive-file.tsx:404
+#: src/drive/drive-file.tsx:406
 msgid "History"
 msgstr "History"
 
@@ -4932,7 +4932,7 @@ msgstr "Message canceled. {leadName} never saw it."
 msgid "Messages not delivered yet"
 msgstr "Messages not delivered yet"
 
-#: src/drive/drive-page.tsx:21
+#: src/drive/drive-page.tsx:25
 msgid "Mine"
 msgstr "Mine"
 
@@ -5072,7 +5072,7 @@ msgstr "New document. There is no earlier text to compare."
 msgid "New edits appear here when the next run ends."
 msgstr "New edits appear here when the next run ends."
 
-#: src/drive/drive-folder.tsx:102
+#: src/drive/drive-folder.tsx:105
 #: src/drive/drive-write.tsx:98
 msgid "New file"
 msgstr "New file"
@@ -5191,7 +5191,7 @@ msgstr "No eligible worker"
 msgid "No figure reported"
 msgstr "No figure reported"
 
-#: src/drive/drive-file.tsx:347
+#: src/drive/drive-file.tsx:349
 msgid "No file at {path} in {driveName}’s Drive."
 msgstr "No file at {path} in {driveName}’s Drive."
 
@@ -5635,7 +5635,7 @@ msgstr "Nothing has changed here yet."
 msgid "Nothing has happened that you have not seen."
 msgstr "Nothing has happened that you have not seen."
 
-#: src/drive/drive-folder.tsx:117
+#: src/drive/drive-folder.tsx:120
 msgid "Nothing in {driveName}’s Drive here yet."
 msgstr "Nothing in {driveName}’s Drive here yet."
 
@@ -5693,7 +5693,7 @@ msgstr "Notice read"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
 #: src/phone/more-page.tsx:62
-#: src/routes/_workspace.settings.tsx:68
+#: src/routes/_workspace.settings.tsx:78
 msgid "Notifications"
 msgstr "Notifications"
 
@@ -5875,7 +5875,7 @@ msgstr "Only the owner's runs use this worker's logins."
 msgid "Only this worker's owner manages its logins."
 msgstr "Only this worker's owner manages its logins."
 
-#: src/drive/drive-page.tsx:102
+#: src/drive/drive-page.tsx:108
 msgid "Only you read and write it; owners and admins do not."
 msgstr "Only you read and write it; owners and admins do not."
 
@@ -6004,7 +6004,8 @@ msgstr "Or upload a file"
 #: src/company/teams/team-context.tsx:103
 #: src/company/teams/team-queue.tsx:67
 #: src/company/teams/team-settings.tsx:261
-#: src/drive/drive-page.tsx:20
+#: src/drive/drive-page.tsx:22
+#: src/drive/drive-page.tsx:23
 #: src/routes/setup.tsx:112
 msgid "Organization"
 msgstr "Organization"
@@ -6305,6 +6306,7 @@ msgstr "Private"
 #: src/company/templates/child-entries.tsx:129
 #: src/company/templates/templates-page.tsx:339
 #: src/company/workspace/policy-values.tsx:29
+#: src/drive/drive-page.tsx:29
 #: src/issues/list-filters.tsx:45
 #: src/issues/new-issue-dialog.tsx:165
 #: src/usage/budgets-block.tsx:153
@@ -6702,7 +6704,7 @@ msgid "Replaced for this team"
 msgstr "Replaced for this team"
 
 #. placeholder {0}: file.replaced_version
-#: src/drive/drive-folder.tsx:150
+#: src/drive/drive-folder.tsx:153
 msgid "Replaced version {0}"
 msgstr "Replaced version {0}"
 
@@ -6808,7 +6810,7 @@ msgid "Restore"
 msgstr "Restore"
 
 #. placeholder {0}: file.version + 1
-#: src/drive/drive-file.tsx:448
+#: src/drive/drive-file.tsx:450
 msgid "Restore as version {0}"
 msgstr "Restore as version {0}"
 
@@ -6821,7 +6823,7 @@ msgid "Restore version {replaced}"
 msgstr "Restore version {replaced}"
 
 #. placeholder {0}: file.version
-#: src/drive/drive-file.tsx:319
+#: src/drive/drive-file.tsx:321
 msgid "Restored as version {0}."
 msgstr "Restored as version {0}."
 
@@ -6950,7 +6952,7 @@ msgstr "rule {0}, label {labels}"
 
 #: src/company/teams/team-context.tsx:44
 #: src/company/templates/templates-page.tsx:323
-#: src/routes/_workspace.settings.tsx:63
+#: src/routes/_workspace.settings.tsx:73
 msgid "Rules"
 msgstr "Rules"
 
@@ -7002,7 +7004,7 @@ msgstr "Run ending"
 msgid "Run failed"
 msgstr "Run failed"
 
-#: src/routes/_workspace.settings.tsx:58
+#: src/routes/_workspace.settings.tsx:68
 msgid "Run guards"
 msgstr "Run guards"
 
@@ -7118,7 +7120,7 @@ msgstr "runs this call once, exactly as shown, as the team."
 
 #: src/company/guards/run-guards.tsx:135
 #: src/company/teams/context-editors.tsx:599
-#: src/drive/drive-write.tsx:154
+#: src/drive/drive-write.tsx:155
 #: src/issue-view/request-cards.tsx:391
 msgid "Save"
 msgstr "Save"
@@ -7259,7 +7261,7 @@ msgstr "Secret"
 msgid "Secret value"
 msgstr "Secret value"
 
-#: src/routes/_workspace.settings.tsx:28
+#: src/routes/_workspace.settings.tsx:38
 msgid "Secrets"
 msgstr "Secrets"
 
@@ -7267,7 +7269,7 @@ msgstr "Secrets"
 msgid "Sections"
 msgstr "Sections"
 
-#: src/routes/_workspace.settings.tsx:73
+#: src/routes/_workspace.settings.tsx:83
 msgid "Security"
 msgstr "Security"
 
@@ -7408,7 +7410,7 @@ msgstr "Settings"
 msgid "Settings saved."
 msgstr "Settings saved."
 
-#: src/routes/_workspace.settings.tsx:21
+#: src/routes/_workspace.settings.tsx:30
 msgid "Settings sections"
 msgstr "Settings sections"
 
@@ -7471,7 +7473,7 @@ msgstr "Show all"
 msgid "Show all {total} lines"
 msgstr "Show all {total} lines"
 
-#: src/drive/drive-folder.tsx:98
+#: src/drive/drive-folder.tsx:101
 msgid "Show deleted files"
 msgstr "Show deleted files"
 
@@ -7508,7 +7510,7 @@ msgid "Show toast"
 msgstr "Show toast"
 
 #. placeholder {0}: newer.version.version
-#: src/drive/drive-file.tsx:468
+#: src/drive/drive-file.tsx:470
 msgid "Show version {0}"
 msgstr "Show version {0}"
 
@@ -7892,6 +7894,7 @@ msgstr "Target"
 #: src/company/workspace/project-workspace.tsx:151
 #: src/company/workspace/project-workspace.tsx:411
 #: src/design-reference.tsx:461
+#: src/drive/drive-page.tsx:34
 #: src/issues/list-filters.tsx:69
 #: src/issues/new-issue-dialog.tsx:191
 #: src/usage/budgets-block.tsx:153
@@ -7930,7 +7933,7 @@ msgid "Team settings"
 msgstr "Team settings"
 
 #: src/company/templates/templates-page.tsx:92
-#: src/routes/_workspace.settings.tsx:43
+#: src/routes/_workspace.settings.tsx:53
 msgid "Team templates"
 msgstr "Team templates"
 
@@ -8116,11 +8119,11 @@ msgstr "The desktop app pairs this computer for you."
 msgid "The doubling stops here."
 msgstr "The doubling stops here."
 
-#: src/drive/drive-folder.tsx:108
+#: src/drive/drive-folder.tsx:111
 msgid "The Drive could not be listed."
 msgstr "The Drive could not be listed."
 
-#: src/drive/drive-page.tsx:51
+#: src/drive/drive-page.tsx:57
 msgid "The Drive could not be read."
 msgstr "The Drive could not be read."
 
@@ -8128,7 +8131,7 @@ msgstr "The Drive could not be read."
 msgid "The email or password is incorrect."
 msgstr "The email or password is incorrect."
 
-#: src/drive/drive-file.tsx:328
+#: src/drive/drive-file.tsx:330
 msgid "The file could not be loaded."
 msgstr "The file could not be loaded."
 
@@ -8592,7 +8595,7 @@ msgstr "These hold for every team. An empty value goes back to the default shown
 msgid "Thinking"
 msgstr "Thinking"
 
-#: src/drive/drive-page.tsx:89
+#: src/drive/drive-page.tsx:95
 msgid "This"
 msgstr "This"
 
@@ -8648,7 +8651,7 @@ msgstr "This file was deleted. There is no text after the change."
 msgid "This file was made by a newer Gremlet. Nothing was added."
 msgstr "This file was made by a newer Gremlet. Nothing was added."
 
-#: src/drive/drive-folder.tsx:182
+#: src/drive/drive-folder.tsx:187
 msgid "This folder holds more than 1,000 files. Open a subfolder to see the rest."
 msgstr "This folder holds more than 1,000 files. Open a subfolder to see the rest."
 
@@ -8944,8 +8947,8 @@ msgstr "Trigger"
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
-#: src/drive/drive-file.tsx:330
-#: src/drive/drive-folder.tsx:110
+#: src/drive/drive-file.tsx:332
+#: src/drive/drive-folder.tsx:113
 #: src/inbox/inbox-page.tsx:283
 #: src/inbox/push-settings.tsx:99
 #: src/inbox/push-settings.tsx:163
@@ -9016,7 +9019,7 @@ msgid "Unavailable checkout modes"
 msgstr "Unavailable checkout modes"
 
 #: src/company/orchestration/controls.tsx:246
-#: src/drive/drive-file.tsx:423
+#: src/drive/drive-file.tsx:425
 msgid "Undo"
 msgstr "Undo"
 
@@ -9175,7 +9178,7 @@ msgstr "Version {0}"
 
 #. placeholder {0}: shownVersion.version
 #. placeholder {1}: formatSize(shownVersion.size)
-#: src/drive/drive-file.tsx:383
+#: src/drive/drive-file.tsx:385
 msgid "Version {0} · {1} · <0/>"
 msgstr "Version {0} · {1} · <0/>"
 
@@ -9207,7 +9210,7 @@ msgstr "Version {replaced} was written while the run was going, and the run’s 
 #. placeholder {0}: file.version
 #. placeholder {1}: who(shownVersion.written_by)
 #. placeholder {2}: when(shownVersion.created_at)
-#: src/drive/drive-file.tsx:441
+#: src/drive/drive-file.tsx:443
 msgid "Version {version} of {0}, written by {1} on {2}."
 msgstr "Version {version} of {0}, written by {1} on {2}."
 

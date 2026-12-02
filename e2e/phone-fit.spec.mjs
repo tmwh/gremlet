@@ -31,7 +31,7 @@ function touchFaults() {
       found.push(`the field "${label(el)}" has ${getComputedStyle(el).fontSize} text`);
   }
   for (const el of document.querySelectorAll(
-    "nav[aria-label='Settings sections'] a, #drive-title ~ * button, section[aria-labelledby='drive-title'] button",
+    "nav[aria-label='Settings sections'] a, #drive-title ~ * button, section[aria-labelledby='drive-title'] button, section[aria-labelledby='drive-title'] nav a, [role=dialog] button",
   )) {
     if (shown(el) && el.getBoundingClientRect().height < 43.5)
       found.push(`"${label(el)}" is ${Math.round(el.getBoundingClientRect().height)} px high`);
@@ -106,6 +106,14 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
   ];
   const problems = [];
   const check = async (where) => {
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+    );
     for (const problem of [
       ...(await page.evaluate(misfits)),
       ...(await page.evaluate(touchFaults)),
@@ -139,6 +147,16 @@ test("smoke/US-21.2 the settings pages, usage, the template import and the Drive
     await page.getByRole("button", { name: "New file" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await check(`${width} px new file dialog`);
+    await page.setViewportSize({ width, height: 568 });
+    const box = await page.getByRole("dialog").boundingBox();
+    if (!box || box.y < 0 || box.y + box.height > 568)
+      problems.push(`${width} px: the new file dialog does not fit a 568 px screen`);
+  }
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${platform.origin}/settings/security`);
+    const pill = page.locator("nav[aria-label='Settings sections'] a[aria-current=page]");
+    await expect(pill).toBeInViewport({ ratio: 1 });
   }
   expect(problems).toEqual([]);
 });

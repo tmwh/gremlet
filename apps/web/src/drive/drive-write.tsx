@@ -25,7 +25,7 @@ function toBase64(bytes: Uint8Array) {
 }
 
 const field =
-  "w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
+  "w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base max-[760px]:min-h-11 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm";
 
 /** Writes one file: a new one at a path in the folder, or the next version of the one that is open. */
 export function WriteDialog({
@@ -100,7 +100,7 @@ export function WriteDialog({
             <Trans>Every earlier version is kept.</Trans>
           </DialogDescription>
         </DialogHeader>
-        <form className="grid gap-3" onSubmit={(event) => void submit(event)}>
+        <form className="grid min-w-0 gap-3" onSubmit={(event) => void submit(event)}>
           <label htmlFor={pathId} className="text-sm">
             <Trans>Path</Trans>
           </label>
@@ -121,7 +121,7 @@ export function WriteDialog({
               </label>
               <textarea
                 id={textId}
-                className={`${field} min-h-48 font-mono`}
+                className={`${field} min-h-32 font-mono sm:min-h-48`}
                 value={text}
                 onChange={(event) => setText(event.target.value)}
               />
@@ -135,6 +135,7 @@ export function WriteDialog({
               <input
                 id={fileId}
                 type="file"
+                className="w-full min-w-0 text-sm"
                 onChange={(event) => setUpload(event.target.files?.[0] ?? null)}
               />
             </>

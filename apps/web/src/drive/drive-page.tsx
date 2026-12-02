@@ -8,7 +8,7 @@ import { FolderView } from "./drive-folder";
 import { DriveLink } from "./drive-link";
 import { useDriveList, useOrganizationName } from "./drive-queries";
 
-type Choice = { target: DriveTarget; name: string };
+type Choice = { target: DriveTarget; name: string; kind?: string };
 
 /** The Drives this person can open: the organization's, their own, each project's and each team's. */
 function useChoices(): Choice[] {
@@ -17,15 +17,21 @@ function useChoices(): Choice[] {
   const projects = useProjects().data ?? [];
   const teams = useTeams().data ?? [];
   return [
-    { target: { scope: "organization" }, name: organization ?? t`Organization` },
+    {
+      target: { scope: "organization" },
+      name: organization ?? t`Organization`,
+      kind: t`Organization`,
+    },
     { target: { scope: "member" }, name: t`Mine` },
     ...projects.map((project) => ({
       target: { scope: "project" as const, scopeId: project.id },
       name: project.name,
+      kind: t`Project`,
     })),
     ...teams.map((team) => ({
       target: { scope: "team" as const, scopeId: team.id },
       name: team.name,
+      kind: t`Team`,
     })),
   ];
 }
@@ -107,7 +113,11 @@ export function DrivePage({
           </Trans>
         )}
       </p>
-      <nav aria-label={t`Drives`} className="mb-5 flex flex-wrap gap-2">
+      <nav
+        aria-label={t`Drives`}
+        data-scrolls-sideways
+        className="-mx-5 mb-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+      >
         {choices.map((choice) => {
           const active = address ? sameTarget(choice.target, address) : false;
           return (
@@ -116,9 +126,10 @@ export function DrivePage({
               to={addressOf(choice.target)}
               data-drive-pick={choice.target.scope}
               aria-current={active ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center rounded-full border px-3 text-sm sm:min-h-8 ${active ? "border-primary bg-primary/10" : "border-border hover:bg-muted"}`}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm whitespace-nowrap sm:min-h-8 ${active ? "border-primary bg-primary/10" : "border-border hover:bg-muted"}`}
             >
               {choice.name}
+              {choice.kind && <span className="text-xs text-muted-foreground">{choice.kind}</span>}
             </DriveLink>
           );
         })}

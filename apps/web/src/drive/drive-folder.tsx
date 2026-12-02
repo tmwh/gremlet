@@ -72,7 +72,10 @@ export function FolderView({
   return (
     <div className="grid gap-3" data-drive-folder={prefix}>
       <nav aria-label="Folder" className="flex flex-wrap items-center gap-1 text-sm">
-        <DriveLink to={addressOf(target)} className="text-link underline-offset-4 hover:underline">
+        <DriveLink
+          to={addressOf(target)}
+          className="inline-flex min-h-11 items-center text-link underline-offset-4 hover:underline sm:min-h-0"
+        >
           {driveName}
         </DriveLink>
         {crumbs(prefix).map((crumb) => (
@@ -80,7 +83,7 @@ export function FolderView({
             <span aria-hidden>/</span>
             <DriveLink
               to={addressOf(target, crumb.prefix, true)}
-              className="text-link underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center text-link underline-offset-4 hover:underline sm:min-h-0"
             >
               {crumb.name}
             </DriveLink>
@@ -93,7 +96,7 @@ export function FolderView({
         <DriveLink
           to={here}
           search={deleted ? {} : { deleted: true }}
-          className="text-sm text-link underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center text-sm text-link underline-offset-4 hover:underline sm:min-h-0"
         >
           {deleted ? <Trans>Hide deleted files</Trans> : <Trans>Show deleted files</Trans>}
         </DriveLink>
@@ -123,7 +126,7 @@ export function FolderView({
               <DriveLink
                 to={addressOf(target, folder.prefix, true)}
                 data-drive-entry={folder.prefix}
-                className="flex items-center gap-2 px-3 py-2 text-sm hover:bg-muted/50"
+                className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm hover:bg-muted/50"
               >
                 <Folder className="size-4 text-muted-foreground" aria-hidden />
                 <span className="flex-1">{folder.name}</span>
@@ -138,7 +141,7 @@ export function FolderView({
               <DriveLink
                 to={addressOf(target, file.path, false)}
                 data-drive-entry={file.path}
-                className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm hover:bg-muted/50"
+                className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm hover:bg-muted/50"
               >
                 <FileText className="size-4 text-muted-foreground" aria-hidden />
                 <span className="flex-1 wrap-anywhere">{fileName(file.path)}</span>
@@ -162,9 +165,11 @@ export function FolderView({
                 to={addressOf(target, file.path, false)}
                 data-drive-entry={file.path}
                 data-drive-deleted
-                className="flex flex-wrap items-center gap-x-2 px-3 py-2 text-sm text-muted-foreground hover:bg-muted/50"
+                className="flex min-h-11 flex-wrap items-center gap-x-2 px-3 py-2 text-sm text-muted-foreground hover:bg-muted/50"
               >
-                <span className="flex-1 line-through wrap-anywhere">{file.path}</span>
+                <span className="flex-1 line-through wrap-anywhere" title={file.path}>
+                  {file.path.startsWith(prefix) ? file.path.slice(prefix.length) : file.path}
+                </span>
                 {file.deleted_by && file.deleted_at && (
                   <span className="text-xs">
                     <Trans>

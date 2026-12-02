@@ -308,9 +308,11 @@ export function FileView({
       : undefined;
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
   const back = (
-    <LinkButton variant="ghost" to={addressOf(target, folder, true)}>
-      <Trans>Back to the folder</Trans>
-    </LinkButton>
+    <div className="flex">
+      <LinkButton variant="ghost" to={addressOf(target, folder, true)}>
+        <Trans>Back to the folder</Trans>
+      </LinkButton>
+    </div>
   );
 
   const doRestore = (number: number) =>

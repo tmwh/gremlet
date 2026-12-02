@@ -74,7 +74,7 @@ export function TemplatesPage({
       >
         <Gremlin seed={template.slug} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{template.name}</span>
+          <span className="block font-medium wrap-anywhere">{template.name}</span>
           <span className="block text-xs text-muted-foreground">
             <Trans>version {template.current_version}</Trans>
           </span>

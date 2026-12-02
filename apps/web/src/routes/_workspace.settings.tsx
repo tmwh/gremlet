@@ -1,5 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
 import { useCompany } from "../company/queries";
 import { SurfacePage } from "../surface-page";
 import { surfaces } from "../surfaces";
@@ -14,12 +15,21 @@ const sectionClass =
 function SettingsLayout() {
   const { t } = useLingui();
   const { scope } = useCompany();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const pills = useRef<HTMLUListElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the current pill changes with the path
+  useEffect(() => {
+    pills.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname, scope]);
   return (
     <SurfacePage surface={surfaces.settings} compact>
       {scope && (
         <div className="space-y-5">
           <nav aria-label={t`Settings sections`}>
             <ul
+              ref={pills}
               data-scrolls-sideways
               className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
             >
