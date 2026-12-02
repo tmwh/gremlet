@@ -889,7 +889,7 @@ a.drv-row:hover { background: var(--muted); }
 }
 /* Tokens, consent and the device sign-in page */
 .tk-who { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; }
-.tk-who > .status { margin-top: 2px; }
+.tk-who > .status, .tk-who > .ic { margin-top: 2px; }
 .tk-who small, .tk-scopes small { font-size: 12.5px; }
 .tk-scopes { display: grid; gap: 2px; }
 .tk-scopes .check.off { cursor: default; }

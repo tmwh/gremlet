@@ -48,7 +48,7 @@ function tkScopes(ids, idp, o) {
 // scope marked as asked for, allowed by that role, and elevated. Anyone can register a client under any name with any https
 // return address, so the host the person is sent to leads the card and the name is only ever quoted.
 function ocApp() {
-  var kind = state.q.kind || "verified";
+  var kind = state.q.kind || "published";
   if (kind === "local") return { kind: kind, name: "Quill", back: "127.0.0.1:33418" };
   if (kind === "unverified") return state.q.name === "own" ? { kind: kind, name: "Gremlet Desktop", back: "gremlet-desktop.example.net" } : { kind: kind, name: "Quill", back: "app.quill.example.net" };
   return { kind: kind, name: "Quill", host: "quill.example.com", back: state.q.back === "other" ? "signin.quill-apps.example.net" : "quill.example.com" };
@@ -56,12 +56,13 @@ function ocApp() {
 function ocOrgs() { return [[DATA.org.name, person(viewer()).role.toLowerCase()], ["Side Yard", "member"]]; }
 function ocAt() { return state.q.orgs === "2" ? +tkq("ocorg") || 0 : 0; }
 function ocAsked() { return state.q.st === "none" ? ["projects.manage", "budgets.manage"] : state.q.req === "wide" ? ["read", "issues", "teams.manage", "budgets.manage"] : ["read", "issues", "usage.read"]; }
-// Ticked from the start: what the app asked for and the role holds, except an elevated scope, which waits for the person.
+// Ticked from the start: read and issues, when the app asked for them and the role holds them. Every other scope waits for the
+// person, as on the device page: a client that names no scope asks for every one, so ticks by role would hand over a role.
 function ocTicks() {
   var t = tkq("octicks"), asked = ocAsked(), st = state.q.st, member = ocOrgs()[ocAt()][1] === "member";
   if (t) return t === "-" ? [] : t.split(",");
   if (st === "empty") return [];
-  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member) && (!s[3] || st === "elev"); }).map(function (s) { return s[0]; });
+  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member) && (s[0] === "read" || s[0] === "issues" || (s[3] && st === "elev")); }).map(function (s) { return s[0]; });
 }
 Actions["oc-tick"] = function (name) { var t = ocTicks(), i = t.indexOf(name); if (i < 0) t.push(name); else t.splice(i, 1); state.tkS = state.tkS || {}; state.tkS.octicks = t.join(",") || "-"; };
 Actions["oc-org"] = function (n) { state.tkS = { ocorg: n }; };
@@ -82,7 +83,7 @@ function ConsentPage() {
   var elev = TK_SCOPES.filter(function (s) { return s[3] && ticks.indexOf(s[0]) >= 0; }).map(function (s) { return s[0]; });
   var calls = "It calls itself “" + esc(app.name) + "”.";
   var to = '<div class="tk-back"><span class="muted">After you answer, you are sent to</span><b class="tk-host mono">' + esc(app.back) + "</b>" + (app.kind === "local" ? '<small class="muted">A program on this computer.</small>' : "") + "</div>";
-  var who = app.kind === "verified" ? '<div class="tk-who">' + statusIcon("done") + '<span class="col"><span>' + calls + '</span><small class="muted">Verified: the app is published at ' + app.host + ".</small>" + (app.back !== app.host ? "<small><b>It sends you to another host than the one it is published at.</b></small>" : "") + "</span></div>" :
+  var who = app.kind === "published" ? '<div class="tk-who">' + icon("external", "sm") + '<span class="col"><span>' + calls + '</span><small class="muted">Published at ' + app.host + ".</small>" + (app.back !== app.host ? "<small><b>It sends you to another host than the one it is published at.</b></small>" : "") + "</span></div>" :
     '<div class="callout warn">' + icon("alert") + "<span><b>Not verified.</b> " + calls + " The app chose that name itself, and nothing proves who made it, whatever it is called. Allow it only if you started this yourself, just now" + (app.kind === "local" ? "." : ", and " + back + " is where you expect to go.") + "</span></div>";
   var where = !many ? '<p>In <b>' + org + "</b>, where you are " + (member ? "a " : "an ") + role + ".</p>" :
     '<fieldset class="tk-orgs"><legend>Organization</legend>' + orgs.map(function (o, n) {
@@ -92,7 +93,7 @@ function ConsentPage() {
   ["name", "back", "orgs"].forEach(function (k) { if (state.q[k]) keep[k] = state.q[k]; });
   return AuthPage("Connect an app to Gremlet?", "It asks to use Gremlet’s tools as you.",
     to + who + where +
-    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", { member: member, on: ticks, act: "oc-tick", elev: "only for an app you would trust with this." }) +
+    '<fieldset><legend>What it may do</legend><small class="muted tk-ask">What the app asked for. Only what is ticked is granted.</small>' + tkScopes(asked, "oc", { member: member, on: ticks, act: "oc-tick", elev: "only for an app you would trust with this." }) +
     (nothing ? authErr("Your role in " + org + " allows nothing of what the app asks for.") : !ticks.length ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
     (elev.length ? '<div class="callout warn">' + icon("alert") + "<span><b>The app will hold these elevated scopes, which change what teams may do or where they run: " + elev.join(", ") + ".</b> It can use them as you.</span></div>" : "") +
     '<div class="callout">' + icon("shield") + "<span><b>The app will act as you in " + org + ", within the scopes you choose.</b> It reaches Gremlet’s tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days.</span></div>" +
