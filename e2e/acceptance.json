@@ -352,7 +352,7 @@
   { "id": "US-15.7", "tag": "real", "waitsFor": [] },
   { "id": "US-15.8", "tag": "real", "waitsFor": [] },
   { "id": "US-16.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
+  { "id": "US-16.2", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-16.3",
     "tag": "stub",
@@ -423,8 +423,22 @@
       "gremlet-ops::staffing us_18_2_a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing"
     ]
   },
-  { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
-  { "id": "US-18.4", "tag": "stub", "waitsFor": ["WP-25"] },
+  {
+    "id": "US-18.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::staffing us_18_3_at_the_maximum_the_request_card_shows_what_it_creates_and_a_retry_creates_no_second_team"
+    ]
+  },
+  {
+    "id": "US-18.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::staffing us_18_4_a_hire_whose_harness_has_no_credential_asks_for_one_and_creates_no_team"
+    ]
+  },
   {
     "id": "US-18.5",
     "tag": "stub",
@@ -439,7 +453,14 @@
       "gremlet-ops::guardrails us_18_5_only_the_pausing_team_or_a_person_moves_a_paused_issue_out_from_below"
     ]
   },
-  { "id": "US-18.6", "tag": "stub", "waitsFor": ["WP-25"] },
+  {
+    "id": "US-18.6",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::staffing us_18_6_a_dismissed_team_comes_back_with_its_memory_when_its_manager_hires_it_again"
+    ]
+  },
   { "id": "US-18.7", "tag": "stub", "waitsFor": [] },
   { "id": "US-19.1", "tag": "stub", "waitsFor": [], "proof": "w7" },
   {

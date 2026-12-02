@@ -12,6 +12,7 @@ use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
 use gremlet_core::model::{Harness, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerStore};
+use gremlet_ops::RunReport;
 use gremlet_ops::isolation::Step;
 use gremlet_ops::runs::ToolCallRequest;
 use gremlet_ops::testing::{OneWorker, RecordingChannel, TestOrganization, TestPlatform};
@@ -64,6 +65,78 @@ impl World {
             Ok(value) => panic!("{name} is refused, but returned {value}"),
             Err(error) => error.to_string(),
         }
+    }
+
+    /// An issue assigned to `team`, and the run the orchestrator starts on it, which `worker`
+    /// takes.
+    async fn place(&self, team: &str, worker: WorkerId, title: &str) -> (IssueId, RunId) {
+        let issue = self
+            .call(
+                "issue.create",
+                json!({ "title": title, "project_id": self.project,
+                    "assignee_team_id": team }),
+            )
+            .await;
+        self.test
+            .platform
+            .orchestrate(self.org.id, &OneWorker(worker), self.test.platform.runs())
+            .await
+            .unwrap();
+        let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+        let runs = self.call("run.list", json!({ "issue": issue_id })).await;
+        let run_id: RunId = runs["items"][0]["id"].as_str().unwrap().parse().unwrap();
+        (issue_id, run_id)
+    }
+
+    /// A tool call in that run, made by its lead, which may be refused.
+    async fn try_tool(
+        &self,
+        issue_id: IssueId,
+        run_id: RunId,
+        call_id: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> Result<Value, Error> {
+        self.test
+            .platform
+            .route_tool_call(&ToolCallRequest {
+                org_id: self.org.id,
+                issue_id,
+                run_id,
+                attempt: 1,
+                responsible_member_id: self.org.principal.member_id(),
+                call_id: call_id.to_owned(),
+                agent: "lead".to_owned(),
+                tool: tool.to_owned(),
+                arguments,
+            })
+            .await
+    }
+
+    /// A tool call in that run, made by its lead.
+    async fn tool(
+        &self,
+        issue_id: IssueId,
+        run_id: RunId,
+        call_id: &str,
+        tool: &str,
+        arguments: Value,
+    ) -> Value {
+        self.test
+            .platform
+            .route_tool_call(&ToolCallRequest {
+                org_id: self.org.id,
+                issue_id,
+                run_id,
+                attempt: 1,
+                responsible_member_id: self.org.principal.member_id(),
+                call_id: call_id.to_owned(),
+                agent: "lead".to_owned(),
+                tool: tool.to_owned(),
+                arguments,
+            })
+            .await
+            .unwrap_or_else(|error| panic!("{tool}: {error}"))
     }
 
     /// A team of the project: at the top, or below a parent; standing unless on demand.
@@ -989,6 +1062,382 @@ async fn a_team_hire_waits_for_capacity_then_for_approval_and_runs_once_approved
     );
 }
 
+/// US-18.3: at the maximum the hire becomes a request card that shows what it would create
+/// and who pays; approval creates the team and links both ways; a retried request never creates
+/// a second team.
+#[tokio::test]
+async fn us_18_3_at_the_maximum_the_request_card_shows_what_it_creates_and_a_retry_creates_no_second_team()
+ {
+    let Some(w) = world().await else { return };
+    let worker = w.test.online_worker(&w.org).await;
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    builder(&w, Harness::Codex).await;
+    let manager = manager_with_max_total(&w, 1).await;
+    w.call(
+        "hiring_policy.set",
+        json!({ "team_id": manager, "mode": "propose" }),
+    )
+    .await;
+    let (issue_id, run_id) = w
+        .place(&manager, worker.worker_id, "Two things at once")
+        .await;
+
+    let first = w
+        .tool(
+            issue_id,
+            run_id,
+            "d-1",
+            "hire_draft",
+            json!({ "child_key": "dev", "issue": issue_id }),
+        )
+        .await;
+    let hired = w
+        .tool(
+            issue_id,
+            run_id,
+            "s-1",
+            "hire_submit",
+            json!({ "hire_request_id": first["id"] }),
+        )
+        .await;
+    assert_eq!(
+        hired["state"], "pending",
+        "the first hire asks to be approved: {hired}"
+    );
+    let approved = w
+        .call(
+            "approval.decide",
+            json!({ "id": hired["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(approved["state"], "executed", "{approved}");
+    let first_hired = w
+        .call("hire.get", json!({ "hire_request_id": first["id"] }))
+        .await;
+    assert_eq!(first_hired["state"], "ready", "{first_hired}");
+    let busy = w
+        .call(
+            "issue.create",
+            json!({ "title": "The hired team's work", "project_id": w.project,
+                "assignee_team_id": first_hired["created_team_id"] }),
+        )
+        .await;
+    assert_eq!(busy["status_type"], "open", "{busy}");
+
+    let second = w
+        .tool(
+            issue_id,
+            run_id,
+            "d-2",
+            "hire_draft",
+            json!({ "child_key": "dev", "issue": issue_id }),
+        )
+        .await;
+    let waiting = w
+        .tool(
+            issue_id,
+            run_id,
+            "s-2",
+            "hire_submit",
+            json!({ "hire_request_id": second["id"] }),
+        )
+        .await;
+    assert_eq!(waiting["state"], "pending", "{waiting}");
+    let preview = &waiting["preview"];
+    assert_eq!(preview["child_key"], "dev");
+    assert_eq!(
+        preview["payer_member_id"],
+        json!(w.org.principal.member_id()),
+        "the card says who pays: {preview}"
+    );
+    assert!(
+        !preview["instantiation"]["teams"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "the card shows the team it would create: {preview}"
+    );
+    let at_maximum = preview["limits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|limit| limit["name"] == "max_total")
+        .unwrap_or_else(|| panic!("the card names the limit it hit: {preview}"));
+    assert_eq!(at_maximum["exceeded"], true, "{preview}");
+    assert_eq!(
+        at_maximum["count"], 2,
+        "the entry holds one team and the limit is one: {preview}"
+    );
+    let approval = w
+        .call("approval.get", json!({ "id": waiting["approval_id"] }))
+        .await;
+    assert_eq!(
+        approval["arguments"]["hire_request_id"], second["id"],
+        "the card is the hire's: {approval}"
+    );
+
+    let approved = w
+        .call(
+            "approval.decide",
+            json!({ "id": waiting["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(approved["state"], "executed", "{approved}");
+    let decided = w
+        .call("hire.get", json!({ "hire_request_id": second["id"] }))
+        .await;
+    assert_eq!(decided["state"], "ready", "{decided}");
+    assert_eq!(
+        decided["approval_id"], waiting["approval_id"],
+        "the request names its approval: {decided}"
+    );
+    let team = w
+        .call("team.get", json!({ "team_id": decided["created_team_id"] }))
+        .await;
+    assert_eq!(
+        team["origin"], "on_demand",
+        "a team hires it on demand: {team}"
+    );
+    assert_eq!(team["parent_team_id"], json!(manager), "{team}");
+    let teams = w
+        .call("team.list", json!({ "project_id": w.project }))
+        .await;
+    let made = teams["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|team| team["id"] == decided["created_team_id"])
+        .count();
+    assert_eq!(made, 1, "the approved card made that one team: {teams}");
+    assert_eq!(teams["items"].as_array().unwrap().len(), 3, "{teams}");
+
+    let retried = w
+        .try_tool(
+            issue_id,
+            run_id,
+            "s-3",
+            "hire_submit",
+            json!({ "hire_request_id": second["id"] }),
+        )
+        .await;
+    let refused = retried.expect_err("a request that is ready is not submitted again");
+    assert!(
+        refused.to_string().contains("this request is ready"),
+        "{refused}"
+    );
+    let teams = w
+        .call("team.list", json!({ "project_id": w.project }))
+        .await;
+    assert_eq!(
+        teams["items"].as_array().unwrap().len(),
+        3,
+        "a retried request creates no second team: {teams}"
+    );
+}
+
+/// US-18.6: a team's lead writes its memory, the team is dismissed, and the managing team hires
+/// it back with its memory in its context.
+#[tokio::test]
+async fn us_18_6_a_dismissed_team_comes_back_with_its_memory_when_its_manager_hires_it_again() {
+    let Some(w) = world().await else { return };
+    let worker = w.test.online_worker(&w.org).await;
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    builder(&w, Harness::Codex).await;
+    let manager = manager(
+        &w,
+        &[(
+            "dev",
+            json!({ "name": "Development", "harness": "codex", "lead": { "name": "Lead" } }),
+        )],
+    )
+    .await;
+    w.call(
+        "hiring_policy.set",
+        json!({ "team_id": manager, "mode": "automatic" }),
+    )
+    .await;
+    let (issue_id, run_id) = w.place(&manager, worker.worker_id, "More hands").await;
+    let draft = w
+        .tool(
+            issue_id,
+            run_id,
+            "d-1",
+            "hire_draft",
+            json!({ "child_key": "dev", "issue": issue_id }),
+        )
+        .await;
+    let hired = w
+        .tool(
+            issue_id,
+            run_id,
+            "s-1",
+            "hire_submit",
+            json!({ "hire_request_id": draft["id"] }),
+        )
+        .await;
+    assert_eq!(hired["state"], "ready", "{hired}");
+    let child = hired["created_team_id"].as_str().unwrap().to_owned();
+
+    let (child_issue, child_run) = w.place(&child, worker.worker_id, "The child's work").await;
+    let written = w
+        .tool(
+            child_issue,
+            child_run,
+            "m-1",
+            "memory_write",
+            json!({ "key": "plan", "description": "Where the work stands",
+                "body": "Step one is done." }),
+        )
+        .await;
+    assert_eq!(written["team_id"], child.as_str(), "{written}");
+    w.test
+        .platform
+        .report_run(
+            w.org.id,
+            child_run,
+            1,
+            RunReport::Ended {
+                failure: None,
+                note: None,
+            },
+        )
+        .await
+        .unwrap();
+    w.call(
+        "issue.update",
+        json!({ "issue": child_issue, "status": "done" }),
+    )
+    .await;
+    w.call("team.dismiss", json!({ "team_id": child })).await;
+
+    let again = w
+        .tool(
+            issue_id,
+            run_id,
+            "d-2",
+            "hire_draft",
+            json!({ "child_key": "dev", "issue": issue_id }),
+        )
+        .await;
+    let back = w
+        .tool(
+            issue_id,
+            run_id,
+            "s-2",
+            "hire_submit",
+            json!({ "hire_request_id": again["id"] }),
+        )
+        .await;
+    assert_eq!(
+        back["state"], "ready",
+        "the manager brings the team back: {back}"
+    );
+    assert_eq!(back["revived"], true, "{back}");
+    assert_eq!(back["created_team_id"], child.as_str());
+
+    let effective = w
+        .call("context.effective", json!({ "team_id": child }))
+        .await;
+    let lead = effective["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|agent| agent["handle"] == "lead")
+        .unwrap_or_else(|| panic!("the revived team has its lead: {effective}"));
+    assert!(
+        lead["applied"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|applied| applied["rule"]["key"] == "plan" && applied["rule"]["kind"] == "memory"),
+        "the revived team keeps the memory its lead wrote: {lead}"
+    );
+}
+
+/// US-18.4: a hire is not made when no worker offers the harness with a credential for it —
+/// its own login or the organization's key — and the ask names what is missing (D67).
+#[tokio::test]
+async fn us_18_4_a_hire_whose_harness_has_no_credential_asks_for_one_and_creates_no_team() {
+    let Some(w) = world().await else { return };
+    let worker = w.test.online_worker(&w.org).await;
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    builder(&w, Harness::Codex).await;
+    let manager = manager(
+        &w,
+        &[(
+            "dev",
+            json!({ "name": "Development", "harness": "codex", "lead": { "name": "Lead" } }),
+        )],
+    )
+    .await;
+    let (issue_id, run_id) = w.place(&manager, worker.worker_id, "More hands").await;
+    w.call("organization_key.delete", json!({ "harness": "codex" }))
+        .await;
+    let call = |call_id: &'static str, tool: &'static str, arguments: Value| {
+        let w = &w;
+        async move { w.tool(issue_id, run_id, call_id, tool, arguments).await }
+    };
+
+    let draft = call(
+        "d-1",
+        "hire_draft",
+        json!({ "child_key": "dev", "issue": issue_id }),
+    )
+    .await;
+    let waiting = call(
+        "s-1",
+        "hire_submit",
+        json!({ "hire_request_id": draft["id"] }),
+    )
+    .await;
+    assert_eq!(waiting["state"], "pending", "{waiting}");
+    let ask = w.call("ask.get", json!({ "id": waiting["ask_id"] })).await;
+    let prompt = ask["prompt"].as_str().unwrap();
+    assert!(prompt.starts_with("staffing_capacity:"), "{prompt}");
+    assert!(prompt.contains("codex"), "{prompt}");
+    assert!(
+        prompt.contains("login") && prompt.contains("key"),
+        "the ask names the login and the organization's key: {prompt}"
+    );
+    let teams = w
+        .call("team.list", json!({ "project_id": w.project }))
+        .await;
+    assert_eq!(
+        teams["items"].as_array().unwrap().len(),
+        1,
+        "no team is hired: {teams}"
+    );
+
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    let again = call(
+        "s-2",
+        "hire_submit",
+        json!({ "hire_request_id": draft["id"] }),
+    )
+    .await;
+    assert_eq!(again["state"], "pending", "{again}");
+    assert!(
+        again["approval_id"].is_string(),
+        "with a credential the request goes on to its approval: {again}"
+    );
+}
+
 /// A member of the organization besides its owner.
 async fn member(w: &World, name: &str) -> Principal {
     let (user_id, member_id) = (UserId::new(), MemberId::new());
@@ -1040,6 +1489,36 @@ async fn builder(w: &World, harness: Harness) {
         )
         .await
         .unwrap();
+}
+
+/// A management team whose `dev` child entry allows `max_total` teams in all.
+async fn manager_with_max_total(w: &World, max_total: u32) -> String {
+    w.call(
+        "template.create",
+        json!({ "slug": "dev-codex", "name": "Development",
+            "version": { "node": { "name": "Development", "harness": "codex",
+                "lead": { "name": "Lead" } } } }),
+    )
+    .await;
+    w.call(
+        "template.create",
+        json!({ "slug": "manager", "name": "Management",
+            "version": { "node": { "name": "Management", "harness": "codex",
+                "grants": [{ "capability": "staffing" }], "lead": { "name": "Lead" } },
+            "children": [{ "key": "dev", "template": "dev-codex", "version": 1,
+                "min_standing": 0, "max_total": max_total }] } }),
+    )
+    .await;
+    let placement = json!({ "template": "manager", "project_id": w.project });
+    let preview = w
+        .call("template.instantiate_preview", placement.clone())
+        .await;
+    let mut instantiate = placement;
+    instantiate["preview_hash"] = preview["hash"].clone();
+    w.call("template.instantiate", instantiate).await["teams"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 
 /// A management team made from a template whose child entries are `children`, each

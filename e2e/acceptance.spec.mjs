@@ -3927,6 +3927,99 @@ acceptance(
   withPlan,
 );
 
+acceptance(
+  "US-16.2",
+  "a file written to the project Drive from a workspace becomes a version with the run that wrote it, the Drive is browsable, and an earlier version restores as a new one",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(240_000);
+    const api = await platform.setup();
+    const script = [
+      {
+        when: "Plan the launch",
+        steps: [
+          {
+            do: "tool",
+            name: "write",
+            input: {
+              path: "drive/project/reports/plan.md",
+              text: "# Plan\n\nShip on Monday.\n",
+            },
+          },
+          { do: "say", text: "drive-done-mark" },
+        ],
+      },
+    ];
+    const scriptFile = resolve(scratch, "drive-script.json");
+    await writeFile(scriptFile, JSON.stringify({ lead: script, subagents: [] }));
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "codex", api_key: "e2e-not-a-real-key" },
+    });
+    const workerId = await pairWorker(platform, api, "drifter");
+    platform.worker("drifter").run("--stub-harness", stub.program, "--stub-script", scriptFile);
+    await expect
+      .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === workerId)?.status)
+      .toBe("online");
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Shop", key: "SHOP" },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Core team",
+        harness: "codex",
+        lead: { name: "Rivet", role_description: "Core team lead" },
+      },
+    });
+    const issue = await createIssue(api, {
+      title: "Plan the launch",
+      project_id: project.id,
+      assignee_team_id: team.id,
+    });
+    const history = () =>
+      api(
+        "/v1/drive/file/history?scope=project&scope_id=" + project.id + "&path=reports/plan.md",
+      );
+    await expect
+      .poll(async () => (await api("/v1/runs?issue=" + issue.id)).items[0]?.state, {
+        timeout: 120_000,
+      })
+      .toBe("ended");
+    const [run] = (await api("/v1/runs?issue=" + issue.id)).items;
+    const written = (await history()).versions.find((version) => version.version === 1);
+    assert.equal(written.written_by.run_id, run.id, "the version names the run that wrote it");
+    assert.equal(written.written_by.team_id, team.id, "and the team it wrote it for");
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/drive/project/${project.id}/reports/plan.md`);
+    await expect(page.getByRole("heading", { name: "plan.md" })).toBeVisible();
+    await expect(page.getByText("Ship on Monday.")).toBeVisible();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByLabel("Text", { exact: true }).fill("# Plan\n\nShip on Tuesday.\n");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Ship on Tuesday.")).toBeVisible();
+    await expect(page.getByText(/Version 2/).first()).toBeVisible();
+
+    await page.getByRole("link", { name: "History" }).click();
+    const fromRun = page.locator("[data-version='1']");
+    await expect(fromRun).toContainText("Rivet");
+    await expect(fromRun).toContainText(issue.key);
+    await expect(page.locator("[data-version='2']")).toBeVisible();
+
+    await fromRun.getByRole("button", { name: "Restore" }).click();
+    await expect(page.getByText("Ship on Monday.")).toBeVisible();
+    const read = await api(
+      "/v1/drive/file?scope=project&scope_id=" + project.id + "&path=reports/plan.md",
+    );
+    assert.equal(read.version.version, 3, "a restore is a new version");
+    assert.equal(read.version.restored_from_version, 1, "restored from the run's version");
+  },
+);
+
 assert.deepEqual(
   [...implemented].sort(),
   registry
