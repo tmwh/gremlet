@@ -72,30 +72,29 @@ export async function checkMemberCli({ page, platform, stub, scratch }) {
     await result(cli("issue", "create", "--title", title, "--assignee-team-id", team.id, "--json")),
   );
   const follow = cli("issue", "follow", issue.id, "--json");
+  const transcript = () =>
+    follow.stdout
+      .slice(0, Math.max(0, follow.stdout.lastIndexOf("\n")))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .filter((frame) => frame.event === "transcript")
+      .map((frame) => frame.data);
+  const message = (text) =>
+    transcript().find((event) => event.kind === "message" && event.payload.text === text);
   try {
-    await expect.poll(() => follow.stdout.includes(start), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => Boolean(message(start)), { timeout: 20_000 }).toBe(true);
     const receipt = JSON.parse(
       await result(cli("issue", "steer", issue.id, "--body", steer, "--json")),
     );
     expect(receipt.comment.delivery).toBe("steer");
-    await expect
-      .poll(() => follow.stdout.includes("cli-follow-end") && follow.stdout.endsWith("\n"), {
-        timeout: 35_000,
-      })
-      .toBe(true);
-    const frames = follow.stdout
-      .slice(0, follow.stdout.lastIndexOf("\n"))
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    const transcript = frames.filter((frame) => frame.event === "transcript");
-    const startIndex = transcript.findIndex((frame) => JSON.stringify(frame.data).includes(start));
-    expect(startIndex).toBeGreaterThanOrEqual(0);
-    expect(
-      transcript.slice(startIndex + 1).some((frame) => {
-        const data = JSON.stringify(frame.data);
-        return data.includes("cli-follow-end") && data.includes(steer);
-      }),
-    ).toBe(true);
+    const end = `cli-follow-end ${steer}`;
+    await expect.poll(() => Boolean(message(end)), { timeout: 35_000 }).toBe(true);
+    const accepted = transcript().find(
+      (event) => event.kind === "steer.accepted" && event.payload.comment_id === receipt.comment.id,
+    );
+    expect(accepted?.seq).toBeGreaterThan(message(start).seq);
+    expect(message(end).seq).toBeGreaterThan(accepted.seq);
   } finally {
     await follow.stop();
   }
