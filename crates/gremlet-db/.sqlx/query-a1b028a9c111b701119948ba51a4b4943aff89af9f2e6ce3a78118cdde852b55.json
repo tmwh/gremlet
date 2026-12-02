@@ -1,0 +1,146 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hold h SET released_at = clock_timestamp()\n            WHERE h.released_at IS NULL AND h.set_by_team_id IS NOT NULL\n              AND (EXISTS (SELECT 1 FROM team t\n                      WHERE t.id = h.set_by_team_id AND t.archived_at IS NOT NULL)\n                  OR NOT coalesce(subtree_allows(h.set_by_team_id,\n                      CASE h.scope_type\n                          WHEN 'team' THEN h.scope_id\n                          WHEN 'issue' THEN\n                              (SELECT i.assignee_team_id FROM issue i WHERE i.id = h.scope_id)\n                      END, 'run.resume'), false))\n            RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,\n                released_by_member_id, released_at, set_by_team_id, released_by_team_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "scope_type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "scope_type"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "scope_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "scope_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "reason"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "note",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "note"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "set_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "set_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "released_by_member_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_by_member_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "released_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "set_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "set_by_team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "released_by_team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "hold",
+            "name": "released_by_team_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a1b028a9c111b701119948ba51a4b4943aff89af9f2e6ce3a78118cdde852b55"
+}

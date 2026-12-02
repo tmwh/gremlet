@@ -987,6 +987,32 @@ impl Tenant {
         .await
     }
 
+    /// Releases the pauses a team placed that it no longer has authority over: the issue or
+    /// team paused is no longer below it, or the team was archived or dismissed (US-18.5).
+    /// Neither a member nor a team is recorded as releasing them: the change that moved the work
+    /// did.
+    pub async fn release_outlived_team_holds(&mut self) -> Result<Vec<HoldRow>, Error> {
+        sqlx::query_as!(
+            HoldRow,
+            r#"
+            UPDATE hold h SET released_at = clock_timestamp()
+            WHERE h.released_at IS NULL AND h.set_by_team_id IS NOT NULL
+              AND (EXISTS (SELECT 1 FROM team t
+                      WHERE t.id = h.set_by_team_id AND t.archived_at IS NOT NULL)
+                  OR NOT coalesce(subtree_allows(h.set_by_team_id,
+                      CASE h.scope_type
+                          WHEN 'team' THEN h.scope_id
+                          WHEN 'issue' THEN
+                              (SELECT i.assignee_team_id FROM issue i WHERE i.id = h.scope_id)
+                      END, 'run.resume'), false))
+            RETURNING id, scope_type, scope_id, reason, note, set_by_member_id, created_at,
+                released_by_member_id, released_at, set_by_team_id, released_by_team_id
+            "#,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
     /// Holds, active ones first, optionally on one scope.
     pub async fn list_holds(
         &mut self,

@@ -10,17 +10,18 @@
 
 use async_trait::async_trait;
 use gremlet_core::id::{
-    CommentId, IssueId, MemberId, OrganizationId, RunId, TeamId, TriggerId, WaitId, WorkerId,
+    CommentId, HoldId, IssueId, MemberId, OrganizationId, RunId, TeamId, TriggerId, WaitId,
+    WorkerId,
 };
 use gremlet_core::model::{
-    Harness, IssueStatus, RunBlockedReason, RunOutcome, StatusType, StopReason, TriggerKind,
-    WaitKind, WaitResolution,
+    Harness, HoldScope, IssueStatus, RunBlockedReason, RunOutcome, StatusType, StopReason,
+    TriggerKind, WaitKind, WaitResolution,
 };
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
-    IssueChanges, NewChangeEvent, NewEvent, NewTrigger, NewWait, OrchestrationSignals, RunRow,
-    Tenant, TriggerRow, WaitRow, unique_violation,
+    HoldRow, IssueChanges, NewChangeEvent, NewEvent, NewTrigger, NewWait, OrchestrationSignals,
+    RunRow, Tenant, TriggerRow, WaitRow, unique_violation,
 };
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
@@ -30,10 +31,10 @@ use crate::accounts;
 use crate::budgets::{self, Charge};
 use crate::guards::{self, GuardSettings};
 use crate::isolation::Step;
-use crate::notifications::{self, NotificationParts, Raise};
+use crate::notifications::{self, NotificationParts, Raise, hold_reference};
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
-use crate::ops::{Comment, Run, Wait, issue_view};
+use crate::ops::{Comment, Hold, Run, Wait, issue_view};
 use crate::platform::{Platform, internal};
 use crate::runs::{notice, release_workspace};
 
@@ -450,6 +451,61 @@ pub(crate) struct Routed {
     pub comment_id: Option<Uuid>,
 }
 
+/// After a hold is released, by `member`, by `team`, or by neither: the issues whose runs it
+/// stopped, and a held issue itself, get a resume trigger, and the cards it raised resolve.
+pub(crate) async fn hold_released(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+    row: HoldRow,
+    member: Option<Uuid>,
+    team: Option<Uuid>,
+) -> Result<Hold> {
+    let mut issues = tenant
+        .issues_stopped_by_hold(row.id)
+        .await
+        .map_err(internal)?;
+    if row.scope_type == HoldScope::Issue.as_str() {
+        issues.push(row.scope_id);
+    }
+    issues.sort();
+    issues.dedup();
+    for issue in issues {
+        add_trigger(
+            tenant,
+            issue,
+            TriggerKind::Resume,
+            json!({ "hold_id": HoldId::from_uuid(row.id) }),
+            Source {
+                actor_member_id: member,
+                ..Source::default()
+            },
+            &format!("resume:{}:{issue}", row.id),
+        )
+        .await?;
+    }
+    notifications::resolve(tenant, changes, &hold_reference(row.id), member, team).await?;
+    let hold = Hold::from_row(row)?;
+    changes.push(hold.change(ChangeKind::Updated)?);
+    Ok(hold)
+}
+
+/// A team's pause does not outlive the team's authority over what it paused (US-18.5): after
+/// work moves, or a team is moved, archived, or dismissed, the pauses a team placed on issues
+/// and teams no longer below it, and those of a team that is gone, are released by the change.
+pub(crate) async fn release_outlived_pauses(
+    tenant: &mut Tenant,
+    changes: &mut Vec<Change>,
+) -> Result<()> {
+    for row in tenant
+        .release_outlived_team_holds()
+        .await
+        .map_err(internal)?
+    {
+        hold_released(tenant, changes, row, None, None).await?;
+    }
+    Ok(())
+}
+
 /// An issue was assigned: a run of another assignee stops, and a new team gets a trigger.
 pub(crate) async fn assigned(
     tenant: &mut Tenant,
@@ -493,7 +549,7 @@ pub(crate) async fn assigned(
         )
         .await?;
     }
-    Ok(())
+    release_outlived_pauses(tenant, changes).await
 }
 
 /// A person's comment on an issue assigned to a team: it wakes the team unless it is a steering

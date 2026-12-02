@@ -15,19 +15,17 @@ use gremlet_core::{Error, Result};
 use gremlet_db::{HoldRow, NewHold, RunRow, Tenant, WaitRow};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use uuid::Uuid;
 
 use super::issue::{Stuck, find_row};
 use super::structure::{optional, sees_private};
 use super::worker::limit;
 use crate::accounts::model_provider;
-use crate::notifications::hold_reference;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
-use crate::orchestration::{Source, add_trigger, end_run, run_change, stop_run};
+use crate::orchestration::{end_run, hold_released, run_change, stop_run};
 use crate::platform::internal;
 use crate::runs::notice;
 
@@ -286,7 +284,9 @@ pub struct Hold {
     pub set_by_team_id: Option<TeamId>,
     /// When it was placed.
     pub created_at: Timestamp,
-    /// The person who released it.
+    /// The person who released it. Null, with released_by_team_id null too, when the platform
+    /// released it, or when the change that took what a team paused out from below that team
+    /// did.
     pub released_by_member_id: Option<MemberId>,
     /// The managing team that released it.
     pub released_by_team_id: Option<TeamId>,
@@ -1170,33 +1170,11 @@ impl Operation for HoldRelease {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::conflict("the hold was released already"))?;
-        let mut issues = cx
-            .tenant()
-            .issues_stopped_by_hold(row.id)
-            .await
-            .map_err(internal)?;
-        if row.scope_type == HoldScope::Issue.as_str() {
-            issues.push(row.scope_id);
+        let mut changes = Vec::new();
+        let hold = hold_released(cx.tenant(), &mut changes, row, member_id, team_id).await?;
+        for change in changes {
+            cx.changed(change);
         }
-        issues.sort();
-        issues.dedup();
-        for issue in issues {
-            add_trigger(
-                cx.tenant(),
-                issue,
-                TriggerKind::Resume,
-                json!({ "hold_id": HoldId::from_uuid(row.id) }),
-                Source {
-                    actor_member_id: member_id,
-                    ..Source::default()
-                },
-                &format!("resume:{}:{issue}", row.id),
-            )
-            .await?;
-        }
-        cx.resolve_notifications(&hold_reference(row.id)).await?;
-        let hold = Hold::from_row(row)?;
-        cx.changed(hold.change(ChangeKind::Updated)?);
         Ok(hold)
     }
 }

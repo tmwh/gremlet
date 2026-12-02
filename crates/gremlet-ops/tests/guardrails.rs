@@ -210,6 +210,15 @@ impl World {
     async fn team(&self, team: &str) -> Value {
         self.ok("team.get", json!({ "team_id": team })).await
     }
+
+    async fn create_team(&self, name: &str, parent: Option<&str>, origin: &str) -> String {
+        let mut input = json!({ "project_id": self.project, "name": name, "harness": "codex",
+            "lead": { "name": "Lead" }, "origin": origin });
+        if let Some(parent) = parent {
+            input["parent_team_id"] = json!(parent);
+        }
+        id(&self.ok("team.create", input).await)
+    }
 }
 
 fn refused(result: gremlet_core::Result<Value>) -> (ErrorCode, String) {
@@ -1823,6 +1832,237 @@ async fn us_18_5_a_managing_team_pauses_and_resumes_only_below_itself() {
 /// US-17.4, platform side: by default every gate is on, and a team's work inside its issues
 /// (issues, comments, waits) never asks; a person's own calls are never gated. Gates are
 /// policy rows: the most specific setting wins.
+/// US-18.5: a team's pause does not outlive its authority over what it paused. An issue it
+/// paused stays paused while it is reassigned inside the team's subtree; assigned to a team
+/// outside it, the pause is released by the assignment, with neither a person nor a team
+/// recorded as releasing it.
+#[tokio::test]
+async fn us_18_5_a_team_s_pause_on_an_issue_ends_when_the_issue_leaves_its_subtree() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let design = w
+        .create_team("Design", Some(&w.development), "standing")
+        .await;
+    let board = w.create_team("Board", None, "standing").await;
+    let run = w.run("Reorganize", &w.management).await;
+    let issue = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Draw the icons", "project_id": w.project,
+                "assignee_team_id": w.development }),
+        )
+        .await;
+    let pause = w
+        .tool(
+            &run,
+            "p-issue",
+            "hold_place",
+            json!({ "issue": issue["id"] }),
+        )
+        .await
+        .unwrap();
+
+    w.ok(
+        "issue.assign",
+        json!({ "issue": issue["id"], "team_id": design }),
+    )
+    .await;
+    let held = w.ok("hold.list", json!({ "issue": issue["id"] })).await;
+    assert_eq!(
+        held["items"][0]["id"], pause["id"],
+        "still below the team that paused it: {held}"
+    );
+
+    w.ok(
+        "issue.assign",
+        json!({ "issue": issue["id"], "team_id": board }),
+    )
+    .await;
+    let held = w.ok("hold.list", json!({ "issue": issue["id"] })).await;
+    assert_eq!(held["items"], json!([]), "{held}");
+    released_by_the_change(&w, json!({ "issue": issue["id"] }), &pause).await;
+    w.test.drop().await;
+}
+
+/// US-18.5: a team's pause on a team below it stays while the paused team, or the team that
+/// paused it, moves and the one is still below the other; a move that takes the paused team
+/// out from below releases the pause in the same change.
+#[tokio::test]
+async fn us_18_5_a_team_s_pause_on_a_team_ends_when_a_move_takes_it_from_below() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let design = w
+        .create_team("Design", Some(&w.management), "standing")
+        .await;
+    let board = w.create_team("Board", None, "standing").await;
+    let run = w.run("Reorganize", &w.management).await;
+    let pause = w
+        .tool(
+            &run,
+            "p-team",
+            "hold_place",
+            json!({ "team_id": w.development }),
+        )
+        .await
+        .unwrap();
+
+    w.ok(
+        "team.move",
+        json!({ "team_id": w.development, "parent_team_id": design }),
+    )
+    .await;
+    w.ok(
+        "team.move",
+        json!({ "team_id": w.management, "parent_team_id": board }),
+    )
+    .await;
+    let held = w.ok("hold.list", json!({ "team_id": w.development })).await;
+    assert_eq!(
+        held["items"][0]["id"], pause["id"],
+        "still below the team that paused it: {held}"
+    );
+
+    w.ok(
+        "team.move",
+        json!({ "team_id": w.development, "parent_team_id": board }),
+    )
+    .await;
+    let held = w.ok("hold.list", json!({ "team_id": w.development })).await;
+    assert_eq!(held["items"], json!([]), "{held}");
+    released_by_the_change(&w, json!({ "team_id": w.development }), &pause).await;
+    w.test.drop().await;
+}
+
+/// US-18.5: when the team that placed a pause is dismissed or archived, its pauses are released
+/// with it. A pause on a team that is archived itself stays until the team that placed it goes.
+#[tokio::test]
+async fn us_18_5_a_team_s_pauses_end_when_the_team_is_dismissed_or_archived() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let hired = w
+        .create_team("Hired", Some(&w.management), "on_demand")
+        .await;
+    let below = w
+        .create_team("Hired below", Some(&hired), "on_demand")
+        .await;
+    let run = w.run("Hire a designer", &hired).await;
+    let pause = w
+        .tool(&run, "p-hired", "hold_place", json!({ "team_id": below }))
+        .await
+        .unwrap();
+    w.end(&run).await;
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue, "status": "done" }),
+    )
+    .await;
+    w.ok("team.dismiss", json!({ "team_id": hired })).await;
+    released_by_the_change(&w, json!({ "team_id": below }), &pause).await;
+
+    let platform = w
+        .create_team("Platform", Some(&w.management), "standing")
+        .await;
+    let tooling = w.create_team("Tooling", Some(&platform), "standing").await;
+    let run = w.run("Plan the tooling", &platform).await;
+    let pause = w
+        .tool(
+            &run,
+            "p-platform",
+            "hold_place",
+            json!({ "team_id": tooling }),
+        )
+        .await
+        .unwrap();
+    w.end(&run).await;
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue, "status": "done" }),
+    )
+    .await;
+    w.ok("team.archive", json!({ "team_id": tooling })).await;
+    let held = w.ok("hold.list", json!({ "team_id": tooling })).await;
+    assert_eq!(held["items"][0]["id"], pause["id"], "{held}");
+    w.ok("team.archive", json!({ "team_id": platform })).await;
+    released_by_the_change(&w, json!({ "team_id": tooling }), &pause).await;
+    w.test.drop().await;
+}
+
+/// US-18.5: while a team's pause stands, the reason an issue cannot run names the team that
+/// paused it; a person's pause reads as before.
+#[tokio::test]
+async fn us_18_5_the_reason_an_issue_cannot_run_names_the_team_that_paused_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Reorganize", &w.management).await;
+    let issue = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Draw the icons", "project_id": w.project,
+                "assignee_team_id": w.development }),
+        )
+        .await;
+    let reason = |issue: Value| issue["cannot_run"]["text"].clone();
+
+    let pause = w
+        .tool(
+            &run,
+            "p-issue",
+            "hold_place",
+            json!({ "issue": issue["id"] }),
+        )
+        .await
+        .unwrap();
+    let read = w.ok("issue.get", json!({ "issue": issue["id"] })).await;
+    assert_eq!(reason(read), "The issue is paused by the team Management.");
+    w.tool(
+        &run,
+        "r-issue",
+        "hold_release",
+        json!({ "hold_id": pause["id"] }),
+    )
+    .await
+    .unwrap();
+
+    let pause = w
+        .tool(
+            &run,
+            "p-team",
+            "hold_place",
+            json!({ "team_id": w.development }),
+        )
+        .await
+        .unwrap();
+    let read = w.ok("issue.get", json!({ "issue": issue["id"] })).await;
+    assert_eq!(reason(read), "The team is paused by the team Management.");
+    w.ok("hold.release", json!({ "hold_id": pause["id"] }))
+        .await;
+
+    w.ok("hold.place", json!({ "issue": issue["id"] })).await;
+    let read = w.ok("issue.get", json!({ "issue": issue["id"] })).await;
+    assert_eq!(reason(read), "The issue is paused.");
+    w.test.drop().await;
+}
+
+/// The pause on scope, released by a change rather than by a person or a team.
+async fn released_by_the_change(w: &World, scope: Value, pause: &Value) {
+    let mut filter = scope;
+    filter["include_released"] = json!(true);
+    let listed = w.ok("hold.list", filter).await;
+    let hold = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hold| hold["id"] == pause["id"])
+        .unwrap_or_else(|| panic!("{listed}"));
+    assert!(hold["released_at"].is_string(), "{hold}");
+    assert!(hold["released_by_member_id"].is_null(), "{hold}");
+    assert!(hold["released_by_team_id"].is_null(), "{hold}");
+}
+
 #[tokio::test]
 async fn us_17_4_work_inside_the_issue_runs_without_asking_and_gates_follow_policy_rows() {
     let Some(w) = world().await else {

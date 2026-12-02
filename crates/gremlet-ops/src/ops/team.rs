@@ -24,6 +24,7 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
+use crate::orchestration::release_outlived_pauses;
 use crate::platform::internal;
 
 pub(super) const NAME_MAX_CHARS: usize = 200;
@@ -927,8 +928,20 @@ impl Operation for TeamMove {
             .await
             .map_err(structure_conflict)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
+        release_and_report_outlived_pauses(cx).await?;
         record_revision(cx, input.team_id).await
     }
+}
+
+/// Releases the pauses a team no longer has authority over after a team moved or left, and
+/// reports them.
+async fn release_and_report_outlived_pauses(cx: &mut Cx) -> Result<()> {
+    let mut changes = Vec::new();
+    release_outlived_pauses(cx.tenant(), &mut changes).await?;
+    for change in changes {
+        cx.changed(change);
+    }
+    Ok(())
 }
 
 /// The team to archive.
@@ -1004,6 +1017,7 @@ impl Operation for TeamArchive {
                 cx.changed(issue.change(ChangeKind::Updated)?);
             }
         }
+        release_and_report_outlived_pauses(cx).await?;
         record_revision(cx, input.team_id).await
     }
 }

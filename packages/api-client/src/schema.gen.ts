@@ -5813,7 +5813,11 @@ export interface components {
              * @description When it was released. Null while it holds.
              */
             released_at?: string | null;
-            /** @description The person who released it. */
+            /**
+             * @description The person who released it. Null, with released_by_team_id null too, when the platform
+             *     released it, or when the change that took what a team paused out from below that team
+             *     did.
+             */
             released_by_member_id?: components["schemas"]["MemberId"] | null;
             /** @description The managing team that released it. */
             released_by_team_id?: components["schemas"]["TeamId"] | null;

@@ -34,7 +34,7 @@ use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding, Operation,
     OperationDef,
 };
-use crate::orchestration::Placement;
+use crate::orchestration::{Placement, release_outlived_pauses};
 use crate::platform::internal;
 
 /// How long a team hired on demand may have nothing to do before it is dismissed, when no
@@ -1482,6 +1482,7 @@ async fn dismiss(cx: &mut Cx, team: &gremlet_db::TeamRow) -> Result<TeamDismissa
         )
         .await?;
     }
+    release_outlived_pauses(cx.tenant(), &mut changes).await?;
     for change in changes {
         cx.changed(change);
     }

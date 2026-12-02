@@ -338,6 +338,21 @@ pub(crate) async fn held(
         )
         .acted("hold.release", "any member", person(viewer)),
     };
+    if let Some(team) = hold.set_by_team_id {
+        let held = if scope == HoldScope::Team {
+            "team"
+        } else {
+            "issue"
+        };
+        answer.text = match tenant
+            .get_team(team, managers(viewer))
+            .await
+            .map_err(internal)?
+        {
+            Some(team) => format!("The {held} is paused by the team {}.", team.name),
+            None => format!("The {held} is paused by a team that manages it."),
+        };
+    }
     answer.hold_id = Some(HoldId::from_uuid(hold.id));
     answer.hold_reason = Some(reason);
     match scope {

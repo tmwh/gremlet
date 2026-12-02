@@ -24639,7 +24639,7 @@
                   ]
                 },
                 "released_by_member_id": {
-                  "description": "The person who released it.",
+                  "description": "The person who released it. Null, with released_by_team_id null too, when the platform\nreleased it, or when the change that took what a team paused out from below that team\ndid.",
                   "examples": [
                     "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
@@ -24867,7 +24867,7 @@
             ]
           },
           "released_by_member_id": {
-            "description": "The person who released it.",
+            "description": "The person who released it. Null, with released_by_team_id null too, when the platform\nreleased it, or when the change that took what a team paused out from below that team\ndid.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -25065,7 +25065,7 @@
             ]
           },
           "released_by_member_id": {
-            "description": "The person who released it.",
+            "description": "The person who released it. Null, with released_by_team_id null too, when the platform\nreleased it, or when the change that took what a team paused out from below that team\ndid.",
             "examples": [
               "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
@@ -44629,7 +44629,7 @@
                 ]
               },
               "released_by_member_id": {
-                "description": "The person who released it.",
+                "description": "The person who released it. Null, with released_by_team_id null too, when the platform\nreleased it, or when the change that took what a team paused out from below that team\ndid.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -46515,7 +46515,7 @@
                 ]
               },
               "released_by_member_id": {
-                "description": "The person who released it.",
+                "description": "The person who released it. Null, with released_by_team_id null too, when the platform\nreleased it, or when the change that took what a team paused out from below that team\ndid.",
                 "examples": [
                   "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                 ],
@@ -50421,7 +50421,7 @@
                   ]
                 },
                 "released_by_member_id": {
-                  "description": "The person who released it.",
+                  "description": "The person who released it. Null, with released_by_team_id null too, when the platform\nreleased it, or when the change that took what a team paused out from below that team\ndid.",
                   "examples": [
                     "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                   ],
