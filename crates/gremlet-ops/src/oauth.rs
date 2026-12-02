@@ -315,7 +315,7 @@ impl Platform {
             DevicePoll::Expired => {
                 return Err(OAuthError::new(
                     "expired_token",
-                    "the code expired before anyone approved it; sign in again",
+                    "the code expired before its token was given; sign in again",
                 ));
             }
             DevicePoll::Consumed => {

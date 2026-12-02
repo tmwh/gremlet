@@ -1608,6 +1608,41 @@ async fn a_member_grants_no_scope_the_cli_did_not_ask_for() {
 }
 
 #[tokio::test]
+async fn an_approved_device_code_that_expired_gives_no_token() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.34");
+    let (code, user_code) = client.start_device("read").await;
+    let (status, approved) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "organization_id": org, "scopes": ["read"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    sqlx::query(
+        "UPDATE device_request SET created_at = now() - interval '1 hour',
+             expires_at = now() - interval '1 minute'",
+    )
+    .execute(test.database().pool())
+    .await
+    .unwrap();
+    let (status, polled) = client.poll(&code).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{polled}");
+    assert_eq!(
+        polled["error"], "expired_token",
+        "an approval is redeemed only within the code's ten minutes"
+    );
+    test.drop().await;
+}
+
+#[tokio::test]
 async fn revoking_a_sign_in_ends_its_tokens_and_members_show_what_ending_access_ends() {
     let Some(test) = TestPlatform::new().await else {
         return;

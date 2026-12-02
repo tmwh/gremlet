@@ -27,7 +27,7 @@ pub struct NewDeviceRequest<'a> {
 pub enum DevicePoll {
     /// No request has this device code.
     Unknown,
-    /// The request expired before anyone approved it.
+    /// The request expired before its token was given, approved or not.
     Expired,
     /// A person denied it.
     Denied,
@@ -210,8 +210,8 @@ impl Db {
         let poll = match (row.state.as_str(), row.org_id) {
             ("consumed", _) => DevicePoll::Consumed,
             ("denied", _) => DevicePoll::Denied,
-            ("approved", Some(org_id)) => DevicePoll::Approved { org_id },
             _ if row.expired => DevicePoll::Expired,
+            ("approved", Some(org_id)) => DevicePoll::Approved { org_id },
             _ if row.early => DevicePoll::SlowDown,
             _ => DevicePoll::Pending,
         };
@@ -298,7 +298,8 @@ impl Tenant {
     }
 
     /// Mark the request approved in this organization with this device code as consumed, and
-    /// return what its token gets. None when it is not approved here or was consumed already.
+    /// return what its token gets. None when it is not approved here, expired, or was consumed
+    /// already.
     pub async fn consume_device_request(
         &mut self,
         device_code_hash: &[u8],
@@ -309,6 +310,7 @@ impl Tenant {
             r#"
             UPDATE device_request SET state = 'consumed'
             WHERE device_code_hash = $1 AND org_id = $2 AND state = 'approved'
+              AND expires_at > now()
             RETURNING member_id AS "member_id!", client_id, granted_scopes AS "scopes!"
             "#,
             device_code_hash,
