@@ -9,6 +9,7 @@ use gremlet_db::{BlobRow, Db};
 use gremlet_store::{BlobError, BlobStore, PLAINTEXT_KEY_VERSION};
 
 use crate::keys::{Keyring, KeyringError};
+use crate::platform::ended;
 
 /// A failed blob-store operation. API boundaries return a static public error.
 #[derive(Debug, thiserror::Error)]
@@ -170,14 +171,16 @@ impl BlobService {
         hash: BlobHash,
     ) -> Result<bool, BlobServiceError> {
         let mut tenant = self.db.begin_tenant(org.uuid()).await?;
-        tenant.lock_blob_hash(hash).await?;
-        if tenant.blob(hash).await?.is_some() {
-            tenant.commit().await?;
-            return Ok(false);
+        let deleted: Result<bool, BlobServiceError> = async {
+            tenant.lock_blob_hash(hash).await?;
+            if tenant.blob(hash).await?.is_some() {
+                return Ok(false);
+            }
+            self.objects.delete(org, hash).await?;
+            Ok(true)
         }
-        self.objects.delete(org, hash).await?;
-        tenant.commit().await?;
-        Ok(true)
+        .await;
+        ended(tenant, deleted, BlobServiceError::Index).await
     }
 
     /// Opens an object under the key version its index row records. Plaintext objects
@@ -249,23 +252,26 @@ impl BlobService {
             .keys
             .keys(&mut tenant)
             .await
-            .map_err(BlobServiceError::Keys)?;
-        tenant.commit().await?;
+            .map_err(BlobServiceError::Keys);
+        let keys = ended(tenant, keys, BlobServiceError::Index).await?;
         let mut tenant = self.db.begin_tenant(org.uuid()).await?;
-        tenant.set_lock_timeout(UPLOAD_LOCK_WAIT).await?;
-        tenant.lock_blob_hash(hash).await.map_err(busy)?;
-        let key_version = self.objects.put(org, hash, bytes, &keys).await?;
-        tenant
-            .index_blob(hash, size, key_version)
-            .await
-            .map_err(busy)?;
-        if let Some(worker) = uploader {
+        let stored: Result<(), BlobServiceError> = async {
+            tenant.set_lock_timeout(UPLOAD_LOCK_WAIT).await?;
+            tenant.lock_blob_hash(hash).await.map_err(busy)?;
+            let key_version = self.objects.put(org, hash, bytes, &keys).await?;
             tenant
-                .record_blob_upload(hash, worker.worker_id.uuid())
+                .index_blob(hash, size, key_version)
                 .await
                 .map_err(busy)?;
+            if let Some(worker) = uploader {
+                tenant
+                    .record_blob_upload(hash, worker.worker_id.uuid())
+                    .await
+                    .map_err(busy)?;
+            }
+            Ok(())
         }
-        tenant.commit().await?;
-        Ok(())
+        .await;
+        ended(tenant, stored, BlobServiceError::Index).await
     }
 }

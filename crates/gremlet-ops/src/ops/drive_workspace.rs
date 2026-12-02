@@ -25,7 +25,7 @@ use super::drive::{
 };
 use crate::blobs::{BlobServiceError, UPLOAD_LOCK_WAIT};
 use crate::operation::{Change, ChangeKind};
-use crate::platform::{Platform, internal};
+use crate::platform::{Platform, ended, internal};
 use crate::runs::{DriveEntry, DriveSnapshot};
 use crate::toolset::within_limits;
 
@@ -247,8 +247,8 @@ impl Platform {
         let org = worker.organization_id.uuid();
         let size = i64::try_from(bytes.len()).unwrap_or(i64::MAX);
         let mut tenant = self.tenant(org).await?;
-        admit_upload(&mut tenant, worker, run_id, attempt, hash, size).await?;
-        tenant.commit().await.map_err(internal)?;
+        let admitted = admit_upload(&mut tenant, worker, run_id, attempt, hash, size).await;
+        ended(tenant, admitted, internal).await?;
         blobs
             .upload(worker, hash, bytes)
             .await
@@ -260,22 +260,21 @@ impl Platform {
                 error => internal(error),
             })?;
         let mut tenant = self.tenant(org).await?;
-        let admitted = admit_upload(&mut tenant, worker, run_id, attempt, hash, size).await;
-        let run = match admitted {
-            Ok(run) => run,
-            Err(error) => {
-                drop(tenant);
-                let mut tenant = self.tenant(org).await?;
-                tenant.release_blob(hash).await.map_err(internal)?;
-                tenant.commit().await.map_err(internal)?;
-                return Err(error);
-            }
-        };
-        tenant
-            .record_drive_upload(run, attempt, hash)
-            .await
-            .map_err(internal)?;
-        tenant.commit().await.map_err(internal)
+        let recorded = async {
+            let run = admit_upload(&mut tenant, worker, run_id, attempt, hash, size).await?;
+            tenant
+                .record_drive_upload(run, attempt, hash)
+                .await
+                .map_err(internal)
+        }
+        .await;
+        let recorded = ended(tenant, recorded, internal).await;
+        if recorded.is_err() {
+            let mut tenant = self.tenant(org).await?;
+            let released = tenant.release_blob(hash).await.map_err(internal);
+            ended(tenant, released, internal).await?;
+        }
+        recorded
     }
 
     /// Writes back what a run changed in the Drives of its workspace, as new versions by the

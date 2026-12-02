@@ -15,7 +15,7 @@ use gremlet_db::{Db, NewCheckpoint, NewManifest, Tenant};
 use time::{Duration, OffsetDateTime};
 
 use crate::blobs::{BlobReadAuthorization, BlobService, BlobServiceError};
-use crate::platform::internal;
+use crate::platform::{ended, internal};
 
 /// The most chunks one manifest or checkpoint may list: 64 GiB in 1 MiB chunks.
 pub const MAX_CHUNKS: usize = 65_536;
@@ -546,41 +546,45 @@ impl SessionService {
         policy: &Retention,
     ) -> Result<RetentionReport> {
         let mut tenant = self.db.begin_tenant(org.uuid()).await.map_err(internal)?;
-        let mut freed = tenant
-            .prune_manifests(policy.manifests_kept)
-            .await
-            .map_err(internal)?;
-        freed.extend(
-            tenant
-                .expire_session_bundles(now - policy.after_close)
+        let pass = async {
+            let mut freed = tenant
+                .prune_manifests(policy.manifests_kept)
                 .await
-                .map_err(internal)?,
-        );
-        freed.extend(
+                .map_err(internal)?;
+            freed.extend(
+                tenant
+                    .expire_session_bundles(now - policy.after_close)
+                    .await
+                    .map_err(internal)?,
+            );
+            freed.extend(
+                tenant
+                    .prune_checkpoints(now - policy.run_end_checkpoints)
+                    .await
+                    .map_err(internal)?,
+            );
             tenant
-                .prune_checkpoints(now - policy.run_end_checkpoints)
+                .release_ended_drive_uploads()
                 .await
-                .map_err(internal)?,
-        );
-        tenant
-            .release_ended_drive_uploads()
-            .await
-            .map_err(internal)?;
-        let mut candidates = freed.clone();
-        candidates.extend(tenant.released_drive_uploads().await.map_err(internal)?);
-        candidates.sort();
-        candidates.dedup();
-        freed.sort();
-        freed.dedup();
-        let collected = tenant
-            .collect_blobs(&candidates, now - policy.grace)
-            .await
-            .map_err(internal)?;
-        tenant
-            .settle_drive_upload_releases()
-            .await
-            .map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
+                .map_err(internal)?;
+            let mut candidates = freed.clone();
+            candidates.extend(tenant.released_drive_uploads().await.map_err(internal)?);
+            candidates.sort();
+            candidates.dedup();
+            freed.sort();
+            freed.dedup();
+            let collected = tenant
+                .collect_blobs(&candidates, now - policy.grace)
+                .await
+                .map_err(internal)?;
+            tenant
+                .settle_drive_upload_releases()
+                .await
+                .map_err(internal)?;
+            Ok::<_, Error>((freed, collected))
+        }
+        .await;
+        let (freed, collected) = ended(tenant, pass, internal).await?;
         let mut deleted = 0;
         for hash in hashes(&collected) {
             match self.blobs.delete_unindexed_object(org, hash).await {

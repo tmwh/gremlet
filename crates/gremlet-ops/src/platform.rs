@@ -34,6 +34,25 @@ use crate::sessions::SessionService;
 use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
 
+/// Ends `tenant`'s transaction before the caller goes on: commits it when `result` is a value
+/// and rolls it back when it is an error, so no early return leaves it open and holding its
+/// locks. A failed commit becomes the caller's error through `failed`.
+pub(crate) async fn ended<T, E>(
+    tenant: gremlet_db::Tenant,
+    result: std::result::Result<T, E>,
+    failed: impl FnOnce(gremlet_db::Error) -> E,
+) -> std::result::Result<T, E> {
+    match result {
+        Ok(value) => tenant.commit().await.map(|()| value).map_err(failed),
+        Err(error) => {
+            if let Err(rollback) = tenant.rollback().await {
+                tracing::warn!(%rollback, "cannot roll back a transaction; its connection is dropped");
+            }
+            Err(error)
+        }
+    }
+}
+
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
 pub(crate) fn internal(error: impl Display + 'static) -> Error {
     if transient(&error) {
