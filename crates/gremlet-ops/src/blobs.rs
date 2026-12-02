@@ -145,13 +145,25 @@ impl BlobService {
         self.read(org, hash, &row).await
     }
 
-    /// Delete the object of an index row retention removed.
-    pub(crate) async fn delete_object(
+    /// Deletes the object of an index row retention removed, unless an upload indexed the hash
+    /// again in the meantime. It holds the hash's lock from that check until the object is
+    /// gone, and an upload holds it while it stores the object and indexes it, so an upload
+    /// either finishes first and the object stays, or starts after and stores it again. Returns
+    /// whether the object was deleted.
+    pub async fn delete_unindexed_object(
         &self,
         org: OrganizationId,
         hash: BlobHash,
-    ) -> Result<(), BlobServiceError> {
-        Ok(self.objects.delete(org, hash).await?)
+    ) -> Result<bool, BlobServiceError> {
+        let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+        tenant.lock_blob_hash(hash).await?;
+        if tenant.blob(hash).await?.is_some() {
+            tenant.commit().await?;
+            return Ok(false);
+        }
+        self.objects.delete(org, hash).await?;
+        tenant.commit().await?;
+        Ok(true)
     }
 
     /// Opens an object under the key version its index row records. Plaintext objects
@@ -225,8 +237,9 @@ impl BlobService {
             .await
             .map_err(BlobServiceError::Keys)?;
         tenant.commit().await?;
-        let key_version = self.objects.put(org, hash, bytes, &keys).await?;
         let mut tenant = self.db.begin_tenant(org.uuid()).await?;
+        tenant.lock_blob_hash(hash).await?;
+        let key_version = self.objects.put(org, hash, bytes, &keys).await?;
         tenant.index_blob(hash, size, key_version).await?;
         if let Some(worker) = uploader {
             tenant

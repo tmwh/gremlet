@@ -2075,6 +2075,200 @@ async fn an_unused_upload_s_content_is_kept_while_pending_and_collected_after_it
     w.test.drop().await;
 }
 
+/// 252-L2: retention's deletion of an object it unindexed and an upload of the same bytes
+/// exclude each other. An upload that indexes the content again before the deletion keeps the
+/// object; a deletion that comes first is followed by an upload that stores it again; each waits
+/// while the other holds the hash; and an upload refreshes the content's last reference.
+#[tokio::test]
+async fn a_re_upload_and_retention_s_deletion_of_its_object_exclude_each_other() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let blobs = platform.blobs().unwrap().clone();
+    let org = w.org.id;
+    let db = w.test.database();
+    let collect = |hash: BlobHash, idle_before: time::OffsetDateTime| async move {
+        let mut tenant = db.begin_tenant(org.uuid()).await.unwrap();
+        let collected = tenant
+            .collect_blobs(&[hash.as_bytes().to_vec()], idle_before)
+            .await
+            .unwrap();
+        tenant.commit().await.unwrap();
+        collected.len()
+    };
+    let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
+
+    let again = b"uploaded again".to_vec();
+    let hash = BlobHash::digest(&again);
+    blobs.put(org, hash, again.clone().into()).await.unwrap();
+    assert_eq!(collect(hash, later).await, 1, "the pass unindexed it");
+    blobs.put(org, hash, again.clone().into()).await.unwrap();
+    assert!(!blobs.delete_unindexed_object(org, hash).await.unwrap());
+    assert_eq!(blobs.get(org, hash).await.unwrap().unwrap(), again);
+
+    let first = b"deleted first".to_vec();
+    let hash = BlobHash::digest(&first);
+    blobs.put(org, hash, first.clone().into()).await.unwrap();
+    assert_eq!(collect(hash, later).await, 1);
+    assert!(blobs.delete_unindexed_object(org, hash).await.unwrap());
+    blobs.put(org, hash, first.clone().into()).await.unwrap();
+    assert_eq!(blobs.get(org, hash).await.unwrap().unwrap(), first);
+
+    let waits = b"waits for the lock".to_vec();
+    let hash = BlobHash::digest(&waits);
+    let mut held = db.begin_tenant(org.uuid()).await.unwrap();
+    held.lock_blob_hash(hash).await.unwrap();
+    let upload = tokio::spawn({
+        let (blobs, waits) = (blobs.clone(), waits.clone());
+        async move { blobs.put(org, hash, waits.into()).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !upload.is_finished(),
+        "an upload waits while retention holds the hash"
+    );
+    held.commit().await.unwrap();
+    upload.await.unwrap().unwrap();
+
+    let mut tenant = db.begin_tenant(org.uuid()).await.unwrap();
+    let row = tenant.blob(hash).await.unwrap().unwrap();
+    tenant.commit().await.unwrap();
+    assert_eq!(collect(hash, later).await, 1);
+    let mut held = db.begin_tenant(org.uuid()).await.unwrap();
+    held.lock_blob_hash(hash).await.unwrap();
+    let deletion = tokio::spawn({
+        let blobs = blobs.clone();
+        async move { blobs.delete_unindexed_object(org, hash).await }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !deletion.is_finished(),
+        "the deletion waits while an upload holds the hash"
+    );
+    held.index_blob(hash, row.size, row.key_version)
+        .await
+        .unwrap();
+    held.commit().await.unwrap();
+    assert!(
+        !deletion.await.unwrap().unwrap(),
+        "the upload indexed it, so the object stays"
+    );
+    assert_eq!(blobs.get(org, hash).await.unwrap().unwrap(), waits);
+
+    sqlx::query(
+        "UPDATE blob SET created_at = now() - interval '3 days', \
+         last_referenced_at = now() - interval '3 days' WHERE hash = $1",
+    )
+    .bind(hash.as_bytes().to_vec())
+    .execute(db.pool())
+    .await
+    .unwrap();
+    blobs.put(org, hash, waits.clone().into()).await.unwrap();
+    let a_day_ago = time::OffsetDateTime::now_utc() - time::Duration::days(1);
+    assert_eq!(collect(hash, a_day_ago).await, 0, "the upload refreshed it");
+    w.test.drop().await;
+}
+
+/// Released content that a Drive version or a pending upload holds survives the pass, and the
+/// pass forgets the release a version holds; an upload of an attempt that ended without the
+/// trigger seeing it, as before the migration, is released and collected by the pass.
+#[tokio::test]
+async fn retention_keeps_released_content_still_held_and_releases_what_the_trigger_missed() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let db = w.test.database();
+    let used = w.upload(platform, b"used").await;
+    let pending = w.upload(platform, b"pending").await;
+    platform
+        .accept_drive_changes(
+            &w.worker,
+            w.report(vec![written("team", "used.md", 0, used, 4)]),
+        )
+        .await
+        .unwrap();
+    for hash in [used, pending] {
+        sqlx::query("INSERT INTO drive_upload_released (org_id, hash) VALUES ($1, $2)")
+            .bind(w.org.id.uuid())
+            .bind(hash.as_bytes().to_vec())
+            .execute(db.pool())
+            .await
+            .unwrap();
+    }
+    let present = |hash: BlobHash| async move {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM blob WHERE hash = $1")
+            .bind(hash.as_bytes().to_vec())
+            .fetch_one(db.pool())
+            .await
+            .unwrap()
+            == 1
+    };
+    let released = || async {
+        sqlx::query_scalar::<_, Vec<u8>>("SELECT hash FROM drive_upload_released ORDER BY hash")
+            .fetch_all(db.pool())
+            .await
+            .unwrap()
+    };
+    let sessions = platform.sessions().unwrap();
+    let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
+    let report = sessions
+        .apply_retention(w.org.id, later, &Retention::default())
+        .await
+        .unwrap();
+    assert_eq!(report.objects_deleted, 0, "{report:?}");
+    assert!(present(used).await && present(pending).await);
+    assert_eq!(
+        released().await,
+        [pending.as_bytes().to_vec()],
+        "the version's is settled"
+    );
+
+    platform
+        .worker_status(
+            &w.worker,
+            &StatusReport {
+                run_id: w.run.to_string(),
+                attempt: 1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: "completed".to_owned(),
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+    let missed = b"ended before the trigger".to_vec();
+    let missed_hash = BlobHash::digest(&missed);
+    platform
+        .blobs()
+        .unwrap()
+        .put(w.org.id, missed_hash, missed.into())
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO drive_upload (org_id, run_id, attempt, hash) VALUES ($1, $2, 1, $3)")
+        .bind(w.org.id.uuid())
+        .bind(w.run.uuid())
+        .bind(missed_hash.as_bytes().to_vec())
+        .execute(db.pool())
+        .await
+        .unwrap();
+    let report = sessions
+        .apply_retention(w.org.id, later, &Retention::default())
+        .await
+        .unwrap();
+    assert_eq!(report.objects_deleted, 2, "{report:?}");
+    assert!(present(used).await);
+    assert!(!present(pending).await && !present(missed_hash).await);
+    assert!(released().await.is_empty());
+    w.test.drop().await;
+}
+
 /// The quota applies to the write-back: a version past it is refused and noted, and the rest of
 /// the write-back still happens.
 #[tokio::test]

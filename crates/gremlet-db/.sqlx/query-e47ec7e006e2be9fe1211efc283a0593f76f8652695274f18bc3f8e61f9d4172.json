@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH gone AS (\n                DELETE FROM drive_upload u\n                USING run_attempt a\n                WHERE a.run_id = u.run_id AND a.attempt = u.attempt AND a.ended_at IS NOT NULL\n                  AND NOT EXISTS (\n                      SELECT 1 FROM drive_file_version v\n                      WHERE v.org_id = u.org_id AND v.blob_hash = u.hash\n                  )\n                RETURNING u.org_id, u.hash\n            )\n            INSERT INTO drive_upload_released (org_id, hash)\n            SELECT DISTINCT org_id, hash FROM gone\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "e47ec7e006e2be9fe1211efc283a0593f76f8652695274f18bc3f8e61f9d4172"
+}

@@ -562,6 +562,10 @@ impl SessionService {
                 .await
                 .map_err(internal)?,
         );
+        tenant
+            .release_ended_drive_uploads()
+            .await
+            .map_err(internal)?;
         let mut candidates = freed.clone();
         candidates.extend(tenant.released_drive_uploads().await.map_err(internal)?);
         candidates.sort();
@@ -579,8 +583,9 @@ impl SessionService {
         tenant.commit().await.map_err(internal)?;
         let mut deleted = 0;
         for hash in hashes(&collected) {
-            match self.blobs.delete_object(org, hash).await {
-                Ok(()) => deleted += 1,
+            match self.blobs.delete_unindexed_object(org, hash).await {
+                Ok(true) => deleted += 1,
+                Ok(false) => {}
                 Err(error) => {
                     tracing::warn!(%error, %hash, "could not delete an unreferenced object");
                 }

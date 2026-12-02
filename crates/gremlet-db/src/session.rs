@@ -582,6 +582,32 @@ impl Tenant {
         .await
     }
 
+    /// Retention: releases the uploads of attempts that ended and that no Drive version used, as
+    /// the trigger does when an attempt ends, for the ones it never saw: attempts that ended
+    /// before it existed.
+    pub async fn release_ended_drive_uploads(&mut self) -> Result<(), Error> {
+        sqlx::query!(
+            r#"
+            WITH gone AS (
+                DELETE FROM drive_upload u
+                USING run_attempt a
+                WHERE a.run_id = u.run_id AND a.attempt = u.attempt AND a.ended_at IS NOT NULL
+                  AND NOT EXISTS (
+                      SELECT 1 FROM drive_file_version v
+                      WHERE v.org_id = u.org_id AND v.blob_hash = u.hash
+                  )
+                RETURNING u.org_id, u.hash
+            )
+            INSERT INTO drive_upload_released (org_id, hash)
+            SELECT DISTINCT org_id, hash FROM gone
+            ON CONFLICT DO NOTHING
+            "#
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     /// Retention: the content that ended attempts uploaded for their Drive write-backs and no
     /// version used, which the pass collects once nothing references it.
     pub async fn released_drive_uploads(&mut self) -> Result<Vec<Vec<u8>>, Error> {

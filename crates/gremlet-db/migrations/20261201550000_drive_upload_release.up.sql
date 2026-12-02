@@ -1,7 +1,8 @@
 -- When a run's attempt ends, the records of content it uploaded for its Drive write-back that
 -- no Drive version uses are deleted (architecture section 8.8), and their content is handed to
 -- the retention pass, which deletes it once nothing references it. Retention never collects
--- content an attempt still holds an upload record for.
+-- content an attempt still holds an upload record for. Uploads of attempts that ended before
+-- this migration are released by the retention pass itself, under each organization.
 CREATE INDEX drive_file_version_blob_idx ON drive_file_version (org_id, blob_hash);
 CREATE INDEX drive_upload_hash_idx ON drive_upload (org_id, hash);
 
@@ -45,17 +46,3 @@ AFTER UPDATE OF ended_at ON run_attempt
 FOR EACH ROW
 WHEN (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL)
 EXECUTE FUNCTION drive_upload_release();
-
--- Attempts that ended before this migration release their uploads now.
-WITH gone AS (
-    DELETE FROM drive_upload u
-    USING run_attempt a
-    WHERE a.run_id = u.run_id AND a.attempt = u.attempt AND a.ended_at IS NOT NULL
-      AND NOT EXISTS (
-          SELECT 1 FROM drive_file_version v WHERE v.org_id = u.org_id AND v.blob_hash = u.hash
-      )
-    RETURNING u.org_id, u.hash
-)
-INSERT INTO drive_upload_released (org_id, hash)
-SELECT DISTINCT org_id, hash FROM gone
-ON CONFLICT DO NOTHING;

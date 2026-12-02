@@ -26,7 +26,7 @@ impl Tenant {
             r#"
             INSERT INTO blob (org_id, hash, size, key_version)
             VALUES ($1, $2, $3, $4)
-            ON CONFLICT (org_id, hash) DO NOTHING
+            ON CONFLICT (org_id, hash) DO UPDATE SET last_referenced_at = now()
             "#,
             org,
             hash.as_bytes().as_slice(),
@@ -34,6 +34,21 @@ impl Tenant {
             key_version,
         )
         .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Holds the organization's lock on `hash` until the transaction ends. Storing an object and
+    /// indexing it, and deleting an object retention unindexed, each hold it, so neither happens
+    /// in the middle of the other.
+    pub async fn lock_blob_hash(&mut self, hash: BlobHash) -> Result<(), Error> {
+        let org = self.org_id;
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended($1::text || encode($2, 'hex'), 0))",
+            org.to_string(),
+            hash.as_bytes().as_slice(),
+        )
+        .fetch_one(self.conn())
         .await?;
         Ok(())
     }
