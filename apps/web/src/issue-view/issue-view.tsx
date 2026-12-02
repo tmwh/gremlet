@@ -1,5 +1,6 @@
 import { Button } from "@gremlet/ui/components/button";
 import { Card } from "@gremlet/ui/components/card";
+import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@gremlet/ui/components/tabs";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
@@ -259,6 +260,14 @@ export function IssueView({
           >
             {team.data.name}
           </Link>
+        )}
+        {issue.assignee_team_id && team.isPending && (
+          <Skeleton
+            aria-hidden
+            className="inline-flex w-20 items-center rounded-full border border-transparent px-2 py-0.5 text-xs max-[760px]:min-h-11"
+          >
+            {"\u00a0"}
+          </Skeleton>
         )}
         {issue.assigned_by && (
           <span className="text-xs text-muted-foreground" data-assigned-by>

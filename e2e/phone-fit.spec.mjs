@@ -284,6 +284,11 @@ test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the
     }
   };
   const main = page.getByRole("main");
+  let teamGate = Promise.resolve();
+  await page.route(/\/v1\/teams\/[^/?]+$/, async (route) => {
+    await teamGate;
+    await route.continue();
+  });
   for (const width of widths) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
     const height = page.viewportSize().height;
@@ -296,9 +301,15 @@ test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the
       problems.push(`${width} px Issues: the first issue starts at ${row.y} px`);
     await check(`${width} px Issues`);
 
+    let release;
+    teamGate = new Promise((ok) => {
+      release = ok;
+    });
     await page.goto(`${platform.origin}/issues?issue=${asked.key}`);
     const tabs = main.getByRole("tablist", { name: "Show" }).getByRole("tab");
     await expect(tabs.first()).toBeVisible();
+    const loading = await tabs.first().evaluate((el) => el.getBoundingClientRect().top);
+    release();
     await expect(
       main.locator("header").getByRole("link", { name: team.name, exact: true }),
     ).toBeVisible();
@@ -306,6 +317,9 @@ test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the
       await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top)),
     );
     if (tops.size > 1) problems.push(`${width} px issue: the tabs wrap onto ${tops.size} rows`);
+    const loaded = Math.min(...tops);
+    if (loaded !== loading)
+      problems.push(`${width} px issue: the tabs move ${loaded - loading} px when the team loads`);
     const log = main.getByRole("log", { name: "Conversation" });
     if (await log.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
       problems.push(`${width} px issue: the conversation scrolls inside the page`);
