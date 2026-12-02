@@ -156,7 +156,7 @@ test("an answer that fails stays on the page", async () => {
   expect(go).not.toHaveBeenCalled();
 });
 
-test("a conflict reads the request again for the organization shown", async () => {
+test("a conflict says the request was decided or expired in the meantime, then reads it again", async () => {
   let reads = 0;
   mount((path) => {
     if (path === "/v1/oauth-requests/approve") return problem(409);
@@ -164,7 +164,9 @@ test("a conflict reads the request again for the organization shown", async () =
     return json(lookup(organizations[0] as never));
   });
   fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
-  expect(await screen.findByText(/Nothing was allowed\. The request is read again/)).toBeTruthy();
+  expect(
+    await screen.findByText(/decided or expired in the meantime\. Nothing was allowed\./),
+  ).toBeTruthy();
   expect(reads).toBe(2);
 });
 

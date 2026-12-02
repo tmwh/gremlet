@@ -250,7 +250,7 @@ export function ConsentAnswer({
       else if (status === 409)
         void read(
           review.request.organization.id,
-          t`Nothing was allowed. The request is read again for ${review.request.organization.name}.`,
+          t`This request was decided or expired in the meantime. Nothing was allowed. It is read again for ${review.request.organization.name}, and this is what it shows now.`,
         );
       else
         setProblem(approve ? t`Could not allow it. Try again.` : t`Could not deny it. Try again.`);
