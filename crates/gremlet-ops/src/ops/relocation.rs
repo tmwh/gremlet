@@ -20,7 +20,8 @@ use crate::operation::{
 };
 use crate::platform::internal;
 use crate::relocation::{
-    PlannedIssue, Relocation, RelocationBlocker, Target, ask_for_credential, assess, withdraw_ask,
+    PlannedIssue, Relocation, RelocationBlocker, Target, ask_for_credential, assess, end_cut_over,
+    withdraw_ask,
 };
 
 /// People only: a team asks for a move through an ask, never makes one (MCP-5).
@@ -57,6 +58,8 @@ pub struct RelocationInput {
 struct Subject {
     team: TeamRow,
     issue: Option<Uuid>,
+    /// The member responsible for the issue, when one issue moves.
+    responsible: Option<Uuid>,
     target: Target,
 }
 
@@ -79,8 +82,8 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
     if input.target_pool.is_some() && pool.is_none() {
         return Err(Error::invalid_input("target_pool may not be empty"));
     }
-    let (team, issue) = match (&input.team_id, &input.issue) {
-        (Some(team), None) => (*team, None),
+    let (team, issue, responsible) = match (&input.team_id, &input.issue) {
+        (Some(team), None) => (*team, None, None),
         (None, Some(reference)) => {
             let row = find_row(cx, reference).await?;
             if row.closed_at.is_some() || row.archived_at.is_some() {
@@ -91,7 +94,11 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
             let team = row.assignee_team_id.ok_or_else(|| {
                 Error::conflict("the issue has no team; only a team's work moves to a worker")
             })?;
-            (TeamId::from_uuid(team), Some(row.id))
+            (
+                TeamId::from_uuid(team),
+                Some(row.id),
+                Some(row.responsible_member_id),
+            )
         }
         _ => return Err(Error::internal("a subject was checked")),
     };
@@ -102,6 +109,7 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
     Ok(Subject {
         team,
         issue,
+        responsible,
         target: Target {
             worker_id: input.target_worker_id.map(WorkerId::uuid),
             pool,
@@ -110,7 +118,7 @@ async fn subject(cx: &mut Cx, input: &RelocationInput) -> Result<Subject> {
 }
 
 /// Owners and admins move any team's work; a member moves the work of a team they are
-/// responsible for.
+/// responsible for, and one issue they are responsible for, never its whole team.
 async fn may_move(cx: &mut Cx, input: &RelocationInput) -> Result<Decision> {
     if matches!(cx.principal().role(), Role::Owner | Role::Admin) {
         return Ok(Decision::Allow);
@@ -118,12 +126,14 @@ async fn may_move(cx: &mut Cx, input: &RelocationInput) -> Result<Decision> {
     let Ok(subject) = subject(cx, input).await else {
         return Ok(Decision::Allow);
     };
+    let member = cx.principal().member_id().uuid();
     Ok(
-        if subject.team.responsible_member_id == cx.principal().member_id().uuid() {
+        if subject.team.responsible_member_id == member || subject.responsible == Some(member) {
             Decision::Allow
         } else {
             Decision::Deny(
-                "only owners and admins, and the member responsible for the team, move its work"
+                "only owners and admins, the member responsible for the team, and for one issue \
+                 the member responsible for it, move work"
                     .to_owned(),
             )
         },
@@ -412,10 +422,21 @@ impl Operation for RelocationList {
     }
 }
 
+/// A move to cancel, and whether to end its cut-over by hand.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RelocationCancelInput {
+    /// The move.
+    pub relocation_id: RelocationId,
+    /// End a cut-over that has begun: the move fails as a whole, nothing changes place, and each
+    /// stopped run goes on where it was. Owners and admins only.
+    pub force: Option<bool>,
+}
+
 pub struct RelocationCancel;
 
 impl Operation for RelocationCancel {
-    type Input = RelocationRef;
+    type Input = RelocationCancelInput;
     type Output = Relocation;
 
     const DEF: OperationDef = OperationDef {
@@ -423,8 +444,10 @@ impl Operation for RelocationCancel {
         summary: "Cancel a move to another worker",
         description: "Cancels a move that has not begun its cut-over: one waiting for a \
             credential on the target, or fetching there. Its ask is withdrawn and nothing has \
-            moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a \
-            whole.",
+            moved. A cut-over that has begun finishes, or fails as a whole; an owner or admin \
+            ends one by hand with force, for a cut-over that does not get anywhere: the move \
+            fails, the moving hold goes, nothing changes place, and each stopped run goes on \
+            where it was.",
         http: HttpBinding::post("/v1/relocations/{relocation_id}/cancel"),
         capability: Capability::Workers,
         effect: Effect::Write,
@@ -435,6 +458,11 @@ impl Operation for RelocationCancel {
     async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
         if matches!(cx.principal().role(), Role::Owner | Role::Admin) {
             return Ok(Decision::Allow);
+        }
+        if input.force == Some(true) {
+            return Ok(Decision::Deny(
+                "only owners and admins end a cut-over by hand".to_owned(),
+            ));
         }
         let row = cx
             .tenant()
@@ -472,23 +500,35 @@ impl Operation for RelocationCancel {
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no move has this id"))?;
         let state: RelocationState = row.state.parse().map_err(internal)?;
-        if !matches!(
-            state,
-            RelocationState::WaitingCredential | RelocationState::Prefetching
-        ) {
-            return Err(Error::conflict(format!(
-                "the move is {}: only one that has not begun its cut-over is cancelled. A \
-                 cut-over ends by itself at the latest ten minutes after it began, going on with \
-                 the last checkpoint of any issue whose worker has not answered; run.force_end \
-                 ends a stopped run sooner",
-                state.as_str().replace('_', " ")
-            )));
+        match state {
+            RelocationState::WaitingCredential | RelocationState::Prefetching => {
+                withdraw_ask(tenant, &row).await?;
+                tenant
+                    .set_relocation_state(row.id, RelocationState::Cancelled.as_str(), None)
+                    .await
+                    .map_err(internal)?;
+            }
+            RelocationState::Cutting if input.force == Some(true) => {
+                end_cut_over(tenant, &row).await?;
+                tenant.wake_orchestration().await.map_err(internal)?;
+            }
+            RelocationState::Cutting => {
+                return Err(Error::conflict(
+                    "the move is cutting over: only one that has not begun its cut-over is \
+                     cancelled. A cut-over ends by itself at the latest ten minutes after it \
+                     began, going on with the last checkpoint of any issue whose worker has not \
+                     answered; run.force_end ends a stopped run sooner, and an owner or admin \
+                     ends a cut-over that does not get anywhere with force, which leaves the \
+                     work where it was",
+                ));
+            }
+            RelocationState::Done | RelocationState::Failed | RelocationState::Cancelled => {
+                return Err(Error::conflict(format!(
+                    "the move is {}: only one that has not begun its cut-over is cancelled",
+                    state.as_str()
+                )));
+            }
         }
-        withdraw_ask(tenant, &row).await?;
-        tenant
-            .set_relocation_state(row.id, RelocationState::Cancelled.as_str(), None)
-            .await
-            .map_err(internal)?;
         let row = tenant
             .get_relocation(row.id)
             .await

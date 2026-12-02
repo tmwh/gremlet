@@ -396,7 +396,7 @@ async fn us_22_1_a_move_to_a_target_without_a_credential_waits_with_an_ask_and_g
         moving["detail"]
             .as_str()
             .unwrap()
-            .contains("Sign the target in")
+            .contains("Sign server in")
     );
     let ask = moving["ask_id"].clone();
     assert!(ask.is_string(), "a manual step is asked: {moving}");
@@ -1953,5 +1953,406 @@ async fn work_whose_source_on_protocol_1_0_is_away_moves_on_its_last_checkpoint(
         done["missing"].as_str().unwrap().contains("not known"),
         "{done}"
     );
+    w.test.drop().await;
+}
+
+/// The key people know an issue by.
+async fn key_of(w: &World, issue: &str) -> String {
+    w.ok("issue.get", json!({ "issue": issue })).await["key"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// A cut-over that does not get anywhere is ended by hand by an owner or admin: the move fails
+/// as a whole, the hold goes, nothing changes place, and the stopped run goes on where it was.
+/// Nobody else ends it, and a cancel without force says how.
+#[tokio::test]
+async fn an_owner_or_admin_ends_a_cut_over_by_hand_and_the_work_stays_where_it_was() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let responsible = w.member("responsible@example.test").await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team(
+            "Builders",
+            json!({ "responsible_member_id": responsible.member_id(), "target_worker_id": laptop.id }),
+        )
+        .await;
+    let issue = w.issue(&team).await;
+    w.pass().await;
+    let first = w.run(&issue).await;
+    w.report(&first, RunReport::Running).await;
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    let cutting = w.relocation(&id).await;
+    assert_eq!(cutting["state"], "cutting");
+
+    let refused = w
+        .try_call(
+            &w.admin(),
+            "relocation.cancel",
+            json!({ "relocation_id": id }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Conflict);
+    assert!(refused.to_string().contains("force"), "{refused}");
+    let denied = w
+        .try_call(
+            &responsible,
+            "relocation.cancel",
+            json!({ "relocation_id": id, "force": true }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(denied.code, ErrorCode::Forbidden, "{denied}");
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+
+    let ended = w
+        .ok(
+            "relocation.cancel",
+            json!({ "relocation_id": id, "force": true }),
+        )
+        .await;
+    assert_eq!(ended["state"], "failed", "{ended}");
+    assert!(
+        ended["detail"]
+            .as_str()
+            .unwrap()
+            .contains("ended the cut-over by hand"),
+        "{ended}"
+    );
+    assert_eq!(ended["issues"][0]["state"], "failed", "{ended}");
+    let released: bool =
+        sqlx::query_scalar("SELECT released_at IS NOT NULL FROM hold WHERE id = $1")
+            .bind(uuid_of(&cutting["hold_id"]))
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap();
+    assert!(released, "the moving hold went");
+    assert_eq!(
+        w.ok("team.get", json!({ "team_id": team })).await["target_worker_id"],
+        laptop.id.to_string().as_str(),
+        "nothing changed place"
+    );
+    w.report(
+        &first,
+        RunReport::Ended {
+            failure: None,
+            note: None,
+        },
+    )
+    .await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&issue).await,
+        Some(laptop.id),
+        "the stopped run goes on where it was"
+    );
+    assert_eq!(w.relocation(&id).await["state"], "failed");
+    w.test.drop().await;
+}
+
+/// An issue moved on its own and then moved back to its team's worker loses its own target, so
+/// it follows its team again. A move is refused as already there only when the issue's
+/// workspace and the worker it runs on are both there.
+#[tokio::test]
+async fn an_issue_moved_back_to_its_teams_worker_follows_its_team_again() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let key = key_of(&w, &issue).await;
+    let back = json!({ "issue": issue, "target_worker_id": laptop.id });
+    let plan = w.ok("relocation.preflight", back.clone()).await;
+    assert_eq!(causes(&plan), vec!["already_there"], "{plan}");
+    assert_eq!(
+        plan["blocking"][0]["text"],
+        format!("{key} is on laptop already.").as_str()
+    );
+
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "issue": issue, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "done");
+    assert_eq!(
+        w.ok("issue.get", json!({ "issue": issue })).await["target"]["worker_id"],
+        server.id.to_string().as_str()
+    );
+
+    w.sql(
+        &format!(
+            "UPDATE workspace SET worker_id = '{}' WHERE issue_id = $1",
+            laptop.id.uuid()
+        ),
+        uuid_of(&json!(issue)),
+    )
+    .await;
+    let plan = w.ok("relocation.preflight", back.clone()).await;
+    assert!(
+        causes(&plan).is_empty(),
+        "its workspace is on the team's worker, but it runs on its own target: {plan}"
+    );
+    let id = w.ok("relocation.start", back.clone()).await["id"].clone();
+    w.pass().await;
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "done");
+    assert!(
+        w.ok("issue.get", json!({ "issue": issue })).await["target"].is_null(),
+        "back with its team, it has no target of its own"
+    );
+    let plan = w.ok("relocation.preflight", back).await;
+    assert_eq!(causes(&plan), vec!["already_there"], "{plan}");
+    w.test.drop().await;
+}
+
+/// An issue's responsible member moves that one issue, never its whole team, and only to a
+/// worker the target rules allow; whoever asked for a move may cancel it.
+#[tokio::test]
+async fn an_issues_responsible_member_moves_that_issue_and_not_its_team() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    let mine = w.member("mine@example.test").await;
+    let laptop = w.worker("laptop", None).await;
+    w.sign_in(&laptop).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    w.sql(
+        &format!(
+            "UPDATE issue SET responsible_member_id = '{}' WHERE id = $1",
+            mine.member_id().uuid()
+        ),
+        uuid_of(&json!(issue)),
+    )
+    .await;
+    let server = w.worker("server", None).await;
+
+    let denied = w
+        .try_call(
+            &mine,
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(denied.code, ErrorCode::Forbidden, "{denied}");
+    let personal = w.worker("admin-laptop", None).await;
+    w.sql(
+        &format!(
+            "UPDATE worker SET owner_member_id = '{}' WHERE id = $1",
+            w.admin().member_id().uuid()
+        ),
+        personal.id.uuid(),
+    )
+    .await;
+    let plan = w
+        .call(
+            &mine,
+            "relocation.preflight",
+            json!({ "issue": issue, "target_worker_id": personal.id }),
+        )
+        .await;
+    assert!(
+        causes(&plan).contains(&"personal_worker".to_owned()),
+        "{plan}"
+    );
+
+    let moving = w
+        .call(
+            &mine,
+            "relocation.start",
+            json!({ "issue": issue, "target_worker_id": server.id }),
+        )
+        .await;
+    assert_eq!(moving["state"], "waiting_credential", "{moving}");
+    assert_eq!(
+        moving["requested_by_member_id"],
+        mine.member_id().to_string().as_str()
+    );
+    let cancelled = w
+        .call(
+            &mine,
+            "relocation.cancel",
+            json!({ "relocation_id": moving["id"] }),
+        )
+        .await;
+    assert_eq!(cancelled["state"], "cancelled");
+    w.test.drop().await;
+}
+
+/// Each cause names the worker or pool and the issue by its key, carries a move under way as a
+/// field rather than in its sentence, names no operation, and says who can clear it on this
+/// target.
+#[tokio::test]
+async fn each_cause_names_the_worker_and_the_issue_and_who_can_clear_it() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    let laptop = w.worker("laptop", None).await;
+    w.sign_in(&laptop).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let key = key_of(&w, &issue).await;
+    let server = w.worker("server", None).await;
+    let input = json!({ "team_id": team, "target_worker_id": server.id });
+    let plan = w.ok("relocation.preflight", input.clone()).await;
+    assert_eq!(causes(&plan), vec!["credential_missing"], "{plan}");
+    let credential = &plan["blocking"][0];
+    assert!(
+        credential["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("server has no login"),
+        "{credential}"
+    );
+    assert_eq!(credential["actors"], "Owners and admins");
+    assert!(credential["relocation_id"].is_null());
+
+    let moving = w.ok("relocation.start", input.clone()).await;
+    let plan = w.ok("relocation.preflight", input).await;
+    let under_way = plan["blocking"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["cause"] == "already_moving")
+        .unwrap()
+        .clone();
+    assert_eq!(under_way["relocation_id"], moving["id"]);
+    let text = under_way["text"].as_str().unwrap();
+    assert!(
+        !text.contains("rel_") && !text.contains("relocation."),
+        "{text}"
+    );
+    w.ok(
+        "relocation.cancel",
+        json!({ "relocation_id": moving["id"] }),
+    )
+    .await;
+
+    w.test
+        .checkpoint_fixture(&w.org, issue.parse().unwrap(), laptop.id, Some("rebase"))
+        .await;
+    let plan = w
+        .ok(
+            "relocation.preflight",
+            json!({ "issue": issue, "target_worker_id": server.id }),
+        )
+        .await;
+    let git = plan["blocking"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["cause"] == "git_operation")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        git["text"],
+        format!(
+            "A checkout of {key}'s workspace on laptop is in the middle of a rebase (as of its \
+             last checkpoint); finish or abort it there, then move."
+        )
+        .as_str()
+    );
+    for blocker in plan["blocking"].as_array().unwrap() {
+        let text = blocker["text"].as_str().unwrap();
+        assert!(
+            !text.contains("the target") && !text.contains("the issue") && !text.contains("iss_"),
+            "{text}"
+        );
+    }
+    w.test.drop().await;
+}
+
+/// An issue whose checkout is in the middle of a rebase at the cut-over keeps a team's whole
+/// move from happening: nothing moves, and the move's detail says so, names the issue by its key
+/// and its worker, and says how to move again.
+#[tokio::test]
+async fn an_issue_mid_rebase_at_the_cut_over_fails_the_teams_whole_move_and_says_how_to_retry() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let stuck = w.issue(&team).await;
+    w.ran_on(&stuck, &laptop).await;
+    let fine = w.issue(&team).await;
+    w.ran_on(&fine, &laptop).await;
+    let key = key_of(&w, &stuck).await;
+    let server = w.worker("server", None).await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    assert_eq!(w.relocation(&id).await["state"], "cutting");
+    w.test
+        .checkpoint_fixture(&w.org, stuck.parse().unwrap(), laptop.id, Some("rebase"))
+        .await;
+    w.checkpointed(&laptop).await;
+    w.pass().await;
+
+    let failed = w.relocation(&id).await;
+    assert_eq!(failed["state"], "failed", "{failed}");
+    let detail = failed["detail"].as_str().unwrap();
+    assert!(
+        detail.contains("a team's move takes all its issues or none")
+            && detail.contains("move the team again, or move an issue on its own"),
+        "{detail}"
+    );
+    assert!(
+        detail.contains(&format!(
+            "{key}'s workspace on laptop is in the middle of a rebase"
+        )),
+        "{detail}"
+    );
+    assert_eq!(
+        w.ok("team.get", json!({ "team_id": team })).await["target_worker_id"],
+        laptop.id.to_string().as_str()
+    );
+    for issue in [&stuck, &fine] {
+        assert!(
+            w.ok("issue.get", json!({ "issue": issue })).await["target"].is_null(),
+            "nothing moved"
+        );
+        assert_eq!(w.holder(issue).await, Some(laptop.id));
+    }
     w.test.drop().await;
 }

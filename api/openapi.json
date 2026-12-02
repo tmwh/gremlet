@@ -12686,6 +12686,17 @@
             "description": "Whether the caller may take that action.",
             "type": "boolean"
           },
+          "relocation_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelocationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The move under way that keeps this one from going ahead, for `already_moving`; null for\nevery other cause."
+          },
           "text": {
             "description": "What is wrong and how to clear it, in plain words.",
             "type": "string"
@@ -12695,6 +12706,27 @@
           "cause",
           "text",
           "may_act"
+        ],
+        "type": "object"
+      },
+      "RelocationCancelInput": {
+        "additionalProperties": false,
+        "description": "A move to cancel, and whether to end its cut-over by hand.",
+        "properties": {
+          "force": {
+            "description": "End a cut-over that has begun: the move fails as a whole, nothing changes place, and each\nstopped run goes on where it was. Owners and admins only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "relocation_id": {
+            "$ref": "#/components/schemas/RelocationId",
+            "description": "The move."
+          }
+        },
+        "required": [
+          "relocation_id"
         ],
         "type": "object"
       },
@@ -29426,7 +29458,7 @@
     },
     "/v1/relocations/{relocation_id}/cancel": {
       "post": {
-        "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a whole.",
+        "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun finishes, or fails as a whole; an owner or admin ends one by hand with force, for a cut-over that does not get anywhere: the move fails, the moving hold goes, nothing changes place, and each stopped run goes on where it was.",
         "operationId": "relocation_cancel",
         "parameters": [
           {
@@ -29451,8 +29483,16 @@
               },
               "schema": {
                 "additionalProperties": false,
-                "description": "A move, by its identifier.",
-                "properties": {},
+                "description": "A move to cancel, and whether to end its cut-over by hand.",
+                "properties": {
+                  "force": {
+                    "description": "End a cut-over that has begun: the move fails as a whole, nothing changes place, and each\nstopped run goes on where it was. Owners and admins only.",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
                 "required": [],
                 "type": "object"
               }

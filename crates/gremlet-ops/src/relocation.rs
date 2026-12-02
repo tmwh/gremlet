@@ -23,11 +23,12 @@ use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{
     NewAsk, NewHold, PlacementRunRow, RelocationIssueRow, RelocationRow, SourceCopyRow, TeamRow,
-    Tenant,
+    Tenant, WorkerRow,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::HashMap;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
@@ -141,6 +142,9 @@ pub struct RelocationBlocker {
     pub may_act: bool,
     /// Who may take it.
     pub actors: Option<String>,
+    /// The move under way that keeps this one from going ahead, for `already_moving`; null for
+    /// every other cause.
+    pub relocation_id: Option<RelocationId>,
 }
 
 /// Whether an issue continues its session on the target.
@@ -215,6 +219,59 @@ fn blocker(cause: RelocationCause, issue_id: Option<Uuid>, text: String) -> Relo
         action: None,
         may_act: false,
         actors: None,
+        relocation_id: None,
+    }
+}
+
+/// How a worker is named to people: its name, or its host name when it has none.
+fn worker_label(worker: &WorkerRow) -> String {
+    worker
+        .name
+        .clone()
+        .unwrap_or_else(|| worker.hostname.clone())
+}
+
+/// How a worker is named to people, by its id; "its worker" when it is gone.
+async fn worker_name(tenant: &mut Tenant, id: Uuid) -> Result<String> {
+    Ok(tenant
+        .worker(id)
+        .await
+        .map_err(internal)?
+        .map_or_else(|| "its worker".to_owned(), |worker| worker_label(&worker)))
+}
+
+/// How a move's target is named to people: the worker, or "the pool …".
+async fn place_of(tenant: &mut Tenant, target: &Target) -> Result<String> {
+    match (target.worker_id, &target.pool) {
+        (Some(worker), _) => worker_name(tenant, worker).await,
+        (None, Some(pool)) => Ok(format!("the pool {pool}")),
+        (None, None) => Ok("the target".to_owned()),
+    }
+}
+
+/// Issue keys by id, as people know the issues; an issue whose key cannot be read keeps its id.
+async fn keys_of(tenant: &mut Tenant, ids: &[Uuid]) -> Result<HashMap<Uuid, String>> {
+    let mut keys: HashMap<Uuid, String> = tenant
+        .issue_keys(ids, true)
+        .await
+        .map_err(internal)?
+        .into_iter()
+        .collect();
+    for id in ids {
+        keys.entry(*id)
+            .or_insert_with(|| IssueId::from_uuid(*id).to_string());
+    }
+    Ok(keys)
+}
+
+/// Who clears a cause only the target's keeper can: its owner for a personal worker, owners
+/// and admins for a shared worker or a pool.
+fn keepers(worker: Option<&WorkerRow>) -> String {
+    match worker {
+        Some(worker) if worker.owner_member_id.is_some() => {
+            format!("The owner of {}", worker_label(worker))
+        }
+        _ => "Owners and admins".to_owned(),
     }
 }
 
@@ -250,25 +307,40 @@ fn placement_cause(reason: RunBlockedReason) -> Option<RelocationCause> {
     }
 }
 
-fn placement_text(cause: RelocationCause, harness: &str) -> String {
-    match cause {
-        RelocationCause::CredentialMissing => format!(
-            "The target has no login for {harness} that can serve the team, and the \
-             organization has no key for it. Sign the target in, or set the organization's \
+/// What a placement cause means on the target, named as `place`: a worker, or a pool.
+fn placement_text(cause: RelocationCause, harness: &str, place: &str, pool: bool) -> String {
+    match (cause, pool) {
+        (RelocationCause::CredentialMissing, false) => format!(
+            "{place} has no login for {harness} that can serve the team, and the organization \
+             has no key for it. Sign {place} in, or set the organization's key; the move goes \
+             on by itself once one is there."
+        ),
+        (RelocationCause::CredentialMissing, true) => format!(
+            "No worker of {place} has a login for {harness} that can serve the team, and the \
+             organization has no key for it. Sign one of them in, or set the organization's \
              key; the move goes on by itself once one is there."
         ),
-        RelocationCause::WorkerOffline => "The target worker is away.".to_owned(),
-        RelocationCause::HarnessMissing => {
-            format!("The target does not offer {harness} at a version the team accepts.")
+        (RelocationCause::WorkerOffline, false) => format!("{place} is away."),
+        (RelocationCause::WorkerOffline, true) => format!("No worker of {place} is connected."),
+        (RelocationCause::HarnessMissing, false) => {
+            format!("{place} does not offer {harness} at a version the team accepts.")
         }
-        RelocationCause::ContainerRuntimeMissing => "The target is shared and does not run \
-            attempts in containers; a shared worker never runs a team's work on its host."
-            .to_owned(),
-        RelocationCause::ExistingCheckoutUnlinked => "The workspace policy on the target \
-            works in a member's own checkout, and the target has no linked folder for the \
-            project's repositories."
-            .to_owned(),
-        _ => "The placement rules do not let the team's runs go to the target.".to_owned(),
+        (RelocationCause::HarnessMissing, true) => {
+            format!("No worker of {place} offers {harness} at a version the team accepts.")
+        }
+        (RelocationCause::ContainerRuntimeMissing, false) => format!(
+            "{place} is shared and does not run attempts in containers; a shared worker never \
+             runs a team's work on its host."
+        ),
+        (RelocationCause::ContainerRuntimeMissing, true) => format!(
+            "The workers of {place} are shared and do not run attempts in containers; a shared \
+             worker never runs a team's work on its host."
+        ),
+        (RelocationCause::ExistingCheckoutUnlinked, _) => format!(
+            "The workspace policy on {place} works in a member's own checkout, and {place} has \
+             no linked folder for the project's repositories."
+        ),
+        _ => format!("The placement rules do not let the team's runs go to {place}."),
     }
 }
 
@@ -298,16 +370,27 @@ pub(crate) async fn assess(
         .map_err(internal)?
         && Some(under_way.id) != moving
     {
-        blocking.push(blocker(
+        let mut found = blocker(
             RelocationCause::AlreadyMoving,
             None,
-            format!(
-                "The team already has a move under way ({}); wait for it, or cancel it with \
-                 relocation.cancel.",
-                RelocationId::from_uuid(under_way.id)
-            ),
-        ));
+            "The team already has a move under way; wait for it to end, or cancel it.".to_owned(),
+        );
+        found.relocation_id = Some(RelocationId::from_uuid(under_way.id));
+        found.action = Some("relocation.cancel".to_owned());
+        found.actors = Some(
+            "Owners and admins, the member responsible for the team, and whoever asked for that \
+             move"
+                .to_owned(),
+        );
+        found.may_act = is_manager(viewer)
+            || viewer.is_some_and(|viewer| {
+                let member = viewer.member_id().uuid();
+                member == team.responsible_member_id || member == under_way.requested_by_member_id
+            });
+        blocking.push(found);
     }
+    let keys = keys_of(tenant, &issues).await?;
+    let place = place_of(tenant, target).await?;
     let worker = match target.worker_id {
         Some(id) => Some(
             tenant
@@ -323,7 +406,7 @@ pub(crate) async fn assess(
             blocking.push(blocker(
                 RelocationCause::WorkerRemoved,
                 None,
-                "The target worker was removed.".to_owned(),
+                format!("{place} was removed."),
             ));
         }
         if let Some(owner) = worker.owner_member_id
@@ -334,9 +417,10 @@ pub(crate) async fn assess(
             blocking.push(blocker(
                 RelocationCause::PersonalWorker,
                 None,
-                "The target is another member's personal worker; only its owner, or an owner or \
-                 admin, moves work there."
-                    .to_owned(),
+                format!(
+                    "{place} is another member's personal worker; only its owner, or an owner or \
+                     admin, moves work there."
+                ),
             ));
         }
     }
@@ -399,7 +483,20 @@ pub(crate) async fn assess(
         {
             continue;
         }
-        let mut found = blocker(cause, None, placement_text(cause, &team.harness));
+        let mut found = blocker(
+            cause,
+            None,
+            placement_text(cause, &team.harness, &place, worker.is_none()),
+        );
+        if matches!(
+            cause,
+            RelocationCause::HarnessMissing
+                | RelocationCause::WorkerOffline
+                | RelocationCause::ContainerRuntimeMissing
+                | RelocationCause::ExistingCheckoutUnlinked
+        ) {
+            found.actors = Some(keepers(worker.as_ref()));
+        }
         if cause == RelocationCause::CredentialMissing {
             found.action = Some(
                 if worker.is_some() {
@@ -409,18 +506,22 @@ pub(crate) async fn assess(
                 }
                 .to_owned(),
             );
-            found.actors = Some(
-                "the worker's owner for a personal worker; owners and admins for a shared \
-                 worker or the organization's key"
-                    .to_owned(),
-            );
+            found.actors = Some(match &worker {
+                Some(worker) if worker.owner_member_id.is_some() => format!(
+                    "The owner of {place}, or owners and admins through the organization's key"
+                ),
+                _ => "Owners and admins".to_owned(),
+            });
             found.may_act = is_manager(viewer)
                 || worker.as_ref().is_some_and(|w| {
                     w.owner_member_id
                         .is_some_and(|owner| viewer.is_some_and(|v| v.member_id().uuid() == owner))
                 });
         }
-        found.issue_id = issue.filter(|_| issues.len() > 1).map(IssueId::from_uuid);
+        if let Some(issue) = issue.filter(|_| issues.len() > 1) {
+            found.issue_id = Some(IssueId::from_uuid(issue));
+            found.text = format!("{}: {}", keys[&issue], found.text);
+        }
         blocking.push(found);
     }
 
@@ -444,15 +545,17 @@ pub(crate) async fn assess(
             .map_err(internal)?
             && Some(other) != team_move
         {
-            blocking.push(blocker(
+            let mut found = blocker(
                 RelocationCause::AlreadyMoving,
                 Some(*issue),
                 format!(
-                    "The issue is in another move under way ({}), whichever team has it now; \
-                     wait for that move to end.",
-                    RelocationId::from_uuid(other)
+                    "{} is in another move under way, whichever team has it now; wait for that \
+                     move to end.",
+                    keys[issue]
                 ),
-            ));
+            );
+            found.relocation_id = Some(RelocationId::from_uuid(other));
+            blocking.push(found);
         }
         let workspace = tenant.lock_workspace(*issue).await.map_err(internal)?;
         let source = workspace.as_ref().and_then(|w| w.worker_id);
@@ -509,11 +612,17 @@ pub(crate) async fn assess(
             Some(UNKNOWN_GIT_OPERATION) if !source_online => {
                 notice = Some(GIT_STATE_UNKNOWN.to_owned());
             }
-            Some(operation) => blocking.push(blocker(
-                RelocationCause::GitOperation,
-                Some(*issue),
-                git_operation_text(operation),
-            )),
+            Some(operation) => {
+                let host = match source {
+                    Some(source) => worker_name(tenant, source).await?,
+                    None => "its worker".to_owned(),
+                };
+                blocking.push(blocker(
+                    RelocationCause::GitOperation,
+                    Some(*issue),
+                    git_operation_text(operation, &keys[issue], &host),
+                ));
+            }
             None => {}
         }
         if let (Some(source), Some(row)) = (source, source_row) {
@@ -522,16 +631,23 @@ pub(crate) async fn assess(
                 Some(WorkspaceMode::Shared | WorkspaceMode::Existing)
             );
             if shared
-                && row
+                && let Some(holder) = row
                     .checkout_issue_id
-                    .is_some_and(|holder| holder != *issue && !issues.contains(&holder))
+                    .filter(|holder| holder != issue && !issues.contains(holder))
             {
+                let host = worker_name(tenant, source).await?;
+                let holder = keys_of(tenant, &[holder])
+                    .await?
+                    .remove(&holder)
+                    .unwrap_or_default();
                 blocking.push(blocker(
                     RelocationCause::SharedCheckout,
                     Some(*issue),
-                    "The project's checkout on the issue's worker is in use by an issue that \
-                     does not move; move when it is free, or move that issue too."
-                        .to_owned(),
+                    format!(
+                        "The project's checkout on {host}, where {} runs, is in use by {holder}, \
+                         which does not move; move when it is free, or move {holder} too.",
+                        keys[issue]
+                    ),
                 ));
             }
         }
@@ -546,11 +662,11 @@ pub(crate) async fn assess(
         });
     }
     if everything_there && moving.is_none() {
-        blocking.push(blocker(
-            RelocationCause::AlreadyThere,
-            None,
-            "The work is on the target already.".to_owned(),
-        ));
+        let text = match issue {
+            Some(issue) => format!("{} is on {place} already.", keys[&issue]),
+            None => format!("The team's work is on {place} already."),
+        };
+        blocking.push(blocker(RelocationCause::AlreadyThere, None, text));
     }
 
     let repositories = match &worker {
@@ -1019,12 +1135,13 @@ async fn advance(work: &mut Work, row: RelocationRow) -> Result<()> {
                     .iter()
                     .map(|blocker| blocker.text.as_str())
                     .collect();
+                let place = place_of(tenant, &target).await?;
                 tenant
                     .set_relocation_state(
                         row.id,
                         RelocationState::Failed.as_str(),
                         Some(&format!(
-                            "Nothing moved: the target no longer passes the checks. {}",
+                            "Nothing moved: {place} no longer passes the checks. {}",
                             reasons.join(" ")
                         )),
                     )
@@ -1048,18 +1165,19 @@ const GIT_STATE_UNKNOWN: &str = "Its last checkpoint came from a worker on proto
 
 /// Why the git operation of an issue's last checkpoint keeps the issue from moving. A worker
 /// that speaks protocol 1.0 does not report one; while the source is connected that is treated
-/// as one that blocks.
-fn git_operation_text(operation: &str) -> String {
+/// as one that blocks. `issue` is the issue's key and `host` its worker's name.
+fn git_operation_text(operation: &str, issue: &str, host: &str) -> String {
     if operation == UNKNOWN_GIT_OPERATION {
-        return "The worker that took the issue's last checkpoint speaks protocol 1.0, which does \
-                not say whether a checkout of its workspace is in the middle of a merge, rebase, \
-                cherry-pick or revert; update that worker and let it checkpoint the workspace \
-                again, then move."
-            .to_owned();
+        return format!(
+            "{host}, which took the last checkpoint of {issue}, speaks protocol 1.0, which does \
+             not say whether a checkout of its workspace is in the middle of a merge, rebase, \
+             cherry-pick or revert; update {host} and let it checkpoint the workspace again, \
+             then move."
+        );
     }
     format!(
-        "A checkout of the issue's workspace is in the middle of a {} (as of its last \
-         checkpoint); finish or abort it on its worker, then move.",
+        "A checkout of {issue}'s workspace on {host} is in the middle of a {} (as of its last \
+         checkpoint); finish or abort it there, then move.",
         operation.replace('_', "-")
     )
 }
@@ -1190,7 +1308,10 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
         .cut_waited(row.id, CHECKPOINT_WAIT.as_seconds_f64())
         .await
         .map_err(internal)?;
+    let ids: Vec<Uuid> = pending.iter().map(|ri| ri.issue_id).collect();
+    let keys = keys_of(tenant, &ids).await?;
     for ri in pending {
+        let key = &keys[&ri.issue_id];
         let mut run_kept = false;
         let source_online = match ri.source_worker_id {
             Some(source) => online(tenant, source).await?,
@@ -1279,11 +1400,7 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                 false
             };
             if !checkpointed {
-                let host = tenant
-                    .worker(source)
-                    .await
-                    .map_err(internal)?
-                    .map_or_else(String::new, |w| w.hostname);
+                let host = worker_name(tenant, source).await?;
                 let why = if run_kept {
                     "did not end its run in time"
                 } else if source_online {
@@ -1295,11 +1412,10 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
                     .add_relocation_missing(
                         row.id,
                         &format!(
-                            "{}: its worker {host} {why}, so it moved with its last \
+                            "{key}: its worker {host} {why}, so it moved with its last \
                              checkpoint. Newer work may still be on {host}; it keeps its copy \
                              for {} days after the cut-over, and a checkpoint it sends before \
                              then is kept beside the issue's checkpoints.",
-                            IssueId::from_uuid(ri.issue_id),
                             SOURCE_COPY_KEPT.whole_days()
                         ),
                     )
@@ -1328,10 +1444,7 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
             operation.as_deref() == Some(UNKNOWN_GIT_OPERATION) && !source_online;
         if unknown_and_away {
             tenant
-                .add_relocation_missing(
-                    row.id,
-                    &format!("{}: {GIT_STATE_UNKNOWN}", IssueId::from_uuid(ri.issue_id)),
-                )
+                .add_relocation_missing(row.id, &format!("{key}: {GIT_STATE_UNKNOWN}"))
                 .await
                 .map_err(internal)?;
             tenant
@@ -1341,13 +1454,17 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
         }
         match operation.filter(|_| !unknown_and_away) {
             Some(operation) => {
+                let host = match ri.source_worker_id {
+                    Some(source) => worker_name(tenant, source).await?,
+                    None => "its worker".to_owned(),
+                };
                 tenant
                     .set_relocation_issue(
                         row.id,
                         ri.issue_id,
                         RelocationIssueState::Failed.as_str(),
                         checkpoint,
-                        Some(&git_operation_text(&operation)),
+                        Some(&git_operation_text(&operation, key, &host)),
                     )
                     .await
                     .map_err(internal)?;
@@ -1373,32 +1490,41 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
     {
         return Ok(());
     }
-    let failed: Vec<String> = issues
+    let failed: Vec<&RelocationIssueRow> = issues
         .iter()
         .filter(|ri| ri.state == RelocationIssueState::Failed.as_str())
-        .map(|ri| {
-            format!(
-                "{}: {}",
-                IssueId::from_uuid(ri.issue_id),
-                ri.detail.as_deref().unwrap_or("it could not move")
-            )
-        })
         .collect();
     if failed.is_empty() {
-        finish(work, row, &issues).await
-    } else {
-        fail(work, row, &issues, &failed.join("\n")).await
+        return finish(work, row, &issues).await;
     }
+    let ids: Vec<Uuid> = failed.iter().map(|ri| ri.issue_id).collect();
+    let keys = keys_of(tenant, &ids).await?;
+    let mut detail = vec![
+        if row.issue_id.is_some() {
+            "Nothing moved, and the stopped run goes on where it was. Once the cause is cleared, \
+             move the issue again."
+        } else {
+            "Nothing moved: a team's move takes all its issues or none, and each stopped run goes \
+             on where it was. Once each cause is cleared, move the team again, or move an issue \
+             on its own; an issue moved on its own keeps that worker or pool as its own target."
+        }
+        .to_owned(),
+    ];
+    detail.extend(failed.iter().map(|ri| {
+        ri.detail
+            .clone()
+            .unwrap_or_else(|| format!("{} could not move.", keys[&ri.issue_id]))
+    }));
+    fail(&mut work.tenant, row, &issues, &detail.join("\n")).await
 }
 
 /// Releases the moving hold, and gives each issue whose run the cut-over stopped a resume
 /// trigger, so it continues where it now lives.
 async fn release(
-    work: &mut Work,
+    tenant: &mut Tenant,
     row: &RelocationRow,
     issues: &[RelocationIssueRow],
 ) -> Result<()> {
-    let tenant = &mut work.tenant;
     if let Some(hold) = row.hold_id {
         tenant
             .release_hold(hold, None, None)
@@ -1428,10 +1554,21 @@ async fn finish(work: &mut Work, row: &RelocationRow, issues: &[RelocationIssueR
     let tenant = &mut work.tenant;
     let target = Target::of(row);
     match row.issue_id {
-        Some(issue) => tenant
-            .set_issue_target(issue, target.worker_id, target.pool.as_deref())
-            .await
-            .map_err(internal)?,
+        Some(issue) => {
+            let team = tenant.get_team(row.team_id, true).await.map_err(internal)?;
+            let back_with_its_team = team.is_some_and(|team| {
+                team.target_worker_id == target.worker_id && team.target_pool == target.pool
+            });
+            let (worker, pool) = if back_with_its_team {
+                (None, None)
+            } else {
+                (target.worker_id, target.pool.as_deref())
+            };
+            tenant
+                .set_issue_target(issue, worker, pool)
+                .await
+                .map_err(internal)?;
+        }
         None => {
             tenant
                 .set_team_target(row.team_id, target.worker_id, target.pool.as_deref())
@@ -1467,7 +1604,7 @@ async fn finish(work: &mut Work, row: &RelocationRow, issues: &[RelocationIssueR
         .set_relocation_state(row.id, RelocationState::Done.as_str(), None)
         .await
         .map_err(internal)?;
-    release(work, row, issues).await?;
+    release(tenant, row, issues).await?;
     let tenant = &mut work.tenant;
     let place = match (target.worker_id, &target.pool) {
         (Some(worker), _) => tenant.worker(worker).await.map_err(internal)?.map_or_else(
@@ -1514,12 +1651,11 @@ async fn finish(work: &mut Work, row: &RelocationRow, issues: &[RelocationIssueR
 /// The move fails as a whole: nothing changes place, the hold goes, and the stopped runs resume
 /// where they were.
 async fn fail(
-    work: &mut Work,
+    tenant: &mut Tenant,
     row: &RelocationRow,
     issues: &[RelocationIssueRow],
     detail: &str,
 ) -> Result<()> {
-    let tenant = &mut work.tenant;
     let ids: Vec<Uuid> = issues.iter().map(|ri| ri.issue_id).collect();
     tenant
         .set_sessions_moving(row.team_id, &ids, "active", None)
@@ -1529,5 +1665,35 @@ async fn fail(
         .set_relocation_state(row.id, RelocationState::Failed.as_str(), Some(detail))
         .await
         .map_err(internal)?;
-    release(work, row, issues).await
+    release(tenant, row, issues).await
+}
+
+/// An owner or admin ends a cut-over by hand (232-L11): the move fails as a whole, as one whose
+/// issue could not move does. Nothing changes place, the hold goes, and each stopped run goes on
+/// where it was. An issue still pending is marked failed with why.
+pub(crate) async fn end_cut_over(tenant: &mut Tenant, row: &RelocationRow) -> Result<()> {
+    const ENDED: &str = "An owner or admin ended the cut-over by hand before this issue moved.";
+    for ri in tenant.relocation_issues(row.id).await.map_err(internal)? {
+        if ri.state == RelocationIssueState::Pending.as_str() {
+            tenant
+                .set_relocation_issue(
+                    row.id,
+                    ri.issue_id,
+                    RelocationIssueState::Failed.as_str(),
+                    ri.checkpoint_id,
+                    Some(ENDED),
+                )
+                .await
+                .map_err(internal)?;
+        }
+    }
+    let issues = tenant.relocation_issues(row.id).await.map_err(internal)?;
+    fail(
+        tenant,
+        row,
+        &issues,
+        "Nothing moved: an owner or admin ended the cut-over by hand, and each stopped run goes on \
+         where it was.",
+    )
+    .await
 }

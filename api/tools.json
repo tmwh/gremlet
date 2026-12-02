@@ -5981,11 +5981,18 @@
       "summary": "List your web push subscriptions"
     },
     {
-      "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a whole.",
+      "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun finishes, or fails as a whole; an owner or admin ends one by hand with force, for a cut-over that does not get anywhere: the move fails, the moving hold goes, nothing changes place, and each stopped run goes on where it was.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "A move, by its identifier.",
+        "description": "A move to cancel, and whether to end its cut-over by hand.",
         "properties": {
+          "force": {
+            "description": "End a cut-over that has begun: the move fails as a whole, nothing changes place, and each\nstopped run goes on where it was. Owners and admins only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "relocation_id": {
             "description": "The move.",
             "examples": [
@@ -41523,11 +41530,18 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a whole.",
+      "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun finishes, or fails as a whole; an owner or admin ends one by hand with force, for a cut-over that does not get anywhere: the move fails, the moving hold goes, nothing changes place, and each stopped run goes on where it was.",
       "inputSchema": {
         "additionalProperties": false,
-        "description": "A move, by its identifier.",
+        "description": "A move to cancel, and whether to end its cut-over by hand.",
         "properties": {
+          "force": {
+            "description": "End a cut-over that has begun: the move fails as a whole, nothing changes place, and each\nstopped run goes on where it was. Owners and admins only.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "relocation_id": {
             "description": "The move.",
             "examples": [
@@ -42691,6 +42705,17 @@
                 "may_act": {
                   "description": "Whether the caller may take that action.",
                   "type": "boolean"
+                },
+                "relocation_id": {
+                  "description": "The move under way that keeps this one from going ahead, for `already_moving`; null for\nevery other cause.",
+                  "examples": [
+                    "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rel_[0-9a-f]{32}$",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "text": {
                   "description": "What is wrong and how to clear it, in plain words.",

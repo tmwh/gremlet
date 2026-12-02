@@ -2323,7 +2323,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a move to another worker
-         * @description Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun cannot be cancelled; it finishes, or fails as a whole.
+         * @description Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun finishes, or fails as a whole; an owner or admin ends one by hand with force, for a cut-over that does not get anywhere: the move fails, the moving hold goes, nothing changes place, and each stopped run goes on where it was.
          */
         post: operations["relocation_cancel"];
         delete?: never;
@@ -8171,8 +8171,23 @@ export interface components {
             issue_id?: components["schemas"]["IssueId"] | null;
             /** @description Whether the caller may take that action. */
             may_act: boolean;
+            /**
+             * @description The move under way that keeps this one from going ahead, for `already_moving`; null for
+             *     every other cause.
+             */
+            relocation_id?: components["schemas"]["RelocationId"] | null;
             /** @description What is wrong and how to clear it, in plain words. */
             text: string;
+        };
+        /** @description A move to cancel, and whether to end its cut-over by hand. */
+        RelocationCancelInput: {
+            /**
+             * @description End a cut-over that has begun: the move fails as a whole, nothing changes place, and each
+             *     stopped run goes on where it was. Owners and admins only.
+             */
+            force?: boolean | null;
+            /** @description The move. */
+            relocation_id: components["schemas"]["RelocationId"];
         };
         /** @description Why a move cannot go ahead. */
         RelocationCause: "credential_missing" | "harness_missing" | "no_worker" | "worker_offline" | "container_runtime_missing" | "existing_checkout_unlinked" | "personal_worker" | "worker_removed" | "git_operation" | "shared_checkout" | "already_moving" | "already_there";
@@ -15756,7 +15771,13 @@ export interface operations {
                  *       "relocation_id": "rel_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
                  *     }
                  */
-                "application/json": Record<string, never>;
+                "application/json": {
+                    /**
+                     * @description End a cut-over that has begun: the move fails as a whole, nothing changes place, and each
+                     *     stopped run goes on where it was. Owners and admins only.
+                     */
+                    force?: boolean | null;
+                };
             };
         };
         responses: {
