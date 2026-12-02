@@ -21,7 +21,7 @@ msgstr " (private)"
 msgid " or "
 msgstr " or "
 
-#: src/tokens/sign-ins.tsx:148
+#: src/tokens/sign-ins.tsx:159
 msgid "“{name}” is refused at its next request and has to ask you again. This cannot be undone."
 msgstr "“{name}” is refused at its next request and has to ask you again. This cannot be undone."
 
@@ -2281,7 +2281,7 @@ msgstr "Cached input (optional)"
 #: src/issue-view/request-cards.tsx:590
 #: src/relocation/move-dialog.tsx:286
 #: src/secrets/secret-settings.tsx:335
-#: src/tokens/sign-ins.tsx:165
+#: src/tokens/sign-ins.tsx:176
 #: src/tokens/tokens-settings.tsx:492
 #: src/tokens/tokens-settings.tsx:530
 #: src/usage/budgets-block.tsx:87
@@ -2586,6 +2586,7 @@ msgstr "Clear override"
 msgid "Clear stored disk budget"
 msgstr "Clear stored disk budget"
 
+#: src/tokens/sign-ins.tsx:19
 #: src/tokens/tokens-settings.tsx:35
 msgid "CLI, REST and the change stream"
 msgstr "CLI, REST and the change stream"
@@ -2774,7 +2775,7 @@ msgstr "Connected"
 msgid "connected {0}"
 msgstr "connected {0}"
 
-#: src/tokens/sign-ins.tsx:36
+#: src/tokens/sign-ins.tsx:46
 msgid "Connected apps and CLI sign-ins"
 msgstr "Connected apps and CLI sign-ins"
 
@@ -3008,7 +3009,7 @@ msgstr "Could not delete the secret."
 msgid "Could not deny it. Try again."
 msgstr "Could not deny it. Try again."
 
-#: src/tokens/sign-ins.tsx:156
+#: src/tokens/sign-ins.tsx:167
 msgid "Could not disconnect it. Try again."
 msgstr "Could not disconnect it. Try again."
 
@@ -3166,7 +3167,7 @@ msgstr "Could not load this document."
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
-#: src/tokens/sign-ins.tsx:48
+#: src/tokens/sign-ins.tsx:58
 msgid "Could not load this list."
 msgstr "Could not load this list."
 
@@ -3760,11 +3761,11 @@ msgstr "Disciplines"
 msgid "disciplines: {0}"
 msgstr "disciplines: {0}"
 
-#: src/tokens/sign-ins.tsx:176
+#: src/tokens/sign-ins.tsx:187
 msgid "Disconnect"
 msgstr "Disconnect"
 
-#: src/tokens/sign-ins.tsx:145
+#: src/tokens/sign-ins.tsx:156
 msgid "Disconnect “{name}”?"
 msgstr "Disconnect “{name}”?"
 
@@ -4006,7 +4007,7 @@ msgid "Ending"
 msgstr "Ending"
 
 #. placeholder {0}: day(row.expires_at)
-#: src/tokens/sign-ins.tsx:104
+#: src/tokens/sign-ins.tsx:115
 msgid "ends {0}"
 msgstr "ends {0}"
 
@@ -5333,7 +5334,7 @@ msgid "Last seen"
 msgstr "Last seen"
 
 #. placeholder {0}: at(row.last_used_at)
-#: src/tokens/sign-ins.tsx:102
+#: src/tokens/sign-ins.tsx:113
 msgid "last used {0}"
 msgstr "last used {0}"
 
@@ -5599,7 +5600,7 @@ msgstr "Loading your tokens…"
 #: src/company/teams/team-settings.tsx:366
 #: src/desktop/this-computer.tsx:172
 #: src/relocation/move-dialog.tsx:563
-#: src/tokens/sign-ins.tsx:61
+#: src/tokens/sign-ins.tsx:71
 #: src/tokens/tokens-settings.tsx:421
 #: src/usage/budgets-block.tsx:270
 #: src/usage/credentials-block.tsx:218
@@ -5727,6 +5728,7 @@ msgstr "Maximums: {0}"
 msgid "may: {0}"
 msgstr "may: {0}"
 
+#: src/tokens/sign-ins.tsx:18
 #: src/tokens/tokens-settings.tsx:30
 msgid "MCP clients"
 msgstr "MCP clients"
@@ -5994,7 +5996,7 @@ msgstr "Navigation"
 msgid "Needs you"
 msgstr "Needs you"
 
-#: src/tokens/sign-ins.tsx:102
+#: src/tokens/sign-ins.tsx:113
 msgid "never used"
 msgstr "never used"
 
@@ -6612,7 +6614,7 @@ msgstr "Not stated"
 msgid "Not used: this organization forbids subscription logins through unofficial clients"
 msgstr "Not used: this organization forbids subscription logins through unofficial clients"
 
-#: src/tokens/sign-ins.tsx:92
+#: src/tokens/sign-ins.tsx:102
 msgid "Not verified"
 msgstr "Not verified"
 
@@ -6669,7 +6671,7 @@ msgstr "Nothing in the Drive yet"
 msgid "Nothing is added. Fix the file where it was exported and import it again."
 msgstr "Nothing is added. Fix the file where it was exported and import it again."
 
-#: src/tokens/sign-ins.tsx:65
+#: src/tokens/sign-ins.tsx:75
 msgid "Nothing is connected. An MCP client or the CLI appears here after you approve it."
 msgstr "Nothing is connected. An MCP client or the CLI appears here after you approve it."
 
@@ -7240,7 +7242,7 @@ msgstr "Parent issue"
 msgid "Parent team"
 msgstr "Parent team"
 
-#: src/tokens/sign-ins.tsx:82
+#: src/tokens/sign-ins.tsx:92
 msgid "part of Gremlet"
 msgstr "part of Gremlet"
 
@@ -8048,7 +8050,7 @@ msgid "Reviewed"
 msgstr "Reviewed"
 
 #: src/members/member-settings.tsx:243
-#: src/tokens/sign-ins.tsx:114
+#: src/tokens/sign-ins.tsx:125
 #: src/tokens/tokens-settings.tsx:164
 #: src/tokens/tokens-settings.tsx:541
 msgid "Revoke"
@@ -8056,7 +8058,7 @@ msgstr "Revoke"
 
 #. placeholder {0}: row.client.name
 #. placeholder {0}: token.name
-#: src/tokens/sign-ins.tsx:111
+#: src/tokens/sign-ins.tsx:122
 #: src/tokens/tokens-settings.tsx:161
 msgid "Revoke {0}"
 msgstr "Revoke {0}"
@@ -8752,7 +8754,7 @@ msgstr "Show loaded state"
 msgid "Show loading state"
 msgstr "Show loading state"
 
-#: src/tokens/sign-ins.tsx:128
+#: src/tokens/sign-ins.tsx:139
 #: src/tokens/tokens-settings.tsx:184
 msgid "Show more"
 msgstr "Show more"
@@ -8886,8 +8888,8 @@ msgstr "Signed in"
 msgid "Signed in · {0}"
 msgstr "Signed in · {0}"
 
-#. placeholder {0}: day(row.signed_in_at)
-#: src/tokens/sign-ins.tsx:100
+#. placeholder {0}: at(row.signed_in_at)
+#: src/tokens/sign-ins.tsx:111
 msgid "Signed in {0}"
 msgstr "Signed in {0}"
 
@@ -10491,7 +10493,7 @@ msgstr "Trigger"
 #: src/issue-list-page.tsx:277
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:212
-#: src/tokens/sign-ins.tsx:56
+#: src/tokens/sign-ins.tsx:66
 #: src/tokens/tokens-settings.tsx:105
 #: src/tokens/tokens-settings.tsx:416
 #: src/workers/organization-keys.tsx:137
@@ -11010,9 +11012,10 @@ msgstr "What to add"
 msgid "What to hire"
 msgstr "What to hire"
 
-#: src/tokens/sign-ins.tsx:39
-msgid "What you allowed to act as you in this organization. Revoke one and it is refused at its next request."
-msgstr "What you allowed to act as you in this organization. Revoke one and it is refused at its next request."
+#. placeholder {0}: organization?.name ?? "this organization"
+#: src/tokens/sign-ins.tsx:49
+msgid "What you allowed to act as you in {0}. Revoke one and it is refused at its next request."
+msgstr "What you allowed to act as you in {0}. Revoke one and it is refused at its next request."
 
 #: src/company/teams/team-chat.tsx:197
 msgid "What you write here becomes a new issue and waits in the team’s queue."

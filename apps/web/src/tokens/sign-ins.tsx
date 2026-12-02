@@ -8,9 +8,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@gremlet/ui/components/dialog";
+import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useId, useState } from "react";
+import { useWebAuth } from "../web-auth";
 import { type SignIn, useRevokeSignIn, useSignIns } from "./tokens-api";
+
+const audienceLabels = {
+  mcp: msg`MCP clients`,
+  api: msg`CLI, REST and the change stream`,
+};
 
 const phoneButton = "max-[760px]:min-h-11";
 const dialogClass = "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md";
@@ -22,6 +29,9 @@ export function SignIns() {
   const signIns = useSignIns();
   const [revoking, setRevoking] = useState<SignIn>();
   const rows = signIns.data?.pages.flatMap((page) => page.items) ?? [];
+  const auth = useWebAuth();
+  const organization =
+    auth?.state.kind === "signed-in" ? auth.state.info.organizations[0] : undefined;
   const day = (iso: string) => i18n.date(new Date(iso), { day: "numeric", month: "short" });
   const at = (iso: string) => i18n.date(new Date(iso), { dateStyle: "medium", timeStyle: "short" });
 
@@ -37,8 +47,8 @@ export function SignIns() {
         </h2>
         <p className="text-sm text-muted-foreground">
           <Trans>
-            What you allowed to act as you in this organization. Revoke one and it is refused at its
-            next request.
+            What you allowed to act as you in {organization?.name ?? "this organization"}. Revoke
+            one and it is refused at its next request.
           </Trans>
         </p>
       </header>
@@ -76,7 +86,7 @@ export function SignIns() {
             >
               <div className="min-w-0 flex-1 basis-56 space-y-1">
                 <p className="text-sm font-medium wrap-anywhere">
-                  “{row.client.name}”{" "}
+                  {row.client.kind === "builtin" ? row.client.name : `“${row.client.name}”`}{" "}
                   <span className="font-mono text-xs font-normal text-muted-foreground">
                     {row.client.kind === "builtin" ? (
                       <Trans>part of Gremlet</Trans>
@@ -93,11 +103,12 @@ export function SignIns() {
                     </span>
                   )}
                 </p>
-                <p className="text-xs text-muted-foreground wrap-anywhere">
+                <p className="text-xs text-muted-foreground wrap-anywhere" data-audiences>
+                  {row.audiences.map((audience) => i18n._(audienceLabels[audience])).join(" · ")} ·{" "}
                   {row.scopes.join(", ")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {t`Signed in ${day(row.signed_in_at)}`}
+                  {t`Signed in ${at(row.signed_in_at)}`}
                   {" · "}
                   {row.last_used_at ? t`last used ${at(row.last_used_at)}` : t`never used`}
                   {" · "}

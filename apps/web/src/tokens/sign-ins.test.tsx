@@ -8,6 +8,15 @@ import { type ApiSession, ApiSessionContext } from "../api-session";
 import { messages } from "../locales/en/messages.po";
 import { SignIns } from "./sign-ins";
 
+vi.mock("../web-auth", () => ({
+  useWebAuth: () => ({
+    state: {
+      kind: "signed-in",
+      info: { organizations: [{ id: "org_test", name: "Gremlet HQ", role: "owner" }] },
+    },
+  }),
+}));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -81,6 +90,11 @@ test("each sign-in shows its quoted name with its host, and a self-registered ap
   expect(rows[1]?.textContent).toContain("evil.example.net");
   expect(rows[1]?.querySelector("[data-not-verified]")).toBeTruthy();
   expect(rows[2]?.textContent).toContain("part of Gremlet");
+  expect(rows[2]?.textContent?.startsWith("“")).toBe(false);
+  expect(rows[0]?.textContent?.startsWith("“Quill”")).toBe(true);
+  expect(rows[0]?.querySelector("[data-audiences]")?.textContent).toContain("MCP clients");
+  expect(rows[0]?.textContent).toMatch(/Signed in .*\d{1,2}:\d{2}/);
+  expect(screen.getByText(/What you allowed to act as you in Gremlet HQ/)).toBeTruthy();
 });
 
 test("an empty list says what appears here", async () => {
