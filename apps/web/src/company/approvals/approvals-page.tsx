@@ -13,6 +13,9 @@ import { type Approval, myRequestsKey } from "../../issue-view/requests";
 import { useIssue } from "../../use-issue-list";
 import { result, useCompany, useTeams } from "../queries";
 
+const filterSelectClass =
+  "h-11 max-w-full rounded-md border border-input bg-background px-3 text-base md:h-9 md:max-w-64 md:text-sm";
+
 function useApprovals(teamId: string, requester: string) {
   const company = useCompany();
   return useInfiniteQuery({
@@ -120,10 +123,10 @@ export function ApprovalsPage() {
           });
         }}
       >
-        <label className="grid gap-1 text-sm">
+        <label className="grid min-w-0 max-w-full gap-1 text-sm">
           <Trans>Requesting team</Trans>
           <select
-            className="h-9 max-w-64 rounded-md border border-input bg-background px-3"
+            className={filterSelectClass}
             value={draftTeamId}
             onChange={(event) => setDraftTeamId(event.target.value)}
             disabled={teams.isPending || teams.isError}
@@ -137,12 +140,9 @@ export function ApprovalsPage() {
           </select>
         </label>
         {draftTeam && (
-          <label key={draftTeam.id} className="grid gap-1 text-sm">
+          <label key={draftTeam.id} className="grid min-w-0 max-w-full gap-1 text-sm">
             <Trans>Requester</Trans>
-            <select
-              className="h-9 max-w-64 rounded-md border border-input bg-background px-3"
-              name="requester"
-            >
+            <select className={filterSelectClass} name="requester">
               <option value="">{t`Anyone`}</option>
               {draftTeam.agents.map((agent) => (
                 <option key={agent.id} value={agent.handle}>
@@ -152,7 +152,7 @@ export function ApprovalsPage() {
             </select>
           </label>
         )}
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" className="min-h-11 md:min-h-0">
           <Trans>Apply filters</Trans>
         </Button>
       </form>
@@ -209,7 +209,7 @@ export function ApprovalsPage() {
           )}
           {query.hasNextPage && (
             <Button
-              className="justify-self-start"
+              className="min-h-11 justify-self-start md:min-h-0"
               variant="outline"
               disabled={query.isFetching}
               onClick={() => void query.fetchNextPage()}

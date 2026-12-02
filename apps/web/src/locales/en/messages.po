@@ -618,7 +618,7 @@ msgid "{used} used"
 msgstr "{used} used"
 
 #. placeholder {0}: i18n.date(new Date(approval.decided_at), { dateStyle: "medium", timeStyle: "short" })
-#: src/company/approvals/approvals-page.tsx:77
+#: src/company/approvals/approvals-page.tsx:80
 msgid "{who} decided on {0}"
 msgstr "{who} decided on {0}"
 
@@ -791,7 +791,7 @@ msgstr "A managing team with teams under it, from a template: it hires the teams
 msgid "a member"
 msgstr "a member"
 
-#: src/company/approvals/approvals-page.tsx:58
+#: src/company/approvals/approvals-page.tsx:61
 #: src/company/projects/team-tree.tsx:168
 #: src/company/rules/organization-rules.tsx:41
 #: src/company/staffing/hire-card.tsx:224
@@ -1273,7 +1273,7 @@ msgstr "All statuses"
 msgid "all teams"
 msgstr "all teams"
 
-#: src/company/approvals/approvals-page.tsx:131
+#: src/company/approvals/approvals-page.tsx:134
 #: src/issues/list-filters.tsx:75
 #: src/phone/more-page.tsx:75
 msgid "All teams"
@@ -1532,11 +1532,11 @@ msgstr "Approve or deny: {0}"
 msgid "Approved"
 msgstr "Approved"
 
-#: src/company/approvals/approvals-page.tsx:52
+#: src/company/approvals/approvals-page.tsx:55
 msgid "Approved, and the call ran."
 msgstr "Approved, and the call ran."
 
-#: src/company/approvals/approvals-page.tsx:53
+#: src/company/approvals/approvals-page.tsx:56
 msgid "Approved, but the call failed when it ran."
 msgstr "Approved, but the call failed when it ran."
 
@@ -1545,7 +1545,7 @@ msgstr "Approved, but the call failed when it ran."
 msgid "Approved: {0}"
 msgstr "Approved: {0}"
 
-#: src/company/approvals/approvals-page.tsx:49
+#: src/company/approvals/approvals-page.tsx:52
 msgid "Approved. The call is about to run."
 msgstr "Approved. The call is about to run."
 
@@ -1631,7 +1631,7 @@ msgid "Asked for changes"
 msgstr "Asked for changes"
 
 #. placeholder {0}: i18n.date(new Date(approval.created_at), { dateStyle: "medium", timeStyle: "short" })
-#: src/company/approvals/approvals-page.tsx:82
+#: src/company/approvals/approvals-page.tsx:85
 msgid "Asked on {0}"
 msgstr "Asked on {0}"
 
@@ -5593,7 +5593,7 @@ msgstr "Nobody above it: it reports to a person"
 msgid "Nobody above it: it reports to you"
 msgstr "Nobody above it: it reports to you"
 
-#: src/company/approvals/approvals-page.tsx:51
+#: src/company/approvals/approvals-page.tsx:54
 msgid "Nobody answered in time. The call never ran."
 msgstr "Nobody answered in time. The call never ran."
 
@@ -6751,7 +6751,7 @@ msgstr "Refused"
 msgid "Registered. Start the worker with <0>gremlet worker run</0>."
 msgstr "Registered. Start the worker with <0>gremlet worker run</0>."
 
-#: src/company/approvals/approvals-page.tsx:50
+#: src/company/approvals/approvals-page.tsx:53
 msgid "Rejected. The call never ran."
 msgstr "Rejected. The call never ran."
 
@@ -6929,11 +6929,11 @@ msgstr "Request changes"
 msgid "Request review"
 msgstr "Request review"
 
-#: src/company/approvals/approvals-page.tsx:141
+#: src/company/approvals/approvals-page.tsx:144
 msgid "Requester"
 msgstr "Requester"
 
-#: src/company/approvals/approvals-page.tsx:124
+#: src/company/approvals/approvals-page.tsx:127
 msgid "Requesting team"
 msgstr "Requesting team"
 
@@ -9971,7 +9971,7 @@ msgstr "Written by another team"
 msgid "you"
 msgstr "you"
 
-#: src/company/approvals/approvals-page.tsx:57
+#: src/company/approvals/approvals-page.tsx:60
 #: src/company/rules/organization-rules.tsx:40
 #: src/company/teams/team-context.tsx:452
 #: src/drive/drive-people.tsx:18
