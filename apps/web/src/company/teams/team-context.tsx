@@ -9,6 +9,7 @@ import { ApiSessionContext } from "../../api-session";
 import { useMembers } from "../../issue-view/queries";
 import { RequestCard } from "../../issue-view/request-cards";
 import type { Team } from "../queries";
+import { contextDelivery } from "./context-delivery";
 import { MemoryEditor, RuleEditor } from "./context-editors";
 import { useTeamProposals } from "./context-proposals";
 import {
@@ -252,6 +253,7 @@ function AgentContext({
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
+  const how = contextDelivery(team.harness);
   const addressee = useAddressee();
   const ownerName = useOwnerName(team);
   const groups = [
@@ -326,12 +328,44 @@ function AgentContext({
           ) : (
             <Trans>Compiled from every rule addressed to it.</Trans>
           )}{" "}
-          <Trans>
-            {harness} receives always rules as system text; index rules and memory come through the
-            Gremlet toolset when the agent asks for them.
-          </Trans>
         </p>
       </div>
+      <fieldset
+        className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm"
+        data-context-delivery={team.harness}
+      >
+        <legend className="sr-only">
+          <Trans>How {name}'s harness loads this</Trans>
+        </legend>
+        <p>
+          <strong className="font-medium">
+            <Trans>What {harness} loads itself, and what Gremlet delivers.</Trans>
+          </strong>
+        </p>
+        <div className="grid gap-1">
+          <h3 className="text-xs font-semibold text-muted-foreground">
+            <Trans>Loads natively</Trans>
+          </h3>
+          <ul className="list-disc ps-5 text-muted-foreground" data-context-native>
+            {how.natively.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="grid gap-1">
+          <h3 className="text-xs font-semibold text-muted-foreground">
+            <Trans>Delivered through the Gremlet toolset</Trans>
+          </h3>
+          <ul className="list-disc ps-5 text-muted-foreground" data-context-toolset>
+            {how.throughToolset.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+        <p className="text-muted-foreground" data-context-files>
+          {how.files}
+        </p>
+      </fieldset>
       {groups.map(([mode, title, hint]) => {
         const rules = agent.applied.filter((entry) => entry.delivered_as === mode);
         return (
