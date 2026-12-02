@@ -15,6 +15,7 @@ mod intake;
 mod invitation;
 mod issue;
 mod memory;
+mod model;
 mod notification;
 mod oauth;
 mod orchestration;
@@ -79,6 +80,7 @@ pub use issue::{
     IssueRelationRemove, IssueUpdate, LabelList,
 };
 pub use memory::{MemoryDelete, MemoryGet, MemoryList, MemoryRestore, MemoryWrite};
+pub use model::ModelCatalogue;
 pub use notification::{
     NotificationCount, NotificationCountGet, NotificationList, NotificationListFilter,
     NotificationMarkAllRead, NotificationMarkRead, NotificationPage, NotificationRules,

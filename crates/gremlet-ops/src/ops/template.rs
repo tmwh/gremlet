@@ -614,11 +614,11 @@ fn check_version(version: &FileVersion) -> Result<()> {
     }
     let access = node.repo_access.unwrap_or(RepoAccess::None);
     let mut handles = BTreeSet::new();
-    let lead = check_spec(&node.lead, access, AgentKind::Lead)
+    let lead = check_spec(&node.lead, node.harness, access, AgentKind::Lead)
         .map_err(|error| Error::invalid_input(format!("node.lead: {}", error.message)))?;
     handles.insert(lead.handle);
     for agent in &node.roster {
-        let checked = check_spec(agent, access, AgentKind::Subagent)
+        let checked = check_spec(agent, node.harness, access, AgentKind::Subagent)
             .map_err(|error| Error::invalid_input(format!("node.roster: {}", error.message)))?;
         if !handles.insert(checked.handle.clone()) {
             return Err(Error::invalid_input(format!(

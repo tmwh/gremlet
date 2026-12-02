@@ -21,6 +21,7 @@ import {
   type Team,
   useAddAgent,
   useArchiveAgent,
+  useModelCatalogue,
   useRoster,
   useUpdateAgent,
 } from "../queries";
@@ -159,6 +160,7 @@ function AgentEditor({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const models = useModelCatalogue(team.harness);
   const add = useAddAgent(team.id);
   const update = useUpdateAgent(team.id);
   const archive = useArchiveAgent(team.id);
@@ -321,10 +323,15 @@ function AgentEditor({
               />
             </Field>
             <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
-              <Field id="agent-model" label={<Trans>Model</Trans>}>
+              <Field
+                id="agent-model"
+                label={<Trans>Model</Trans>}
+                hint={models.data ? t`${models.data.shape}. ${models.data.note}` : undefined}
+              >
                 <Input
                   id="agent-model"
                   name="model"
+                  aria-describedby={models.data ? "agent-model-hint" : undefined}
                   value={form.model}
                   maxLength={200}
                   placeholder={t`Harness default`}

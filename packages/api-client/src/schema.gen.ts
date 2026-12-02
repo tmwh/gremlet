@@ -828,6 +828,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harnesses/{harness}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a harness can be asked for
+         * @description Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.
+         */
+        get: operations["model_catalogue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/hires": {
         parameters: {
             query?: never;
@@ -4549,6 +4569,24 @@ export interface components {
              */
             sum_of_limits: number;
         };
+        /** @description What a team's harness can be asked for, and what the roster can promise about it. */
+        Catalogue: {
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+            /** @description What is checked when a model is chosen. */
+            judges: components["schemas"]["Judges"];
+            /**
+             * @description The providers the organization's key can serve for this harness. A provider no key
+             *     serves, such as openai-codex, takes a worker's login.
+             */
+            key_providers: string[];
+            /** @description What the roster can and cannot promise, for an interface to show as it is. */
+            note: string;
+            /** @description The one provider its login is for; absent for oh-my-pi, whose names carry it. */
+            provider?: string | null;
+            /** @description How a model is written for it. */
+            shape: string;
+        };
         /** @description One file's diff. */
         ChangeDiff: {
             /** @description Whether git treats the file as binary. */
@@ -6824,6 +6862,15 @@ export interface components {
             /** @description The title, 1 to 500 characters. */
             title?: string | null;
         };
+        /** @description What Gremlet judges of a model and an effort before a run. */
+        Judges: {
+            /** @description The effort. Never: it reaches the harness as given. */
+            effort: boolean;
+            /** @description The model itself. Never: a credential does not list its models. */
+            model: boolean;
+            /** @description The provider a name belongs to, which decides which credential can pay for the run. */
+            provider: boolean;
+        };
         /** @description No input: the labels of the current organization. */
         LabelListInput: Record<string, never>;
         /** @description The labels in use. */
@@ -7130,6 +7177,11 @@ export interface components {
             pinned?: boolean | null;
             /** @description The team. A team's own call leaves it out; a person names it. */
             team_id?: components["schemas"]["TeamId"] | null;
+        };
+        /** @description The harness to ask about. */
+        ModelCatalogueInput: {
+            /** @description The harness, such as oh_my_pi. */
+            harness: components["schemas"]["Harness"];
         };
         /** @description A model's price per million tokens from a time on, for the estimated cost. */
         ModelPrice: {
@@ -12917,6 +12969,33 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    model_catalogue: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path: {
+                /** @description The harness, such as oh_my_pi. */
+                harness: components["schemas"]["Harness"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a harness can be asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Catalogue"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     hire_list: {
         parameters: {
             query?: {
@@ -17154,7 +17233,7 @@ export interface operations {
                  *       ],
                  *       "harness": "oh_my_pi",
                  *       "lead": {
-                 *         "model": "claude-sonnet-5-5",
+                 *         "model": "anthropic/claude-sonnet-5-5",
                  *         "name": "Pip",
                  *         "role_description": "Leads the development team."
                  *       },

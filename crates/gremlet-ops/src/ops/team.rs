@@ -462,7 +462,7 @@ impl Operation for TeamCreate {
         capability: Capability::Teams,
         effect: Effect::Write,
         exposure: Exposure::ALL,
-        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "Development", "harness": "oh_my_pi", "disciplines": ["engineering"], "repo_access": "write", "lead": {"name": "Pip", "role_description": "Leads the development team.", "model": "claude-sonnet-5-5"}}"#,
+        example: r#"{"project_id": "prj_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "Development", "harness": "oh_my_pi", "disciplines": ["engineering"], "repo_access": "write", "lead": {"name": "Pip", "role_description": "Leads the development team.", "model": "anthropic/claude-sonnet-5-5"}}"#,
     };
 
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
@@ -593,9 +593,25 @@ pub(super) async fn create_team(
                 .await
                 .map_err(internal)?;
         }
-        insert_agent(cx, id, repo_access, AgentKind::Lead, &input.lead).await?;
+        insert_agent(
+            cx,
+            id,
+            input.harness,
+            repo_access,
+            AgentKind::Lead,
+            &input.lead,
+        )
+        .await?;
         for agent in roster {
-            insert_agent(cx, id, repo_access, AgentKind::Subagent, agent).await?;
+            insert_agent(
+                cx,
+                id,
+                input.harness,
+                repo_access,
+                AgentKind::Subagent,
+                agent,
+            )
+            .await?;
         }
         let team = load_team(cx, id).await?;
         store_revision(cx, &team, revision, ChangeKind::Created).await?;

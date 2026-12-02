@@ -1,5 +1,5 @@
 use gremlet_core::id::{AgentId, TeamId};
-use gremlet_core::model::{AgentKind, RepoAccess};
+use gremlet_core::model::{AgentKind, Harness, RepoAccess};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
 use gremlet_db::{AgentChanges, AgentRow, NewAgent, unique_violation};
@@ -103,8 +103,9 @@ fn rank(access: RepoAccess) -> u8 {
     }
 }
 
-pub(super) fn model(value: &str) -> Result<&str> {
-    required("model", value, 200)
+pub(super) fn model(value: &str, harness: Harness) -> Result<&str> {
+    crate::models::judge(harness, required("model", value, 200)?)?;
+    Ok(value)
 }
 
 pub(super) fn effort(value: &str) -> Result<&str> {
@@ -173,6 +174,7 @@ pub(super) struct CheckedSpec<'a> {
 /// checked when it is published.
 pub(super) fn check_spec(
     spec: &AgentSpec,
+    harness: Harness,
     team_access: RepoAccess,
     kind: AgentKind,
 ) -> Result<CheckedSpec<'_>> {
@@ -195,7 +197,11 @@ pub(super) fn check_spec(
         spec.instructions.as_deref(),
         INSTRUCTIONS_MAX_CHARS,
     )?;
-    let model = spec.model.as_deref().map(model).transpose()?;
+    let model = spec
+        .model
+        .as_deref()
+        .map(|value| model(value, harness))
+        .transpose()?;
     let effort = spec.effort.as_deref().map(effort).transpose()?;
     if let Some(list) = &spec.tools {
         tools(list)?;
@@ -222,6 +228,7 @@ pub(super) fn check_spec(
 pub(super) async fn insert_agent(
     cx: &mut Cx,
     team_id: TeamId,
+    harness: Harness,
     team_access: RepoAccess,
     kind: AgentKind,
     spec: &AgentSpec,
@@ -233,7 +240,7 @@ pub(super) async fn insert_agent(
         instructions,
         model,
         effort,
-    } = check_spec(spec, team_access, kind)?;
+    } = check_spec(spec, harness, team_access, kind)?;
     let id = AgentId::new();
     let avatar_seed = match spec.avatar_seed.as_deref() {
         Some(seed) => required("avatar_seed", seed, 64)?.to_owned(),
@@ -342,6 +349,7 @@ impl Operation for AgentAdd {
         let agent = insert_agent(
             cx,
             input.team_id,
+            team.harness,
             team.repo_access,
             AgentKind::Subagent,
             &spec,
@@ -539,7 +547,7 @@ impl Operation for AgentUpdate {
             .map(|text| optional("instructions", Some(text), INSTRUCTIONS_MAX_CHARS))
             .transpose()?;
         let model_change = match &input.model {
-            Some(Some(value)) => Some(Some(model(value)?)),
+            Some(Some(value)) => Some(Some(model(value, team.harness)?)),
             Some(None) => Some(None),
             None => None,
         };

@@ -2739,6 +2739,49 @@
         ],
         "type": "object"
       },
+      "Catalogue": {
+        "description": "What a team's harness can be asked for, and what the roster can promise about it.",
+        "properties": {
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness."
+          },
+          "judges": {
+            "$ref": "#/components/schemas/Judges",
+            "description": "What is checked when a model is chosen."
+          },
+          "key_providers": {
+            "description": "The providers the organization's key can serve for this harness. A provider no key\nserves, such as openai-codex, takes a worker's login.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "note": {
+            "description": "What the roster can and cannot promise, for an interface to show as it is.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The one provider its login is for; absent for oh-my-pi, whose names carry it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shape": {
+            "description": "How a model is written for it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "harness",
+          "shape",
+          "key_providers",
+          "judges",
+          "note"
+        ],
+        "type": "object"
+      },
       "ChangeDiff": {
         "description": "One file's diff.",
         "properties": {
@@ -8858,6 +8901,29 @@
         ],
         "type": "object"
       },
+      "Judges": {
+        "description": "What Gremlet judges of a model and an effort before a run.",
+        "properties": {
+          "effort": {
+            "description": "The effort. Never: it reaches the harness as given.",
+            "type": "boolean"
+          },
+          "model": {
+            "description": "The model itself. Never: a credential does not list its models.",
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "The provider a name belongs to, which decides which credential can pay for the run.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "effort"
+        ],
+        "type": "object"
+      },
       "LabelListInput": {
         "additionalProperties": false,
         "description": "No input: the labels of the current organization.",
@@ -9573,6 +9639,20 @@
           "key",
           "description",
           "body"
+        ],
+        "type": "object"
+      },
+      "ModelCatalogueInput": {
+        "additionalProperties": false,
+        "description": "The harness to ask about.",
+        "properties": {
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness, such as oh_my_pi."
+          }
+        },
+        "required": [
+          "harness"
         ],
         "type": "object"
       },
@@ -23662,6 +23742,56 @@
         "x-gremlet-effect": "read"
       }
     },
+    "/v1/harnesses/{harness}/models": {
+      "get": {
+        "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
+        "operationId": "model_catalogue",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The harness, such as oh_my_pi.",
+            "in": "path",
+            "name": "harness",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Harness",
+              "description": "The harness, such as oh_my_pi."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Catalogue"
+                }
+              }
+            },
+            "description": "What a harness can be asked for"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What a harness can be asked for",
+        "tags": [
+          "model"
+        ],
+        "x-gremlet-capability": "teams.manage",
+        "x-gremlet-effect": "read"
+      }
+    },
     "/v1/hires": {
       "get": {
         "description": "Lists hire requests, the newest first: a managing team's, or every one the caller can see. A team lists its own unless it names a team below it.",
@@ -32021,7 +32151,7 @@
                 ],
                 "harness": "oh_my_pi",
                 "lead": {
-                  "model": "claude-sonnet-5-5",
+                  "model": "anthropic/claude-sonnet-5-5",
                   "name": "Pip",
                   "role_description": "Leads the development team."
                 },

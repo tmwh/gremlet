@@ -47,20 +47,25 @@ pub(crate) fn provider_for(harness: Harness, provider: Option<&str>) -> Result<S
             )));
         }
     };
-    let valid = (1..=40).contains(&provider.len())
+    if !provider_name(provider) {
+        return Err(Error::invalid_input(
+            "provider must be 1 to 40 lowercase letters, digits, and hyphens, starting with a letter",
+        ));
+    }
+    Ok(provider.to_owned())
+}
+
+/// Whether `provider` is a provider's name: 1 to 40 lowercase letters, digits, and hyphens,
+/// starting with a letter.
+pub fn provider_name(provider: &str) -> bool {
+    (1..=40).contains(&provider.len())
         && provider
             .bytes()
             .next()
             .is_some_and(|b| b.is_ascii_lowercase())
         && provider
             .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    if !valid {
-        return Err(Error::invalid_input(
-            "provider must be 1 to 40 lowercase letters, digits, and hyphens, starting with a letter",
-        ));
-    }
-    Ok(provider.to_owned())
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 /// Whether the harness is the provider's official client. Claude Code is Anthropic's and

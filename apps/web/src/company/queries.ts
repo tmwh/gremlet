@@ -188,6 +188,27 @@ export function useRoster(teamId: string) {
   });
 }
 
+/// What Gremlet can judge about a model for the team's harness (AGT-6): the shape of a name,
+/// the providers the organization's key serves, and, said plainly, the parts no credential
+/// publishes. The roster shows it beside the model field instead of offering a list of its own.
+export function useModelCatalogue(harness: Team["harness"]) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("model-catalogue", harness),
+    enabled: Boolean(company.scope && harness),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      return result(
+        await client.GET("/v1/harnesses/{harness}/models", {
+          params: { header, path: { harness } },
+          signal,
+        }),
+      );
+    },
+  });
+}
+
 function patch<T>(cache: QueryClient, key: QueryKey, update: (value: T) => T) {
   const previous = cache.getQueryData<T>(key);
   if (previous === undefined) return () => {};

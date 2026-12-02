@@ -354,6 +354,7 @@ impl Registry {
             .with::<crate::ops::WorkspaceTerminalList>()
             .with::<crate::ops::WorkspaceTerminalAttach>()
             .with::<crate::ops::WorkspaceTerminalClose>()
+            .with::<crate::ops::ModelCatalogue>()
             .with::<crate::ops::OrganizationKeyList>()
             .with::<crate::ops::OrganizationKeySet>()
             .with::<crate::ops::OrganizationKeyDelete>()

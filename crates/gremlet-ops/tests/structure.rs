@@ -45,6 +45,12 @@ fn lead(name: &str) -> Value {
     json!({ "name": name, "role_description": "Leads.", "model": "claude-sonnet-5-5", "effort": "medium" })
 }
 
+/// A lead whose model names its provider, as oh-my-pi requires: the platform refuses a name that
+/// does not say which credential could run it.
+fn omp_lead(name: &str) -> Value {
+    json!({ "name": name, "role_description": "Leads.", "model": "anthropic/claude-sonnet-5-5", "effort": "medium" })
+}
+
 /// US-08 test 1: a project with a repository gets a key prefix and a default pool; a project
 /// without a repository is also possible.
 #[tokio::test]
@@ -355,7 +361,7 @@ async fn teams_form_a_tree_and_a_move_cannot_make_a_cycle() {
         "team.create",
         json!({ "project_id": second["id"], "name": "Development", "harness": "oh_my_pi",
             "parent_team_id": management["id"], "disciplines": ["engineering", "engineering"],
-            "repo_access": "write", "target_pool": "linux", "lead": lead("Pip") }),
+            "repo_access": "write", "target_pool": "linux", "lead": omp_lead("Pip") }),
     )
     .await;
     assert_eq!(
@@ -518,7 +524,7 @@ async fn us_10_1_the_roster_is_edited_and_every_change_is_a_revision() {
         &org,
         "team.create",
         json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
-            "repo_access": "read", "lead": lead("Pip") }),
+            "repo_access": "read", "lead": omp_lead("Pip") }),
     )
     .await;
     let team_id = team["id"].clone();
@@ -528,7 +534,7 @@ async fn us_10_1_the_roster_is_edited_and_every_change_is_a_revision() {
         &org,
         "agent.add",
         json!({ "team_id": team_id, "name": "Code Reviewer", "role_description": "Reviews diffs.",
-            "model": "claude-opus-5-5", "effort": "high", "tools": ["read", "grep"],
+            "model": "anthropic/claude-opus-5-5", "effort": "high", "tools": ["read", "grep"],
             "repo_access": "read" }),
     )
     .await;
@@ -579,11 +585,11 @@ async fn us_10_1_the_roster_is_edited_and_every_change_is_a_revision() {
         &test,
         &org,
         "agent.update",
-        json!({ "agent_id": reviewer["id"], "model": "claude-sonnet-5-5", "effort": null,
+        json!({ "agent_id": reviewer["id"], "model": "anthropic/claude-sonnet-5-5", "effort": null,
             "tools": null, "role_description": "Reviews diffs and tests." }),
     )
     .await;
-    assert_eq!(updated["model"], "claude-sonnet-5-5");
+    assert_eq!(updated["model"], "anthropic/claude-sonnet-5-5");
     assert_eq!(
         updated["effort"],
         Value::Null,
@@ -904,7 +910,7 @@ async fn a_grant_takes_no_scope_and_a_stored_one_is_shown_back_so_it_can_be_clea
         &org,
         "team.create",
         json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
-            "grants": [{ "capability": "pull_requests" }], "lead": lead("Pip") }),
+            "grants": [{ "capability": "pull_requests" }], "lead": omp_lead("Pip") }),
     )
     .await;
     let team_id = team["id"].clone();
@@ -913,7 +919,7 @@ async fn a_grant_takes_no_scope_and_a_stored_one_is_shown_back_so_it_can_be_clea
         (
             "team.create",
             json!({ "project_id": project["id"], "name": "Scoped", "harness": "oh_my_pi",
-                "grants": [{ "capability": "pull_requests", "scope": "work" }], "lead": lead("Pip") }),
+                "grants": [{ "capability": "pull_requests", "scope": "work" }], "lead": omp_lead("Pip") }),
         ),
         (
             "team.update",
@@ -955,4 +961,89 @@ async fn a_grant_takes_no_scope_and_a_stored_one_is_shown_back_so_it_can_be_clea
         cleared["grants"],
         json!([{ "capability": "pull_requests", "scope": "" }])
     );
+}
+
+/// US-10.2: a model is refused where it is chosen when the name is one the harness cannot take,
+/// and the catalogue says plainly which parts of a model Gremlet checks. An oh-my-pi name must
+/// name its provider, and a harness with one provider takes only that provider's models.
+#[tokio::test]
+async fn us_10_2_a_model_names_its_provider_and_the_catalogue_says_what_is_checked() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM" }),
+    )
+    .await;
+
+    let catalogue = ok(
+        &test,
+        &org,
+        "model.catalogue",
+        json!({ "harness": "oh_my_pi" }),
+    )
+    .await;
+    assert_eq!(
+        catalogue["shape"],
+        "provider/model, such as openai-codex/gpt-6-luna"
+    );
+    assert_eq!(catalogue["judges"]["provider"], true);
+    assert_eq!(catalogue["judges"]["model"], false);
+    assert_eq!(catalogue["judges"]["effort"], false);
+    assert!(
+        catalogue["note"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("cannot list the models"),
+        "{catalogue}"
+    );
+
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
+            "lead": omp_lead("Pip") }),
+    )
+    .await;
+    for model in ["gpt-6-luna", "OpenAI Codex/gpt-6-luna", "anthropic/"] {
+        refused(
+            &test,
+            &org,
+            "agent.add",
+            json!({ "team_id": team["id"], "name": "Reviewer", "model": model }),
+            ErrorCode::InvalidInput,
+        )
+        .await;
+    }
+    let added = ok(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Reviewer", "model": "anthropic/claude-haiku-5-5" }),
+    )
+    .await;
+    assert_eq!(added["model"], "anthropic/claude-haiku-5-5");
+
+    let claude = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Claude", "harness": "claude_code",
+            "lead": lead("Ada") }),
+    )
+    .await;
+    refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": claude["id"], "name": "Reviewer", "model": "openai/gpt-6-luna" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    test.drop().await;
 }

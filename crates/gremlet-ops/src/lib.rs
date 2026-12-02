@@ -17,6 +17,7 @@ mod intake;
 pub mod isolation;
 mod keys;
 pub mod lease;
+pub mod models;
 mod notifications;
 pub mod oauth;
 mod operation;
