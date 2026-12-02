@@ -8,10 +8,11 @@
 
 use std::time::SystemTime;
 
-use gremlet_core::id::{AccountId, BudgetId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::id::{AccountId, ApiTokenId, BudgetId, MemberId, RunId, UserId, WorkerId};
 use gremlet_core::model::{Harness, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
+use gremlet_ops::credentials::{Audience, Caller, Grant};
 use gremlet_ops::runs::{
     BatchOutcome, Command, EndReport, IncomingEvent, ReportedPhase, StatusReport,
 };
@@ -1059,7 +1060,7 @@ async fn personal_worker(w: &World, who: &Principal, code: &str) -> WorkerId {
 /// By account, a member who is not an owner or admin sees a row for each login they may list,
 /// their own workers' and the shared workers', and everything else summed in one row without a
 /// key, so the totals still add up; owners and admins see every login and the organization's
-/// key.
+/// key. A token of the member's sees exactly what the member sees.
 #[tokio::test]
 async fn usage_by_account_names_only_the_logins_a_member_may_list() {
     let Some(w) = world().await else {
@@ -1168,7 +1169,35 @@ async fn usage_by_account_names_only_the_logins_a_member_may_list() {
             "{field} adds up"
         );
     }
-    assert!(!Value::Array(rows).to_string().contains("okey_"));
+    assert!(!Value::Array(rows.clone()).to_string().contains("okey_"));
+
+    for scope in ["usage.read", "read"] {
+        let token = Caller {
+            principal: mia.clone(),
+            grant: Grant::Token {
+                id: ApiTokenId::new(),
+                audiences: vec![Audience::Api],
+                scopes: vec![scope.to_owned()],
+                expires_at: (time::OffsetDateTime::now_utc() + time::Duration::days(1)).into(),
+            },
+        };
+        let through_token = w
+            .platform()
+            .call_as(
+                &token,
+                Via::Api,
+                "usage.summary",
+                json!({ "group_by": "account" }),
+            )
+            .await
+            .unwrap()["items"]
+            .clone();
+        assert_eq!(
+            through_token,
+            Value::Array(rows.clone()),
+            "a token of mia's under {scope} names the logins she may list and no more"
+        );
+    }
 }
 
 /// An attempt names the login it used only to a caller who may list that login, and the

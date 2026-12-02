@@ -6,6 +6,7 @@
 
 mod cors;
 mod github;
+mod oauth;
 mod problem;
 mod session;
 mod stream;
@@ -93,6 +94,12 @@ pub fn router(platform: Arc<Platform>) -> Router {
             get(session::current).delete(session::sign_out),
         )
         .route("/v1/stream", get(stream::open))
+        .route(
+            "/oauth/device_authorization",
+            post(oauth::device_authorization),
+        )
+        .route("/oauth/token", post(oauth::token))
+        .route("/oauth/revoke", post(oauth::revoke))
         .route("/v1/github/app/created", get(github::created))
         .route("/v1/github/app/installed", get(github::installed))
         .route("/v1/github/webhook", post(github::webhook))

@@ -16,6 +16,7 @@ mod intake;
 mod keys;
 pub mod lease;
 mod notifications;
+pub mod oauth;
 mod operation;
 mod ops;
 pub mod orchestration;

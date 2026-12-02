@@ -1,13 +1,14 @@
 //! Credentials beyond the session (architecture section 10.1, ADR-0041): personal access tokens,
 //! the audiences and scopes that bound what a token may call, and what only a session may do.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use gremlet_core::id::{ApiTokenId, OrganizationId};
+use gremlet_core::id::{ApiTokenId, OAuthAuthorizationId, OrganizationId};
 use gremlet_core::model::Role;
 use gremlet_core::principal::Principal;
 use gremlet_core::timestamp::Timestamp;
@@ -23,15 +24,25 @@ use crate::operation::{Capability, Effect, OperationDef};
 /// underscore, and 256 random bits in URL-safe base64.
 pub const PERSONAL_TOKEN_PREFIX: &str = "gremlet_pat_";
 
+/// The prefix of an OAuth access token, shaped like a personal access token after it.
+pub const ACCESS_TOKEN_PREFIX: &str = "gremlet_oat_";
+
+/// The prefix of an OAuth refresh token, shaped like a personal access token after it.
+pub const REFRESH_TOKEN_PREFIX: &str = "gremlet_ort_";
+
+/// The prefix of a device code, followed by 256 random bits in URL-safe base64: it is polled
+/// before any organization is chosen, so it names none.
+pub const DEVICE_CODE_PREFIX: &str = "gremlet_odc_";
+
 /// The prefixes of every token the platform issues: personal access tokens, and the OAuth access,
 /// refresh, authorization-code, and device-code tokens. A secret holds none of them, so a
 /// member's token never reaches a run.
 pub const TOKEN_PREFIXES: [&str; 5] = [
     PERSONAL_TOKEN_PREFIX,
-    "gremlet_oat_",
-    "gremlet_ort_",
+    ACCESS_TOKEN_PREFIX,
+    REFRESH_TOKEN_PREFIX,
     "gremlet_oac_",
-    "gremlet_odc_",
+    DEVICE_CODE_PREFIX,
 ];
 
 /// Whether a value holds a token the platform issued.
@@ -39,10 +50,70 @@ pub fn holds_token(value: &str) -> bool {
     TOKEN_PREFIXES.iter().any(|prefix| value.contains(prefix))
 }
 
+/// What a redacted token reads as after its prefix.
+pub const REDACTED: &str = "[redacted]";
+
+/// The fewest characters after a prefix that make a token: shorter runs are left alone, so a
+/// sentence that names a prefix, as this one does, reads as written.
+const REDACT_MIN_SECRET: usize = 20;
+
+/// Replaces every token the platform issues in a text with its prefix and `[redacted]`: a
+/// prefix followed by at least twenty URL-safe base64 characters and underscores. A token
+/// pasted into a comment or printed in a run's transcript is not stored. Encoded forms, such as
+/// a token in base64 or percent-encoded, are not found.
+pub fn redact_tokens(text: &str) -> Cow<'_, str> {
+    if !holds_token(text) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, prefix)) = TOKEN_PREFIXES
+        .iter()
+        .filter_map(|prefix| rest.find(prefix).map(|at| (at, *prefix)))
+        .min()
+    {
+        let secret_at = at + prefix.len();
+        let secret = rest[secret_at..]
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .unwrap_or(rest.len() - secret_at);
+        out.push_str(&rest[..secret_at]);
+        if secret >= REDACT_MIN_SECRET {
+            out.push_str(REDACTED);
+        } else {
+            out.push_str(&rest[secret_at..secret_at + secret]);
+        }
+        rest = &rest[secret_at + secret..];
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
+}
+
+/// Redacts tokens in every string of a JSON value, keys included.
+pub fn redact_tokens_in(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(text) => {
+            if let Cow::Owned(redacted) = redact_tokens(text) {
+                *text = redacted;
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(redact_tokens_in),
+        serde_json::Value::Object(fields) => {
+            if fields.keys().any(|key| holds_token(key)) {
+                *fields = std::mem::take(fields)
+                    .into_iter()
+                    .map(|(key, value)| (redact_tokens(&key).into_owned(), value))
+                    .collect();
+            }
+            fields.values_mut().for_each(redact_tokens_in);
+        }
+        _ => {}
+    }
+}
+
 /// Whether a bearer credential is a token rather than a session: a token names its own
 /// organization.
 pub fn is_token(credential: &str) -> bool {
-    credential.starts_with(PERSONAL_TOKEN_PREFIX)
+    credential.starts_with(PERSONAL_TOKEN_PREFIX) || credential.starts_with(ACCESS_TOKEN_PREFIX)
 }
 
 /// Where a token may be used.
@@ -207,6 +278,8 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "api_token.list",
     "api_token.revoke",
     "api_token.scopes",
+    "oauth_authorization.list",
+    "oauth_authorization.revoke",
     "approval.get",
     "approval.list",
     "ask.get",
@@ -356,6 +429,9 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
 /// operation in the registry once, which the registry's tests hold.
 pub const TOKENS_NEVER_CALL: &[&str] = &[
     "api_token.create",
+    "device_request.approve",
+    "device_request.deny",
+    "device_request.lookup",
     "approval.decide",
     "ask.answer",
     "ask.approval",
@@ -417,12 +493,29 @@ pub enum Grant {
         scopes: Vec<String>,
         expires_at: Timestamp,
     },
+    /// An OAuth access token given to a client the member signed in to: like a personal access
+    /// token, what the member's role allows within its scopes.
+    OAuth {
+        authorization: OAuthAuthorizationId,
+        client_id: String,
+        audiences: Vec<Audience>,
+        scopes: Vec<String>,
+        expires_at: Timestamp,
+    },
 }
 
 impl Grant {
+    /// The scopes that bound the credential; None for a session, which has none.
+    pub fn scopes(&self) -> Option<&[String]> {
+        match self {
+            Self::Session => None,
+            Self::Token { scopes, .. } | Self::OAuth { scopes, .. } => Some(scopes),
+        }
+    }
+
     /// Refuses an operation the credential may not call, whatever the member's role.
     pub fn allows(&self, def: &OperationDef) -> Result<()> {
-        let Self::Token { scopes, .. } = self else {
+        let Some(scopes) = self.scopes() else {
             return Ok(());
         };
         if !TOKENS_MAY_CALL.contains(&def.name) {
@@ -454,12 +547,11 @@ impl Grant {
 
     /// Whether the credential may open the change stream, which carries what the member reads.
     pub fn reads(&self) -> bool {
-        match self {
-            Self::Session => true,
-            Self::Token { scopes, .. } => scopes
+        self.scopes().is_none_or(|scopes| {
+            scopes
                 .iter()
-                .any(|scope| scope == READ_SCOPE || scope == Capability::Issues.as_str()),
-        }
+                .any(|scope| scope == READ_SCOPE || scope == Capability::Issues.as_str())
+        })
     }
 }
 
@@ -470,11 +562,32 @@ pub struct Caller {
     pub grant: Grant,
 }
 
+/// What kind of token signed a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TokenKind {
+    /// A personal access token the member created.
+    PersonalAccessToken,
+    /// An OAuth access token given to a client the member signed in to, such as the CLI.
+    Oauth,
+}
+
 /// The token behind `GET /v1/session` when a request is not signed in with a session.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct TokenView {
-    /// The token's identifier. Not the token.
-    pub id: ApiTokenId,
+    /// personal_access_token or oauth.
+    pub kind: TokenKind,
+    /// The personal access token's identifier. Not the token. Absent for an OAuth token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<ApiTokenId>,
+    /// The sign-in an OAuth token belongs to, as oauth_authorization.list names it. Absent for
+    /// a personal access token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub authorization: Option<OAuthAuthorizationId>,
+    /// The client an OAuth token was given to, such as gremlet-cli. Absent for a personal
+    /// access token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     /// Where the token may be used.
     pub audiences: Vec<Audience>,
     /// What the token may call, within what the member's role allows.
@@ -502,13 +615,12 @@ pub(crate) struct NewToken {
 }
 
 pub(crate) fn new_personal_token(org: OrganizationId) -> NewToken {
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).expect("the operating system provides randomness");
-    let token = format!(
-        "{PERSONAL_TOKEN_PREFIX}{}_{}",
-        org.uuid().simple(),
-        URL_SAFE_NO_PAD.encode(bytes)
-    );
+    new_bound_token(PERSONAL_TOKEN_PREFIX, org)
+}
+
+/// A new token with this prefix that names its organization in clear.
+pub(crate) fn new_bound_token(prefix: &str, org: OrganizationId) -> NewToken {
+    let token = format!("{prefix}{}_{}", org.uuid().simple(), random_secret());
     NewToken {
         hash: token_hash(&token),
         last4: token[token.len() - 4..].to_owned(),
@@ -516,9 +628,24 @@ pub(crate) fn new_personal_token(org: OrganizationId) -> NewToken {
     }
 }
 
-/// The organization a personal access token names, or None when it is not shaped like one.
-pub(crate) fn personal_token_organization(token: &str) -> Option<OrganizationId> {
-    let (organization, secret) = token.strip_prefix(PERSONAL_TOKEN_PREFIX)?.split_once('_')?;
+/// 256 random bits in URL-safe base64, 43 characters.
+pub(crate) fn random_secret() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the operating system provides randomness");
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+/// The organization a personal access token, an OAuth access token, or an OAuth refresh token
+/// names, or None when it is not shaped like one.
+pub(crate) fn token_organization(token: &str) -> Option<OrganizationId> {
+    let rest = [
+        PERSONAL_TOKEN_PREFIX,
+        ACCESS_TOKEN_PREFIX,
+        REFRESH_TOKEN_PREFIX,
+    ]
+    .iter()
+    .find_map(|prefix| token.strip_prefix(prefix))?;
+    let (organization, secret) = rest.split_once('_')?;
     if organization.len() != 32 || secret.is_empty() {
         return None;
     }
@@ -527,50 +654,61 @@ pub(crate) fn personal_token_organization(token: &str) -> Option<OrganizationId>
         .map(OrganizationId::from_uuid)
 }
 
-/// Requests with a bearer credential that was unknown, expired, or revoked, per address: past
-/// the limit an address is refused for the rest of the window. In memory, like the sign-in
-/// limit: each replica counts its own.
-#[derive(Default)]
-pub(crate) struct BearerFailures {
-    failures: Mutex<HashMap<String, Vec<Instant>>>,
+/// Events counted per key, such as an address: past the limit a key is refused for the rest of
+/// the window. In memory, like the sign-in limit: each replica counts its own.
+pub(crate) struct Throttle {
+    limit: usize,
+    window: Duration,
+    refusal: &'static str,
+    events: Mutex<HashMap<String, Vec<Instant>>>,
 }
 
-const BEARER_FAILURES_PER_ADDRESS: usize = 60;
-const BEARER_FAILURE_WINDOW: Duration = Duration::from_secs(60);
+impl Throttle {
+    pub(crate) fn new(limit: usize, window: Duration, refusal: &'static str) -> Self {
+        Self {
+            limit,
+            window,
+            refusal,
+            events: Mutex::default(),
+        }
+    }
 
-impl BearerFailures {
-    pub(crate) fn check(&self, address: &str) -> Result<()> {
+    /// Requests with a bearer credential that was unknown, expired, or revoked, per address.
+    pub(crate) fn bearer_failures() -> Self {
+        Self::new(
+            60,
+            Duration::from_secs(60),
+            "too many requests with a credential that is not valid; try again later",
+        )
+    }
+
+    pub(crate) fn check(&self, key: &str) -> Result<()> {
         let now = Instant::now();
-        let mut failures = self
-            .failures
+        let mut events = self
+            .events
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        failures.retain(|_, times| {
-            times.retain(|time| now.duration_since(*time) < BEARER_FAILURE_WINDOW);
+        events.retain(|_, times| {
+            times.retain(|time| now.duration_since(*time) < self.window);
             !times.is_empty()
         });
-        let Some(times) = failures
-            .get(address)
-            .filter(|times| times.len() >= BEARER_FAILURES_PER_ADDRESS)
-        else {
+        let Some(times) = events.get(key).filter(|times| times.len() >= self.limit) else {
             return Ok(());
         };
         let oldest = times.iter().min().copied().unwrap_or(now);
-        let wait = BEARER_FAILURE_WINDOW
+        let wait = self
+            .window
             .saturating_sub(now.duration_since(oldest))
             .as_secs()
             .max(1);
-        Err(Error::rate_limited(
-            "too many requests with a credential that is not valid; try again later",
-            wait,
-        ))
+        Err(Error::rate_limited(self.refusal, wait))
     }
 
-    pub(crate) fn failed(&self, address: &str) {
-        self.failures
+    pub(crate) fn failed(&self, key: &str) {
+        self.events
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .entry(address.to_owned())
+            .entry(key.to_owned())
             .or_default()
             .push(Instant::now());
     }
@@ -584,14 +722,37 @@ mod tests {
     fn a_personal_token_names_its_organization_and_holds_256_bits() {
         let org = OrganizationId::new();
         let new = new_personal_token(org);
-        assert_eq!(personal_token_organization(&new.token), Some(org));
+        assert_eq!(token_organization(&new.token), Some(org));
         assert!(is_token(&new.token));
         assert!(holds_token(&format!("export TOKEN={}", new.token)));
         assert_eq!(new.token.len(), PERSONAL_TOKEN_PREFIX.len() + 32 + 1 + 43);
         assert_eq!(new.hash, token_hash(&new.token));
         assert!(new.token.ends_with(&new.last4));
-        assert_eq!(personal_token_organization("gremlet_pat_nothex_x"), None);
-        assert_eq!(personal_token_organization("a-session-token"), None);
+        assert_eq!(token_organization("gremlet_pat_nothex_x"), None);
+        assert_eq!(token_organization("a-session-token"), None);
+    }
+
+    #[test]
+    fn a_token_in_a_text_is_redacted_and_a_mention_of_a_prefix_is_not() {
+        let org = OrganizationId::new();
+        let token = new_personal_token(org).token;
+        let device = format!("{DEVICE_CODE_PREFIX}{}", random_secret());
+        let text = format!("export A={token}; B='{device}' and gremlet_pat_ names a prefix");
+        assert_eq!(
+            redact_tokens(&text),
+            "export A=gremlet_pat_[redacted]; B='gremlet_odc_[redacted]' and gremlet_pat_ names a \
+             prefix"
+        );
+        assert!(matches!(redact_tokens("nothing here"), Cow::Borrowed(_)));
+        let mut fields = serde_json::Map::new();
+        fields.insert("output".to_owned(), serde_json::json!([token.clone()]));
+        fields.insert(token, serde_json::json!(1));
+        let mut value = serde_json::Value::Object(fields);
+        redact_tokens_in(&mut value);
+        assert_eq!(
+            value,
+            serde_json::json!({ "output": ["gremlet_pat_[redacted]"], "gremlet_pat_[redacted]": 1 })
+        );
     }
 
     #[test]
@@ -622,8 +783,8 @@ mod tests {
 
     #[test]
     fn bearer_failures_are_limited_per_address() {
-        let failures = BearerFailures::default();
-        for _ in 0..BEARER_FAILURES_PER_ADDRESS {
+        let failures = Throttle::bearer_failures();
+        for _ in 0..60 {
             failures.check("198.51.100.1").unwrap();
             failures.failed("198.51.100.1");
         }

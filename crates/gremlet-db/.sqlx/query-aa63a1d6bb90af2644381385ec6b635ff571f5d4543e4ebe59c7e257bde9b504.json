@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM api_token\n            WHERE org_id = $1\n              AND least(expires_at, coalesce(revoked_at, 'infinity')) < now() - interval '7 days'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa63a1d6bb90af2644381385ec6b635ff571f5d4543e4ebe59c7e257bde9b504"
+}

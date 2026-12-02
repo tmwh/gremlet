@@ -22,6 +22,7 @@ const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
     "client_session",
+    "device_request",
     "github_app",
     "github_installation_route",
     "github_setup_state",
@@ -150,6 +151,16 @@ async fn no_operation_reads_or_changes_another_organization() {
     // The token whose id api_token.revoke's example revokes.
     test.api_token_fixture(&alpha, "tok_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
         .await;
+    // The CLI sign-ins waiting for the device request operations' examples, alpha's sign-in
+    // that oauth_authorization.revoke's example ends, and one of bravo's that alpha never sees.
+    test.device_request_fixtures().await;
+    test.oauth_authorization_fixture(&alpha, "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30")
+        .await;
+    test.oauth_authorization_fixture(
+        &bravo,
+        &gremlet_core::id::OAuthAuthorizationId::new().to_string(),
+    )
+    .await;
     // The projects, teams, and agents in the structure operations' examples.
     test.structure_fixtures(&alpha).await;
     // The member in template.instantiate's example, which its preview's hash covers.
@@ -595,10 +606,13 @@ async fn no_operation_reads_or_changes_another_organization() {
     assert_eq!(
         alpha_members["items"],
         json!([
-            { "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner" },
-            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "templates", "role": "admin" }
+            { "id": alpha.principal.member_id().to_string(), "name": "alpha", "role": "owner",
+                "live_tokens": 1, "connected_apps": 0 },
+            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d30", "name": "templates", "role": "admin",
+                "live_tokens": 0, "connected_apps": 0 }
         ]),
-        "alpha lists its own members and not bravo's"
+        "alpha lists its own members and not bravo's, and counts only its own credentials: \
+         its fixture sign-in was ended by oauth_authorization.revoke's example"
     );
 
     let switched = platform

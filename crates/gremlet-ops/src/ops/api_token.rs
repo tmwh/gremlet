@@ -416,6 +416,8 @@ pub struct MemberCredentialsRevoked {
     pub member_id: MemberId,
     /// The personal access tokens it revoked, which were live until now.
     pub api_tokens: Vec<ApiToken>,
+    /// How many connected apps and CLI sign-ins it ended, which worked until now.
+    pub oauth_authorizations: i64,
 }
 
 pub struct MemberRevokeCredentials;
@@ -426,9 +428,10 @@ impl Operation for MemberRevokeCredentials {
 
     const DEF: OperationDef = OperationDef {
         name: "member.revoke_credentials",
-        summary: "Revoke a member's tokens",
-        description: "Revokes every personal access token a member holds in the current \
-            organization: the next request with any of them is refused. It does not end the \
+        summary: "Revoke a member's tokens and sign-ins",
+        description: "Revokes every personal access token, connected app, and CLI sign-in a \
+            member holds in the current organization: the next request with any of their \
+            tokens is refused. It does not end the \
             person's signed-in sessions, which belong to them in every organization, so it does \
             not end their access to the organization. Owners and admins only, and only an owner \
             revokes an owner's tokens, their own included. Only a signed-in session can call it.",
@@ -484,9 +487,15 @@ impl Operation for MemberRevokeCredentials {
             token.changed(cx, ChangeKind::Updated)?;
             api_tokens.push(token);
         }
+        let oauth_authorizations = cx
+            .tenant()
+            .revoke_member_oauth_tokens(input.member_id.uuid(), by)
+            .await
+            .map_err(internal)?;
         let revoked = MemberCredentialsRevoked {
             member_id: input.member_id,
             api_tokens,
+            oauth_authorizations,
         };
         cx.changed(
             Change::new(
@@ -494,9 +503,10 @@ impl Operation for MemberRevokeCredentials {
                 input.member_id.uuid(),
                 ChangeKind::Updated,
                 format!(
-                    "{} {} tokens revoked",
+                    "{} {} tokens and {} sign-ins revoked",
                     input.member_id,
-                    revoked.api_tokens.len()
+                    revoked.api_tokens.len(),
+                    revoked.oauth_authorizations
                 ),
                 &revoked,
             )?

@@ -307,7 +307,7 @@ impl Db {
 
     /// A transaction as `gremlet_app` with no organization: instance-level
     /// tables only.
-    async fn instance_tx(&self) -> Result<Transaction<'static, Postgres>, Error> {
+    pub(crate) async fn instance_tx(&self) -> Result<Transaction<'static, Postgres>, Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT set_config('role', 'gremlet_app', true)")
             .execute(&mut *tx)

@@ -1563,7 +1563,9 @@ impl Operation for CommentAdd {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        let body = required("body", &input.body, COMMENT_MAX_CHARS)?;
+        let body =
+            crate::credentials::redact_tokens(required("body", &input.body, COMMENT_MAX_CHARS)?);
+        let body: &str = &body;
         let client_key = input
             .client_key
             .as_deref()
@@ -1870,7 +1872,9 @@ impl Operation for CommentUpdate {
             .body
             .as_deref()
             .map(|body| required("body", body, COMMENT_MAX_CHARS))
-            .transpose()?;
+            .transpose()?
+            .map(crate::credentials::redact_tokens);
+        let body = body.as_deref();
         own_pending_comment(cx, input.comment_id).await?;
         let still_pending = cx
             .tenant()

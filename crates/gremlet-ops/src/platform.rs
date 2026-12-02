@@ -1,7 +1,9 @@
 use std::fmt::Display;
 use std::sync::Arc;
 
-use gremlet_core::id::{ApiTokenId, ApprovalId, MemberId, OrganizationId, SessionId, UserId};
+use gremlet_core::id::{
+    ApiTokenId, ApprovalId, MemberId, OAuthAuthorizationId, OrganizationId, SessionId, UserId,
+};
 use gremlet_core::model::{ClientKind, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerStore;
@@ -17,7 +19,7 @@ use crate::auth::{
     self, RateLimiter, SessionGrant, SessionInfo, SetupInput, SetupStatus, SignInInput, SignedIn,
 };
 use crate::blobs::BlobService;
-use crate::credentials::{self, Audience, BearerFailures, Caller, Grant, TokenView};
+use crate::credentials::{self, Audience, Caller, Grant, Throttle, TokenKind, TokenView};
 use crate::feed::{self, FeedBatch, FeedStart};
 use crate::github::{GitHubService, GitHubSettings};
 use crate::guardrails;
@@ -91,8 +93,13 @@ pub struct Platform {
     push: PushService,
     drive_quota: Option<i64>,
     sign_in_failures: RateLimiter,
-    bearer_failures: BearerFailures,
+    bearer_failures: Throttle,
+    /// Device sign-ins started, per address.
+    pub(crate) device_starts: Throttle,
+    /// Token requests refused for a bad code or token, per address and per client.
+    pub(crate) token_failures: Throttle,
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
+    device_lookups: std::sync::Arc<Throttle>,
     changes: watch::Sender<u64>,
 }
 
@@ -119,8 +126,19 @@ impl Platform {
             push,
             drive_quota: None,
             sign_in_failures: RateLimiter::default(),
-            bearer_failures: BearerFailures::default(),
+            bearer_failures: Throttle::bearer_failures(),
+            device_starts: Throttle::new(
+                10,
+                std::time::Duration::from_secs(60),
+                "too many sign-ins started from this address; try again in a minute",
+            ),
+            token_failures: Throttle::new(
+                30,
+                std::time::Duration::from_secs(60),
+                "too many token requests with a code or token that is not valid; try again later",
+            ),
             pairing_lookups: std::sync::Arc::default(),
+            device_lookups: std::sync::Arc::new(crate::ops::device_lookups()),
             changes,
         }
     }
@@ -148,6 +166,11 @@ impl Platform {
         self.runs.set_github(github.clone());
         self.github = Some(github);
         Ok(self)
+    }
+
+    /// The address the instance is reached at, when it is configured.
+    pub fn public_url(&self) -> Option<&url::Url> {
+        self.github.as_ref().and_then(GitHubService::public_url)
     }
 
     /// The instance's GitHub App, when the platform serves one.
@@ -427,47 +450,57 @@ impl Platform {
     }
 
     async fn current_token(&self, token: &str) -> Result<SessionInfo> {
-        let (caller, live) = self.live_token(token, None, Audience::Api).await?;
-        let Grant::Token {
-            id,
-            audiences,
-            scopes,
-            expires_at,
-        } = caller.grant
-        else {
-            return Err(Error::internal("a token authenticated as a session"));
+        let (caller, user) = self.live_token(token, None, Audience::Api).await?;
+        let view = match caller.grant {
+            Grant::Session => return Err(Error::internal("a token authenticated as a session")),
+            Grant::Token {
+                id,
+                audiences,
+                scopes,
+                expires_at,
+            } => TokenView {
+                kind: TokenKind::PersonalAccessToken,
+                id: Some(id),
+                authorization: None,
+                client: None,
+                audiences,
+                scopes,
+                expires_at,
+            },
+            Grant::OAuth {
+                authorization,
+                client_id,
+                audiences,
+                scopes,
+                expires_at,
+            } => TokenView {
+                kind: TokenKind::Oauth,
+                id: None,
+                authorization: Some(authorization),
+                client: Some(client_id),
+                audiences,
+                scopes,
+                expires_at,
+            },
         };
         let org_id = caller.principal.org_id().uuid();
         let memberships = self
             .db
-            .memberships(live.user_id)
+            .memberships(user.id)
             .await
             .map_err(internal)?
             .into_iter()
             .filter(|membership| membership.org_id == org_id)
             .collect();
-        auth::token_info(
-            TokenView {
-                id,
-                audiences,
-                scopes,
-                expires_at,
-            },
-            UserRow {
-                id: live.user_id,
-                email: live.email,
-                name: live.name,
-                is_instance_admin: live.is_instance_admin,
-            },
-            memberships,
-        )
+        auth::token_info(view, user, memberships)
     }
 
     /// Revokes the session a token belongs to; the next request with it fails.
     pub async fn sign_out(&self, token: &str) -> Result<()> {
         if credentials::is_token(token) {
             return Err(Error::forbidden(
-                "a personal access token is not a session: revoke it with api_token.revoke",
+                "a token is not a session: revoke a personal access token with api_token.revoke, \
+                 and a CLI sign-in with oauth_authorization.revoke",
             ));
         }
         let revoked = self
@@ -580,15 +613,51 @@ impl Platform {
         token: &str,
         org: Option<OrganizationId>,
         audience: Audience,
-    ) -> Result<(Caller, gremlet_db::LiveApiTokenRow)> {
+    ) -> Result<(Caller, UserRow)> {
         let dead = || Error::unauthenticated("the token is missing, expired, or revoked");
-        let bound = credentials::personal_token_organization(token).ok_or_else(dead)?;
+        let bound = credentials::token_organization(token).ok_or_else(dead)?;
         if org.is_some_and(|org| org != bound) {
             return Err(Error::forbidden(
                 "this token belongs to another organization than the one the request names",
             ));
         }
         let mut tenant = self.db.begin_tenant(bound.uuid()).await.map_err(internal)?;
+        if token.starts_with(credentials::ACCESS_TOKEN_PREFIX) {
+            let live = tenant
+                .live_oauth_token(&auth::token_hash(token))
+                .await
+                .map_err(internal)?
+                .ok_or_else(dead)?;
+            let audiences = credentials::audiences(&live.audiences)?;
+            if !audiences.contains(&audience) {
+                return Err(Error::unauthenticated(
+                    "this token is for the CLI and the REST API, not for MCP clients",
+                ));
+            }
+            tenant.commit().await.map_err(internal)?;
+            let caller = Caller {
+                principal: Principal::Member {
+                    org_id: bound,
+                    member_id: MemberId::from_uuid(live.member_id),
+                    user_id: UserId::from_uuid(live.user_id),
+                    role: live.role.parse::<Role>().map_err(internal)?,
+                },
+                grant: Grant::OAuth {
+                    authorization: OAuthAuthorizationId::from_uuid(live.family_id),
+                    client_id: live.client_id,
+                    audiences,
+                    scopes: live.scopes,
+                    expires_at: live.access_expires_at.into(),
+                },
+            };
+            let user = UserRow {
+                id: live.user_id,
+                email: live.email,
+                name: live.name,
+                is_instance_admin: live.is_instance_admin,
+            };
+            return Ok((caller, user));
+        }
         let live = tenant
             .live_api_token(&auth::token_hash(token))
             .await
@@ -613,11 +682,17 @@ impl Platform {
             grant: Grant::Token {
                 id: ApiTokenId::from_uuid(live.id),
                 audiences,
-                scopes: live.scopes.clone(),
+                scopes: live.scopes,
                 expires_at: live.expires_at.into(),
             },
         };
-        Ok((caller, live))
+        let user = UserRow {
+            id: live.user_id,
+            email: live.email,
+            name: live.name,
+            is_instance_admin: live.is_instance_admin,
+        };
+        Ok((caller, user))
     }
 
     /// A call held to what the caller's credential allows: a token calls only an operation
@@ -730,6 +805,7 @@ impl Platform {
             limits: &self.limits,
             terminals: self.terminals,
             pairing_lookups: &self.pairing_lookups,
+            device_lookups: &self.device_lookups,
             github: self.github.as_ref(),
             push: &self.push,
             drive_quota: self.drive_quota,
@@ -786,7 +862,6 @@ impl Platform {
             .send_modify(|count| *count = count.wrapping_add(1));
     }
 
-    #[cfg(feature = "testing")]
     pub(crate) fn db(&self) -> &Db {
         &self.db
     }

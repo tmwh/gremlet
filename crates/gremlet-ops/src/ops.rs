@@ -14,6 +14,7 @@ mod intake;
 mod issue;
 mod memory;
 mod notification;
+mod oauth;
 mod orchestration;
 mod organization;
 mod organization_key;
@@ -77,6 +78,11 @@ pub use notification::{
     NotificationMarkAllRead, NotificationMarkRead, NotificationPage, NotificationRules,
     NotificationRulesGet, NotificationRulesUpdate, PushPublicKey, PushPublicKeyGet,
     PushSubscription, PushSubscriptionCreate, PushSubscriptionDelete, PushSubscriptionList,
+};
+pub(crate) use oauth::device_lookups;
+pub use oauth::{
+    DeviceRequestApprove, DeviceRequestDeny, DeviceRequestLookup, OAuthAuthorizationList,
+    OAuthAuthorizationRevoke,
 };
 pub use orchestration::{
     Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,

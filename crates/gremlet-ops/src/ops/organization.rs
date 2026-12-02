@@ -100,6 +100,12 @@ pub struct Member {
     pub name: String,
     /// owner, admin, or member.
     pub role: Role,
+    /// How many of their personal access tokens still work: what member.revoke_credentials
+    /// would end. Shown to owners and admins only; null for everyone else.
+    pub live_tokens: Option<i64>,
+    /// How many of their connected apps and CLI sign-ins still work. Shown to owners and
+    /// admins only; null for everyone else.
+    pub connected_apps: Option<i64>,
 }
 
 /// No input: every member of the organization the call is made in.
@@ -125,7 +131,8 @@ impl Operation for MemberList {
         summary: "List the organization's members",
         description: "Lists every member of the current organization by name: the identifier \
             that comments, runs, and accounts name them by, their display name, and their role. \
-            Nothing else about a member, such as an email address, is shown.",
+            Owners and admins also see how many personal access tokens and connected apps of \
+            each still work. Nothing else about a member, such as an email address, is shown.",
         http: HttpBinding::get("/v1/members"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -138,6 +145,13 @@ impl Operation for MemberList {
     }
 
     async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        let manager = cx.principal().team().is_none()
+            && matches!(cx.principal().role(), Role::Owner | Role::Admin);
+        let counts = if manager {
+            cx.tenant().credential_counts().await.map_err(internal)?
+        } else {
+            Vec::new()
+        };
         Ok(MemberPage {
             items: cx
                 .tenant()
@@ -146,10 +160,13 @@ impl Operation for MemberList {
                 .map_err(internal)?
                 .into_iter()
                 .map(|row| {
+                    let count = counts.iter().find(|count| count.member_id == row.id);
                     Ok(Member {
                         id: MemberId::from_uuid(row.id),
                         name: row.name,
                         role: row.role.parse().map_err(internal)?,
+                        live_tokens: count.map(|count| count.tokens),
+                        connected_apps: count.map(|count| count.authorizations),
                     })
                 })
                 .collect::<Result<_>>()?,

@@ -3715,6 +3715,119 @@
           }
         ]
       },
+      "DeviceDecision": {
+        "description": "How a person decided a sign-in.",
+        "enum": [
+          "approved",
+          "denied"
+        ],
+        "type": "string"
+      },
+      "DeviceRequest": {
+        "description": "A CLI sign-in that waits for a person.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/OAuthClient",
+            "description": "The client that asks."
+          },
+          "expires_at": {
+            "description": "When the code stops working.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "organization": {
+            "$ref": "#/components/schemas/SignInOrganization",
+            "description": "The organization approving it would act in: the one the call is made in. To approve in\nanother, call again with that organization; GET /v1/session lists yours."
+          },
+          "requested_at": {
+            "description": "When it asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_from": {
+            "description": "The address it asked from, to compare with the machine in front of you.",
+            "type": "string"
+          },
+          "scopes": {
+            "description": "Every scope, each marked whether the client asked for it and whether your role here\nholds it.",
+            "items": {
+              "$ref": "#/components/schemas/SignInScope"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "client",
+          "requested_at",
+          "requested_from",
+          "expires_at",
+          "organization",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "DeviceRequestApproveInput": {
+        "additionalProperties": false,
+        "description": "The sign-in to approve and what it may do.",
+        "properties": {
+          "scopes": {
+            "description": "The scopes to grant, at least one, each one your role in this organization holds.\nThey need not be the ones asked for.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user_code": {
+            "description": "The code the CLI printed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "DeviceRequestDecided": {
+        "description": "A decided CLI sign-in.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/OAuthClient",
+            "description": "The client."
+          },
+          "decision": {
+            "$ref": "#/components/schemas/DeviceDecision",
+            "description": "approved or denied."
+          },
+          "scopes": {
+            "description": "The scopes granted; empty when denied.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "client",
+          "decision",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "DeviceRequestLookupInput": {
+        "additionalProperties": false,
+        "description": "The code the CLI shows.",
+        "properties": {
+          "user_code": {
+            "description": "The code, such as ABCD-EFGH. Case and separators do not matter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code"
+        ],
+        "type": "object"
+      },
       "DiffState": {
         "description": "Whether a file's diff can be read.",
         "oneOf": [
@@ -8277,9 +8390,25 @@
       "Member": {
         "description": "A member of the organization as every colleague may see them.",
         "properties": {
+          "connected_apps": {
+            "description": "How many of their connected apps and CLI sign-ins still work. Shown to owners and\nadmins only; null for everyone else.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/MemberId",
             "description": "The member's identifier, as comments, runs, and accounts name them."
+          },
+          "live_tokens": {
+            "description": "How many of their personal access tokens still work: what member.revoke_credentials\nwould end. Shown to owners and admins only; null for everyone else.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "name": {
             "description": "The name they go by.",
@@ -8310,11 +8439,17 @@
           "member_id": {
             "$ref": "#/components/schemas/MemberId",
             "description": "The member."
+          },
+          "oauth_authorizations": {
+            "description": "How many connected apps and CLI sign-ins it ended, which worked until now.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
           "member_id",
-          "api_tokens"
+          "api_tokens",
+          "oauth_authorizations"
         ],
         "type": "object"
       },
@@ -9616,6 +9751,197 @@
           "updated"
         ],
         "type": "object"
+      },
+      "OAuthAuthorization": {
+        "description": "A connected app or CLI sign-in of yours.",
+        "properties": {
+          "audiences": {
+            "description": "Where its tokens may be used.",
+            "items": {
+              "$ref": "#/components/schemas/Audience"
+            },
+            "type": "array"
+          },
+          "client": {
+            "$ref": "#/components/schemas/OAuthClient",
+            "description": "The client it was given to."
+          },
+          "expires_at": {
+            "description": "When it ends and the client signs in again, unless you revoke it first.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/OAuthAuthorizationId",
+            "description": "The sign-in's identifier. Not a token."
+          },
+          "last_used_at": {
+            "description": "When its tokens were last used, to the minute.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "description": "What its tokens may call, within what your role allows.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "signed_in_at": {
+            "description": "When you approved it.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "client",
+          "audiences",
+          "scopes",
+          "signed_in_at",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "OAuthAuthorizationId": {
+        "description": "A connected app's or CLI sign-in's identifier. Not a token.",
+        "examples": [
+          "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+        ],
+        "pattern": "^oau_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "OAuthAuthorizationListInput": {
+        "additionalProperties": false,
+        "description": "Which of your sign-ins to list.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "OAuthAuthorizationPage": {
+        "description": "One page of connected apps and CLI sign-ins, newest first.",
+        "properties": {
+          "items": {
+            "description": "The sign-ins on this page.",
+            "items": {
+              "$ref": "#/components/schemas/OAuthAuthorization"
+            },
+            "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as cursor to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "OAuthAuthorizationRevokeInput": {
+        "additionalProperties": false,
+        "description": "The sign-in to revoke.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OAuthAuthorizationId",
+            "description": "The sign-in's identifier."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "OAuthAuthorizationRevoked": {
+        "description": "A revoked sign-in.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OAuthAuthorizationId",
+            "description": "The sign-in."
+          },
+          "revoked": {
+            "description": "Whether this call ended it; false when it had ended before.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "revoked"
+        ],
+        "type": "object"
+      },
+      "OAuthClient": {
+        "description": "The client a sign-in is for.",
+        "properties": {
+          "host": {
+            "description": "The host of its identifier or of its return address, in full. Null for a built-in\nclient.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The client's identifier, such as gremlet-cli.",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OAuthClientKind",
+            "description": "How the platform knows it."
+          },
+          "name": {
+            "description": "What to call it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "OAuthClientKind": {
+        "description": "How a client is known to the platform.",
+        "oneOf": [
+          {
+            "const": "builtin",
+            "description": "Built into the platform, such as the CLI.",
+            "type": "string"
+          },
+          {
+            "const": "metadata_document",
+            "description": "Known from a metadata document at the address its identifier names.",
+            "type": "string"
+          },
+          {
+            "const": "registered",
+            "description": "Registered by the client itself; nothing checked who made it.",
+            "type": "string"
+          }
+        ]
       },
       "OpenTerminal": {
         "description": "One of your workspace terminals that is open.",
@@ -14229,6 +14555,62 @@
         ],
         "type": "object"
       },
+      "SignInOrganization": {
+        "description": "The organization a sign-in would act in, and your role there.",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/OrganizationId",
+            "description": "The organization the call is made in."
+          },
+          "name": {
+            "description": "Its display name.",
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "Your role in it, which bounds the scopes you may grant."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "type": "object"
+      },
+      "SignInScope": {
+        "description": "A scope a sign-in asks for or may get.",
+        "properties": {
+          "allowed_by_role": {
+            "description": "Whether your role in this organization holds it, so you may grant it.",
+            "type": "boolean"
+          },
+          "description": {
+            "description": "One line on what it lets the client call.",
+            "type": "string"
+          },
+          "elevated": {
+            "description": "Whether it changes what teams may do or where they run, so granting it deserves a\nsecond look.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The scope, such as read or teams.manage.",
+            "type": "string"
+          },
+          "requested": {
+            "description": "Whether the client asked for it.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "requested",
+          "allowed_by_role",
+          "elevated"
+        ],
+        "type": "object"
+      },
       "SignInTerminal": {
         "description": "A terminal on the worker that runs only the harness's sign-in command in the login's\naccount home. Open it within a minute; it can be opened once.",
         "properties": {
@@ -16728,6 +17110,21 @@
         "pattern": "^term_[0-9a-f]{32}$",
         "type": "string"
       },
+      "TokenKind": {
+        "description": "What kind of token signed a request.",
+        "oneOf": [
+          {
+            "const": "personal_access_token",
+            "description": "A personal access token the member created.",
+            "type": "string"
+          },
+          {
+            "const": "oauth",
+            "description": "An OAuth access token given to a client the member signed in to, such as the CLI.",
+            "type": "string"
+          }
+        ]
+      },
       "TokenView": {
         "description": "The token behind `GET /v1/session` when a request is not signed in with a session.",
         "properties": {
@@ -16738,14 +17135,43 @@
             },
             "type": "array"
           },
+          "authorization": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OAuthAuthorizationId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sign-in an OAuth token belongs to, as oauth_authorization.list names it. Absent for\na personal access token."
+          },
+          "client": {
+            "description": "The client an OAuth token was given to, such as gremlet-cli. Absent for a personal\naccess token.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "expires_at": {
             "description": "When the token stops being accepted unless it is revoked first.",
             "format": "date-time",
             "type": "string"
           },
           "id": {
-            "$ref": "#/components/schemas/ApiTokenId",
-            "description": "The token's identifier. Not the token."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiTokenId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The personal access token's identifier. Not the token. Absent for an OAuth token."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TokenKind",
+            "description": "personal_access_token or oauth."
           },
           "scopes": {
             "description": "What the token may call, within what the member's role allows.",
@@ -16756,7 +17182,7 @@
           }
         },
         "required": [
-          "id",
+          "kind",
           "audiences",
           "scopes",
           "expires_at"
@@ -20595,6 +21021,169 @@
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/device-requests/approve": {
+      "post": {
+        "description": "Approves the CLI sign-in waiting with this code: the CLI gets a token that acts as you in the current organization, within the scopes you grant and never beyond your role at the time of each call, until you revoke it with oauth_authorization.revoke or ninety days pass. Approve only a code you started yourself on a machine in front of you. Only a signed-in session can call it.",
+        "operationId": "device_request_approve",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "scopes": [
+                  "read",
+                  "issues"
+                ],
+                "user_code": "HJKM-NPQR"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRequestApproveInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRequestDecided"
+                }
+              }
+            },
+            "description": "Approve a CLI sign-in"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Approve a CLI sign-in",
+        "tags": [
+          "device_request"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/device-requests/deny": {
+      "post": {
+        "description": "Denies the CLI sign-in waiting with this code: the CLI is told it was denied and gets no token. Deny a code you did not start yourself. Only a signed-in session can call it.",
+        "operationId": "device_request_deny",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "user_code": "STUV-WXYZ"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRequestLookupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRequestDecided"
+                }
+              }
+            },
+            "description": "Deny a CLI sign-in"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Deny a CLI sign-in",
+        "tags": [
+          "device_request"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/device-requests/lookup": {
+      "post": {
+        "description": "Shows the CLI sign-in waiting with the code the CLI printed: the client, when and from which address it asked, the organization approving it would act in, and each scope with whether it was asked for and whether your role holds it. Five codes that match nothing in ten minutes stop further lookups for a while. Only a signed-in session can call it.",
+        "operationId": "device_request_lookup",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "user_code": "ABCD-EFGH"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRequestLookupInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRequest"
+                }
+              }
+            },
+            "description": "Look up a CLI sign-in by its code"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Look up a CLI sign-in by its code",
+        "tags": [
+          "device_request"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
       }
     },
     "/v1/drive": {
@@ -24518,7 +25107,7 @@
     },
     "/v1/members": {
       "get": {
-        "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.",
+        "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.",
         "operationId": "member_list",
         "parameters": [
           {
@@ -24558,7 +25147,7 @@
     },
     "/v1/members/revoke-credentials": {
       "post": {
-        "description": "Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.",
+        "description": "Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.",
         "operationId": "member_revoke_credentials",
         "parameters": [
           {
@@ -24587,7 +25176,7 @@
                 }
               }
             },
-            "description": "Revoke a member's tokens"
+            "description": "Revoke a member's tokens and sign-ins"
           },
           "default": {
             "$ref": "#/components/responses/Problem"
@@ -24601,7 +25190,7 @@
             "cookie": []
           }
         ],
-        "summary": "Revoke a member's tokens",
+        "summary": "Revoke a member's tokens and sign-ins",
         "tags": [
           "member"
         ],
@@ -25474,6 +26063,129 @@
         "summary": "Mark all your notifications read",
         "tags": [
           "notification"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "write"
+      }
+    },
+    "/v1/oauth-authorizations": {
+      "get": {
+        "description": "Lists the clients you signed in to in the current organization that can still act as you, such as the CLI, newest first: the client and how the platform knows it, the scopes you granted, when you signed in and when it was last used. Revoked and ended ones are not listed. Pages with next_cursor.",
+        "operationId": "oauth_authorization_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The next_cursor of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many to return, 1 to 200. Defaults to 50.",
+            "example": 20,
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "How many to return, 1 to 200. Defaults to 50.",
+              "format": "uint32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthAuthorizationPage"
+                }
+              }
+            },
+            "description": "List your connected apps and CLI sign-ins"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "List your connected apps and CLI sign-ins",
+        "tags": [
+          "oauth_authorization"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/oauth-authorizations/revoke": {
+      "post": {
+        "description": "Ends one of your sign-ins: every access and refresh token of it is refused from the next request, and the client must sign in again. Revoking one that already ended changes nothing.",
+        "operationId": "oauth_authorization_revoke",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "example": {
+                "id": "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+              },
+              "schema": {
+                "$ref": "#/components/schemas/OAuthAuthorizationRevokeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthAuthorizationRevoked"
+                }
+              }
+            },
+            "description": "Revoke a connected app or CLI sign-in"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Revoke a connected app or CLI sign-in",
+        "tags": [
+          "oauth_authorization"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "write"

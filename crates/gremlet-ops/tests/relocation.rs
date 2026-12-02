@@ -11,10 +11,11 @@ use std::time::SystemTime;
 
 use gremlet_core::ErrorCode;
 use gremlet_core::blob::BlobHash;
-use gremlet_core::id::{IssueId, MemberId, RunId, TeamId, UserId, WorkerId};
+use gremlet_core::id::{ApiTokenId, IssueId, MemberId, RunId, TeamId, UserId, WorkerId};
 use gremlet_core::model::{Harness, PresenceState, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{AccountReport, Capabilities, HarnessInstallation, WorkerStore};
+use gremlet_ops::credentials::{Audience, Caller, Grant};
 use gremlet_ops::relocation::SOURCE_COPY_KEPT;
 use gremlet_ops::scheduler::Scheduler;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
@@ -893,6 +894,76 @@ async fn a_waiting_move_is_cancelled_and_its_ask_withdrawn() {
         .await
         .unwrap_err();
     assert_eq!(refused.code, ErrorCode::Conflict, "the cut-over has begun");
+    w.test.drop().await;
+}
+
+/// A plain member's token with the workers scope neither starts nor cancels a move of a team
+/// that member is not responsible for, named by its real ids; the responsible member's token
+/// with the same scope cancels it.
+#[tokio::test]
+async fn a_members_token_moves_only_the_work_of_a_team_that_member_is_responsible_for() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    let responsible = w.member("responsible@example.test").await;
+    let other = w.member("other@example.test").await;
+    let laptop = w.worker("laptop", None).await;
+    w.sign_in(&laptop).await;
+    let team = w
+        .team(
+            "Builders",
+            json!({ "responsible_member_id": responsible.member_id(), "target_worker_id": laptop.id }),
+        )
+        .await;
+    let issue = w.issue(&team).await;
+    w.ran_on(&issue, &laptop).await;
+    let server = w.worker("server", None).await;
+    let token = |principal: &Principal| Caller {
+        principal: principal.clone(),
+        grant: Grant::Token {
+            id: ApiTokenId::new(),
+            audiences: vec![Audience::Api],
+            scopes: vec!["workers".to_owned(), "read".to_owned()],
+            expires_at: (time::OffsetDateTime::now_utc() + time::Duration::days(1)).into(),
+        },
+    };
+    let call = |caller: Caller, name: &'static str, input: Value| {
+        let platform = &w.test.platform;
+        async move { platform.call_as(&caller, Via::Api, name, input).await }
+    };
+
+    for input in [
+        json!({ "team_id": team, "target_worker_id": server.id }),
+        json!({ "issue": issue, "target_worker_id": server.id }),
+    ] {
+        let refused = call(token(&other), "relocation.start", input.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::Forbidden, "{input}: {refused}");
+        assert!(refused.to_string().contains("responsible"), "{refused}");
+    }
+
+    let moving = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await;
+    assert_eq!(moving["state"], "waiting_credential");
+    let cancel = json!({ "relocation_id": moving["id"] });
+    let refused = call(token(&other), "relocation.cancel", cancel.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Forbidden, "{refused}");
+    assert_eq!(
+        w.relocation(&moving["id"]).await["state"],
+        "waiting_credential",
+        "the refused cancel changed nothing"
+    );
+    let cancelled = call(token(&responsible), "relocation.cancel", cancel)
+        .await
+        .unwrap();
+    assert_eq!(cancelled["state"], "cancelled");
     w.test.drop().await;
 }
 

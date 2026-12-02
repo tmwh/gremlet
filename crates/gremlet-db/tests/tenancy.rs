@@ -13,11 +13,11 @@ use gremlet_db::{
     NewAsk, NewAttachment, NewAuditEvent, NewBudget, NewChangeEvent, NewCheckpoint, NewCommand,
     NewComment, NewDriveVersion, NewEnrollmentToken, NewEvent, NewGatePolicy,
     NewGitCredentialGrant, NewGitHubInstallation, NewHarnessKey, NewHold, NewIssue, NewLogin,
-    NewManifest, NewModelPrice, NewOrganizationKey, NewProject, NewProjectRepository,
-    NewPullRequest, NewRelocation, NewRuleVersion, NewSecret, NewSignInTerminal, NewTeam,
-    NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger, NewUsage, NewWait,
-    NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner, SecretScope,
-    WorkerPlacement,
+    NewManifest, NewModelPrice, NewOAuthToken, NewOrganizationKey, NewProject,
+    NewProjectRepository, NewPullRequest, NewRelocation, NewRuleVersion, NewSecret,
+    NewSignInTerminal, NewTeam, NewTemplate, NewTemplateChild, NewTemplateVersion, NewTrigger,
+    NewUsage, NewWait, NewWorkspaceTerminal, PairingConfirmation, ReportedLogins, RuleOwner,
+    SecretScope, WorkerPlacement,
 };
 use sqlx::{AssertSqlSafe, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -29,6 +29,9 @@ const NOT_TENANT_DATA: &[&str] = &[
     "_sqlx_migrations",
     "app_user",
     "client_session",
+    // A CLI sign-in, created and polled before any organization is chosen; approving it names
+    // the organization, and the tokens it gives are tenant data (section 10.1).
+    "device_request",
     // Instance-level worker authentication, read before an organization is
     // known (architecture section 4.2). The worker table is tenant data.
     "github_app",
@@ -192,6 +195,24 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("personal access token");
+    let signed_in_at = OffsetDateTime::now_utc();
+    tenant
+        .create_oauth_token(&NewOAuthToken {
+            id: Uuid::now_v7(),
+            member_id: org.member_id,
+            client_id: "gremlet-cli",
+            family_id: Uuid::now_v7(),
+            access_hash: &[prefix.as_bytes()[0] + 2; 32],
+            refresh_hash: &[prefix.as_bytes()[0] + 3; 32],
+            audiences: &["api".to_owned()],
+            scopes: &["read".to_owned()],
+            signed_in_at,
+            access_expires_at: signed_in_at + Duration::hours(1),
+            refresh_expires_at: signed_in_at + Duration::days(30),
+            family_expires_at: signed_in_at + Duration::days(90),
+        })
+        .await
+        .expect("OAuth token");
     let project = Uuid::now_v7();
     tenant
         .insert_project(&NewProject {

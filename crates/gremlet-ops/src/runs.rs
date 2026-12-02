@@ -1713,7 +1713,11 @@ impl RunService {
                     session_agent_id: Some(agent),
                     kind: event.kind.clone(),
                     item_id: event.item_id.clone(),
-                    payload: event.payload.clone(),
+                    payload: {
+                        let mut payload = event.payload.clone();
+                        crate::credentials::redact_tokens_in(&mut payload);
+                        payload
+                    },
                     occurred_at: event.occurred_at.unwrap_or_else(OffsetDateTime::now_utc),
                     backfilled: event.backfilled,
                 });

@@ -1,4 +1,5 @@
-//! Personal access tokens over HTTP (architecture section 10.1, ADR-0041): one check for REST, the
+//! Personal access tokens and the CLI's device sign-in over HTTP (architecture section 10.1,
+//! ADR-0041): one check for REST, the
 //! change stream, and the session read; audiences, scopes, and session-only operations; a token
 //! never carrying more than its member's role at the time of the call; revocation on the next
 //! request; and the limit on credentials that are not valid.
@@ -100,6 +101,83 @@ impl Client {
             .await
             .expect("response")
             .status()
+    }
+
+    /// A form post to an OAuth endpoint, without a credential.
+    async fn form(&self, uri: &str, fields: &[(&str, &str)]) -> (StatusCode, Value) {
+        let body = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(fields)
+            .finish();
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .header("x-forwarded-for", self.address)
+            .body(Body::from(body))
+            .expect("request");
+        let response = self.app.clone().oneshot(request).await.expect("response");
+        let status = response.status();
+        assert_eq!(
+            response
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .map(|v| v.to_str().unwrap()),
+            Some("no-store")
+        );
+        let bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body")
+            .to_bytes();
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let json = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or_else(|_| panic!("JSON body: {text}"))
+        };
+        (status, json)
+    }
+
+    /// Starts a device sign-in for the CLI and returns its device code and user code.
+    async fn start_device(&self, scope: &str) -> (String, String) {
+        let (status, started) = self
+            .form(
+                "/oauth/device_authorization",
+                &[("client_id", "gremlet-cli"), ("scope", scope)],
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{started}");
+        (
+            started["device_code"].as_str().unwrap().to_owned(),
+            started["user_code"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    /// Polls the token endpoint once with a device code.
+    async fn poll(&self, device_code: &str) -> (StatusCode, Value) {
+        self.form(
+            "/oauth/token",
+            &[
+                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+                ("client_id", "gremlet-cli"),
+                ("device_code", device_code),
+            ],
+        )
+        .await
+    }
+
+    /// Asks for a new token pair with a refresh token.
+    async fn refresh(&self, refresh_token: &str) -> (StatusCode, Value) {
+        self.form(
+            "/oauth/token",
+            &[
+                ("grant_type", "refresh_token"),
+                ("client_id", "gremlet-cli"),
+                ("refresh_token", refresh_token),
+            ],
+        )
+        .await
     }
 
     /// A personal access token made with a session.
@@ -982,5 +1060,584 @@ async fn a_plain_members_token_reads_only_the_logins_that_member_may_list_and_no
         .await;
     assert_eq!(status, StatusCode::OK, "{keys}");
     assert_eq!(keys["items"].as_array().unwrap().len(), 1);
+    test.drop().await;
+}
+
+/// Lets the next poll of a device request through its interval.
+async fn poll_later(test: &TestPlatform) {
+    sqlx::query("UPDATE device_request SET last_polled_at = now() - interval '1 hour'")
+        .execute(test.database().pool())
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_cli_signs_in_with_a_device_code_and_refreshes_within_its_sign_in() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.30");
+
+    let (status, started) = client
+        .form(
+            "/oauth/device_authorization",
+            &[("client_id", "gremlet-cli"), ("scope", "read issues")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let device_code = started["device_code"].as_str().unwrap().to_owned();
+    let user_code = started["user_code"].as_str().unwrap().to_owned();
+    assert!(device_code.starts_with("gremlet_odc_"));
+    assert_eq!(user_code.len(), 9);
+    assert!(
+        started["verification_uri"]
+            .as_str()
+            .unwrap()
+            .ends_with("/device")
+    );
+    assert!(
+        started["verification_uri_complete"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("/device?code={user_code}"))
+    );
+    assert_eq!(started["interval"], 5);
+    assert_eq!(started["expires_in"], 600);
+
+    let (status, pending) = client.poll(&device_code).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(pending["error"], "authorization_pending", "{pending}");
+    let (_, early) = client.poll(&device_code).await;
+    assert_eq!(early["error"], "slow_down", "a poll inside the interval");
+
+    let typed = user_code.to_lowercase().replace('-', " ");
+    let (status, found) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/lookup",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": typed })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["client"]["id"], "gremlet-cli");
+    assert_eq!(found["client"]["kind"], "builtin");
+    assert_eq!(found["requested_from"], "198.51.100.30");
+    assert_eq!(found["organization"]["id"], org);
+    assert_eq!(found["organization"]["role"], "owner");
+    let requested: Vec<&str> = found["scopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|scope| scope["requested"] == true)
+        .map(|scope| scope["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(requested, ["read", "issues"]);
+
+    let (status, approved) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "scopes": ["read"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["decision"], "approved");
+
+    let (status, granted) = client.poll(&device_code).await;
+    assert_eq!(status, StatusCode::OK, "{granted}");
+    assert_eq!(granted["token_type"], "Bearer");
+    assert_eq!(granted["scope"], "read", "only what was approved");
+    assert_eq!(granted["expires_in"], 3600);
+    assert_eq!(granted["organization"]["id"], org);
+    assert_eq!(granted["organization"]["slug"], "alpha");
+    let access = granted["access_token"].as_str().unwrap().to_owned();
+    let refresh = granted["refresh_token"].as_str().unwrap().to_owned();
+    assert!(access.starts_with(&format!("gremlet_oat_{}_", alpha.id.uuid().simple())));
+    assert!(refresh.starts_with(&format!("gremlet_ort_{}_", alpha.id.uuid().simple())));
+    poll_later(&test).await;
+    let (_, again) = client.poll(&device_code).await;
+    assert_eq!(
+        again["error"], "invalid_grant",
+        "a device code gives one token"
+    );
+
+    let (status, session) = client
+        .send(Method::GET, "/v1/session", &access, None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["token"]["kind"], "oauth");
+    assert_eq!(session["token"]["client"], "gremlet-cli");
+    assert_eq!(
+        session["token"]["authorization"],
+        granted["authorization_id"]
+    );
+    assert_eq!(session["token"]["audiences"], json!(["api"]));
+    assert_eq!(session["organizations"].as_array().unwrap().len(), 1);
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &access, None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "read is granted");
+    let (status, refused) = client
+        .send(
+            Method::POST,
+            "/v1/issues",
+            &access,
+            None,
+            Some(json!({ "title": "By the CLI" })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "issues was not granted: {refused}"
+    );
+    let (status, refused) = client
+        .send(
+            Method::POST,
+            "/v1/api-tokens",
+            &access,
+            None,
+            Some(json!({ "name": "x", "audiences": ["api"], "scopes": ["read"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["code"], "session_required");
+    let (status, listed) = client
+        .send(Method::GET, "/v1/oauth-authorizations", &access, None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["items"][0]["id"], granted["authorization_id"]);
+    assert_eq!(listed["items"][0]["client"]["name"], "Gremlet CLI");
+
+    let (status, rotated) = client.refresh(&refresh).await;
+    assert_eq!(status, StatusCode::OK, "{rotated}");
+    assert_eq!(rotated["authorization_id"], granted["authorization_id"]);
+    let fresh = rotated["access_token"].as_str().unwrap().to_owned();
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &access, None, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "the rotated-out access token"
+    );
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &fresh, None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let (status, reused) = client.refresh(&refresh).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(reused["error"], "invalid_grant", "{reused}");
+    assert!(
+        reused["error_description"]
+            .as_str()
+            .unwrap()
+            .contains("used before")
+    );
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &fresh, None, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "a refresh token used twice ends the whole sign-in"
+    );
+    let newest = rotated["refresh_token"].as_str().unwrap();
+    let (_, ended) = client.refresh(newest).await;
+    assert_eq!(ended["error"], "invalid_grant");
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_device_code_that_is_denied_expired_unknown_or_for_another_client_gives_no_token() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.31");
+
+    let (status, other) = client
+        .form(
+            "/oauth/device_authorization",
+            &[("client_id", "someone-else")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(other["error"], "invalid_client");
+    let (_, unknown_scope) = client
+        .form(
+            "/oauth/device_authorization",
+            &[
+                ("client_id", "gremlet-cli"),
+                ("scope", "read secrets.manage"),
+            ],
+        )
+        .await;
+    assert_eq!(unknown_scope["error"], "invalid_scope");
+
+    let (denied_code, denied_user_code) = client.start_device("read").await;
+    let (status, denied) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/deny",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": denied_user_code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{denied}");
+    let (_, polled) = client.poll(&denied_code).await;
+    assert_eq!(polled["error"], "access_denied");
+    let (status, _) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": denied_user_code, "scopes": ["read"] })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a decided code waits no more"
+    );
+
+    let (expired_code, expired_user_code) = client.start_device("read").await;
+    sqlx::query(
+        "UPDATE device_request SET created_at = now() - interval '1 hour',
+             expires_at = now() - interval '1 minute'
+         WHERE state = 'pending'",
+    )
+    .execute(test.database().pool())
+    .await
+    .unwrap();
+    let (_, polled) = client.poll(&expired_code).await;
+    assert_eq!(polled["error"], "expired_token");
+    let (status, _) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/lookup",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": expired_user_code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (_, polled) = client.poll("gremlet_odc_madeup").await;
+    assert_eq!(polled["error"], "invalid_grant");
+    let (code, _) = client.start_device("read").await;
+    let (status, wrong_client) = client
+        .form(
+            "/oauth/token",
+            &[
+                ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+                ("client_id", "someone-else"),
+                ("device_code", &code),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{wrong_client}");
+    let (_, unsupported) = client
+        .form("/oauth/token", &[("grant_type", "password")])
+        .await;
+    assert_eq!(unsupported["error"], "unsupported_grant_type");
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_member_grants_only_scopes_their_role_holds_and_wrong_codes_are_limited() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let (_, mia) = member(&test, &alpha, "mia", "member").await;
+    let client = Client::new(test.platform.clone(), "198.51.100.32");
+    let (code, user_code) = client.start_device("").await;
+
+    let (status, found) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/lookup",
+            &mia,
+            Some(&org),
+            Some(json!({ "user_code": user_code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    let scopes = found["scopes"].as_array().unwrap();
+    assert!(
+        scopes.iter().all(|scope| scope["requested"] == true),
+        "no scope names every scope"
+    );
+    let projects = scopes
+        .iter()
+        .find(|scope| scope["name"] == "projects.manage")
+        .unwrap();
+    assert_eq!(projects["allowed_by_role"], false);
+    let (status, refused) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &mia,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "scopes": ["read", "projects.manage"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    let (status, approved) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/approve",
+            &mia,
+            Some(&org),
+            Some(json!({ "user_code": user_code, "scopes": ["read", "workers"] })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "an elevated scope the role holds: {approved}"
+    );
+    let (status, granted) = client.poll(&code).await;
+    assert_eq!(status, StatusCode::OK, "{granted}");
+    assert_eq!(granted["scope"], "read workers");
+
+    let (_, next_code) = client.start_device("read").await;
+    for n in 0..5 {
+        let (status, _) = client
+            .send(
+                Method::POST,
+                "/v1/device-requests/lookup",
+                &mia,
+                Some(&org),
+                Some(json!({ "user_code": format!("AAAA-AAA{}", n + 2) })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+    let (status, limited) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/lookup",
+            &mia,
+            Some(&org),
+            Some(json!({ "user_code": next_code })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "even the right code after five wrong ones: {limited}"
+    );
+    let (status, _) = client
+        .send(
+            Method::POST,
+            "/v1/device-requests/lookup",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "user_code": next_code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "the limit is per member");
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn revoking_a_sign_in_ends_its_tokens_and_members_show_what_ending_access_ends() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let (mia_id, mia) = member(&test, &alpha, "mia", "member").await;
+    let client = Client::new(test.platform.clone(), "198.51.100.33");
+    let sign_in = |session: String| {
+        let (client, org) = (&client, org.clone());
+        async move {
+            let (code, user_code) = client.start_device("read").await;
+            let (status, _) = client
+                .send(
+                    Method::POST,
+                    "/v1/device-requests/approve",
+                    &session,
+                    Some(&org),
+                    Some(json!({ "user_code": user_code, "scopes": ["read"] })),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK);
+            client.poll(&code).await.1
+        }
+    };
+    let first = sign_in(mia.clone()).await;
+    let second = sign_in(mia.clone()).await;
+    let third = sign_in(mia.clone()).await;
+    client.token(&alpha, &["api"], &["read"]).await;
+    let mias_token = {
+        let (status, created) = client
+            .send(
+                Method::POST,
+                "/v1/api-tokens",
+                &mia,
+                Some(&org),
+                Some(json!({ "name": "t", "audiences": ["api"], "scopes": ["read"] })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+        created["token"].as_str().unwrap().to_owned()
+    };
+
+    let (status, revoked) = client
+        .send(
+            Method::POST,
+            "/v1/oauth-authorizations/revoke",
+            &mia,
+            Some(&org),
+            Some(json!({ "id": first["authorization_id"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    assert_eq!(revoked["revoked"], true);
+    let access = |grant: &Value| grant["access_token"].as_str().unwrap().to_owned();
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &access(&first), None, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = client
+        .send(
+            Method::POST,
+            "/v1/oauth-authorizations/revoke",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "id": second["authorization_id"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "only your own sign-ins");
+
+    let (status, _) = client
+        .form(
+            "/oauth/revoke",
+            &[("token", second["refresh_token"].as_str().unwrap())],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &access(&second), None, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "the CLI signed out");
+    let (status, _) = client.form("/oauth/revoke", &[("token", "nonsense")]).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "revocation says nothing about the token"
+    );
+
+    let counts = |session: String| {
+        let (client, org) = (&client, org.clone());
+        async move {
+            let (status, members) = client
+                .send(Method::GET, "/v1/members", &session, Some(&org), None)
+                .await;
+            assert_eq!(status, StatusCode::OK);
+            members["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|member| member["id"] == mia_id.to_string())
+                .map(|member| {
+                    (
+                        member["live_tokens"].clone(),
+                        member["connected_apps"].clone(),
+                    )
+                })
+                .unwrap()
+        }
+    };
+    assert_eq!(counts(alpha.token.clone()).await, (json!(1), json!(1)));
+    assert_eq!(
+        counts(mia.clone()).await,
+        (Value::Null, Value::Null),
+        "only owners and admins see the counts"
+    );
+
+    let (status, ended) = client
+        .send(
+            Method::POST,
+            "/v1/members/revoke-credentials",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "member_id": mia_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(ended["api_tokens"].as_array().unwrap().len(), 1);
+    assert_eq!(ended["oauth_authorizations"], 1);
+    for token in [access(&third), mias_token] {
+        let (status, _) = client
+            .send(Method::GET, "/v1/issues", &token, None, None)
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+    let (_, refreshed) = client
+        .refresh(third["refresh_token"].as_str().unwrap())
+        .await;
+    assert_eq!(refreshed["error"], "invalid_grant");
+    assert_eq!(counts(alpha.token.clone()).await, (json!(0), json!(0)));
+    let (status, _) = client
+        .send(Method::GET, "/v1/issues", &mia, Some(&org), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "the person's own session stays");
+    test.drop().await;
+}
+
+#[tokio::test]
+async fn a_token_pasted_into_a_comment_is_stored_redacted() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.34");
+    let token = client.token(&alpha, &["api"], &["read"]).await;
+    let (status, issue) = client
+        .send(
+            Method::POST,
+            "/v1/issues",
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "title": "Leaks" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issue}");
+    let key = issue["key"].as_str().unwrap();
+    let (status, added) = client
+        .send(
+            Method::POST,
+            &format!("/v1/issues/{key}/comments"),
+            &alpha.token,
+            Some(&org),
+            Some(json!({ "body": format!("use {token} for the deploy") })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(
+        added["comment"]["body"],
+        "use gremlet_pat_[redacted] for the deploy"
+    );
+    let stored: String = sqlx::query_scalar("SELECT body FROM comment")
+        .fetch_one(test.database().pool())
+        .await
+        .unwrap();
+    assert!(!stored.contains(&token[12..]), "{stored}");
     test.drop().await;
 }

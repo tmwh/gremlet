@@ -22,6 +22,7 @@ mod identity;
 mod intake;
 mod issue;
 mod notification;
+mod oauth;
 mod orchestration;
 mod organization;
 mod placement;
@@ -82,6 +83,10 @@ pub use issue::{
 pub use notification::{
     NewNotification, NewPushSubscription, NotificationCounts, NotificationFilter, NotificationRow,
     PushDeliveryRow, PushResult, PushSubscriptionRow,
+};
+pub use oauth::{
+    ApprovedDeviceRow, CredentialCountRow, DevicePoll, DeviceRequestRow, LiveOAuthTokenRow,
+    NewDeviceRequest, NewOAuthToken, OAuthAuthorizationRow, Refresh, RefreshedRow,
 };
 pub use orchestration::{
     HoldRow, LockedTeam, NewHold, NewTrigger, NewWait, OrchestrationSignals, QueueEntryRow, RunRow,

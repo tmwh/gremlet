@@ -432,6 +432,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/device-requests/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a CLI sign-in
+         * @description Approves the CLI sign-in waiting with this code: the CLI gets a token that acts as you in the current organization, within the scopes you grant and never beyond your role at the time of each call, until you revoke it with oauth_authorization.revoke or ninety days pass. Approve only a code you started yourself on a machine in front of you. Only a signed-in session can call it.
+         */
+        post: operations["device_request_approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-requests/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deny a CLI sign-in
+         * @description Denies the CLI sign-in waiting with this code: the CLI is told it was denied and gets no token. Deny a code you did not start yourself. Only a signed-in session can call it.
+         */
+        post: operations["device_request_deny"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/device-requests/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look up a CLI sign-in by its code
+         * @description Shows the CLI sign-in waiting with the code the CLI printed: the client, when and from which address it asked, the organization approving it would act in, and each scope with whether it was asked for and whether your role holds it. Five codes that match nothing in ten minutes stop further lookups for a while. Only a signed-in session can call it.
+         */
+        post: operations["device_request_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/drive": {
         parameters: {
             query?: never;
@@ -1321,7 +1381,7 @@ export interface paths {
         };
         /**
          * List the organization's members
-         * @description Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.
+         * @description Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.
          */
         get: operations["member_list"];
         put?: never;
@@ -1342,8 +1402,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Revoke a member's tokens
-         * @description Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.
+         * Revoke a member's tokens and sign-ins
+         * @description Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.
          */
         post: operations["member_revoke_credentials"];
         delete?: never;
@@ -1558,6 +1618,46 @@ export interface paths {
          * @description Marks all your unread notifications read, or those raised at or before `before`. What they ask stays in action_required until it is settled.
          */
         post: operations["notification_mark_all_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oauth-authorizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your connected apps and CLI sign-ins
+         * @description Lists the clients you signed in to in the current organization that can still act as you, such as the CLI, newest first: the client and how the platform knows it, the scopes you granted, when you signed in and when it was last used. Revoked and ended ones are not listed. Pages with next_cursor.
+         */
+        get: operations["oauth_authorization_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/oauth-authorizations/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke a connected app or CLI sign-in
+         * @description Ends one of your sign-ins: every access and refresh token of it is refused from the next request, and the client must sign in again. Revoking one that already ended changes nothing.
+         */
+        post: operations["oauth_authorization_revoke"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4448,6 +4548,62 @@ export interface components {
         };
         /** @description Where a comment is on its way to the team. */
         DeliveryState: "pending" | "delivered" | "accepted" | "converted" | "canceled";
+        /**
+         * @description How a person decided a sign-in.
+         * @enum {string}
+         */
+        DeviceDecision: "approved" | "denied";
+        /** @description A CLI sign-in that waits for a person. */
+        DeviceRequest: {
+            /** @description The client that asks. */
+            client: components["schemas"]["OAuthClient"];
+            /**
+             * Format: date-time
+             * @description When the code stops working.
+             */
+            expires_at: string;
+            /**
+             * @description The organization approving it would act in: the one the call is made in. To approve in
+             *     another, call again with that organization; GET /v1/session lists yours.
+             */
+            organization: components["schemas"]["SignInOrganization"];
+            /**
+             * Format: date-time
+             * @description When it asked.
+             */
+            requested_at: string;
+            /** @description The address it asked from, to compare with the machine in front of you. */
+            requested_from: string;
+            /**
+             * @description Every scope, each marked whether the client asked for it and whether your role here
+             *     holds it.
+             */
+            scopes: components["schemas"]["SignInScope"][];
+        };
+        /** @description The sign-in to approve and what it may do. */
+        DeviceRequestApproveInput: {
+            /**
+             * @description The scopes to grant, at least one, each one your role in this organization holds.
+             *     They need not be the ones asked for.
+             */
+            scopes: string[];
+            /** @description The code the CLI printed. */
+            user_code: string;
+        };
+        /** @description A decided CLI sign-in. */
+        DeviceRequestDecided: {
+            /** @description The client. */
+            client: components["schemas"]["OAuthClient"];
+            /** @description approved or denied. */
+            decision: components["schemas"]["DeviceDecision"];
+            /** @description The scopes granted; empty when denied. */
+            scopes: string[];
+        };
+        /** @description The code the CLI shows. */
+        DeviceRequestLookupInput: {
+            /** @description The code, such as ABCD-EFGH. Case and separators do not matter. */
+            user_code: string;
+        };
         /** @description Whether a file's diff can be read. */
         DiffState: "stored" | "too_large" | "binary" | "not_stored";
         /**
@@ -6125,8 +6281,20 @@ export interface components {
         LoadMode: "always" | "index" | "trigger";
         /** @description A member of the organization as every colleague may see them. */
         Member: {
+            /**
+             * Format: int64
+             * @description How many of their connected apps and CLI sign-ins still work. Shown to owners and
+             *     admins only; null for everyone else.
+             */
+            connected_apps?: number | null;
             /** @description The member's identifier, as comments, runs, and accounts name them. */
             id: components["schemas"]["MemberId"];
+            /**
+             * Format: int64
+             * @description How many of their personal access tokens still work: what member.revoke_credentials
+             *     would end. Shown to owners and admins only; null for everyone else.
+             */
+            live_tokens?: number | null;
             /** @description The name they go by. */
             name: string;
             /** @description owner, admin, or member. */
@@ -6138,6 +6306,11 @@ export interface components {
             api_tokens: components["schemas"]["ApiToken"][];
             /** @description The member. */
             member_id: components["schemas"]["MemberId"];
+            /**
+             * Format: int64
+             * @description How many connected apps and CLI sign-ins it ended, which worked until now.
+             */
+            oauth_authorizations: number;
         };
         /**
          * @description A member's identifier: one person in one organization.
@@ -6671,6 +6844,82 @@ export interface components {
              */
             updated: number;
         };
+        /** @description A connected app or CLI sign-in of yours. */
+        OAuthAuthorization: {
+            /** @description Where its tokens may be used. */
+            audiences: components["schemas"]["Audience"][];
+            /** @description The client it was given to. */
+            client: components["schemas"]["OAuthClient"];
+            /**
+             * Format: date-time
+             * @description When it ends and the client signs in again, unless you revoke it first.
+             */
+            expires_at: string;
+            /** @description The sign-in's identifier. Not a token. */
+            id: components["schemas"]["OAuthAuthorizationId"];
+            /**
+             * Format: date-time
+             * @description When its tokens were last used, to the minute.
+             */
+            last_used_at?: string | null;
+            /** @description What its tokens may call, within what your role allows. */
+            scopes: string[];
+            /**
+             * Format: date-time
+             * @description When you approved it.
+             */
+            signed_in_at: string;
+        };
+        /**
+         * @description A connected app's or CLI sign-in's identifier. Not a token.
+         * @example oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
+         */
+        OAuthAuthorizationId: string;
+        /** @description Which of your sign-ins to list. */
+        OAuthAuthorizationListInput: {
+            /** @description The next_cursor of the previous page. */
+            cursor?: string | null;
+            /**
+             * Format: uint32
+             * @description How many to return, 1 to 200. Defaults to 50.
+             */
+            limit?: number | null;
+        };
+        /** @description One page of connected apps and CLI sign-ins, newest first. */
+        OAuthAuthorizationPage: {
+            /** @description The sign-ins on this page. */
+            items: components["schemas"]["OAuthAuthorization"][];
+            /** @description Pass as cursor to get the next page. Null on the last page. */
+            next_cursor?: string | null;
+        };
+        /** @description The sign-in to revoke. */
+        OAuthAuthorizationRevokeInput: {
+            /** @description The sign-in's identifier. */
+            id: components["schemas"]["OAuthAuthorizationId"];
+        };
+        /** @description A revoked sign-in. */
+        OAuthAuthorizationRevoked: {
+            /** @description The sign-in. */
+            id: components["schemas"]["OAuthAuthorizationId"];
+            /** @description Whether this call ended it; false when it had ended before. */
+            revoked: boolean;
+        };
+        /** @description The client a sign-in is for. */
+        OAuthClient: {
+            /**
+             * @description The host of its identifier or of its return address, in full. Null for a built-in
+             *     client.
+             */
+            host?: string | null;
+            /** @description The client's identifier, such as gremlet-cli. */
+            id: string;
+            /** @description How the platform knows it. */
+            kind: components["schemas"]["OAuthClientKind"];
+            /** @description What to call it. */
+            name: string;
+        };
+        /** @description How a client is known to the platform. */
+        OAuthClientKind: "builtin" | "metadata_document" | "registered";
         /** @description One of your workspace terminals that is open. */
         OpenTerminal: {
             /**
@@ -8296,6 +8545,31 @@ export interface components {
             /** @description The account's password. */
             password: string;
         };
+        /** @description The organization a sign-in would act in, and your role there. */
+        SignInOrganization: {
+            /** @description The organization the call is made in. */
+            id: components["schemas"]["OrganizationId"];
+            /** @description Its display name. */
+            name: string;
+            /** @description Your role in it, which bounds the scopes you may grant. */
+            role: components["schemas"]["Role"];
+        };
+        /** @description A scope a sign-in asks for or may get. */
+        SignInScope: {
+            /** @description Whether your role in this organization holds it, so you may grant it. */
+            allowed_by_role: boolean;
+            /** @description One line on what it lets the client call. */
+            description: string;
+            /**
+             * @description Whether it changes what teams may do or where they run, so granting it deserves a
+             *     second look.
+             */
+            elevated: boolean;
+            /** @description The scope, such as read or teams.manage. */
+            name: string;
+            /** @description Whether the client asked for it. */
+            requested: boolean;
+        };
         /**
          * @description A terminal on the worker that runs only the harness's sign-in command in the login's
          *     account home. Open it within a minute; it can be opened once.
@@ -9251,17 +9525,31 @@ export interface components {
          * @example term_019ad6a0c3e47b2a9f1d5e8c4b7a6d30
          */
         TerminalId: string;
+        /** @description What kind of token signed a request. */
+        TokenKind: "personal_access_token" | "oauth";
         /** @description The token behind `GET /v1/session` when a request is not signed in with a session. */
         TokenView: {
             /** @description Where the token may be used. */
             audiences: components["schemas"]["Audience"][];
             /**
+             * @description The sign-in an OAuth token belongs to, as oauth_authorization.list names it. Absent for
+             *     a personal access token.
+             */
+            authorization?: components["schemas"]["OAuthAuthorizationId"] | null;
+            /**
+             * @description The client an OAuth token was given to, such as gremlet-cli. Absent for a personal
+             *     access token.
+             */
+            client?: string | null;
+            /**
              * Format: date-time
              * @description When the token stops being accepted unless it is revoked first.
              */
             expires_at: string;
-            /** @description The token's identifier. Not the token. */
-            id: components["schemas"]["ApiTokenId"];
+            /** @description The personal access token's identifier. Not the token. Absent for an OAuth token. */
+            id?: components["schemas"]["ApiTokenId"] | null;
+            /** @description personal_access_token or oauth. */
+            kind: components["schemas"]["TokenKind"];
             /** @description What the token may call, within what the member's role allows. */
             scopes: string[];
         };
@@ -10953,6 +11241,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Deliverable"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    device_request_approve: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "scopes": [
+                 *         "read",
+                 *         "issues"
+                 *       ],
+                 *       "user_code": "HJKM-NPQR"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeviceRequestApproveInput"];
+            };
+        };
+        responses: {
+            /** @description Approve a CLI sign-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRequestDecided"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    device_request_deny: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "user_code": "STUV-WXYZ"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeviceRequestLookupInput"];
+            };
+        };
+        responses: {
+            /** @description Deny a CLI sign-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRequestDecided"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    device_request_lookup: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "user_code": "ABCD-EFGH"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeviceRequestLookupInput"];
+            };
+        };
+        responses: {
+            /** @description Look up a CLI sign-in by its code */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceRequest"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -12928,7 +13319,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Revoke a member's tokens */
+            /** @description Revoke a member's tokens and sign-ins */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13396,6 +13787,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationsMarkedRead"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    oauth_authorization_list: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                cursor?: string | null;
+                /**
+                 * @description How many to return, 1 to 200. Defaults to 50.
+                 * @example 20
+                 */
+                limit?: number | null;
+            };
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List your connected apps and CLI sign-ins */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizationPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    oauth_authorization_revoke: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                 *     }
+                 */
+                "application/json": components["schemas"]["OAuthAuthorizationRevokeInput"];
+            };
+        };
+        responses: {
+            /** @description Revoke a connected app or CLI sign-in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthAuthorizationRevoked"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -296,6 +296,7 @@ pub struct Cx {
     pub(crate) blobs: Option<BlobService>,
     pub(crate) terminals: TerminalSettings,
     pub(crate) pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
+    pub(crate) device_lookups: std::sync::Arc<crate::credentials::Throttle>,
     pub(crate) github: Option<GitHubService>,
     pub(crate) push: crate::notifications::PushService,
     /// The most bytes the organization's Drives may hold in every version they keep.
@@ -320,6 +321,11 @@ impl Cx {
         self.blobs
             .as_ref()
             .ok_or_else(|| Error::internal("no content store is configured"))
+    }
+
+    /// The user codes typed on the device page that matched no sign-in, per member.
+    pub(crate) fn device_lookups(&self) -> std::sync::Arc<crate::credentials::Throttle> {
+        self.device_lookups.clone()
     }
 
     /// The failed pairing lookups per member. A count is not part of the transaction, so an

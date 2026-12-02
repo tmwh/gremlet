@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE device_request SET state = 'denied', decided_at = now(), user_id = $2\n            WHERE id = $1 AND state = 'pending' AND expires_at > now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "65a417cb21b7b17980b0b4aebfd2253a053d3708318cd91b06057e0ea70c9761"
+}

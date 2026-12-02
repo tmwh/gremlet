@@ -135,6 +135,7 @@ pub(crate) struct Services<'a> {
     pub limits: &'a WriteLimits,
     pub terminals: TerminalSettings,
     pub pairing_lookups: &'a std::sync::Arc<crate::ops::PairingLookups>,
+    pub device_lookups: &'a std::sync::Arc<crate::credentials::Throttle>,
     pub github: Option<&'a GitHubService>,
     pub push: &'a crate::notifications::PushService,
     pub drive_quota: Option<i64>,
@@ -215,6 +216,11 @@ impl Registry {
             .with::<crate::ops::ApiTokenRevoke>()
             .with::<crate::ops::ApiTokenScopesList>()
             .with::<crate::ops::MemberRevokeCredentials>()
+            .with::<crate::ops::DeviceRequestLookup>()
+            .with::<crate::ops::DeviceRequestApprove>()
+            .with::<crate::ops::DeviceRequestDeny>()
+            .with::<crate::ops::OAuthAuthorizationList>()
+            .with::<crate::ops::OAuthAuthorizationRevoke>()
             .with::<crate::ops::ProjectCreate>()
             .with::<crate::ops::ProjectGet>()
             .with::<crate::ops::ProjectList>()
@@ -520,6 +526,7 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            device_lookups: services.device_lookups.clone(),
             github: services.github.cloned(),
             push: services.push.clone(),
             drive_quota: services.drive_quota,
@@ -933,6 +940,7 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            device_lookups: services.device_lookups.clone(),
             github: services.github.cloned(),
             push: services.push.clone(),
             drive_quota: services.drive_quota,
@@ -1001,6 +1009,7 @@ impl Registry {
             blobs: services.blobs.cloned(),
             terminals: services.terminals,
             pairing_lookups: services.pairing_lookups.clone(),
+            device_lookups: services.device_lookups.clone(),
             github: services.github.cloned(),
             push: services.push.clone(),
             drive_quota: services.drive_quota,

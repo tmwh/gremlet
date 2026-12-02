@@ -140,7 +140,7 @@ fn same_origin(origin: &HeaderValue, headers: &HeaderMap) -> bool {
 
 /// The address sign-in failures are counted against: the peer, or, when the peer
 /// is a proxy on a private network, the address it appended to `X-Forwarded-For`.
-fn client_address(headers: &HeaderMap, extensions: &Extensions) -> String {
+pub(crate) fn client_address(headers: &HeaderMap, extensions: &Extensions) -> String {
     let peer = extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map(|ConnectInfo(address)| address.ip());

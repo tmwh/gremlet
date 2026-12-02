@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use gremlet_core::id::{
-    EnrollmentTokenId, GitHubInstallationId, MemberId, OrganizationId, UserId, WorkerId,
+    EnrollmentTokenId, GitHubInstallationId, MemberId, OAuthAuthorizationId, OrganizationId,
+    UserId, WorkerId,
 };
 use gremlet_core::model::Role;
 use gremlet_core::model::WorkerAvailability;
@@ -321,6 +322,63 @@ impl TestPlatform {
             })
             .await
             .expect("a personal access token is stored");
+        tenant.commit().await.expect("commit");
+    }
+
+    /// Pending CLI sign-ins with the user codes in the device request operations' examples.
+    pub async fn device_request_fixtures(&self) {
+        for (n, user_code) in ["ABCD-EFGH", "HJKM-NPQR", "STUV-WXYZ"].iter().enumerate() {
+            let user_code_hash = crate::oauth::user_code_hash(user_code).expect("a user code");
+            let device_code_hash = crate::auth::token_hash(&format!("fixture-device-code-{n}"));
+            let created = self
+                .platform
+                .db()
+                .create_device_request(
+                    &gremlet_db::NewDeviceRequest {
+                        id: uuid::Uuid::now_v7(),
+                        device_code_hash: &device_code_hash,
+                        user_code_hash: &user_code_hash,
+                        client_id: crate::oauth::CLI_CLIENT_ID,
+                        scopes: &["read".to_owned(), "issues".to_owned()],
+                        requested_from: "198.51.100.200",
+                        interval_s: 5,
+                        expires_at: OffsetDateTime::now_utc() + Duration::minutes(10),
+                    },
+                    10,
+                )
+                .await
+                .expect("a device request is stored");
+            assert!(created);
+        }
+    }
+
+    /// A CLI sign-in of the organization's first member, with this authorization id.
+    pub async fn oauth_authorization_fixture(&self, org: &TestOrganization, id: &str) {
+        let id: OAuthAuthorizationId = id.parse().expect("an OAuth authorization id");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        let now = OffsetDateTime::now_utc();
+        tenant
+            .create_oauth_token(&gremlet_db::NewOAuthToken {
+                id: uuid::Uuid::now_v7(),
+                member_id: org.principal.member_id().uuid(),
+                client_id: crate::oauth::CLI_CLIENT_ID,
+                family_id: id.uuid(),
+                access_hash: &crate::auth::token_hash(&format!("fixture-access-{id}")),
+                refresh_hash: &crate::auth::token_hash(&format!("fixture-refresh-{id}")),
+                audiences: &["api".to_owned()],
+                scopes: &["read".to_owned()],
+                signed_in_at: now,
+                access_expires_at: now + Duration::hours(1),
+                refresh_expires_at: now + Duration::days(30),
+                family_expires_at: now + Duration::days(90),
+            })
+            .await
+            .expect("an OAuth token is stored");
         tenant.commit().await.expect("commit");
     }
 

@@ -944,6 +944,7 @@ impl Platform {
         self.sweep_approvals(org).await?;
         self.sweep_budgets(org).await?;
         self.sweep_idle_teams(org).await?;
+        self.sweep_credentials(org).await?;
         self.reclaim_lost_attempts(org).await?;
         self.mark_needs_recovery(org).await?;
         let relocating = self.advance_relocations(org).await?;

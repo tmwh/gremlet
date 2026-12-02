@@ -1536,6 +1536,80 @@
       "summary": "Withdraw a deliverable"
     },
     {
+      "description": "Approves the CLI sign-in waiting with this code: the CLI gets a token that acts as you in the current organization, within the scopes you grant and never beyond your role at the time of each call, until you revoke it with oauth_authorization.revoke or ninety days pass. Approve only a code you started yourself on a machine in front of you. Only a signed-in session can call it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The sign-in to approve and what it may do.",
+        "properties": {
+          "scopes": {
+            "description": "The scopes to grant, at least one, each one your role in this organization holds.\nThey need not be the ones asked for.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "user_code": {
+            "description": "The code the CLI printed.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code",
+          "scopes"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "device_request.approve",
+      "operationId": "device_request_approve",
+      "path": "/v1/device-requests/approve",
+      "summary": "Approve a CLI sign-in"
+    },
+    {
+      "description": "Denies the CLI sign-in waiting with this code: the CLI is told it was denied and gets no token. Deny a code you did not start yourself. Only a signed-in session can call it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The code the CLI shows.",
+        "properties": {
+          "user_code": {
+            "description": "The code, such as ABCD-EFGH. Case and separators do not matter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "device_request.deny",
+      "operationId": "device_request_deny",
+      "path": "/v1/device-requests/deny",
+      "summary": "Deny a CLI sign-in"
+    },
+    {
+      "description": "Shows the CLI sign-in waiting with the code the CLI printed: the client, when and from which address it asked, the organization approving it would act in, and each scope with whether it was asked for and whether your role holds it. Five codes that match nothing in ten minutes stop further lookups for a while. Only a signed-in session can call it.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The code the CLI shows.",
+        "properties": {
+          "user_code": {
+            "description": "The code, such as ABCD-EFGH. Case and separators do not matter.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_code"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "device_request.lookup",
+      "operationId": "device_request_lookup",
+      "path": "/v1/device-requests/lookup",
+      "summary": "Look up a CLI sign-in by its code"
+    },
+    {
       "description": "Deletes a Drive file: it leaves listings, and its versions stay for a person to read and restore. Deleting a deleted file changes nothing. Who may is as for drive.write.",
       "inputSchema": {
         "additionalProperties": false,
@@ -4137,7 +4211,7 @@
       "summary": "List labels"
     },
     {
-      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.",
+      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "No input: every member of the organization the call is made in.",
@@ -4150,7 +4224,7 @@
       "summary": "List the organization's members"
     },
     {
-      "description": "Revokes every personal access token a member holds in the current organization: the next request with any of them is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.",
+      "description": "Revokes every personal access token, connected app, and CLI sign-in a member holds in the current organization: the next request with any of their tokens is refused. It does not end the person's signed-in sessions, which belong to them in every organization, so it does not end their access to the organization. Owners and admins only, and only an owner revokes an owner's tokens, their own included. Only a signed-in session can call it.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The member whose credentials to revoke.",
@@ -4173,7 +4247,7 @@
       "operation": "member.revoke_credentials",
       "operationId": "member_revoke_credentials",
       "path": "/v1/members/revoke-credentials",
-      "summary": "Revoke a member's tokens"
+      "summary": "Revoke a member's tokens and sign-ins"
     },
     {
       "description": "Archives a team's memory entry: it leaves the lead's index from the next run, and its versions stay for a person to restore. Deleting a deleted entry changes nothing. A team deletes its own entries through its lead; a person deletes the entries of a team whose rules they may edit.",
@@ -4745,6 +4819,64 @@
       "operationId": "notification_rules_update",
       "path": "/v1/notification-rules",
       "summary": "Set your push rules"
+    },
+    {
+      "description": "Lists the clients you signed in to in the current organization that can still act as you, such as the CLI, newest first: the client and how the platform knows it, the scopes you granted, when you signed in and when it was last used. Revoked and ended ones are not listed. Pages with next_cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "Which of your sign-ins to list.",
+        "properties": {
+          "cursor": {
+            "description": "The next_cursor of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "How many to return, 1 to 200. Defaults to 50.",
+            "format": "uint32",
+            "maximum": 200,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "oauth_authorization.list",
+      "operationId": "oauth_authorization_list",
+      "path": "/v1/oauth-authorizations",
+      "summary": "List your connected apps and CLI sign-ins"
+    },
+    {
+      "description": "Ends one of your sign-ins: every access and refresh token of it is refused from the next request, and the client must sign in again. Revoking one that already ended changes nothing.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The sign-in to revoke.",
+        "properties": {
+          "id": {
+            "description": "The sign-in's identifier.",
+            "examples": [
+              "oau_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+            ],
+            "pattern": "^oau_[0-9a-f]{32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "method": "post",
+      "operation": "oauth_authorization.revoke",
+      "operationId": "oauth_authorization_revoke",
+      "path": "/v1/oauth-authorizations/revoke",
+      "summary": "Revoke a connected app or CLI sign-in"
     },
     {
       "description": "Returns the organization this call is made in: its name, its slug, and the prefix of its issue keys.",
@@ -35596,7 +35728,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Nothing else about a member, such as an email address, is shown.",
+      "description": "Lists every member of the current organization by name: the identifier that comments, runs, and accounts name them by, their display name, and their role. Owners and admins also see how many personal access tokens and connected apps of each still work. Nothing else about a member, such as an email address, is shown.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "No input: every member of the organization the call is made in.",
@@ -35611,6 +35743,14 @@
             "items": {
               "description": "A member of the organization as every colleague may see them.",
               "properties": {
+                "connected_apps": {
+                  "description": "How many of their connected apps and CLI sign-ins still work. Shown to owners and\nadmins only; null for everyone else.",
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
                 "id": {
                   "description": "The member's identifier, as comments, runs, and accounts name them.",
                   "examples": [
@@ -35618,6 +35758,14 @@
                   ],
                   "pattern": "^mem_[0-9a-f]{32}$",
                   "type": "string"
+                },
+                "live_tokens": {
+                  "description": "How many of their personal access tokens still work: what member.revoke_credentials\nwould end. Shown to owners and admins only; null for everyone else.",
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 },
                 "name": {
                   "description": "The name they go by.",

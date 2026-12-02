@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH revoked AS (\n                UPDATE oauth_token SET revoked_at = now(), revoked_by_member_id = $3\n                WHERE org_id = $1 AND member_id = $2 AND revoked_at IS NULL\n                RETURNING family_id, rotated_at\n            )\n            SELECT count(*) AS \"families!\" FROM revoked WHERE rotated_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "families!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "20754d7dcfaa0820291c98fc82ed35620456c8abffb0446ce4575d608f06eb2e"
+}

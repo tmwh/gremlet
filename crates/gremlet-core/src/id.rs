@@ -143,6 +143,12 @@ id_type!(
     "A personal access token's identifier. Not the token."
 );
 id_type!(
+    /// A connected app or CLI sign-in: one family of OAuth tokens (section 10.1).
+    OAuthAuthorizationId,
+    "oau",
+    "A connected app's or CLI sign-in's identifier. Not a token."
+);
+id_type!(
     /// A named value given to runs as an environment variable (section 10.5).
     SecretId,
     "sec",
