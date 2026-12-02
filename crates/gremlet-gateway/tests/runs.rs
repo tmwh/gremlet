@@ -439,7 +439,12 @@ async fn start_worker(
             BTreeMap::from([("PATH".to_owned(), path)]),
         ),
     }
-    .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)));
+    .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)))
+    .with_adapter(
+        "claude-code",
+        Arc::new(StubAdapter::new(stub_bin(), &script)),
+    )
+    .with_adapter("omp", Arc::new(StubAdapter::new(stub_bin(), &script)));
     if sessions {
         let registration = state.load().unwrap().unwrap();
         let key = state.load_key(registration.key_store).unwrap();
@@ -462,6 +467,29 @@ async fn start_worker(
         stop,
         supervisor,
     }
+}
+
+/// Every checkout under `root`: each `.git` a worker left in the directories it made.
+fn checkouts(root: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            if path.file_name().is_some_and(|name| name == ".git") {
+                found.push(path);
+            } else {
+                stack.push(path);
+            }
+        }
+    }
+    found
 }
 
 /// Assigns the issue to the team and runs one orchestration pass: the dispatcher starts a run on
@@ -2502,39 +2530,72 @@ async fn us_11_3_a_team_outside_the_native_files_addressee_runs_without_a_checko
     test.drop().await;
 }
 
-/// US-09.2: a team with no repository access gets no checkout and reads none of the project's
-/// repository, whatever the project's instruction addressee says, while a team with write
-/// access is given the checkout.
+/// US-09.2: the development team the built-in template creates has write access to the
+/// project's repository and the management team has none, so the management team's run gets no
+/// checkout and no copy of the repository to read — whatever the project's instruction addressee
+/// says. The workspace the worker makes for that run is not a checkout.
 #[tokio::test(flavor = "multi_thread")]
-async fn us_09_2_a_team_with_no_repository_access_gets_no_checkout_and_no_repository_read() {
+async fn us_09_2_the_built_in_templates_management_team_works_without_a_checkout() {
     let Some(test) = TestPlatform::new().await else {
         return;
     };
-    let company = company(&test, "hotel", "HTL", "look around").await;
+    let org = test.organization("hotel", "HTL").await;
     let platform = test.platform.clone();
-    let team = call(
+    let project = call(
         &platform,
-        &company.org,
-        "team.get",
-        json!({ "team_id": company.team }),
+        &org,
+        "project.create",
+        json!({ "name": "Runs", "key": "RUN" }),
     )
     .await;
-    let project_id = team["project_id"].clone();
     call(
         &platform,
-        &company.org,
+        &org,
         "project_repository.add",
-        json!({ "project_id": project_id, "provider": "git",
+        json!({ "project_id": project["id"], "provider": "git",
             "remote_url": "https://git.invalid/never-cloned.git" }),
     )
     .await;
-    call(
+    let placement = json!({ "template": "gremlet", "project_id": project["id"] });
+    let preview = call(
         &platform,
-        &company.org,
-        "team.update",
-        json!({ "team_id": company.team, "repo_access": "none" }),
+        &org,
+        "template.instantiate_preview",
+        placement.clone(),
     )
     .await;
+    let mut instantiate = placement;
+    instantiate["preview_hash"] = preview["hash"].clone();
+    let made = call(&platform, &org, "template.instantiate", instantiate).await;
+    assert_eq!(
+        made["teams"][0]["repo_access"], "none",
+        "the template's management team reads none of the repository: {made}"
+    );
+    assert_eq!(
+        made["teams"][1]["repo_access"], "write",
+        "the template's development team writes to it: {made}"
+    );
+    for harness in ["claude_code", "codex"] {
+        call(
+            &platform,
+            &org,
+            "organization_key.set",
+            json!({ "harness": harness, "api_key": "sk-test-not-a-real-key" }),
+        )
+        .await;
+    }
+    let issue = call(
+        &platform,
+        &org,
+        "issue.create",
+        json!({ "title": "look around", "project_id": project["id"] }),
+    )
+    .await;
+    let company = Company {
+        org,
+        team: made["teams"][0]["id"].as_str().unwrap().parse().unwrap(),
+        issue: issue["id"].as_str().unwrap().parse().unwrap(),
+    };
     let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .unwrap()
@@ -2559,6 +2620,18 @@ async fn us_09_2_a_team_with_no_repository_access_gets_no_checkout_and_no_reposi
         said(&events),
         ["looked"],
         "the run worked in a plain directory"
+    );
+    let runs = worker.dir.path().join("runs");
+    let made = std::fs::read_dir(&runs)
+        .map(|entries| entries.flatten().count())
+        .unwrap_or_default();
+    assert!(
+        made > 0,
+        "the worker made its run directories under {runs:?}"
+    );
+    assert!(
+        checkouts(&runs).is_empty(),
+        "the workspace the worker made is not a checkout"
     );
 
     drop(worker);

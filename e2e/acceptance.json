@@ -144,7 +144,15 @@
   },
   { "id": "US-08.6", "tag": "stub", "waitsFor": ["WP-21"] },
   { "id": "US-09.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-09.2", "tag": "stub", "waitsFor": ["WP-19"] },
+  {
+    "id": "US-09.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::context us_09_2_a_team_with_no_repository_access_gets_no_checkout",
+      "gremlet-gateway::runs us_09_2_the_built_in_templates_management_team_works_without_a_checkout"
+    ]
+  },
   { "id": "US-09.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-09.4", "tag": "stub", "waitsFor": [] },
   {
