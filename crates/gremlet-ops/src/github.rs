@@ -337,9 +337,10 @@ impl GitHubService {
             .await
             .map_err(|error| match error {
                 GitHubError::Status { status: 403, .. } => Error::forbidden(format!(
-                    "the GitHub App cannot read who owns {account}: give the App the Members \
-                     (read) organization permission on GitHub, approve it on the installation, \
-                     and connect again"
+                    "the GitHub App cannot read who owns {account}. In the App's settings on \
+                     GitHub, open Permissions & events, set Organization permissions → Members \
+                     to Read-only and save; then accept the new permission on {account}'s \
+                     installation (the organization's Settings → GitHub Apps) and connect again"
                 )),
                 other => github_error(other),
             })?;

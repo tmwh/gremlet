@@ -77,3 +77,27 @@ An instance can connect to GitHub so teams clone and push through a GitHub App (
 `GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` are set together or not at all; one without the other stops the server with exit code 2 ("github_url and github_api_url are set together or not at all"), and a value that is not an `http://` or `https://` URL is named the same way.
 
 Both compose files pass the three settings to the server, empty when you leave them unset, and an empty value reads as not set. Put them in `.env` next to `compose.yaml` and restart with `docker compose up --detach`.
+
+### What the App may do
+
+The App asks GitHub for these permissions when it is created:
+
+| Permission                     | Access     | What it is for                                                                                         |
+| ------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------ |
+| Contents                       | Read/write | Clone and push the repositories a team works on.                                                       |
+| Pull requests                  | Read/write | Open, update and merge the pull requests agents own.                                                   |
+| Checks, commit statuses        | Read-only  | Show CI on those pull requests.                                                                        |
+| Issues                         | Read-only  | Read the comments on pull requests.                                                                    |
+| Actions                        | Read-only  | Read the logs of failed CI jobs.                                                                       |
+| Metadata                       | Read-only  | Required by GitHub for every App.                                                                      |
+| Organization members           | Read-only  | Check that the person connecting an installation owns the GitHub organization it is on.               |
+
+An installation is connected to the Gremlet organization whose administrator started it only when the person finishing it on GitHub is the account itself, for a personal account, or an owner of the GitHub organization, and the browser comes back still signed in to Gremlet as that administrator. Someone who can only see one of the account's repositories cannot connect it.
+
+**An App created before the members permission.** Connecting an organization's installation then fails with "the GitHub App cannot read who owns …". To fix it once:
+
+1. On GitHub, open the App's settings (the App's page, then App settings), go to Permissions & events, set Organization permissions → Members to Read-only, and save.
+2. GitHub asks each installation to accept the new permission. An owner of the organization accepts it under the organization's Settings → GitHub Apps, on the App's entry.
+3. Connect the installation again from Settings → GitHub.
+
+A personal account's installation does not need this permission.
