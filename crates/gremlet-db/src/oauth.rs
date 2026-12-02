@@ -77,6 +77,11 @@ pub struct NewOAuthToken<'a> {
     pub family_expires_at: OffsetDateTime,
 }
 
+/// How many times a revoke repeats its update before giving up: each pass catches rows another
+/// transaction committed since the previous one, and a writer that inserts faster than ten passes
+/// is not a sign-in but a loop.
+const REVOKE_PASSES: usize = 10;
+
 /// A live OAuth access token, with its member's role as it is now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LiveOAuthTokenRow {
@@ -451,25 +456,37 @@ impl Tenant {
     }
 
     /// Revoke every token of a family that is not revoked yet. True when one was.
+    ///
+    /// A refresh rotates its token and stores the pair it rotates in, in its own transaction, so
+    /// one pass can leave that new row live: the pass's snapshot was taken before the insert
+    /// committed. The update is repeated until a pass revokes nothing, which is what makes a
+    /// revoke win a race with a refresh already in flight.
     pub async fn revoke_oauth_family(
         &mut self,
         family_id: Uuid,
         by_member_id: Option<Uuid>,
     ) -> Result<bool, Error> {
         let org_id = self.org_id;
-        let revoked = sqlx::query!(
-            r#"
-            UPDATE oauth_token SET revoked_at = now(), revoked_by_member_id = $3
-            WHERE org_id = $1 AND family_id = $2 AND revoked_at IS NULL
-            "#,
-            org_id,
-            family_id,
-            by_member_id,
-        )
-        .execute(self.conn())
-        .await?
-        .rows_affected();
-        Ok(revoked > 0)
+        let mut revoked = false;
+        for _ in 0..REVOKE_PASSES {
+            let changed = sqlx::query!(
+                r#"
+                UPDATE oauth_token SET revoked_at = now(), revoked_by_member_id = $3
+                WHERE org_id = $1 AND family_id = $2 AND revoked_at IS NULL
+                "#,
+                org_id,
+                family_id,
+                by_member_id,
+            )
+            .execute(self.conn())
+            .await?
+            .rows_affected();
+            if changed == 0 {
+                break;
+            }
+            revoked = true;
+        }
+        Ok(revoked)
     }
 
     /// The family of the token with this access or refresh hash, whoever it belongs to.
@@ -544,28 +561,38 @@ impl Tenant {
     }
 
     /// Revoke every OAuth token of a member that is not revoked yet; returns how many families
-    /// that ended.
+    /// that ended. As with a family, the update is repeated until a pass revokes nothing, so a
+    /// refresh in flight at the same time cannot leave its rotated pair live.
     pub async fn revoke_member_oauth_tokens(
         &mut self,
         member_id: Uuid,
         by_member_id: Uuid,
     ) -> Result<i64, Error> {
         let org_id = self.org_id;
-        sqlx::query_scalar!(
-            r#"
-            WITH revoked AS (
-                UPDATE oauth_token SET revoked_at = now(), revoked_by_member_id = $3
-                WHERE org_id = $1 AND member_id = $2 AND revoked_at IS NULL
-                RETURNING family_id, rotated_at
+        let mut families = 0;
+        for _ in 0..REVOKE_PASSES {
+            let counts = sqlx::query!(
+                r#"
+                WITH revoked AS (
+                    UPDATE oauth_token SET revoked_at = now(), revoked_by_member_id = $3
+                    WHERE org_id = $1 AND member_id = $2 AND revoked_at IS NULL
+                    RETURNING family_id, rotated_at
+                )
+                SELECT count(*) AS "rows!", count(*) FILTER (WHERE rotated_at IS NULL) AS "families!"
+                FROM revoked
+                "#,
+                org_id,
+                member_id,
+                by_member_id,
             )
-            SELECT count(*) AS "families!" FROM revoked WHERE rotated_at IS NULL
-            "#,
-            org_id,
-            member_id,
-            by_member_id,
-        )
-        .fetch_one(self.conn())
-        .await
+            .fetch_one(self.conn())
+            .await?;
+            if counts.rows == 0 {
+                break;
+            }
+            families += counts.families;
+        }
+        Ok(families)
     }
 
     /// For each member, how many personal access tokens and token families still work.
