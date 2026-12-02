@@ -722,3 +722,118 @@ async fn us_22_4_a_restore_that_cannot_complete_changes_nothing_and_says_why() {
         "files the checkpoint did not hold are removed"
     );
 }
+
+/// Work a run leaves outside the sparse cone: a new file in a directory the cone leaves out, and
+/// a tracked file there that the run wrote by hand.
+fn work_outside_the_cone(checkout: &Path) {
+    std::fs::create_dir_all(checkout.join("docs/new")).unwrap();
+    std::fs::write(checkout.join("docs/new/notes.txt"), "notes\n").unwrap();
+    std::fs::create_dir_all(checkout.join("docs/d0")).unwrap();
+    std::fs::write(checkout.join("docs/d0/f1.txt"), "changed by hand\n").unwrap();
+}
+
+fn assert_work_outside_the_cone_kept(checkout: &Path) {
+    let lost: Vec<&str> = [
+        ("docs/new/notes.txt", "notes\n"),
+        ("docs/d0/f1.txt", "changed by hand\n"),
+    ]
+    .into_iter()
+    .filter(|(path, text)| {
+        std::fs::read_to_string(checkout.join(path)).ok().as_deref() != Some(*text)
+    })
+    .map(|(path, _)| path)
+    .collect();
+    assert!(
+        lost.is_empty(),
+        "work outside the sparse cone was lost: {lost:?}"
+    );
+    assert!(
+        !checkout.join("docs/d0/f0.txt").exists() && !checkout.join("docs/d1").exists(),
+        "only the run's own work outside the cone is written"
+    );
+}
+
+fn shared(mut spec: v1::WorkspaceSpec) -> v1::WorkspaceSpec {
+    if let Some(policy) = spec.policy.as_mut() {
+        policy.mode = v1::WorkspaceMode::Shared.into();
+    }
+    spec
+}
+
+/// US-19.1: a checkpoint restored on another worker keeps the work a run left outside the cone.
+#[tokio::test]
+async fn us_19_1_a_checkpoint_keeps_work_outside_the_sparse_cone() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(
+        &dir.path().join("origin.git"),
+        &[("apps/web", 20), ("docs", 20)],
+    );
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    work_outside_the_cone(&a.checkout("ws-1"));
+    let stored = checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .expect("the checkpoint is stored")
+        .expect("a checkpoint");
+
+    let b = Worker::new(dir.path().join("b"));
+    let restorer = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    restorer
+        .restore(&platform, &stored.checkpoint_id)
+        .await
+        .expect("the checkpoint is restored");
+    assert_work_outside_the_cone_kept(&b.checkout("ws-1"));
+}
+
+/// US-19.1: parking a workspace and readying it again keeps the work a run left outside the cone.
+#[tokio::test]
+async fn us_19_1_parking_keeps_work_outside_the_sparse_cone() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(
+        &dir.path().join("origin.git"),
+        &[("apps/web", 20), ("docs", 20)],
+    );
+    let worker = Worker::new(dir.path().join("w"));
+    worker
+        .ready(&spec(&url, "ws-1", &["apps/web"], 1), &[])
+        .await;
+    work_outside_the_cone(&worker.checkout("ws-1"));
+    worker
+        .ready(&spec(&url, "ws-2", &["apps/web"], 1), &[])
+        .await;
+    assert!(!worker.workspace("ws-1").exists(), "ws-1 is parked");
+    worker
+        .ready(&spec(&url, "ws-1", &["apps/web"], 1), &[])
+        .await;
+    assert_work_outside_the_cone_kept(&worker.checkout("ws-1"));
+}
+
+/// US-19.1: handing a shared checkout over to another workspace and back keeps the work a run left
+/// outside the cone, and does not show it to the other workspace.
+#[tokio::test]
+async fn us_19_1_a_hand_over_keeps_work_outside_the_sparse_cone() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(
+        &dir.path().join("origin.git"),
+        &[("apps/web", 20), ("docs", 20)],
+    );
+    let worker = Worker::new(dir.path().join("w"));
+    worker
+        .ready(&shared(spec(&url, "ws-1", &["apps/web"], 0)), &[])
+        .await;
+    work_outside_the_cone(&worker.checkout("ws-1"));
+    worker
+        .ready(&shared(spec(&url, "ws-2", &["apps/web"], 0)), &[])
+        .await;
+    let other = worker.checkout("ws-2");
+    assert!(
+        !other.join("docs/new/notes.txt").exists() && !other.join("docs/d0/f1.txt").exists(),
+        "the other workspace does not see ws-1's work"
+    );
+    worker
+        .ready(&shared(spec(&url, "ws-1", &["apps/web"], 0)), &[])
+        .await;
+    assert_work_outside_the_cone_kept(&worker.checkout("ws-1"));
+}

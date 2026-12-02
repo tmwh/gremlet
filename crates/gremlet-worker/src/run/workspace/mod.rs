@@ -1522,7 +1522,7 @@ async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
         if tokio::fs::copy(dir.join(own.trim()), index).await.is_err() {
             run_git(dir, &["read-tree", "HEAD"], &env, None).await?;
         }
-        run_git(dir, &["add", "--all", "."], &env, None).await?;
+        run_git(dir, &["add", "--all", "--sparse", "."], &env, None).await?;
         let tree = run_git(dir, &["write-tree", "--missing-ok"], &env, None).await?;
         let head = git_output(dir, &["rev-parse", "HEAD"]).await?;
         let changed = run_git(
@@ -1594,7 +1594,7 @@ async fn snapshot(dir: &Path, index: &Path) -> Result<String, PrepareError> {
 /// Put a parked tree back into a fresh checkout of its branch, leaving the index at `HEAD` so
 /// changes show as they did before. Only paths that differ from `HEAD` are written, straight
 /// from the commit's tree, so a sparse checkout stays sparse and its index is never filled with
-/// the paths it leaves out.
+/// the paths it leaves out; a path the cone leaves out is written only when the run wrote it.
 async fn restore(dir: &Path, commit: &str) -> Result<(), PrepareError> {
     let changed_paths = |filter: &'static str| {
         let filter = format!("--diff-filter={filter}");
@@ -1626,6 +1626,7 @@ async fn restore(dir: &Path, commit: &str) -> Result<(), PrepareError> {
                 "restore",
                 &source,
                 "--worktree",
+                "--ignore-skip-worktree-bits",
                 "--pathspec-from-file=-",
                 "--pathspec-file-nul",
             ],

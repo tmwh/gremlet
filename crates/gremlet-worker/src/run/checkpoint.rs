@@ -286,6 +286,106 @@ impl Repo {
         }
         Ok(specs.into_iter().collect())
     }
+
+    /// Whether the work tree holds a path in a directory that `index` keeps collapsed as one
+    /// sparse entry. Git expands the sparse index for such paths, and the expansion asks for blobs
+    /// a partial clone does not hold, which a full index does not. The listing itself is told
+    /// to expect such paths, or it would expand the entries it is asked about.
+    async fn holds_collapsed(&self, index: Index<'_>) -> Result<bool, SyncError> {
+        let listed = self
+            .run_with(
+                index,
+                &["ls-files", "--sparse", "-z"],
+                None,
+                &[
+                    ("GIT_CONFIG_COUNT", "1"),
+                    ("GIT_CONFIG_KEY_0", "sparse.expectFilesOutsideOfPatterns"),
+                    ("GIT_CONFIG_VALUE_0", "true"),
+                ],
+            )
+            .await?;
+        let workdir = self.workdir();
+        Ok(listed
+            .split(|b| *b == 0)
+            .filter(|p| p.ends_with(b"/"))
+            .any(|p| workdir.join(String::from_utf8_lossy(p).as_ref()).exists()))
+    }
+
+    /// The paths that differ between two trees within `pathspecs`, each with whether `to`
+    /// lacks it.
+    async fn diff(
+        &self,
+        from: &str,
+        to: &str,
+        pathspecs: &[String],
+    ) -> Result<Vec<(bool, String)>, SyncError> {
+        let mut args = vec![
+            "diff-tree",
+            "-r",
+            "-z",
+            "--no-renames",
+            "--name-status",
+            from,
+            to,
+            "--",
+        ];
+        args.extend(pathspecs.iter().map(String::as_str));
+        let diff = self.run_with(Index::Real, &args, None, &[]).await?;
+        let mut fields = diff.split(|b| *b == 0).filter(|f| !f.is_empty());
+        let mut changes = Vec::new();
+        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
+            changes.push((
+                status.first() == Some(&b'D'),
+                String::from_utf8_lossy(path).into_owned(),
+            ));
+        }
+        Ok(changes)
+    }
+
+    /// Whether a blob that `tree` replaces in `head` is not in the repository, as in a partial
+    /// clone where a run wrote a file the sparse checkout leaves out.
+    async fn lacks_replaced_blobs(&self, head: &str, tree: &str) -> Result<bool, SyncError> {
+        let diff = self
+            .run(
+                Index::Real,
+                &[
+                    "diff-tree",
+                    "-r",
+                    "--no-renames",
+                    "--diff-filter=MT",
+                    head,
+                    tree,
+                ],
+            )
+            .await?;
+        let replaced: String = diff
+            .lines()
+            .filter_map(|line| {
+                let fields: Vec<&str> = line.strip_prefix(':')?.split([' ', '\t']).collect();
+                (fields.len() > 4 && fields[0] != "160000").then(|| format!("{}\n", fields[2]))
+            })
+            .collect();
+        if replaced.is_empty() {
+            return Ok(false);
+        }
+        let answer = self
+            .run_with(
+                Index::Real,
+                &["cat-file", "--batch-check=%(objectname)"],
+                Some(replaced.as_bytes()),
+                &[],
+            )
+            .await
+            .map(text)?;
+        Ok(answer.lines().any(|line| line.ends_with(" missing")))
+    }
+}
+
+/// Pathspecs for every path outside the sparse cone that [`Repo::cone`] returned.
+fn outside(cone: &[String]) -> Vec<String> {
+    cone.iter()
+        .map(|spec| spec.replacen(":(glob)", ":(exclude,glob)", 1))
+        .collect()
 }
 
 /// One part of a workspace on this worker.
@@ -346,6 +446,9 @@ struct Applied {
     before: String,
     after: String,
     cone: Vec<String>,
+    /// The paths outside the cone that a run changed on either side: what differs from its
+    /// `HEAD` in the work tree before and in the checkpoint.
+    worked: BTreeSet<String>,
     head: Option<HeadBefore>,
 }
 
@@ -598,6 +701,15 @@ impl Checkpointer {
     async fn capture(&self, part: &Part) -> Result<Captured, SyncError> {
         self.ready_index(part).await?;
         let shadow = matches!(part.repo, Repo::Shadow { .. });
+        let full: &[(&str, &str)] = if part.repo.holds_collapsed(Index::Own).await? {
+            &[
+                ("GIT_CONFIG_COUNT", "1"),
+                ("GIT_CONFIG_KEY_0", "index.sparse"),
+                ("GIT_CONFIG_VALUE_0", "false"),
+            ]
+        } else {
+            &[]
+        };
         let status = part
             .repo
             .run_with(
@@ -611,7 +723,7 @@ impl Checkpointer {
                     "--ignore-submodules=all",
                 ],
                 None,
-                &[],
+                full,
             )
             .await?;
         let workdir = part.repo.workdir();
@@ -647,11 +759,12 @@ impl Checkpointer {
                     &[
                         "add",
                         "--all",
+                        "--sparse",
                         "--pathspec-from-file=-",
                         "--pathspec-file-nul",
                     ],
                     Some(&add),
-                    &[("GIT_LITERAL_PATHSPECS", "1")],
+                    &[full, &[("GIT_LITERAL_PATHSPECS", "1")]].concat(),
                 )
                 .await?;
         }
@@ -781,7 +894,21 @@ impl Checkpointer {
             if let Some(commit) = &base_commit {
                 args.push(commit.as_str());
             }
-            part.repo.run(Index::Real, &args).await?;
+            let undeltified: &[(&str, &str)] = match &captured.head {
+                Some(head)
+                    if checkout && part.repo.lacks_replaced_blobs(head, &captured.tree).await? =>
+                {
+                    &[
+                        ("GIT_CONFIG_COUNT", "1"),
+                        ("GIT_CONFIG_KEY_0", "pack.window"),
+                        ("GIT_CONFIG_VALUE_0", "0"),
+                    ]
+                }
+                _ => &[],
+            };
+            part.repo
+                .run_with(Index::Real, &args, None, undeltified)
+                .await?;
             let size = std::fs::metadata(&file).map_or(0, |m| m.len());
             contents.parts.push(CheckpointPart {
                 path: part.path.clone(),
@@ -1135,8 +1262,23 @@ impl Checkpointer {
                 })
             }
         };
+        let cone = local.repo.cone().await?;
+        let mut worked = BTreeSet::new();
+        if !cone.is_empty() {
+            let sides = [
+                (captured.head.as_deref(), captured.tree.as_str()),
+                (Some(part.head.as_str()), after.as_str()),
+            ];
+            for (head, tree) in sides {
+                if let Some(head) = head {
+                    let changed = local.repo.diff(head, tree, &outside(&cone)).await?;
+                    worked.extend(changed.into_iter().map(|(_, path)| path));
+                }
+            }
+        }
         let applied = Applied {
-            cone: local.repo.cone().await?,
+            cone,
+            worked,
             part: local,
             before: captured.tree,
             after,
@@ -1166,6 +1308,7 @@ impl Checkpointer {
                 &applied.before,
                 &applied.after,
                 &applied.cone,
+                &applied.worked,
             )
             .await
         }
@@ -1186,6 +1329,7 @@ impl Checkpointer {
             &applied.after,
             &applied.before,
             &applied.cone,
+            &applied.worked,
         )
         .await?;
         let Some(head) = &applied.head else {
@@ -1216,34 +1360,32 @@ impl Checkpointer {
     }
 
     /// Make the work tree hold `to` where it held `from`: paths that differ are written from
-    /// `to`, and paths `to` lacks are removed. Only the sparse cone is considered.
+    /// `to`, and paths `to` lacks are removed. Only the sparse cone is considered, and outside
+    /// it the paths in `worked`.
     async fn write_over(
         &self,
         part: &Part,
         from: &str,
         to: &str,
         cone: &[String],
+        worked: &BTreeSet<String>,
     ) -> Result<(), SyncError> {
-        let mut args = vec![
-            "diff-tree",
-            "-r",
-            "-z",
-            "--no-renames",
-            "--name-status",
-            from,
-            to,
-            "--",
-        ];
-        args.extend(cone.iter().map(String::as_str));
-        let diff = part.repo.run_with(Index::Real, &args, None, &[]).await?;
-        let mut fields = diff.split(|b| *b == 0).filter(|f| !f.is_empty());
+        let mut changes = part.repo.diff(from, to, cone).await?;
+        if !worked.is_empty() {
+            let elsewhere = part.repo.diff(from, to, &outside(cone)).await?;
+            changes.extend(
+                elsewhere
+                    .into_iter()
+                    .filter(|(_, path)| worked.contains(path)),
+            );
+        }
         let mut write = Vec::new();
         let mut remove = Vec::new();
-        while let (Some(status), Some(path)) = (fields.next(), fields.next()) {
-            if status.first() == Some(&b'D') {
-                remove.push(String::from_utf8_lossy(path).into_owned());
+        for (deleted, path) in changes {
+            if deleted {
+                remove.push(path);
             } else {
-                write.extend_from_slice(path);
+                write.extend_from_slice(path.as_bytes());
                 write.push(0);
             }
         }
