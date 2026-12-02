@@ -641,7 +641,7 @@ msgstr "{share}% of {window} (seen {seen})"
 msgid "{share}% used"
 msgstr "{share}% used"
 
-#: src/relocation/move-entry.tsx:44
+#: src/relocation/move-entry.tsx:52
 msgid "{subject} is about to move to {target}. {target} is fetching the project's repositories."
 msgstr "{subject} is about to move to {target}. {target} is fetching the project's repositories."
 
@@ -653,11 +653,11 @@ msgstr "{subject} is held only for the cut-over, while each workspace is saved. 
 msgid "{subject} is held while each issue's workspace is saved."
 msgstr "{subject} is held while each issue's workspace is saved."
 
-#: src/relocation/move-entry.tsx:48
+#: src/relocation/move-entry.tsx:56
 msgid "{subject} is moving to {target}. It is held for the cut-over."
 msgstr "{subject} is moving to {target}. It is held for the cut-over."
 
-#: src/relocation/move-entry.tsx:40
+#: src/relocation/move-entry.tsx:48
 msgid "{subject} is waiting to move to {target}."
 msgstr "{subject} is waiting to move to {target}."
 
@@ -665,7 +665,7 @@ msgstr "{subject} is waiting to move to {target}."
 msgid "{subject} keeps running where it is."
 msgstr "{subject} keeps running where it is."
 
-#: src/relocation/move-entry.tsx:52
+#: src/relocation/move-entry.tsx:60
 msgid "{subject} moved to {target}, and something was left behind."
 msgstr "{subject} moved to {target}, and something was left behind."
 
@@ -2108,6 +2108,7 @@ msgid "Cancel pairing"
 msgstr "Cancel pairing"
 
 #: src/relocation/move-dialog.tsx:738
+#: src/relocation/move-entry.tsx:88
 msgid "Cancel the move"
 msgstr "Cancel the move"
 
@@ -3387,7 +3388,7 @@ msgstr "Desktop"
 msgid "Detached from <0>{0}</0>"
 msgstr "Detached from <0>{0}</0>"
 
-#: src/relocation/move-entry.tsx:69
+#: src/relocation/move-entry.tsx:77
 msgid "Details"
 msgstr "Details"
 
@@ -4790,11 +4791,11 @@ msgstr "Largest budget one hire may carve"
 msgid "Last fetch"
 msgstr "Last fetch"
 
-#: src/relocation/move-entry.tsx:114
+#: src/relocation/move-entry.tsx:141
 msgid "Last move: to {target} by {who}, {when}."
 msgstr "Last move: to {target} by {who}, {when}."
 
-#: src/relocation/move-entry.tsx:118
+#: src/relocation/move-entry.tsx:145
 msgid "Last move: to {target}, {when}."
 msgstr "Last move: to {target}, {when}."
 
@@ -5312,7 +5313,7 @@ msgstr "More triggers are kept and arrive together when the hour allows. A perso
 msgid "Most workspaces"
 msgstr "Most workspaces"
 
-#: src/relocation/move-entry.tsx:16
+#: src/relocation/move-entry.tsx:22
 msgid "Move"
 msgstr "Move"
 
@@ -5374,7 +5375,7 @@ msgstr "Moving {subject}"
 msgid "Moving {subject} to {target}"
 msgstr "Moving {subject} to {target}"
 
-#: src/relocation/move-entry.tsx:87
+#: src/relocation/move-entry.tsx:114
 msgid "Moving to {target}. The run stops at the end of its step and continues there."
 msgstr "Moving to {target}. The run stops at the end of its step and continues there."
 
@@ -5383,7 +5384,7 @@ msgstr "Moving to {target}. The run stops at the end of its step and continues t
 msgid "Moving to another worker"
 msgstr "Moving to another worker"
 
-#: src/relocation/move-entry.tsx:89
+#: src/relocation/move-entry.tsx:116
 msgid "Moving to another worker. The run continues there."
 msgstr "Moving to another worker. The run continues there."
 
@@ -8868,6 +8869,7 @@ msgid "The most specific setting wins: a team’s over a worker’s, a worker’
 msgstr "The most specific setting wins: a team’s over a worker’s, a worker’s over the project’s."
 
 #: src/relocation/move-dialog.tsx:721
+#: src/relocation/move-entry.tsx:95
 msgid "The move could not be cancelled."
 msgstr "The move could not be cancelled."
 

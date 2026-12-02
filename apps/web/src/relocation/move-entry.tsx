@@ -1,11 +1,17 @@
 import { Button } from "@gremlet/ui/components/button";
-import { Trans } from "@lingui/react/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import type { Team } from "../company/queries";
 import { useMembers } from "../issue-view/queries";
 import type { Issue } from "../use-issue-list";
 import { AskLine, MoveDialog, useTargetName } from "./move-dialog";
-import { isLive, leftBehind, useRelocations } from "./relocation-api";
+import {
+  isLive,
+  leftBehind,
+  MoveError,
+  useCancelRelocation,
+  useRelocations,
+} from "./relocation-api";
 
 /** The Move action. The platform decides who may use it and says so when it refuses. */
 export function MoveButton({ team, issue }: { team: Team; issue?: Issue }) {
@@ -24,6 +30,8 @@ export function MoveButton({ team, issue }: { team: Team; issue?: Issue }) {
 export function MoveBanner({ team, issue }: { team: Team; issue?: Issue }) {
   const moves = useRelocations(issue ? { issue: issue.id } : { teamId: team.id });
   const targetName = useTargetName();
+  const { t } = useLingui();
+  const cancel = useCancelRelocation();
   const [open, setOpen] = useState(false);
   const newest = moves.data?.[0];
   if (!newest || (!isLive(newest) && !leftBehind(newest))) return null;
@@ -68,6 +76,25 @@ export function MoveBanner({ team, issue }: { team: Team; issue?: Issue }) {
       >
         <Trans>Details</Trans>
       </Button>
+      {(newest.state === "waiting_credential" || newest.state === "prefetching") && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="max-[760px]:min-h-11"
+          disabled={cancel.isPending}
+          data-move-cancel
+          onClick={() => cancel.mutate(newest.id)}
+        >
+          <Trans>Cancel the move</Trans>
+        </Button>
+      )}
+      {cancel.isError && (
+        <span role="alert" className="text-destructive">
+          {cancel.error instanceof MoveError && cancel.error.message
+            ? cancel.error.message
+            : t`The move could not be cancelled.`}
+        </span>
+      )}
       {open && (
         <MoveDialog team={team} issue={issue} show={newest.id} onClose={() => setOpen(false)} />
       )}

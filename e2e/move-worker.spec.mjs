@@ -105,3 +105,62 @@ test("smoke/US-22.1 moves a team to a second worker from its settings and follow
   await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
   await expect(page.locator("[data-last-move]")).toContainText(second.name);
 });
+
+test("smoke/US-22.1 a move to a worker with no credential waits, links to the ask, and is cancelled from the banner", async ({
+  page,
+  platform,
+  stub,
+  scratch,
+}) => {
+  test.setTimeout(180_000);
+  const api = await platform.setup();
+  const script = resolve(scratch, "script.json");
+  await writeFile(script, JSON.stringify({ lead: [], subagents: [] }));
+  const ids = [];
+  for (const name of ["here", "there"]) {
+    ids.push(await pairWorker(platform, api, name));
+    platform.worker(name).run("--stub-harness", stub.program, "--stub-script", script);
+  }
+  await expect
+    .poll(async () => (await api("/v1/workers")).items.filter((w) => w.status === "online").length)
+    .toBe(2);
+  const project = await api("/v1/projects", {
+    method: "POST",
+    status: 201,
+    data: { name: "Shop", key: "SHOP" },
+  });
+  const team = await api("/v1/teams", {
+    method: "POST",
+    status: 201,
+    data: {
+      project_id: project.id,
+      name: "Core team",
+      harness: "claude_code",
+      lead: { name: "Rivet", role_description: "Core team lead" },
+    },
+  });
+  const issue = await createIssue(api, {
+    title: "Waits for a login",
+    project_id: project.id,
+    assignee_team_id: team.id,
+  });
+
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/teams/${team.id}?tab=settings`);
+  await page.locator("[data-move-open]").click();
+  const dialog = page.locator("[data-move-dialog]");
+  await dialog.getByLabel("Move to").selectOption(`worker:${ids[1]}`);
+  await expect(dialog.locator('[data-cause="credential_missing"]')).toBeVisible();
+  await dialog.getByRole("button", { name: "Move once this is cleared" }).click();
+  await expect(dialog.locator('[data-move-state="waiting_credential"]')).toBeVisible();
+  const link = dialog.locator("[data-ask-link]");
+  await expect(link).toHaveText(issue.key);
+  await dialog.getByRole("button", { name: "Close", exact: true }).first().click();
+
+  const banner = page.locator('[data-move-banner="waiting_credential"]');
+  await expect(banner.locator("[data-ask-link]")).toHaveText(issue.key);
+  await banner.locator("[data-move-cancel]").click();
+  await expect(page.locator("[data-move-banner]")).toHaveCount(0);
+  const { items } = await api(`/v1/relocations?team_id=${team.id}`);
+  expect(items[0].state).toBe("cancelled");
+});
