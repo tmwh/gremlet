@@ -62,7 +62,7 @@ export async function startRunWorker(
       lead: { name: "Rivet", role_description: "Core team lead" },
     },
   });
-  return { project, team };
+  return { project, team, workerId: id };
 }
 
 export const createIssue = (api, data) => api("/v1/issues", { method: "POST", status: 201, data });

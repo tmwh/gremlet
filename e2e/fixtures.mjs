@@ -295,12 +295,24 @@ export const test = base.extend({
           await daemon.stop();
           await startServer();
         },
-        async checkpointBytes(runId) {
-          assert.match(runId, /^run_[0-9a-f]{32}$/);
-          const bytes = await database.sql(
-            `SELECT coalesce(max(size), 0) FROM workspace_checkpoint WHERE run_id = '${runId.slice(4)}' AND kind IN ('auto', 'run_end')`,
+        async workerProtocolMinor(workerId) {
+          assert.match(workerId, /^wkr_[0-9a-f]{32}$/);
+          const minor = await database.sql(
+            `SELECT protocol_minor FROM worker WHERE id = '${workerId.slice(4)}'`,
           );
-          return Number(bytes);
+          return minor === "" ? null : Number(minor);
+        },
+        async workerCheckpoint(runId, workerId) {
+          assert.match(runId, /^run_[0-9a-f]{32}$/);
+          assert.match(workerId, /^wkr_[0-9a-f]{32}$/);
+          const checkpoint = await database.sql(
+            `SELECT json_build_object('bytes', size, 'git_operation', git_operation)
+               FROM workspace_checkpoint
+              WHERE run_id = '${runId.slice(4)}' AND worker_id = '${workerId.slice(4)}'
+                AND kind IN ('auto', 'run_end') AND size > 0
+              ORDER BY size DESC, seq DESC LIMIT 1`,
+          );
+          return checkpoint ? JSON.parse(checkpoint) : null;
         },
         worker(name, program = bin("gremlet")) {
           const state = resolve(scratch, name);

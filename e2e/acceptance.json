@@ -485,7 +485,6 @@
   {
     "id": "US-28.2",
     "tag": "stub",
-    "waitsFor": [],
-    "needs": "No earlier worker minor exists yet: the protocol is 1.0, so a worker one minor behind cannot be built."
+    "waitsFor": []
   }
 ]

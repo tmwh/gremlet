@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { constants } from "node:fs";
 import { access } from "node:fs/promises";
 import { expect, test } from "./fixtures.mjs";
-import { createIssue, runs, startRunWorker } from "./runs.mjs";
+import { createIssue, pairWorker, runs, startRunWorker } from "./runs.mjs";
 
-test("smoke/US-28.2 the pinned worker pairs and stores work on the current platform", async ({
+test("US-28.2 the pinned 1.0 worker pairs, finishes work and checkpoints on the 1.1 platform", async ({
   platform,
   scratch,
+  stub,
 }) => {
   const workerBin = process.env.GREMLET_COMPAT_WORKER_BIN;
   const stubBin = process.env.GREMLET_COMPAT_STUB_BIN;
@@ -14,7 +15,7 @@ test("smoke/US-28.2 the pinned worker pairs and stores work on the current platf
   await access(workerBin, constants.X_OK);
   await access(stubBin, constants.X_OK);
   const api = await platform.setup();
-  const { project, team } = await startRunWorker(
+  const { project, team, workerId } = await startRunWorker(
     { platform, api, stub: { program: stubBin }, scratch, workerBin },
     [
       {
@@ -27,6 +28,7 @@ test("smoke/US-28.2 the pinned worker pairs and stores work on the current platf
     ],
     "pinned-worker",
   );
+  expect(await platform.workerProtocolMinor(workerId)).toBe(0);
   const issue = await createIssue(api, {
     title: "write proof on the pinned worker",
     project_id: project.id,
@@ -45,5 +47,13 @@ test("smoke/US-28.2 the pinned worker pairs and stores work on the current platf
       }),
     ]),
   );
-  await expect.poll(() => platform.checkpointBytes(run.id)).toBeGreaterThan(0);
+  await expect
+    .poll(() => platform.workerCheckpoint(run.id, workerId))
+    .toMatchObject({ bytes: expect.any(Number), git_operation: "unknown" });
+
+  const currentId = await pairWorker(platform, api, "current-worker");
+  platform
+    .worker("current-worker")
+    .run("--stub-harness", stub.program, "--stub-script", stub.script);
+  await expect.poll(() => platform.workerProtocolMinor(currentId)).toBe(1);
 });
