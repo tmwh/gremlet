@@ -1,4 +1,4 @@
-//! Revoking a sign-in wins a race with a refresh that is already in flight (RFC 7009, TMW-290).
+//! Revoking a sign-in wins a race with a refresh that is already in flight (RFC 7009).
 //! A refresh rotates its token and stores the pair it rotates in, in its own transaction, so a
 //! revoke that ran while it held the row can leave that new pair live.
 
