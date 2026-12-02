@@ -117,8 +117,8 @@ pub struct Issue {
     pub archived_at: Option<Timestamp>,
     /// How the current assignment was made. Null when no assignment of the issue was recorded.
     pub assigned_by: Option<Assignment>,
-    /// Why nothing will start on this ready, unassigned issue: its project has routing rules, none
-    /// matches, and it has no intake team. Null otherwise.
+    /// Why nothing will start on this ready, unassigned issue: no routing rule matches it and its
+    /// project has no intake team, whether the project has rules or none at all. Null otherwise.
     pub unrouted: Option<String>,
     /// Why the assigned team cannot start the issue now, with the action that clears it
     /// (ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is

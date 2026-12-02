@@ -268,7 +268,7 @@
       "gremlet-ops::toolset us_12_9_a_team_sends_its_wrong_issue_back_and_the_intake_lead_routes_it"
     ]
   },
-  { "id": "US-12.10", "tag": "stub", "waitsFor": ["G1"] },
+  { "id": "US-12.10", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-13.3", "tag": "stub", "waitsFor": [] },

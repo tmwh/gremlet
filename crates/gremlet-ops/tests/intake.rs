@@ -487,10 +487,9 @@ async fn us_12_10_an_issue_routing_cannot_place_says_nothing_will_start() {
     );
 
     w.intake(None, json!([])).await;
-    assert_eq!(
-        w.get(&issue).await["unrouted"],
-        Value::Null,
-        "a project with neither rules nor intake says nothing, as before"
+    assert!(
+        w.get(&issue).await["unrouted"].is_string(),
+        "a project with neither rules nor intake also places nothing, and says so"
     );
     w.test.drop().await;
 }

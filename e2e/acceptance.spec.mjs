@@ -4060,6 +4060,71 @@ acceptance(
 );
 
 acceptance(
+  "US-12.10",
+  "an issue routing cannot place says at once that nothing will start, and the one whose team cannot run says why",
+  async ({ page, platform }) => {
+    const api = await platform.setup();
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Fieldwork", key: "FLD" },
+    });
+    const team = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Builders",
+        harness: "codex",
+        lead: { name: "Rivet", role_description: "Leads the team." },
+      },
+    });
+    const file = (title, labels) =>
+      createIssue(api, {
+        title,
+        project_id: project.id,
+        ...(labels ? { labels } : {}),
+      });
+    await signIn(page, platform);
+    const main = page.getByRole("main");
+    const unplaced = main.locator("[data-unrouted]");
+
+    const bare = await file("Nobody routes this");
+    expect(bare.assignee_team_id ?? null).toBeNull();
+    await page.goto(`${platform.origin}/issues?issue=${bare.key}`);
+    await expect(unplaced).toContainText("nothing will start");
+
+    await api(`/v1/projects/${project.id}/intake`, {
+      method: "POST",
+      status: 200,
+      data: { rules: [{ labels: ["bug"], team_id: team.id }] },
+    });
+    const stray = await file("No rule takes this one", ["chore"]);
+    expect(stray.assignee_team_id ?? null).toBeNull();
+    await page.goto(`${platform.origin}/issues?issue=${stray.key}`);
+    await expect(unplaced).toContainText("nothing will start");
+
+    await api("/v1/holds", {
+      method: "POST",
+      status: 201,
+      data: { team_id: team.id, note: "Freeze." },
+    });
+    const placed = await file("This one has a home", ["bug"]);
+    expect(placed.assignee_team_id).toBe(team.id);
+    const shown = await api(`/v1/issues/${placed.id}`);
+    expect(shown.cannot_run, JSON.stringify(shown)).toMatchObject({
+      cause: "team_held",
+      action: "hold.release",
+      may_act: true,
+    });
+    await page.goto(`${platform.origin}/issues?issue=${placed.key}`);
+    await expect(page.getByRole("status").filter({ hasText: /held|paused/i })).toContainText(
+      "Nothing runs until someone resumes it",
+    );
+  },
+);
+
+acceptance(
   "US-16.2",
   "a file written to the project Drive from a workspace becomes a version with the run that wrote it, the Drive is browsable, and an earlier version restores as a new one",
   async ({ page, platform, stub, scratch }) => {

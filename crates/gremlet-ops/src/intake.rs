@@ -121,9 +121,8 @@ pub(crate) fn lead_input(issue: &str, sent_back: Option<&str>) -> String {
 /// Where routing sends an issue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Routing {
-    /// The project has neither routing rules nor an intake team: nothing is routed, as before.
-    Off,
-    /// The project has rules, none matches, and it has no intake team.
+    /// No rule matches and the project has no intake team: nothing is routed and the issue
+    /// says so, whether the project has rules or none.
     Unrouted,
     /// The first matching rule's team, with the rule's position and labels.
     Rule {
@@ -164,7 +163,6 @@ pub(crate) fn decide(
         .and_then(|intake| intake.intake_team_id)
     {
         Some(team) => Routing::Intake(team),
-        None if rules.is_empty() => Routing::Off,
         None => Routing::Unrouted,
     }
 }
@@ -197,7 +195,7 @@ pub(crate) async fn route(
 ) -> Result<()> {
     let labels = tenant.issue_label_names(issue_id).await.map_err(internal)?;
     let (team, how, rule) = match routing(tenant, project_id, &labels).await? {
-        Routing::Off | Routing::Unrouted => return Ok(()),
+        Routing::Unrouted => return Ok(()),
         Routing::Rule {
             team_id,
             position,
@@ -291,7 +289,8 @@ mod tests {
         assert_eq!(decide(None, &rules, &labels(&["bug"])), Routing::Unrouted);
         assert_eq!(
             decide(Some(&intake(None, false)), &[], &labels(&["bug"])),
-            Routing::Off
+            Routing::Unrouted,
+            "a project with neither rules nor intake places nothing"
         );
     }
 
