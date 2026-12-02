@@ -977,6 +977,88 @@ async fn a_workspace_whose_latest_builds_on_the_assigned_checkpoint_keeps_its_fi
 }
 
 #[tokio::test]
+async fn a_restore_over_work_never_checkpointed_keeps_that_work_under_a_ref() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = origin(&dir.path().join("origin.git"), &[("apps/web", 5)]);
+    let platform = Platform::default();
+    let a = Worker::new(dir.path().join("a"));
+    let checkpointer = a.ready(&spec(&url, "ws-1", &["apps/web"], 1), &[]).await;
+    let checkout = a.checkout("ws-1");
+    std::fs::write(checkout.join("apps/web/first.txt"), "first\n").unwrap();
+    checkpointer
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let assigned = platform.latest().checkpoint_id;
+    // The attempt ends without a final checkpoint and no leftover is stored for it.
+    std::fs::write(
+        checkout.join("apps/web/unsaved.txt"),
+        "never checkpointed\n",
+    )
+    .unwrap();
+    std::fs::remove_file(checkout.join("apps/web/first.txt")).unwrap();
+
+    let b = Worker::new(dir.path().join("b"));
+    let other = b.ready(&spec(&url, "ws-1", &["apps/web"], 0), &[]).await;
+    other.restore(&platform, &assigned).await.unwrap();
+    std::fs::write(b.checkout("ws-1").join("apps/web/on-b.txt"), "on b\n").unwrap();
+    other
+        .store(&platform, ready(v1::CheckpointKind::Auto))
+        .await
+        .unwrap()
+        .unwrap();
+    let on_b = platform.latest().checkpoint_id;
+
+    assert!(start_run(&checkpointer, &platform, &on_b).await);
+    assert!(checkout.join("apps/web/on-b.txt").exists());
+    assert!(!checkout.join("apps/web/unsaved.txt").exists());
+    let kept = git(
+        &checkout,
+        &[
+            "for-each-ref",
+            "--format=%(refname)",
+            "refs/gremlet/before-restore/ws-1/",
+        ],
+    );
+    assert_eq!(
+        kept.lines().count(),
+        1,
+        "one ref keeps what was there: {kept}"
+    );
+    assert_eq!(
+        git(
+            &checkout,
+            &["show", &format!("{kept}:apps/web/unsaved.txt")]
+        ),
+        "never checkpointed"
+    );
+    assert!(
+        git(&checkout, &["ls-tree", "--name-only", &kept, "apps/web/"])
+            .lines()
+            .all(|name| name != "apps/web/first.txt" && name != "apps/web/on-b.txt"),
+        "the ref holds the work tree as it was, deletions included"
+    );
+
+    assert!(
+        !start_run(&checkpointer, &platform, &on_b).await,
+        "once restored, the next run keeps the workspace"
+    );
+    assert_eq!(
+        git(
+            &checkout,
+            &[
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/gremlet/before-restore/"
+            ]
+        ),
+        kept,
+        "a restore that loses nothing keeps nothing"
+    );
+}
+
+#[tokio::test]
 async fn a_workspace_whose_latest_the_worker_does_not_know_keeps_its_files() {
     let dir = tempfile::tempdir().unwrap();
     let platform = Platform::default();

@@ -69,6 +69,7 @@ pub(crate) struct Failing {
 
 #[derive(Clone, Copy)]
 struct Failure {
+    org: OrganizationId,
     count: u32,
     retry_at: Instant,
 }
@@ -82,21 +83,21 @@ impl Failing {
             .is_none_or(|failure| failure.retry_at <= now)
     }
 
-    /// The items of `step` waiting before their next try, which its listing leaves out so that
-    /// they do not fill its batch.
-    fn waiting(&self, step: Step, now: Instant) -> Vec<Uuid> {
+    /// The items of `org`'s `step` waiting before their next try, which its listing leaves out
+    /// so that they do not fill its batch.
+    fn waiting(&self, org: OrganizationId, step: Step, now: Instant) -> Vec<Uuid> {
         self.items
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .filter(|((s, _), failure)| *s == step && failure.retry_at > now)
+            .filter(|((s, _), failure)| *s == step && failure.org == org && failure.retry_at > now)
             .map(|((_, id), _)| *id)
             .collect()
     }
 
     /// Records one more failure of an item and returns how many in a row and the wait before
     /// the next try. Items not tried again for a long while are forgotten.
-    fn failed(&self, step: Step, id: Uuid, now: Instant) -> (u32, Duration) {
+    fn failed(&self, org: OrganizationId, step: Step, id: Uuid, now: Instant) -> (u32, Duration) {
         let mut items = self
             .items
             .lock()
@@ -107,6 +108,7 @@ impl Failing {
         items.insert(
             (step, id),
             Failure {
+                org,
                 count,
                 retry_at: now + wait,
             },
@@ -131,9 +133,9 @@ impl Failing {
 }
 
 impl Platform {
-    /// The items of `step` waiting before their next try, for its listing to leave out.
-    pub(crate) fn backing_off(&self, step: Step) -> Vec<Uuid> {
-        self.failing.waiting(step, Instant::now())
+    /// The items of `org`'s `step` waiting before their next try, for its listing to leave out.
+    pub(crate) fn backing_off(&self, org: OrganizationId, step: Step) -> Vec<Uuid> {
+        self.failing.waiting(org, step, Instant::now())
     }
 
     /// Runs one item of `step` in `work`'s transaction. A failing item's writes and changes are
@@ -205,7 +207,7 @@ impl Platform {
     }
 
     fn item_failed(&self, org: OrganizationId, step: Step, id: Uuid, error: &Error) {
-        let (failures, wait) = self.failing.failed(step, id, Instant::now());
+        let (failures, wait) = self.failing.failed(org, step, id, Instant::now());
         metrics::counter!("gremlet_orchestration_item_failures_total", "step" => step.as_str())
             .increment(1);
         tracing::warn!(
@@ -256,12 +258,13 @@ mod tests {
     #[test]
     fn an_item_that_keeps_failing_waits_longer_each_time_up_to_the_longest() {
         let failing = Failing::default();
+        let org = OrganizationId::new();
         let id = Uuid::now_v7();
         let other = Uuid::now_v7();
         let start = Instant::now();
         assert!(failing.due(Step::Waits, id, start));
         let waits: Vec<u64> = (0..10)
-            .map(|_| failing.failed(Step::Waits, id, start).1.as_secs())
+            .map(|_| failing.failed(org, Step::Waits, id, start).1.as_secs())
             .collect();
         assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
         assert!(!failing.due(Step::Waits, id, start + Duration::from_secs(299)));
@@ -274,16 +277,24 @@ mod tests {
             failing.due(Step::Placement, id, start),
             "nor the same id in another step"
         );
-        assert_eq!(failing.waiting(Step::Waits, start), [id]);
-        assert!(failing.waiting(Step::Placement, start).is_empty());
+        assert_eq!(failing.waiting(org, Step::Waits, start), [id]);
+        assert!(failing.waiting(org, Step::Placement, start).is_empty());
         assert!(
-            failing.waiting(Step::Waits, start + LONGEST).is_empty(),
+            failing
+                .waiting(OrganizationId::new(), Step::Waits, start)
+                .is_empty(),
+            "nor another organization's listing"
+        );
+        assert!(
+            failing
+                .waiting(org, Step::Waits, start + LONGEST)
+                .is_empty(),
             "an item due again is listed again"
         );
         failing.succeeded(Step::Waits, id);
         assert!(failing.due(Step::Waits, id, start));
         assert_eq!(
-            failing.failed(Step::Waits, id, start).1,
+            failing.failed(org, Step::Waits, id, start).1,
             FIRST,
             "success starts over"
         );
@@ -292,10 +303,11 @@ mod tests {
     #[test]
     fn an_item_not_tried_again_for_long_is_forgotten() {
         let failing = Failing::default();
+        let org = OrganizationId::new();
         let start = Instant::now();
         let old = Uuid::now_v7();
-        failing.failed(Step::Waits, old, start);
-        failing.failed(Step::Waits, Uuid::now_v7(), start + LONGEST * 3);
+        failing.failed(org, Step::Waits, old, start);
+        failing.failed(org, Step::Waits, Uuid::now_v7(), start + LONGEST * 3);
         let items = failing.items.lock().unwrap();
         assert!(!items.contains_key(&(Step::Waits, old)));
         assert_eq!(items.len(), 1);

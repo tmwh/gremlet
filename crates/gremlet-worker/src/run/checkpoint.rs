@@ -116,6 +116,13 @@ enum Repo {
 }
 
 impl Repo {
+    /// Where the repository is: the shadow's git directory, or the checkout.
+    fn place(&self) -> &Path {
+        match self {
+            Self::Shadow { dir, .. } | Self::Checkout { dir, .. } => dir,
+        }
+    }
+
     fn workdir(&self) -> &Path {
         match self {
             Self::Shadow { root, .. } => root,
@@ -455,6 +462,8 @@ struct Applied {
     /// `HEAD` in the work tree before and in the checkpoint.
     worked: BTreeSet<String>,
     head: Option<HeadBefore>,
+    /// The ref that keeps what the work tree held before, when the restore changes it.
+    kept: Option<String>,
 }
 
 struct HeadBefore {
@@ -1234,6 +1243,17 @@ impl Checkpointer {
                 }
             }
         }
+        for done in &applied {
+            if let Some(kept) = &done.kept {
+                tracing::warn!(
+                    workspace_id = %self.workspace_id,
+                    checkpoint_id,
+                    repository = %done.part.repo.place().display(),
+                    reference = %kept,
+                    "the restore replaced files in the workspace; what it held before is kept under this ref"
+                );
+            }
+        }
         for part in &target.contents.parts {
             let local = self.part(&part.path)?;
             local
@@ -1334,6 +1354,43 @@ impl Checkpointer {
                 }
             }
         }
+        let saved = match self
+            .load_chain()
+            .and_then(|chain| chain.parts.get(&part.path).cloned())
+            .or_else(|| captured.head.clone())
+        {
+            Some(commit) => local
+                .repo
+                .run(Index::Real, &["rev-parse", &format!("{commit}^{{tree}}")])
+                .await
+                .ok(),
+            None => local
+                .repo
+                .run(Index::Real, &["hash-object", "-t", "tree", "/dev/null"])
+                .await
+                .ok(),
+        };
+        let kept = if captured.tree == after || saved.as_deref() == Some(captured.tree.as_str()) {
+            None
+        } else {
+            let mut args = vec!["commit-tree", captured.tree.as_str()];
+            if let Some(head) = &captured.head {
+                args.extend(["-p", head.as_str()]);
+            }
+            args.extend(["-m", "The workspace before a restore"]);
+            let commit = local.repo.run(Index::Real, &args).await?;
+            let name = format!(
+                "refs/gremlet/before-restore/{}/{}/{}",
+                self.workspace_id,
+                key(&part.path),
+                uuid::Uuid::now_v7().simple()
+            );
+            local
+                .repo
+                .run(Index::Real, &["update-ref", &name, &commit])
+                .await?;
+            Some(name)
+        };
         let applied = Applied {
             cone,
             worked,
@@ -1341,6 +1398,7 @@ impl Checkpointer {
             before: captured.tree,
             after,
             head,
+            kept,
         };
         let written = async {
             if applied.head.is_some() {

@@ -1397,6 +1397,52 @@ async fn a_move_that_fails_its_step_leaves_dispatch_running() {
     w.test.drop().await;
 }
 
+/// A move that is waiting before its next try keeps only its own organization on the short
+/// cadence: another organization with no move has none under way.
+#[tokio::test]
+async fn a_move_waiting_before_its_next_try_does_not_hold_another_organization() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let server = w.worker("server", None).await;
+    let builders = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": builders, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    sqlx::query("ALTER TABLE relocation DROP CONSTRAINT relocation_state_check")
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    w.sql(
+        "UPDATE relocation SET state = 'unknown' WHERE id = $1",
+        uuid_of(&id),
+    )
+    .await;
+    let other = w.test.organization("globex", "GLX").await;
+
+    assert!(
+        w.test.platform.advance_relocations(w.org.id).await.unwrap(),
+        "the failing move is under way"
+    );
+    assert!(
+        w.test.platform.advance_relocations(w.org.id).await.unwrap(),
+        "and stays so while it waits"
+    );
+    assert!(
+        !w.test.platform.advance_relocations(other.id).await.unwrap(),
+        "the other organization has no move under way"
+    );
+    w.test.drop().await;
+}
+
 /// A move whose step fails keeps its note even when reading the move back for the change feed
 /// fails in the database.
 #[tokio::test]

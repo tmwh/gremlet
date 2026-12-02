@@ -58,7 +58,7 @@ impl Platform {
                 }
                 let lost = work
                     .tenant
-                    .lock_lost_attempts(&self.backing_off(Step::LostAttempts), BATCH)
+                    .lock_lost_attempts(&self.backing_off(org, Step::LostAttempts), BATCH)
                     .await
                     .map_err(internal)?;
                 let mut ended = 0;

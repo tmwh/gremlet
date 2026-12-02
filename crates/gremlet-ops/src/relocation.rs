@@ -847,7 +847,7 @@ impl Platform {
     /// is tried again on the next pass; neither stops the pass, the other moves or the other
     /// copies. Returns whether any move is still under way.
     pub async fn advance_relocations(&self, org: gremlet_core::id::OrganizationId) -> Result<bool> {
-        let waiting = self.backing_off(Step::Relocations);
+        let waiting = self.backing_off(org, Step::Relocations);
         let ids = self
             .tenant(org.uuid())
             .await?

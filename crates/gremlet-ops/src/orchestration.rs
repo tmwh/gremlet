@@ -1253,7 +1253,7 @@ impl Platform {
         self.in_work(org, async |work| {
             let due = work
                 .tenant
-                .lock_due_waits(&self.backing_off(Step::Waits), BATCH)
+                .lock_due_waits(&self.backing_off(org, Step::Waits), BATCH)
                 .await
                 .map_err(internal)?;
             let mut resolved = 0;
@@ -1407,7 +1407,7 @@ impl Platform {
         let queued = self
             .tenant(org.uuid())
             .await?
-            .runs_to_place(&self.backing_off(Step::Placement), BATCH)
+            .runs_to_place(&self.backing_off(org, Step::Placement), BATCH)
             .await
             .map_err(internal)?;
         let mut placed = 0;
@@ -1748,7 +1748,7 @@ impl Platform {
         let due = self
             .in_work(org, async |work| {
                 work.tenant
-                    .cancels_due(&self.backing_off(Step::Cancels), BATCH)
+                    .cancels_due(&self.backing_off(org, Step::Cancels), BATCH)
                     .await
                     .map_err(internal)
             })
