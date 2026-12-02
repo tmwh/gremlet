@@ -537,7 +537,8 @@ impl SessionService {
     /// One retention pass over an organization (section 11.7): manifests beyond the kept
     /// versions, the bundles of sessions whose issue closed long enough ago, checkpoints other
     /// than each workspace's latest and recent run-end ones, and then the chunks none of the
-    /// remaining copies, nor an attachment, references.
+    /// remaining copies, nor an attachment, references, with the content ended attempts
+    /// uploaded for their Drive write-backs and no version used.
     pub async fn apply_retention(
         &self,
         org: OrganizationId,
@@ -561,10 +562,18 @@ impl SessionService {
                 .await
                 .map_err(internal)?,
         );
+        let mut candidates = freed.clone();
+        candidates.extend(tenant.released_drive_uploads().await.map_err(internal)?);
+        candidates.sort();
+        candidates.dedup();
         freed.sort();
         freed.dedup();
         let collected = tenant
-            .collect_blobs(&freed, now - policy.grace)
+            .collect_blobs(&candidates, now - policy.grace)
+            .await
+            .map_err(internal)?;
+        tenant
+            .settle_drive_upload_releases()
             .await
             .map_err(internal)?;
         tenant.commit().await.map_err(internal)?;

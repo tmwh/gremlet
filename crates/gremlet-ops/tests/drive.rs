@@ -16,7 +16,7 @@ use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform, master_key
 use gremlet_ops::toolset::WriteLimits;
 use gremlet_ops::{
     BlobStore, DriveOutcome, Keyring, Platform, Registry, ReportedDriveChange,
-    ReportedDriveChanges, RunReport,
+    ReportedDriveChanges, Retention, RunReport,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -2004,6 +2004,74 @@ async fn an_attempt_s_unused_uploads_are_gone_when_it_ends() {
         .await
         .unwrap();
     assert_eq!(uploads().await.unwrap(), [used.as_bytes().to_vec()]);
+    w.test.drop().await;
+}
+
+/// Content an attempt uploaded and never wrote back is kept by the retention pass while the
+/// attempt may still write it back, even when the pass is handed the same bytes, and collected,
+/// object and all, once the attempt ended.
+#[tokio::test]
+async fn an_unused_upload_s_content_is_kept_while_pending_and_collected_after_its_attempt() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let platform = &*w.test.platform;
+    let unused = w.upload(platform, b"never written back").await;
+    let later = time::OffsetDateTime::now_utc() + time::Duration::days(2);
+    let blobs = || {
+        sqlx::query_scalar::<_, Vec<u8>>("SELECT hash FROM blob WHERE hash = $1")
+            .bind(unused.as_bytes().to_vec())
+            .fetch_all(w.test.database().pool())
+    };
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    let collected = tenant
+        .collect_blobs(&[unused.as_bytes().to_vec()], later)
+        .await
+        .unwrap();
+    tenant.commit().await.unwrap();
+    assert!(collected.is_empty(), "a pending upload holds its content");
+    let sessions = platform.sessions().unwrap();
+    let policy = Retention::default();
+    sessions
+        .apply_retention(w.org.id, later, &policy)
+        .await
+        .unwrap();
+    assert_eq!(blobs().await.unwrap().len(), 1);
+
+    platform
+        .worker_status(
+            &w.worker,
+            &StatusReport {
+                run_id: w.run.to_string(),
+                attempt: 1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: "completed".to_owned(),
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+    let report = sessions
+        .apply_retention(w.org.id, later, &policy)
+        .await
+        .unwrap();
+    assert_eq!(report.objects_deleted, 1, "{report:?}");
+    assert!(blobs().await.unwrap().is_empty());
+    let released: i64 = sqlx::query_scalar("SELECT count(*) FROM drive_upload_released")
+        .fetch_one(w.test.database().pool())
+        .await
+        .unwrap();
+    assert_eq!(released, 0);
     w.test.drop().await;
 }
 

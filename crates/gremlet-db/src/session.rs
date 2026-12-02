@@ -569,6 +569,9 @@ impl Tenant {
                   SELECT 1 FROM drive_file_version v
                   WHERE v.org_id = b.org_id AND v.blob_hash = b.hash
               )
+              AND NOT EXISTS (
+                  SELECT 1 FROM drive_upload u WHERE u.org_id = b.org_id AND u.hash = b.hash
+              )
             RETURNING b.hash
             "#,
             org,
@@ -577,6 +580,32 @@ impl Tenant {
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// Retention: the content that ended attempts uploaded for their Drive write-backs and no
+    /// version used, which the pass collects once nothing references it.
+    pub async fn released_drive_uploads(&mut self) -> Result<Vec<Vec<u8>>, Error> {
+        sqlx::query_scalar!("SELECT hash FROM drive_upload_released ORDER BY hash")
+            .fetch_all(self.conn())
+            .await
+    }
+
+    /// Retention: forgets the released uploads a Drive version or an attachment has come to
+    /// hold, which no pass will collect. Collected ones went with their blob.
+    pub async fn settle_drive_upload_releases(&mut self) -> Result<(), Error> {
+        sqlx::query!(
+            r#"
+            DELETE FROM drive_upload_released r
+            WHERE EXISTS (
+                SELECT 1 FROM drive_file_version v WHERE v.org_id = r.org_id AND v.blob_hash = r.hash
+            ) OR EXISTS (
+                SELECT 1 FROM attachment a WHERE a.org_id = r.org_id AND a.blob_hash = r.hash
+            )
+            "#
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
     }
 }
 

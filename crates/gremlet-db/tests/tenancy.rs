@@ -551,6 +551,12 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         .record_drive_upload(run.id, attempt.attempt, BlobHash::digest(b"seed"))
         .await
         .expect("drive upload");
+    sqlx::query(
+        "INSERT INTO drive_upload_released (org_id, hash) SELECT org_id, hash FROM drive_upload",
+    )
+    .execute(tenant.connection())
+    .await
+    .expect("released drive upload");
     let lead = tenant
         .session_agent(session.id, "lead", None, run.id)
         .await
