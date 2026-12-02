@@ -82,15 +82,15 @@ Both compose files pass the three settings to the server, empty when you leave t
 
 The App asks GitHub for these permissions when it is created:
 
-| Permission                     | Access     | What it is for                                                                                         |
-| ------------------------------ | ---------- | ------------------------------------------------------------------------------------------------------ |
-| Contents                       | Read/write | Clone and push the repositories a team works on.                                                       |
-| Pull requests                  | Read/write | Open, update and merge the pull requests agents own.                                                   |
-| Checks, commit statuses        | Read-only  | Show CI on those pull requests.                                                                        |
-| Issues                         | Read-only  | Read the comments on pull requests.                                                                    |
-| Actions                        | Read-only  | Read the logs of failed CI jobs.                                                                       |
-| Metadata                       | Read-only  | Required by GitHub for every App.                                                                      |
-| Organization members           | Read-only  | Check that the person connecting an installation owns the GitHub organization it is on.               |
+| Permission              | Access     | What it is for                                                                          |
+| ----------------------- | ---------- | --------------------------------------------------------------------------------------- |
+| Contents                | Read/write | Clone and push the repositories a team works on.                                        |
+| Pull requests           | Read/write | Open, update and merge the pull requests agents own.                                    |
+| Checks, commit statuses | Read-only  | Show CI on those pull requests.                                                         |
+| Issues                  | Read-only  | Read the comments on pull requests.                                                     |
+| Actions                 | Read-only  | Read the logs of failed CI jobs.                                                        |
+| Metadata                | Read-only  | Required by GitHub for every App.                                                       |
+| Organization members    | Read-only  | Check that the person connecting an installation owns the GitHub organization it is on. |
 
 An installation is connected to the Gremlet organization whose administrator started it only when the person finishing it on GitHub is the account itself, for a personal account, or an owner of the GitHub organization, and the browser comes back still signed in to Gremlet as that administrator. Someone who can only see one of the account's repositories cannot connect it.
 
