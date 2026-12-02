@@ -134,6 +134,24 @@ export function useCancelRelocation() {
   });
 }
 
+/** The issue that carries the ask a move waits on. */
+export function useRelocationAsk(askId: string | null | undefined) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("relocations", "ask", askId),
+    enabled: Boolean(company.scope) && Boolean(askId),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { client, header } = company.request();
+      const { data, error } = await client.GET("/v1/asks/{id}", {
+        params: { header, path: { id: askId ?? "" } },
+        signal,
+      });
+      return data ?? fail(error);
+    },
+  });
+}
+
 /** The open issues of a team, to name the rows of a team move. */
 export function useTeamOpenIssues(teamId: string, enabled: boolean) {
   const company = useCompany();

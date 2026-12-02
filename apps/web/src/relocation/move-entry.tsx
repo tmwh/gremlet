@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { Team } from "../company/queries";
 import { useMembers } from "../issue-view/queries";
 import type { Issue } from "../use-issue-list";
-import { MoveDialog, useTargetName } from "./move-dialog";
+import { AskLine, MoveDialog, useTargetName } from "./move-dialog";
 import { isLive, leftBehind, useRelocations } from "./relocation-api";
 
 /** The Move action. The platform decides who may use it and says so when it refuses. */
@@ -36,14 +36,28 @@ export function MoveBanner({ team, issue }: { team: Team; issue?: Issue }) {
       className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted/60 px-3 py-2 text-sm sm:px-5"
     >
       <span>
-        {isLive(newest) ? (
+        {newest.state === "waiting_credential" ? (
           <Trans>
-            Moving {subject} to {target}.
+            {subject} is waiting to move to {target}.
+          </Trans>
+        ) : newest.state === "prefetching" ? (
+          <Trans>
+            {subject} is about to move to {target}. {target} is fetching the project's repositories.
+          </Trans>
+        ) : newest.state === "cutting" ? (
+          <Trans>
+            {subject} is moving to {target}. It is held for the cut-over.
           </Trans>
         ) : (
           <Trans>
             {subject} moved to {target}, and something was left behind.
           </Trans>
+        )}
+        {newest.state === "waiting_credential" && (
+          <>
+            {" "}
+            {newest.detail} <AskLine askId={newest.ask_id} teamId={team.id} />
+          </>
         )}
       </span>
       <Button

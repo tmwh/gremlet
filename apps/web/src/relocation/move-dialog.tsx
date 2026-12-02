@@ -24,6 +24,7 @@ import {
   startsWithoutBlocking,
   useCancelRelocation,
   useRelocation,
+  useRelocationAsk,
   useRelocationPlan,
   useStartRelocation,
   useTeamOpenIssues,
@@ -478,6 +479,30 @@ function PlanView({
   );
 }
 
+/** Where the ask for a credential is: a link to the issue that carries it, with no name and no time. */
+export function AskLine({ askId, teamId }: { askId?: string | null; teamId: string }) {
+  const { t } = useLingui();
+  const ask = useRelocationAsk(askId);
+  const issues = useTeamOpenIssues(teamId, Boolean(ask.data));
+  if (!ask.data) return null;
+  const issueId = ask.data.issue_id;
+  const key = issues.data?.find((entry) => entry.id === issueId)?.key;
+  return (
+    <Trans>
+      The ask is on{" "}
+      <Link
+        to="/issues"
+        search={{ issue: key ?? issueId }}
+        className="text-link underline-offset-4 hover:underline"
+        data-ask-link
+      >
+        {key ?? t`its issue`}
+      </Link>
+      .
+    </Trans>
+  );
+}
+
 function Progress({
   id,
   subject,
@@ -581,10 +606,8 @@ function Progress({
         {data.state === "waiting_credential" && (
           <p>
             {data.detail ? `${data.detail} ` : ""}
-            <Trans>
-              {subject} keeps running where it is. The move goes on by itself once {target} has a
-              credential.
-            </Trans>
+            <Trans>{subject} keeps running where it is.</Trans>{" "}
+            <AskLine askId={data.ask_id} teamId={teamId} />
           </p>
         )}
         {data.state === "prefetching" && (
