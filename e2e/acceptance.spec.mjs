@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { admin, expect, test } from "./fixtures.mjs";
@@ -3107,6 +3108,259 @@ acceptance(
     expect(await memberCount()).toEqual(before);
     await other.close();
     await theirs.close();
+  },
+);
+
+// Every surface WEB-2 lists, reached from the shell and read for what only it shows: the
+// sidebar's teams under their projects in reporting order, the issue's conversation,
+// deliverables and changes, and the workspace terminal opened beside a live run.
+acceptance(
+  "US-21.4",
+  "every surface the shell lists opens with its own content, teams sit under their projects in reporting order, and the workspace terminal connects",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(300_000);
+    const api = await platform.setup();
+    const git = (cwd, ...args) =>
+      execFileSync("/usr/bin/git", args, {
+        cwd,
+        env: {
+          PATH: "/usr/bin:/bin",
+          GIT_AUTHOR_NAME: "Seed",
+          GIT_AUTHOR_EMAIL: "seed@example.invalid",
+          GIT_COMMITTER_NAME: "Seed",
+          GIT_COMMITTER_EMAIL: "seed@example.invalid",
+        },
+      });
+    const origin = resolve(scratch, "origin.git");
+    const seed = resolve(scratch, "seed");
+    await mkdir(seed, { recursive: true });
+    git(scratch, "init", "--quiet", "--bare", "-b", "main", origin);
+    git(seed, "init", "--quiet", "-b", "main");
+    await writeFile(resolve(seed, "retry.ts"), "const max = 3;\n");
+    git(seed, "add", "retry.ts");
+    git(seed, "commit", "--quiet", "-m", "Start");
+    git(seed, "push", "--quiet", origin, "main");
+
+    // The first run raises the retry cap and reports it; the run a comment starts holds the
+    // workspace open, so the terminal has a live run to open onto.
+    const script = resolve(scratch, "walk-script.json");
+    await writeFile(
+      script,
+      JSON.stringify({
+        lead: [
+          {
+            when: "Hold the workspace open",
+            steps: [
+              { do: "say", text: "walk-hold-mark" },
+              { do: "tool", name: "shell", input: { command: "sleep 120" } },
+            ],
+          },
+          {
+            when: "",
+            steps: [
+              {
+                do: "tool",
+                name: "shell",
+                input: {
+                  command:
+                    "printf 'const max = 5;\\n' > retry.ts && git add retry.ts && git -c user.name=Rivet -c user.email=rivet@example.invalid commit --quiet -m 'Raise the retry cap'",
+                },
+              },
+              { do: "say", text: "walk-run-mark" },
+            ],
+          },
+        ],
+        subagents: [],
+      }),
+    );
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "codex", api_key: "e2e-not-a-real-key" },
+    });
+    const workerId = await pairWorker(platform, api, "walker");
+    platform.worker("walker").run("--stub-harness", stub.program, "--stub-script", script);
+    await expect
+      .poll(async () => (await api("/v1/workers")).items.find((w) => w.id === workerId)?.status)
+      .toBe("online");
+
+    const create = (path, data) => api(path, { method: "POST", status: 201, data });
+    const project = await create("/v1/projects", {
+      name: "Atlas",
+      key: "ATL",
+      repository: { provider: "git", remote_url: `file://${origin}`, default_branch: "main" },
+    });
+    const editorial = await create("/v1/projects", { name: "Editorial", key: "EDIT" });
+    const management = await create("/v1/teams", {
+      project_id: project.id,
+      name: "Management",
+      harness: "codex",
+      lead: { name: "Morgan", role_description: "Manages the project." },
+    });
+    const development = await create("/v1/teams", {
+      project_id: project.id,
+      name: "Development",
+      harness: "codex",
+      repo_access: "write",
+      parent_team_id: management.id,
+      lead: { name: "Pip", role_description: "Leads the work." },
+    });
+    const writing = await create("/v1/teams", {
+      project_id: editorial.id,
+      name: "Writing",
+      harness: "codex",
+      lead: { name: "Ink", role_description: "Writes." },
+    });
+    const issue = await createIssue(api, {
+      title: "Walk the shell",
+      assignee_team_id: development.id,
+    });
+    await expect
+      .poll(async () => (await api(`/v1/issues/${issue.id}/changes`)).run_id, { timeout: 90_000 })
+      .not.toBeNull();
+    await create(`/v1/issues/${issue.id}/deliverables`, {
+      kind: "link",
+      title: "Retry cap raised",
+      url: "https://example.test/retry",
+    });
+    await create(`/v1/issues/${issue.id}/comments`, { body: "Hold the workspace open." });
+    await expect.poll(async () => (await runs(api, issue)).length, { timeout: 60_000 }).toBe(2);
+
+    await signIn(page, platform);
+    const sidebar = page.getByRole("navigation", { name: "Workspace navigation" });
+
+    // A surface is reachable from the shell when its own sidebar entry opens it and it shows
+    // the heading that is its alone.
+    async function open(label, path, heading) {
+      await sidebar.getByRole("link", { name: label, exact: true }).click();
+      await expect(page).toHaveURL(`${platform.origin}${path}`);
+      const main = page.getByRole("main");
+      await expect(main.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+      return main;
+    }
+
+    const inbox = await open("Inbox", "/inbox", "Inbox");
+    const lists = inbox.getByRole("navigation", { name: "Inbox lists" });
+    await expect(lists.getByRole("link", { name: /^Needs you/ })).toBeVisible();
+    await expect(lists.getByRole("link", { name: /^Updates/ })).toBeVisible();
+    await expect(inbox.getByRole("region", { name: "Needs you" })).toBeVisible();
+
+    const issues = await open("Issues", "/issues", "Issues");
+    const row = issues.locator(`[data-issue-row="${issue.id}"]`);
+    await expect(row).toHaveText("Walk the shell");
+
+    await row.click();
+    await expect(page).toHaveURL(`${platform.origin}/issues?issue=${issue.key}`);
+    const log = page.getByRole("log", { name: "Conversation" });
+    await expect(log.getByText("walk-run-mark", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(log.getByText("walk-hold-mark", { exact: true })).toBeVisible({
+      timeout: 60_000,
+    });
+
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    await expect(page).toHaveURL(`${platform.origin}/issues?issue=${issue.key}&pane=terminal`);
+    const pane = page.getByRole("complementary", { name: "Issue context" });
+    await expect(pane.getByRole("tab", { name: "Terminal" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await pane.getByRole("button", { name: "Open a terminal" }).click();
+    await expect(pane.getByRole("button", { name: "Close", exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    const screen = pane.getByRole("log", { name: `Terminal in the workspace of ${issue.key}` });
+    await expect(async () => {
+      await screen.click();
+      await page.keyboard.type("echo walk-$((40+2))\n");
+      await expect(screen).toContainText("walk-42", { timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
+
+    await page.getByRole("tab", { name: /^Deliverables/ }).click();
+    await expect(
+      page.locator('[data-deliverables="list"]').locator("[data-deliverable]").first(),
+    ).toContainText("Retry cap raised");
+
+    await page.getByRole("tab", { name: /^Changes/ }).click();
+    await expect(page.locator('[data-changes-state="report"]')).toBeVisible();
+    await expect(page.getByText(/^As of the report at/)).toBeVisible();
+    await page.getByRole("button", { name: /retry\.ts/ }).click();
+    await expect(page.locator("[data-diff-line=del] [data-diff-text]")).toHaveText([
+      "const max = 3;",
+    ]);
+    await expect(page.locator("[data-diff-line=add] [data-diff-text]")).toHaveText([
+      "const max = 5;",
+    ]);
+
+    const teams = await open("Teams", "/teams", "Teams");
+    await teams.getByRole("link", { name: new RegExp(`^${development.name}`) }).click();
+    await expect(page).toHaveURL(`${platform.origin}/teams/${development.id}`);
+    const team = page.getByRole("main");
+    await expect(team.getByRole("heading", { name: development.name, level: 1 })).toBeVisible();
+    const sections = team.getByRole("tablist", { name: "Team sections" });
+    await sections.getByRole("tab", { name: "Chat" }).click();
+    const chat = team.getByRole("tabpanel", { name: "Chat" });
+    await expect(
+      chat.getByRole("navigation", { name: `${development.name} issues` }),
+    ).toBeVisible();
+    await expect(chat.getByRole("textbox", { name: "Message" })).toBeVisible();
+    await sections.getByRole("tab", { name: "Roster" }).click();
+    await expect(team.getByRole("heading", { name: "Agents" })).toBeVisible();
+    await expect(team.getByRole("button", { name: "Add subagent" })).toBeVisible();
+    await expect(team.getByText(development.agents[0].name, { exact: true }).first()).toBeVisible();
+    await sections.getByRole("tab", { name: "Settings" }).click();
+    await expect(team.getByRole("heading", { name: "Team settings" })).toBeVisible();
+    await expect(team.getByLabel("Team name", { exact: true })).toHaveValue(development.name);
+
+    const workers = await open("Workers", "/workers", "Workers");
+    await expect(workers.getByRole("link", { name: /Your personal worker/ })).toBeVisible();
+
+    const projects = await open("Projects", "/projects", "Projects");
+    await projects.getByRole("link", { name: project.name, exact: true }).click();
+    await expect(page).toHaveURL(`${platform.origin}/projects/${project.id}`);
+    const overview = page.getByRole("main");
+    await expect(overview.getByRole("heading", { name: project.name, level: 1 })).toBeVisible();
+    const tabs = overview.getByRole("tablist", { name: "Project sections" });
+    await expect(overview.locator("[data-team-tree]")).toContainText(management.name);
+    await tabs.getByRole("tab", { name: "Teams" }).click();
+    await overview.getByRole("button", { name: "Hire a team", exact: true }).click();
+    const hire = page.getByRole("dialog", { name: `Hire into ${project.name}` });
+    await expect(hire.getByText(`The new team reports to you.`)).toBeVisible();
+    await hire.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(hire).toHaveCount(0);
+    await tabs.getByRole("tab", { name: "Issues" }).click();
+    await expect(overview.locator("[data-project-issues]")).toContainText("Walk the shell");
+    await tabs.getByRole("tab", { name: "Context" }).click();
+    await expect(overview.locator("[data-project-context]")).toBeVisible();
+    await tabs.getByRole("tab", { name: "Settings" }).click();
+    await expect(
+      overview.getByRole("heading", { name: `Hiring into ${project.name}` }),
+    ).toBeVisible();
+
+    const usage = await open("Usage", "/usage", "Usage and budgets");
+    await expect(usage.getByRole("tablist", { name: "Period" })).toBeVisible();
+    await expect(usage.getByRole("region", { name: "Budgets", exact: true })).toBeVisible();
+
+    const settings = await open("Settings", "/settings", "Settings");
+    await expect(
+      settings.getByRole("navigation", { name: "Settings sections" }).getByRole("link", {
+        name: "Security",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      settings.getByRole("heading", { name: "Organization secrets", exact: true }),
+    ).toBeVisible();
+
+    // The sidebar groups the teams under their project, and within a project they follow the
+    // line the teams report on: the managing team above the team it manages.
+    const atlas = sidebar.locator(`[id="sidebar-${project.id}"]`);
+    await expect(atlas.getByRole("link")).toHaveText([management.name, development.name]);
+    await expect(atlas.getByRole("link", { name: development.name, exact: true })).toHaveAttribute(
+      "href",
+      `/teams/${development.id}`,
+    );
+    await expect(sidebar.locator(`[id="sidebar-${editorial.id}"]`).getByRole("link")).toHaveText([
+      writing.name,
+    ]);
   },
 );
 
