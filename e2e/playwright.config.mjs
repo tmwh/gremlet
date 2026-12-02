@@ -16,6 +16,7 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     locale: "en-US",
     serviceWorkers: "block",
+    trace: "retain-on-failure",
   },
   reporter: [["list"], ["./reporter.mjs"]],
   outputDir: "../target/e2e/playwright",
