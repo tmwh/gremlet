@@ -562,7 +562,11 @@ impl Stub {
         Agent {
             sub: None,
             key: "lead".into(),
-            model: self.model.clone(),
+            model: self
+                .script
+                .report_model
+                .clone()
+                .unwrap_or_else(|| self.model.clone()),
             instructions: self.system.clone(),
             context,
             stream: true,

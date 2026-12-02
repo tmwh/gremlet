@@ -229,7 +229,8 @@ async fn measure(test: TestPlatform, fixture: &Path) -> Value {
         .local_addr()
         .unwrap();
     let served = serve_gateway(platform, addr, true).await;
-    let worker = real_worker_with_sessions(platform, &org, &format!("http://{addr}"), true).await;
+    let worker =
+        real_worker_with_sessions(platform, &org, &format!("http://{addr}"), true, SCRIPT).await;
     let sample = Sample {
         platform,
         org: &org,

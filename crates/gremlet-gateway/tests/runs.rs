@@ -345,7 +345,7 @@ impl Drop for RealWorker {
 /// A personal worker of the organization's owner, paired and confirmed, running attempts on the
 /// host.
 async fn real_worker(platform: &Platform, org: &TestOrganization, origin: &str) -> RealWorker {
-    real_worker_with_sessions(platform, org, origin, false).await
+    real_worker_with_sessions(platform, org, origin, false, SCRIPT).await
 }
 
 async fn real_worker_with_sessions(
@@ -353,6 +353,7 @@ async fn real_worker_with_sessions(
     org: &TestOrganization,
     origin: &str,
     sessions: bool,
+    script: &str,
 ) -> RealWorker {
     let dir = tempfile::tempdir().unwrap();
     let state = StateDir::new(dir.path().join("state"));
@@ -382,6 +383,7 @@ async fn real_worker_with_sessions(
         registration.worker_id.parse().unwrap(),
         None,
         sessions,
+        script,
     )
     .await
 }
@@ -398,6 +400,7 @@ async fn container_worker(token: &str, origin: &str, container: ContainerConfig)
         registration.worker_id.parse().unwrap(),
         Some(container),
         false,
+        SCRIPT,
     )
     .await
 }
@@ -408,12 +411,13 @@ async fn start_worker(
     id: WorkerId,
     container: Option<ContainerConfig>,
     sessions: bool,
+    script: &str,
 ) -> RealWorker {
     let root = dir.path().join("runs");
-    let script = dir.path().join("script.json");
+    let script_path = dir.path().join("script.json");
     let account = root.join("homes").join("stub");
     std::fs::create_dir_all(&account).unwrap();
-    std::fs::write(&script, SCRIPT).unwrap();
+    std::fs::write(&script_path, script).unwrap();
     let mut login = tokio::process::Command::new(stub_bin())
         .args(["login", "--provider", "stub"])
         .env_clear()
@@ -439,12 +443,15 @@ async fn start_worker(
             BTreeMap::from([("PATH".to_owned(), path)]),
         ),
     }
-    .with_adapter("codex", Arc::new(StubAdapter::new(stub_bin(), &script)))
+    .with_adapter(
+        "codex",
+        Arc::new(StubAdapter::new(stub_bin(), &script_path)),
+    )
     .with_adapter(
         "claude-code",
-        Arc::new(StubAdapter::new(stub_bin(), &script)),
+        Arc::new(StubAdapter::new(stub_bin(), &script_path)),
     )
-    .with_adapter("omp", Arc::new(StubAdapter::new(stub_bin(), &script)));
+    .with_adapter("omp", Arc::new(StubAdapter::new(stub_bin(), &script_path)));
     if sessions {
         let registration = state.load().unwrap().unwrap();
         let key = state.load_key(registration.key_store).unwrap();
@@ -3109,5 +3116,59 @@ async fn h6_a_run_handed_to_the_owner_does_not_read_the_owners_private_project()
     );
     let everything = serde_json::to_string(&handed.events).unwrap();
     assert!(!everything.contains("the-private-text-123"), "{everything}");
+    test.drop().await;
+}
+
+/// US-10.2: there is no silent fallback. A harness that runs a model other than the one the team
+/// set is stopped, and the run ends naming the cause, instead of the platform carrying on with
+/// whatever model the harness chose for itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_10_2_a_run_whose_harness_reports_another_model_ends_instead_of_falling_back() {
+    const SUBSTITUTED: &str = r#"{
+  "report_model": "some-other-model",
+  "lead": [
+    {"when": "look around", "steps": [{"do": "say", "text": "looked"}]}
+  ],
+  "subagents": []
+}"#;
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "substitute", "SUB", "look around").await;
+    let platform = test.platform.clone();
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker_with_sessions(
+        &platform,
+        &company.org,
+        &format!("http://{addr}"),
+        false,
+        SUBSTITUTED,
+    )
+    .await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "failed", "{run}");
+    let detail = run["outcome_detail"].as_str().unwrap_or_default();
+    assert!(
+        detail.contains("some-other-model") && detail.contains("stub-lead"),
+        "{run}"
+    );
+    let events = transcript(&platform, &company).await;
+    let notice = events
+        .iter()
+        .find(|event| event["payload"]["code"] == "model_unavailable")
+        .unwrap_or_else(|| panic!("the run says why it stopped: {events:#?}"));
+    let text = notice["payload"]["text"].as_str().unwrap_or_default();
+    assert!(text.contains("some-other-model"), "{notice}");
+    assert!(text.contains("stub-lead"), "{notice}");
+    drop(worker);
+    served.stop().await;
     test.drop().await;
 }

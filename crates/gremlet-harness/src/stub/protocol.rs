@@ -157,6 +157,10 @@ pub enum Frame {
 pub struct Script {
     pub lead: Vec<Entry>,
     pub subagents: Vec<Entry>,
+    /// The model the stub reports in its usage, when it should report a different one than the
+    /// model it was started with: a harness that quietly substituted a model of its own.
+    #[serde(default)]
+    pub report_model: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

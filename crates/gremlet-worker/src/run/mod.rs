@@ -2300,6 +2300,30 @@ async fn run(
                 if let AdapterOutput::Event(event) = &output
                     && let EventKind::Usage(usage) = &event.kind
                 {
+                    let requested = team.lead.as_ref().map(|lead| lead.model.as_str()).unwrap_or("");
+                    if let Some(reported) = &usage.model
+                        && !requested.is_empty()
+                        && reported != requested
+                    {
+                        let notice = format!(
+                            "the harness ran {reported} instead of {requested}, so the run was stopped"
+                        );
+                        attempt.notice("model_unavailable", &notice).await;
+                        let _ = harness.shutdown(SHUTDOWN_GRACE).await;
+                        report = Some(EndReport {
+                            reason: EndReason::HarnessError {
+                                code: "model_unavailable".into(),
+                                message: format!(
+                                    "the harness reported {reported}, not {requested}; Gremlet does not \
+                                     fall back to another model"
+                                ),
+                                retryable: false,
+                            },
+                            harness_session_id: String::new(),
+                            usage: Default::default(),
+                        });
+                        break;
+                    }
                     tokens_used = tokens_used
                         .saturating_add(usage.input_tokens)
                         .saturating_add(usage.cached_input_tokens)
