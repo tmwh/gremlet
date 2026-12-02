@@ -1,6 +1,7 @@
 //! Repository rules against a fake GitHub (WP-23, CTX-10; architecture section 20.3): a
 //! project's `.gremlet/rules/*.md` are read from the head of its repository's default branch on
-//! a push to that branch and before a run starts when the head moved, stored as project rules
+//! a push to that branch and before a run starts when the head moved and the rules were not
+//! read in the last minute, stored as project rules
 //! with the source `repository`, the file's path, and the commit, and shown in the effective
 //! context with the files that failed validation. A rule on any other branch never applies, a
 //! platform rule replaces the repository's rule with its key, a repository rule cannot be
@@ -278,8 +279,8 @@ async fn us_11_4_only_the_default_branch_s_rules_apply_and_a_working_branch_s_ne
 }
 
 /// WP-23: a run's start reads the rules again when the default branch moved without a push
-/// reaching the platform: a changed file gets a new version at the new commit and a deleted
-/// file's rule is archived.
+/// reaching the platform and the last read is older than a minute: a changed file gets a new
+/// version at the new commit and a deleted file's rule is archived.
 #[tokio::test(flavor = "multi_thread")]
 async fn wp_23_a_run_reads_the_rules_again_when_the_default_branch_moved() {
     let Some(w) = world().await else {
@@ -309,6 +310,7 @@ async fn wp_23_a_run_reads_the_rules_again_when_the_default_branch_moved() {
             "---\ndescription: How code is laid out\n---\nIndent with tabs.\n",
         )],
     );
+    w.test.platform.forget_repository_rule_reads();
     w.run(&team).await;
     let stored = w.stored().await;
     assert_eq!(
@@ -321,6 +323,53 @@ async fn wp_23_a_run_reads_the_rules_again_when_the_default_branch_moved() {
         ("code-style", head.as_str(), "Indent with tabs.\n", false)
     );
     assert_eq!((stored[1].0.as_str(), stored[1].4), ("old-habit", true));
+    w.test.drop().await;
+}
+
+/// 260-I2: runs that start within a minute of a read of the rules do not ask GitHub again, so a
+/// slow GitHub holds up at most one placement a minute; a push still reads them at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_23_runs_within_a_minute_of_a_read_do_not_read_the_rules_again() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w.team("Builders").await;
+    let first = w.commit("main", &[(".gremlet/rules/code-style.md", STYLE)]);
+    w.run(&team).await;
+    let second = w.commit(
+        "main",
+        &[(
+            ".gremlet/rules/code-style.md",
+            "---\ndescription: x\n---\nIndent with tabs.\n",
+        )],
+    );
+    w.run(&team).await;
+    w.run(&team).await;
+    assert_eq!(w.stored().await[0].2, first, "read once in the minute");
+
+    w.pushed("main").await;
+    assert_eq!(w.stored().await[0].2, second, "a push reads at once");
+
+    let third = w.commit(
+        "main",
+        &[(
+            ".gremlet/rules/code-style.md",
+            "---\ndescription: x\n---\nIndent with two spaces.\n",
+        )],
+    );
+    w.run(&team).await;
+    assert_eq!(
+        w.stored().await[0].2,
+        second,
+        "the push's read is fresh too"
+    );
+    w.test.platform.forget_repository_rule_reads();
+    w.run(&team).await;
+    assert_eq!(
+        w.stored().await[0].2,
+        third,
+        "read again once the minute passed"
+    );
     w.test.drop().await;
 }
 
@@ -527,6 +576,7 @@ async fn wp_23_a_renamed_or_missing_default_branch_does_not_keep_the_old_rules()
     );
     let fake = w.test.fake_github();
     fake.set_default_branch("acme", "app", "trunk");
+    w.test.platform.forget_repository_rule_reads();
     w.run(&team).await;
     let stored = w.stored().await;
     assert_eq!(
@@ -539,6 +589,7 @@ async fn wp_23_a_renamed_or_missing_default_branch_does_not_keep_the_old_rules()
     );
 
     fake.set_default_branch("acme", "app", "gone");
+    w.test.platform.forget_repository_rule_reads();
     w.run(&team).await;
     assert!(w.stored().await.iter().all(|rule| rule.4), "archived");
     let effective = w.effective(&team).await;

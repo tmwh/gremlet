@@ -7,8 +7,10 @@
 //! rule owned by the project with the source `repository`, its path, and a version naming the
 //! commit it was read at; a file whose content changed gets a new version, a file that is gone
 //! is archived, and a file that fails validation is recorded with the reason, which the
-//! effective-context view shows. It runs on a push to the default branch and before every run
-//! of the project's teams is sent to its worker. A push to any other branch changes nothing, so
+//! effective-context view shows. It runs on a push to the default branch and before a run of
+//! the project's teams is sent to its worker, unless this replica read the repository's rules
+//! within the last minute: a placement never waits on GitHub more than once a minute per
+//! repository, however many runs start. A push to any other branch changes nothing, so
 //! a rule on a working branch never applies until a person merges it. The default branch is the
 //! one GitHub names when the sync runs; a repository without one keeps no rules, and the sync
 //! records why. A sync stores what it read only when no sync that read the head later stored
@@ -16,6 +18,10 @@
 //! rules and replaces the repository's own, but never replaces or switches off what an owner
 //! set. A project whose setting `repository_rules` is `"off"` reads none, and the rules it read
 //! before stop applying.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use gremlet_core::id::OrganizationId;
 use gremlet_core::rule_file::{self, RULES_DIR};
@@ -37,6 +43,34 @@ const MAX_FILES: usize = 200;
 /// The largest rule file read: the body's limit with room for its front matter.
 const MAX_FILE_BYTES: u64 = 40 * 1024;
 
+/// How long a read of a repository's rules keeps a run's placement from reading them again on
+/// the same replica. A push to the default branch reads them at once all the same.
+const PLACEMENT_FRESH_FOR: Duration = Duration::from_secs(60);
+
+/// When this replica last started a read of each repository's rules, whatever its outcome, so a
+/// slow or failing GitHub holds up at most one placement per repository in
+/// [`PLACEMENT_FRESH_FOR`].
+#[derive(Default)]
+pub(crate) struct RuleReads(Mutex<HashMap<Uuid, Instant>>);
+
+impl RuleReads {
+    /// Whether to read `repository`'s rules now: always without `fresh_for`, and otherwise only
+    /// when no read of them started within it. A read it allows is recorded as started now.
+    fn start(&self, repository: Uuid, fresh_for: Option<Duration>) -> bool {
+        let now = Instant::now();
+        let mut reads = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let fresh = fresh_for.is_some_and(|window| {
+            reads
+                .get(&repository)
+                .is_some_and(|started| now.duration_since(*started) < window)
+        });
+        if !fresh {
+            reads.insert(repository, now);
+        }
+        !fresh
+    }
+}
+
 /// A rule file as the sync read it.
 struct Read {
     key: String,
@@ -45,9 +79,21 @@ struct Read {
 }
 
 impl Platform {
+    /// Forgets when this replica read each repository's rules, as if [`PLACEMENT_FRESH_FOR`]
+    /// had passed for every one. Tests only.
+    #[cfg(feature = "testing")]
+    pub fn forget_repository_rule_reads(&self) {
+        self.rule_reads
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
     /// Brings the rules of the project of `team_id` up to its repositories' default branches,
-    /// before one of the team's runs starts. A repository GitHub cannot be asked about now keeps
-    /// the rules it had; the run is never held up by it.
+    /// before one of the team's runs starts, except a repository whose rules this replica began
+    /// reading within [`PLACEMENT_FRESH_FOR`]. A repository GitHub cannot be asked about now
+    /// keeps the rules it had; the run is never held up by it.
     pub(crate) async fn sync_team_repository_rules(&self, org: OrganizationId, team_id: Uuid) {
         let project = async {
             let mut tenant = self.tenant(org.uuid()).await?;
@@ -65,12 +111,9 @@ impl Platform {
         }
     }
 
-    /// Brings the rules of every GitHub repository of a project up to its default branch.
-    pub(crate) async fn sync_project_repository_rules(
-        &self,
-        org: OrganizationId,
-        project_id: Uuid,
-    ) {
+    /// Brings the rules of every GitHub repository of a project up to its default branch, except
+    /// a repository whose rules this replica began reading within [`PLACEMENT_FRESH_FOR`].
+    async fn sync_project_repository_rules(&self, org: OrganizationId, project_id: Uuid) {
         let repositories = async {
             let mut tenant = self.tenant(org.uuid()).await?;
             let repositories = tenant
@@ -88,7 +131,8 @@ impl Platform {
             }
         };
         for repository in repositories.iter().filter(|r| r.provider == "github") {
-            self.sync_repository_rules_logged(org, repository).await;
+            self.sync_repository_rules_logged(org, repository, Some(PLACEMENT_FRESH_FOR))
+                .await;
         }
     }
 
@@ -115,20 +159,26 @@ impl Platform {
             });
             let branch = default_branch.unwrap_or(&row.default_branch);
             if named && pushed_ref == format!("refs/heads/{branch}") {
-                self.sync_repository_rules_logged(org, &row).await;
+                self.sync_repository_rules_logged(org, &row, None).await;
             }
         }
         Ok(())
     }
 
+    /// Reads one repository's rules, unless `fresh_for` is given and a read of them began on
+    /// this replica within it.
     async fn sync_repository_rules_logged(
         &self,
         org: OrganizationId,
         repository: &ProjectRepositoryRow,
+        fresh_for: Option<Duration>,
     ) {
         let Some(github) = self.github() else {
             return;
         };
+        if !self.rule_reads.start(repository.id, fresh_for) {
+            return;
+        }
         if let Err(error) = self.sync_repository_rules(org, github, repository).await {
             tracing::warn!(%org, repository = %repository.remote_url, %error,
                 "could not read the repository's rules; its rules stay as they were");
