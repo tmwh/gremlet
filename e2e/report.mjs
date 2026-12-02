@@ -27,13 +27,18 @@ export function rustResults(junit) {
  * results of the same CI run. Returns the problems that fail the acceptance job: a case proved by
  * Rust tests whose named test did not run or did not pass.
  */
-export function writeReport(browser, rust, { summary = false } = {}) {
+export function writeReport(browser, rust, { summary = false, w7 } = {}) {
   const problems = [];
-  const rows = registry.map(({ id, tag, waitsFor, rustTests, needs }) => {
+  if (w7?.error) problems.push(`US-19.1: ${w7.error}`);
+  const rows = registry.map(({ id, tag, waitsFor, rustTests, needs, proof }) => {
     let result;
     if (waitsFor.length > 0) result = `pending: ${waitsFor.join(", ")}`;
     else if (needs) result = "pending: needs a test or a feature (below)";
-    else if (rustTests && !rust) result = "Rust tests, not checked here";
+    else if (proof === "w7") {
+      if (!w7) result = "pending: full W7 not run";
+      else if (w7.error) result = "failed (full W7)";
+      else result = `passed (full W7, run ${w7.runId})`;
+    } else if (rustTests && !rust) result = "Rust tests, not checked here";
     else if (rustTests) {
       const missing = rustTests.filter((test) => !rust.has(test));
       const failed = rustTests.filter((test) => rust.get(test) === "failed");

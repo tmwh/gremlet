@@ -4,6 +4,12 @@ on:
   pull_request:
   push:
     branches: [master]
+  workflow_dispatch:
+    inputs:
+      full_w7:
+        description: Include the full-size US-19.1 fixture in the acceptance report
+        type: boolean
+        default: true
 
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -148,9 +154,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
+  w7:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' && needs.changes.outputs.full_w7 == 'true' }}
+    uses: ./.github/workflows/large-repository.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+
   acceptance:
     name: M1 acceptance (stub)
-    needs: [changes, rust, stub]
+    needs: [changes, rust, stub, w7]
     if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     steps:
@@ -171,6 +184,11 @@ jobs:
           name: browser-acceptance-results
           path: target/results
       - run: node e2e/acceptance-gate.mjs target/results/browser-results.json target/results/junit.xml
+        env:
+          W7_REQUIRED: ${{ needs.changes.outputs.full_w7 }}
+          W7_RESULT: ${{ needs.w7.result }}
+          W7_PROOF: ${{ needs.w7.outputs.proof }}
+          W7_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Require the Rust tests and the browser suite to pass
         if: needs.rust.result != 'success' || needs.stub.result != 'success'
         run: |
@@ -274,11 +292,12 @@ jobs:
     outputs:
       desktop: ${{ steps.filter.outputs.desktop }}
       reuse: ${{ steps.tested.outputs.reuse }}
+      full_w7: ${{ inputs.full_w7 || steps.filter.outputs.w7 == 'true' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: node --test e2e/ci-tested-revision.test.mjs e2e/real-cases/US-15.8.test.mjs
+      - run: node --test e2e/ci-tested-revision.test.mjs e2e/real-cases/US-15.8.test.mjs e2e/w7-proof.test.mjs
       - name: Check or record the tested revision
         id: tested
         env:
@@ -300,6 +319,11 @@ jobs:
               - '.github/workflows/ci.yml'
               - 'apps/desktop/**'
               - 'crates/gremlet-worker/**'
+            w7:
+              - '.github/workflows/large-repository.yml'
+              - 'e2e/large-repository.py'
+              - 'e2e/w7-proof.mjs'
+              - 'crates/gremlet-gateway/tests/runs/w7.rs'
 
   desktop:
     name: Desktop (Linux clippy and tests)

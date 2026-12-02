@@ -2477,10 +2477,10 @@ assert.deepEqual(
   [...implemented].sort(),
   registry
     .filter(
-      ({ tag, waitsFor, rustTests, needs }) =>
-        tag === "stub" && !waitsFor.length && !rustTests && !needs,
+      ({ tag, waitsFor, rustTests, needs, proof }) =>
+        tag === "stub" && !waitsFor.length && !rustTests && !needs && !proof,
     )
     .map(({ id }) => id)
     .sort(),
-  "Every unblocked stub acceptance ID must have exactly one test, here or in Rust",
+  "Every unblocked stub acceptance ID must have exactly one form of proof",
 );

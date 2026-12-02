@@ -2,15 +2,16 @@ name: Large repository fixture
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/large-repository.yml"
-      - "e2e/large-repository.py"
-      - "crates/gremlet-gateway/tests/runs/w7.rs"
-
-concurrency:
-  group: large-repository-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  workflow_call:
+    inputs:
+      revision:
+        description: Commit measured by the full-size fixture
+        type: string
+        required: true
+    outputs:
+      proof:
+        description: Full-size W7 proof for acceptance on this workflow run
+        value: ${{ jobs.fixture.outputs.proof }}
 
 permissions:
   contents: read
@@ -24,6 +25,8 @@ jobs:
     name: Large repository (W7)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      proof: ${{ steps.proof.outputs.json }}
     services:
       postgres:
         image: postgres:17
@@ -47,6 +50,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.revision || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
       - name: Generate and size the fixture
         run: |
           fixture="$RUNNER_TEMP/large-repository.git"
@@ -95,22 +102,14 @@ jobs:
           path: |
             ${{ runner.temp }}/fixture.json
             ${{ runner.temp }}/w7-samples.json
-      - name: Enforce US-19.1 workspace timing bounds
+      - name: Enforce US-19.1 bounds and record exact-run proof
+        id: proof
         run: |
-          warm_ready_limit=2.5 # Linux baseline peak: 1.106 s.
-          checkpoint_limit=5.0 # Linux baseline peak: 2.570 s.
-          hand_over_limit=1.0 # Linux baseline peak: 0.252 s.
-          parked_restore_limit=1.0 # Linux baseline peak: 0.240 s; includes parking the replacement.
-          samples="$RUNNER_TEMP/w7-samples.json"
-          jq -e --argjson max "$warm_ready_limit" '
-            all(.[]; (.warm_ready_s | type) == "number" and .warm_ready_s <= $max)
-          ' "$samples" || { echo "::error::Warm workspace readiness exceeded $warm_ready_limit s"; exit 1; }
-          jq -e --argjson max "$checkpoint_limit" '
-            all(.[]; (.incremental_checkpoint_s | type) == "number" and .incremental_checkpoint_s <= $max)
-          ' "$samples" || { echo "::error::Incremental checkpoint exceeded $checkpoint_limit s"; exit 1; }
-          jq -e --argjson max "$hand_over_limit" '
-            all(.[]; (.hand_over_s | type) == "number" and .hand_over_s <= $max)
-          ' "$samples" || { echo "::error::Shared lease hand-over exceeded $hand_over_limit s"; exit 1; }
-          jq -e --argjson max "$parked_restore_limit" '
-            all(.[]; (.parked_restore_s | type) == "number" and .parked_restore_s <= $max)
-          ' "$samples" || { echo "::error::Parked restore exceeded $parked_restore_limit s"; exit 1; }
+          proof="$RUNNER_TEMP/w7-proof.json"
+          node e2e/w7-proof.mjs "$RUNNER_TEMP/fixture.json" "$RUNNER_TEMP/w7-samples.json" > "$proof"
+          printf 'json=%s\n' "$(cat "$proof")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: w7-proof-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/w7-proof.json
+          if-no-files-found: error
