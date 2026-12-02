@@ -1145,6 +1145,79 @@ acceptance(
 );
 
 acceptance(
+  "US-14.2",
+  "opens a new issue from a free team's chat and steers the working team's current issue",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(120_000);
+    const api = await platform.setup();
+    const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Chat check",
+        steps: [
+          { do: "say", text: "chat-start-mark" },
+          { do: "tool", name: "shell", input: { command: "sleep 10" } },
+          { do: "say", text: "chat-done {{steers}}" },
+        ],
+      },
+      { when: "", steps: [{ do: "say", text: "fallback-mark" }] },
+    ]);
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/teams/${team.id}`);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("tab", { name: "Chat", exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(main.getByText("Rivet has nothing on its desk")).toBeVisible();
+    await main
+      .getByPlaceholder("Give Core team something to do")
+      .fill("Chat check: tidy the webhook retries\nKeep it small.");
+    await main.getByRole("button", { name: "New issue", exact: true }).last().click();
+    await expect(page).toHaveURL(`${platform.origin}/issues?issue=SHOP-1`);
+    const log = page.getByRole("log", { name: "Conversation" });
+    await expect(
+      page.getByRole("heading", { name: "Chat check: tidy the webhook retries" }),
+    ).toBeVisible();
+    await expect(log.getByText("chat-start-mark", { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    const [issue] = (await api(`/v1/issues?assignee_team_id=${team.id}`)).items;
+    expect(issue).toMatchObject({
+      key: "SHOP-1",
+      description: "Chat check: tidy the webhook retries\nKeep it small.",
+    });
+
+    await page.goto(`${platform.origin}/teams/${team.id}`);
+    const chat = main.getByRole("log", { name: "Conversation" });
+    await expect(chat.getByText("chat-start-mark", { exact: true })).toBeVisible();
+    await expect(main.getByRole("link", { name: "Open issue" })).toHaveAttribute(
+      "href",
+      "/issues?issue=SHOP-1",
+    );
+    const box = main.getByRole("textbox", { name: "Message" });
+    await expect(box).toHaveAttribute("placeholder", "Steer Core team on SHOP-1");
+    await box.fill("chat-steer-mark");
+    await box.press("Enter");
+    await expect(chat.getByText("chat-done chat-steer-mark", { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect
+      .poll(async () => (await api(`/v1/issues/${issue.id}/comments`)).items[0])
+      .toMatchObject({
+        body: "chat-steer-mark",
+        delivery: "steer",
+        delivery_state: "accepted",
+      });
+
+    await box.fill("A separate request for later");
+    await main.getByRole("button", { name: "How this message is delivered" }).click();
+    await page.getByRole("menuitem", { name: /^New issue for Core team/ }).click();
+    await expect(page).toHaveURL(`${platform.origin}/issues?issue=SHOP-2`);
+    expect((await api("/v1/issues/SHOP-2")).assignee_team_id).toBe(team.id);
+  },
+);
+
+acceptance(
   "US-14.1",
   "delivers a steer after the current step, stops a step on interrupt, shows receipts and the pending strip, and answers too late",
   async ({ browser, platform, stub, scratch }) => {

@@ -186,7 +186,7 @@ fn applied<'a>(agent: &'a Value, key: &str) -> Option<&'a Value> {
 /// are rejected with the reason, and a rule on a working branch never applies, neither on its
 /// push nor at a run's start.
 #[tokio::test(flavor = "multi_thread")]
-async fn wp_23_only_the_default_branch_s_rules_apply_and_a_working_branch_s_never_do() {
+async fn us_11_4_only_the_default_branch_s_rules_apply_and_a_working_branch_s_never_do() {
     let Some(w) = world().await else {
         return;
     };

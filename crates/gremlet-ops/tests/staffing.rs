@@ -439,7 +439,7 @@ async fn a_team_hired_on_demand_is_dismissed_with_its_subtree_and_returns_its_bu
 }
 
 #[tokio::test]
-async fn a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing() {
+async fn us_18_2_a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing() {
     let Some(w) = world().await else { return };
     let project = w
         .call(
@@ -613,6 +613,12 @@ async fn a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing() {
     assert_eq!(free["state"], "denied");
     assert_eq!(free["refusal"]["code"], "free_team_exists");
     assert_eq!(free["refusal"]["team_id"], team_id.as_str());
+    assert!(
+        free["refusal"]["message"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("{} ({team_id})", team["name"].as_str().unwrap()))
+    );
 
     let refused = w
         .refused("team.dismiss", json!({ "team_id": team_id }))

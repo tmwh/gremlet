@@ -830,7 +830,7 @@ async fn us_07_5_a_worker_without_a_login_in_use_runs_on_the_organizations_key_e
 }
 
 #[tokio::test]
-async fn a_personal_worker_takes_only_its_owners_runs() {
+async fn us_05_4_a_personal_worker_takes_only_its_owners_runs() {
     let Some(w) = world(None, false).await else {
         return;
     };
@@ -1083,7 +1083,7 @@ async fn worker_list_says_which_workers_run_attempts_in_containers() {
 }
 
 #[tokio::test]
-async fn a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers() {
+async fn us_06_3_a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers() {
     let Some(w) = world(None, false).await else {
         return;
     };

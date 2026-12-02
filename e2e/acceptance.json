@@ -44,10 +44,25 @@
   },
   { "id": "US-05.2", "tag": "mac", "waitsFor": ["WP-43"] },
   { "id": "US-05.3", "tag": "stub", "waitsFor": [] },
-  { "id": "US-05.4", "tag": "stub", "waitsFor": ["WP-30"] },
+  {
+    "id": "US-05.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": ["gremlet-ops::placement us_05_4_a_personal_worker_takes_only_its_owners_runs"]
+  },
   { "id": "US-06.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-06.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-06.3", "tag": "stub", "waitsFor": ["WP-44"] },
+  {
+    "id": "US-06.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_06_3_a_run_on_a_shared_worker_runs_in_a_container_and_finishes",
+      "gremlet-ops::placement us_06_3_a_shared_worker_takes_runs_only_when_it_runs_attempts_in_containers",
+      "gremlet-worker::container us_06_3_a_workspace_container_sees_only_its_workspace_under_its_limits",
+      "gremlet-worker::clones us_06_3_a_worktree_is_refused_in_a_container_and_a_clone_on_the_host"
+    ]
+  },
   { "id": "US-06.4", "tag": "stub", "waitsFor": ["G1"] },
   { "id": "US-07.1", "tag": "manual", "waitsFor": [] },
   { "id": "US-07.2", "tag": "manual", "waitsFor": [] },
@@ -152,7 +167,14 @@
       "gremlet-gateway::runs us_11_3_a_team_outside_the_native_files_addressee_runs_without_a_checkout"
     ]
   },
-  { "id": "US-11.4", "tag": "stub", "waitsFor": ["WP-23"] },
+  {
+    "id": "US-11.4",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::repository_rules us_11_4_only_the_default_branch_s_rules_apply_and_a_working_branch_s_never_do"
+    ]
+  },
   {
     "id": "US-11.5",
     "tag": "stub",
@@ -238,7 +260,7 @@
     ]
   },
   { "id": "US-14.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-14.2", "tag": "stub", "waitsFor": ["WP-37"] },
+  { "id": "US-14.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-14.3", "tag": "stub", "waitsFor": ["WP-29"] },
   { "id": "US-14.4", "tag": "stub", "waitsFor": [] },
   {
@@ -295,7 +317,14 @@
   { "id": "US-15.8", "tag": "real", "waitsFor": [] },
   { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },
   { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
-  { "id": "US-16.3", "tag": "stub", "waitsFor": ["WP-21"] },
+  {
+    "id": "US-16.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::deliverables us_16_3_a_request_for_changes_wakes_the_team_with_the_comment"
+    ]
+  },
   { "id": "US-17.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-17.2", "tag": "stub", "waitsFor": ["WP-44"] },
   {
@@ -337,7 +366,14 @@
     "needs": "a real run on the owner's Mac on each of the three pinned harnesses, signed in, with a write outside the workspace and an oh-my-pi subagent's tool call"
   },
   { "id": "US-18.1", "tag": "stub", "waitsFor": ["WP-25"] },
-  { "id": "US-18.2", "tag": "stub", "waitsFor": ["WP-25"] },
+  {
+    "id": "US-18.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::staffing us_18_2_a_submitted_hire_is_checked_and_a_team_a_person_hires_is_standing"
+    ]
+  },
   { "id": "US-18.3", "tag": "stub", "waitsFor": ["WP-25", "WP-39"] },
   { "id": "US-18.4", "tag": "stub", "waitsFor": ["WP-25"] },
   {
@@ -439,7 +475,16 @@
       "gremlet-ops::budgets us_23_3_usage_is_recorded_per_run_with_its_attribution_and_cost"
     ]
   },
-  { "id": "US-24.1", "tag": "stub", "waitsFor": ["WP-29"] },
+  {
+    "id": "US-24.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::budgets us_24_1_the_people_who_can_raise_a_budget_get_its_cards",
+      "gremlet-ops::budgets us_24_1_a_team_that_spends_its_budget_is_held_and_its_runs_stop",
+      "gremlet-worker::supervisor us_24_1_a_disconnected_worker_stops_a_run_at_its_budget_allowance"
+    ]
+  },
   {
     "id": "US-24.2",
     "tag": "stub",
@@ -458,9 +503,31 @@
       "gremlet-ops::budgets us_24_3_a_stopped_issue_resumes_while_its_usage_report_is_withheld"
     ]
   },
-  { "id": "US-25.1", "tag": "stub", "waitsFor": ["WP-29", "G2", "G3"] },
-  { "id": "US-25.2", "tag": "stub", "waitsFor": ["G2"] },
-  { "id": "US-25.3", "tag": "stub", "waitsFor": ["WP-29", "G5"] },
+  {
+    "id": "US-25.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guards us_25_1_a_team_that_wakes_itself_without_progress_is_held_after_five_runs",
+      "gremlet-ops::guards us_25_1_the_run_caps_hold_per_issue_and_per_team_but_never_a_persons_message"
+    ]
+  },
+  {
+    "id": "US-25.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guards us_25_2_a_failed_start_is_retried_with_backoff_then_the_run_ends_failed"
+    ]
+  },
+  {
+    "id": "US-25.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::guards us_25_3_an_issue_waiting_on_a_paused_team_s_sub_issue_shows_that_cause"
+    ]
+  },
   {
     "id": "US-25.4",
     "tag": "stub",
