@@ -43,6 +43,12 @@ reports `version` and `commit` in `GET /healthz`, on both HTTP 200 and 503.
 In builds without a stamp, the binaries print only their name and version,
 and the health response has `"commit": null`.
 
+## Manual acceptance
+
+For M1, follow the [manual and Mac acceptance checklist](deploy/m1-acceptance.md)
+and record dated results against the intended release commit. The hosted
+rehearsal is not a substitute for those person-run checks.
+
 ## Cut a release
 
 1. Set the version once in `[workspace.package]` in `Cargo.toml`. Refresh
