@@ -88,7 +88,7 @@ test("a read that fails says nothing was signed in and tries again on request", 
   expect(reads).toBe(2);
 });
 
-test("an approval refused for another organization reads the code again and starts the ticks over", async () => {
+test("an approval refused with a conflict says the sign-in was decided or expired in the meantime", async () => {
   let reads = 0;
   const calls = mount((path) => {
     if (path === "/v1/device-requests/lookup") {
@@ -98,14 +98,10 @@ test("an approval refused for another organization reads the code again and star
     if (path === "/v1/device-requests/approve") return problem(409);
     throw new Error(path);
   });
-  const workers = (await screen.findByRole("checkbox", { name: /workers/ })) as HTMLInputElement;
-  fireEvent.click(workers);
-  expect(workers.checked).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-  expect(await screen.findByText(/shown for another organization/)).toBeTruthy();
-  const again = (await screen.findByRole("checkbox", { name: /workers/ })) as HTMLInputElement;
-  expect(again.checked).toBe(false);
-  expect(reads).toBe(2);
+  fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  expect(await screen.findByText(/decided or expired in the meantime/)).toBeTruthy();
+  expect(screen.queryByText(/another organization/)).toBeNull();
+  expect(reads).toBe(1);
   expect(calls.filter((call) => call.startsWith("/v1/device-requests/approve"))).toHaveLength(1);
 });
 

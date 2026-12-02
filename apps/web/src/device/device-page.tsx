@@ -14,8 +14,8 @@ import {
   denyDevice,
   lookupDevice,
 } from "./device-api";
+import { OrganizationChoice, ScopeChoice } from "./grant-parts";
 
-const checkClass = "mt-0.5 size-5 shrink-0 accent-primary sm:size-4";
 const phoneButton = "max-[760px]:min-h-11";
 const preTicked = ["read", "issues"];
 
@@ -24,6 +24,7 @@ type View =
   | { kind: "checking"; code: string; organizationName: string }
   | { kind: "missing" }
   | { kind: "limited" }
+  | { kind: "gone" }
   | { kind: "failed"; code: string; organizationId: string }
   | {
       kind: "review";
@@ -165,12 +166,7 @@ export function DeviceAnswer({
       const status = error instanceof DeviceError ? error.status : 0;
       if (status === 404) setView({ kind: "missing" });
       else if (status === 429) setView({ kind: "limited" });
-      else if (status === 409)
-        await read(
-          review.code,
-          review.request.organization.id,
-          t`The sign-in was shown for another organization. Check what it shows now, then approve.`,
-        );
+      else if (status === 409) setView({ kind: "gone" });
       else
         setProblem(
           approve ? t`Could not approve it. Try again.` : t`Could not deny it. Try again.`,
@@ -245,7 +241,12 @@ export function DeviceAnswer({
       </AuthPage>
     );
   }
-  if (view.kind === "missing" || view.kind === "limited" || view.kind === "failed") {
+  if (
+    view.kind === "missing" ||
+    view.kind === "gone" ||
+    view.kind === "limited" ||
+    view.kind === "failed"
+  ) {
     return (
       <AuthPage title={title}>
         <div className="space-y-4 text-sm" data-device-state={view.kind}>
@@ -254,6 +255,11 @@ export function DeviceAnswer({
               <Trans>
                 No sign-in is waiting with this code. Check it in your terminal, or run the command
                 again for a new one. A code lasts 10 minutes and works once.
+              </Trans>
+            ) : view.kind === "gone" ? (
+              <Trans>
+                This sign-in was decided or expired in the meantime. Nothing was signed in. Run the
+                command again in your terminal for a new code.
               </Trans>
             ) : view.kind === "limited" ? (
               <Trans>Too many wrong codes. Wait 10 minutes and try again.</Trans>
@@ -270,7 +276,7 @@ export function DeviceAnswer({
             >
               <Trans>Try again</Trans>
             </Button>
-          ) : view.kind === "missing" ? (
+          ) : view.kind === "missing" || view.kind === "gone" ? (
             again
           ) : null}
         </div>
@@ -299,7 +305,6 @@ export function DeviceAnswer({
   const { request, ticked } = view;
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(request.requested_at)) / 60_000));
   const asked = request.scopes.filter((scope) => scope.requested);
-  const allowed = asked.filter((scope) => scope.allowed_by_role);
   const grantedElevated = asked.filter((scope) => scope.elevated && ticked.includes(scope.name));
   const switching = view;
   return (
@@ -356,100 +361,41 @@ export function DeviceAnswer({
             </dd>
           </div>
         </dl>
-        {organizations.length > 1 ? (
-          <fieldset className="grid gap-2" disabled={busy}>
-            <legend className="mb-1 font-medium">
-              <Trans>Organization</Trans>
-            </legend>
-            {organizations.map((organization) => (
-              <label key={organization.id} className="flex min-h-11 items-center gap-2.5">
-                <input
-                  type="radio"
-                  name="device-organization"
-                  className={checkClass}
-                  checked={organization.id === request.organization.id}
-                  onChange={() => void read(view.code, organization.id, undefined, view)}
-                />
-                <span className="min-w-0 wrap-anywhere">
-                  {organization.name} · {organization.role}
-                </span>
-              </label>
-            ))}
-            <p className="text-muted-foreground">
-              <Trans>
-                The CLI will work in the one you choose and in no other. What it may do is listed
-                for that one.
-              </Trans>
-            </p>
-            {problem && <p role="alert">{problem}</p>}
-          </fieldset>
-        ) : (
-          <p>
+        <OrganizationChoice
+          organizations={organizations}
+          chosen={request.organization}
+          disabled={busy}
+          name="device-organization"
+          problem={problem}
+          onChoose={(id) => void read(view.code, id, undefined, view)}
+          explanation={
             <Trans>
-              In {request.organization.name}, where you are {request.organization.role}.
+              The CLI will work in the one you choose and in no other. What it may do is listed for
+              that one.
             </Trans>
-          </p>
-        )}
-        <fieldset className="grid gap-2" disabled={busy}>
-          <legend className="mb-1 font-medium">
-            <Trans>What it may do</Trans>
-          </legend>
-          <p className="text-muted-foreground">
-            <Trans>What the CLI asked for. Only what is ticked is granted.</Trans>
-          </p>
-          {asked.map((scope) => (
-            <label
-              key={scope.name}
-              className={`flex min-h-11 items-start gap-2.5 ${scope.allowed_by_role ? "" : "opacity-60"}`}
-            >
-              <input
-                type="checkbox"
-                className={checkClass}
-                data-scope={scope.name}
-                disabled={!scope.allowed_by_role}
-                checked={scope.allowed_by_role && ticked.includes(scope.name)}
-                onChange={() =>
-                  setView({
-                    ...view,
-                    ticked: ticked.includes(scope.name)
-                      ? ticked.filter((name) => name !== scope.name)
-                      : [...ticked, scope.name],
-                  })
-                }
-              />
-              <span className="min-w-0">
-                <code className="wrap-anywhere">{scope.name}</code>
-                <span className="block text-xs text-muted-foreground">
-                  {scope.description}
-                  {scope.elevated && (
-                    <span data-elevated className="mt-0.5 block font-medium text-foreground">
-                      <Trans>Elevated: only for a terminal you would trust with this.</Trans>
-                    </span>
-                  )}
-                  {!scope.allowed_by_role && (
-                    <span className="mt-0.5 block font-medium text-foreground">
-                      <Trans>Your role does not allow this.</Trans>
-                    </span>
-                  )}
-                </span>
-              </span>
-            </label>
-          ))}
-          {allowed.length === 0 ? (
-            <p role="alert" data-nothing-allowed>
-              <Trans>
-                Your role in {request.organization.name} allows nothing of what the{" "}
-                {request.client.name} asks for.
-              </Trans>
-            </p>
-          ) : (
-            ticked.length === 0 && (
-              <p role="alert" data-tick-one>
-                <Trans>Tick at least one.</Trans>
-              </p>
-            )
-          )}
-        </fieldset>
+          }
+        />
+        <ScopeChoice
+          scopes={request.scopes}
+          ticked={ticked}
+          disabled={busy}
+          asked={<Trans>What the CLI asked for. Only what is ticked is granted.</Trans>}
+          elevatedNote={<Trans>Elevated: only for a terminal you would trust with this.</Trans>}
+          nothingAllowed={
+            <Trans>
+              Your role in {request.organization.name} allows nothing of what the{" "}
+              {request.client.name} asks for.
+            </Trans>
+          }
+          onToggle={(name) =>
+            setView({
+              ...view,
+              ticked: ticked.includes(name)
+                ? ticked.filter((entry) => entry !== name)
+                : [...ticked, name],
+            })
+          }
+        />
         {grantedElevated.length > 0 && (
           <p
             className="rounded-lg border border-destructive/40 bg-destructive/10 p-3"
