@@ -6,22 +6,16 @@ import { result, type Team, useCompany } from "../queries";
 type Schemas = components["schemas"];
 type CompanyRequest = ReturnType<ReturnType<typeof useCompany>["request"]>;
 
-export type TeamCredential =
-  | { kind: "login"; login: Schemas["WorkerLogin"] }
-  | { kind: "key"; key: Schemas["OrganizationKey"] | undefined }
-  | { kind: "hidden" }
-  | { kind: "none" };
-
 const unavailable = (response: Response) => response.status === 403 || response.status === 404;
 
-// Where the team last ran and what paid for it: the worker and credential of the latest attempt
-// of its most recent run that reached a worker, or its pinned worker before any did; and what
-// the team used since `from`.
+// Where the team last ran and what it used: the worker of the latest attempt of its most recent
+// run that reached a worker, or its pinned worker before any did; and what the team used since
+// `from`. Which credential a run pays with is a read of the scheduler's own decision, kept apart
+// so that the header cannot describe a credential its next run would not meet.
 async function readTeamStatus(
   { client, header }: CompanyRequest,
   team: Team,
   from: string,
-  admin: boolean,
   signal: AbortSignal,
 ) {
   const [runs, usage] = await Promise.all([
@@ -48,50 +42,41 @@ async function readTeamStatus(
         ?.attempts.at(-1);
     }
   }
-  let credential: TeamCredential = { kind: "none" };
-  if (attempt?.account_id) {
-    const accountId = attempt.account_id;
-    const logins = result(
-      await client.GET("/v1/workers/logins", {
-        params: { header, query: { worker_id: attempt.worker_id } },
-        signal,
-        cache: "no-store",
-      }),
-    );
-    const login = logins.items.find((entry) => entry.id === accountId);
-    credential = login ? { kind: "login", login } : { kind: "hidden" };
-  } else if (attempt?.organization_key_id) {
-    const keyId = attempt.organization_key_id;
-    const keys = admin
-      ? result(await client.GET("/v1/organization/keys", { params: { header }, signal })).items
-      : [];
-    credential = { kind: "key", key: keys.find((key) => key.id === keyId) };
-  } else if (attempt) {
-    credential = { kind: "hidden" };
-  }
   return {
     workerId: attempt?.worker_id ?? team.target_worker_id ?? null,
     ranThere: Boolean(attempt),
-    credential,
     usage: usage.items[0] ?? null,
   };
 }
 
 export function useTeamStatus(team: Team) {
   const company = useCompany();
-  const admin = company.role === "owner" || company.role === "admin";
   const from = periodStart("week").toISOString();
   return useQuery({
-    queryKey: company.key(
-      "orchestration",
-      "team-status",
-      team.id,
-      team.target_worker_id,
-      from,
-      company.role,
-    ),
+    queryKey: company.key("orchestration", "team-status", team.id, team.target_worker_id, from),
     enabled: Boolean(company.scope),
     retry: false,
-    queryFn: ({ signal }) => readTeamStatus(company.request(), team, from, admin, signal),
+    queryFn: ({ signal }) => readTeamStatus(company.request(), team, from, signal),
+  });
+}
+
+// The credential the team's next run would use, the worker it would land on, and the reason it
+// would wait with; null credential with a reason when nothing would serve it. It is the
+// scheduler's own decision, so it cannot promise a run the scheduler refuses.
+export function useTeamCredential(teamId: string) {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("orchestration", "team-credential", teamId),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: ({ signal }) => {
+      const { client, header } = company.request();
+      return client
+        .GET("/v1/teams/{team_id}/credential", {
+          params: { header, path: { team_id: teamId } },
+          signal,
+        })
+        .then(result);
+    },
   });
 }

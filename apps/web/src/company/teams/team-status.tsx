@@ -5,7 +5,8 @@ import { formatMetric, formatRunTime } from "../../usage/usage-model";
 import { useBudgets } from "../../usage/usage-queries";
 import { harnessNames, providerNames } from "../../workers/login-queries";
 import type { Team } from "../queries";
-import { type TeamCredential, useTeamStatus } from "./team-status-queries";
+import { blockedLabels } from "./blocked-reasons";
+import { useTeamCredential, useTeamStatus } from "./team-status-queries";
 
 const chipClass =
   "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring";
@@ -78,41 +79,58 @@ export function TeamStatus({ team, pool }: { team: Team; pool: string }) {
             ? t`${used < 60_000 ? t`<1 min` : formatRunTime(used)} this week`
             : t`Nothing used this week`}
       </Link>
-      <CredentialChip credential={data?.credential ?? { kind: "none" }} />
+      <CredentialChip team={team} />
     </section>
   );
 }
 
-function CredentialChip({ credential }: { credential: TeamCredential }) {
-  const { t } = useLingui();
-  if (credential.kind === "login") {
-    const { login } = credential;
+function CredentialChip({ team }: { team: Team }) {
+  const { t, i18n } = useLingui();
+  const read = useTeamCredential(team.id);
+  const data = read.data;
+  if (!data) return null;
+  const harness = harnessNames[data.harness];
+  const worker = data.worker?.name ?? t`A worker`;
+  const until =
+    data.limited_until &&
+    i18n.date(new Date(data.limited_until), { dateStyle: "medium", timeStyle: "short" });
+  if (data.credential?.kind === "login") {
+    const provider = providerNames[data.credential.provider] ?? data.credential.provider;
     return (
       <Link
         to="/workers/$workerId"
-        params={{ workerId: login.worker_id }}
+        params={{ workerId: data.worker?.id ?? "" }}
         className={chipClass}
-        title={t`The credential its last placed run used. The next run's limit is not readable here.`}
+        title={
+          until
+            ? t`The sign-in its next run would pay with. A run waits for it to free up at ${until}.`
+            : t`The sign-in its next run would pay with, on ${worker}.`
+        }
       >
-        <Trans>Last placed run</Trans>
-        {": "}
-        {t`${harnessNames[login.harness]} · ${providerNames[login.provider] ?? login.provider}`}
+        <Trans>Next run</Trans>
+        {`: ${harness} · ${provider}`}
+        {until && `, ${t`limited until ${until}`}`}
       </Link>
     );
   }
+  if (data.credential?.kind === "organization_key") {
+    const provider = providerNames[data.credential.provider] ?? data.credential.provider;
+    return (
+      <span className={chipClass} title={t`The organization key its next run would pay with.`}>
+        <Trans>Next run</Trans>
+        {`: ${harness} · ${provider}`}
+        {": "}
+        <Trans>Organization key</Trans>
+      </span>
+    );
+  }
   return (
-    <span className={chipClass}>
-      {credential.kind === "key" ? (
-        <>
-          <Trans>Last placed run</Trans>
-          {": "}
-          <Trans>Organization key</Trans>
-        </>
-      ) : credential.kind === "hidden" ? (
-        <Trans>Last placed run</Trans>
-      ) : (
-        <Trans>No run has used a credential yet</Trans>
-      )}
+    <span
+      className={chipClass}
+      title={t`No credential would serve its next run. This is the reason the run would wait with.`}
+    >
+      <Trans>Next run waits</Trans>
+      {`: ${data.blocked ? i18n._(blockedLabels[data.blocked]) : t`No credential`}`}
     </span>
   );
 }

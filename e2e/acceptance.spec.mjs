@@ -1905,11 +1905,11 @@ acceptance(
   },
 );
 
-// US-13.5 stays pending: it also asks for the limit state of the credential the team runs with,
-// which no surface names — a limited login holds its issue with a timer wait instead of leaving a
-// queued run with a blocked reason, and the team page has no read for the next run's credential.
-// What the page does show of the row is proved here.
-test("smoke/US-13.5 the team page shows its issues by status, the worker it ran on, its usage and the credential its last placed run used", async ({
+// US-13.5: the page reads the credential the team's next run would pay with from the scheduler's
+// own decision, so the header names the sign-in the run would use and, when that sign-in is inside
+// a limit window, says until when. The server's states, including the refusal across tenants, are
+// proved in gremlet-ops::placement.
+test("smoke/US-13.5 the team page shows its issues by status, the worker it ran on, its usage and the credential its next run would use with the limit that holds it", async ({
   page,
   platform,
   stub,
@@ -1948,6 +1948,19 @@ test("smoke/US-13.5 the team page shows its issues by status, the worker it ran 
     .toEqual([["ended", null]]);
   expect((await login(api, workerId, "codex"))?.state).toBe("signed_in");
 
+  await signIn(page, platform);
+  await page.goto(`${platform.origin}/teams/${team.id}?tab=queue`);
+  const worker = (await api("/v1/workers")).items.find((entry) => entry.id === workerId);
+  const where = page.getByRole("region", { name: "Where the team runs" });
+  await expect(where).toBeVisible({ timeout: 30_000 });
+  await expect(where.getByRole("link", { name: worker.name })).toHaveAttribute(
+    "href",
+    `/workers/${workerId}`,
+  );
+  const credential = where.getByRole("link", { name: /^Next run: Codex CLI · OpenAI$/ });
+  await expect(credential).toHaveAttribute("href", `/workers/${workerId}`);
+  await expect(where).not.toContainText("limited until");
+
   const limited = await issue("hit the limit");
   await expect
     .poll(async () => (await login(api, workerId, "codex"))?.limited_until ?? null, {
@@ -1963,18 +1976,15 @@ test("smoke/US-13.5 the team page shows its issues by status, the worker it ran 
   const usage = (await api(`/v1/usage?group_by=team&team_id=${team.id}`)).items[0];
   const tokens = usage.input_tokens + usage.output_tokens;
 
-  await signIn(page, platform);
-  await page.goto(`${platform.origin}/teams/${team.id}?tab=queue`);
-  const worker = (await api("/v1/workers")).items.find((entry) => entry.id === workerId);
-  const where = page.getByRole("region", { name: "Where the team runs" });
-  await expect(where).toBeVisible({ timeout: 30_000 });
-  await expect(where.getByRole("link", { name: worker.name })).toHaveAttribute(
-    "href",
-    `/workers/${workerId}`,
+  await page.reload();
+  const waiting = where.getByRole("link", {
+    name: /^Next run: Codex CLI · OpenAI, limited until /,
+  });
+  await expect(waiting).toHaveAttribute("href", `/workers/${workerId}`);
+  const until = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(
+    resetsAt,
   );
-  const credential = where.getByRole("link", { name: /^Last placed run: Codex CLI · OpenAI$/ });
-  await expect(credential).toHaveAttribute("href", `/workers/${workerId}`);
-  await expect(where).not.toContainText("limited until");
+  await expect(waiting).toContainText(`limited until ${until}`);
   expect(tokens).toBeGreaterThan(0);
   const usageChip = where.getByRole("link", { name: /this week$/ });
   await expect(usageChip).toHaveAttribute("href", "/usage");

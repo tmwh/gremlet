@@ -277,7 +277,11 @@
     "id": "US-13.5",
     "tag": "stub",
     "waitsFor": [],
-    "needs": "a read of the limit state of the credential the team would run with: no surface names it, and a limited login holds its issue instead of leaving a blocked run"
+    "rustTests": [
+      "gremlet-ops::placement us_13_5_the_team_credential_read_names_what_the_next_run_would_pay_with",
+      "gremlet-ops::placement us_13_5_a_login_that_cannot_serve_a_container_run_is_not_the_credential",
+      "gremlet-ops::placement team_credential_reads_only_the_callers_own_teams"
+    ]
   },
   { "id": "US-13.6", "tag": "stub", "waitsFor": [] },
   {
