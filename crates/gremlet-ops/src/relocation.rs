@@ -858,8 +858,7 @@ impl Platform {
                 Err(error) => {
                     under_way = true;
                     tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(id), %error, "cannot advance a move");
-                    let recorded = async {
-                        let mut work = self.work(org.uuid()).await?;
+                    let recorded = self.in_work(org, async |work| {
                         work.tenant
                             .set_relocation_detail(
                                 id,
@@ -870,20 +869,22 @@ impl Platform {
                         if let Ok(change) = relocation_change(&mut work.tenant, id).await {
                             work.changes.push(change);
                         }
-                        self.commit(work).await
-                    };
+                        Ok(())
+                    });
                     if let Err(error) = recorded.await {
                         tracing::warn!(%org, %error, "cannot record why a move did not advance");
                     }
                 }
             }
         }
-        let mut listing = self.tenant(org.uuid()).await?;
-        let due = listing
-            .source_copies_due(SOURCE_COPY_KEPT.as_seconds_f64(), None, BATCH)
-            .await
-            .map_err(internal)?;
-        listing.commit().await.map_err(internal)?;
+        let due = self
+            .in_work(org, async |work| {
+                work.tenant
+                    .source_copies_due(SOURCE_COPY_KEPT.as_seconds_f64(), None, BATCH)
+                    .await
+                    .map_err(internal)
+            })
+            .await?;
         for copy in due {
             if let Err(error) = self.release_source_copy(org, &copy).await {
                 tracing::warn!(%org, relocation_id = %RelocationId::from_uuid(copy.relocation_id), %error, "cannot release a source copy");
@@ -899,36 +900,38 @@ impl Platform {
         org: gremlet_core::id::OrganizationId,
         copy: &SourceCopyRow,
     ) -> Result<()> {
-        let mut work = self.work(org.uuid()).await?;
-        let due = work
-            .tenant
-            .source_copies_due(
-                SOURCE_COPY_KEPT.as_seconds_f64(),
-                Some((copy.relocation_id, copy.issue_id)),
-                1,
+        self.in_work(org, async |work| {
+            let due = work
+                .tenant
+                .source_copies_due(
+                    SOURCE_COPY_KEPT.as_seconds_f64(),
+                    Some((copy.relocation_id, copy.issue_id)),
+                    1,
+                )
+                .await
+                .map_err(internal)?;
+            let Some(copy) = due.into_iter().next() else {
+                return Ok(());
+            };
+            queue(
+                &mut work.tenant,
+                copy.source_worker_id,
+                None,
+                None,
+                &Command::DestroyWorkspace(DestroyWorkspaceCommand {
+                    workspace_id: IssueId::from_uuid(copy.issue_id).to_string(),
+                }),
             )
-            .await
-            .map_err(internal)?;
-        let Some(copy) = due.into_iter().next() else {
-            return Ok(());
-        };
-        queue(
-            &mut work.tenant,
-            copy.source_worker_id,
-            None,
-            None,
-            &Command::DestroyWorkspace(DestroyWorkspaceCommand {
-                workspace_id: IssueId::from_uuid(copy.issue_id).to_string(),
-            }),
-        )
-        .await?;
-        work.tenant
-            .set_source_released(copy.relocation_id, copy.issue_id)
-            .await
-            .map_err(internal)?;
-        work.changes
-            .push(relocation_change(&mut work.tenant, copy.relocation_id).await?);
-        self.commit(work).await
+            .await?;
+            work.tenant
+                .set_source_released(copy.relocation_id, copy.issue_id)
+                .await
+                .map_err(internal)?;
+            work.changes
+                .push(relocation_change(&mut work.tenant, copy.relocation_id).await?);
+            Ok(())
+        })
+        .await
     }
 
     /// One step of one move, in its own transaction. Returns whether the move is still under
@@ -938,24 +941,25 @@ impl Platform {
         org: gremlet_core::id::OrganizationId,
         id: Uuid,
     ) -> Result<bool> {
-        let mut work = self.work(org.uuid()).await?;
-        let Some(row) = work.tenant.lock_relocation(id).await.map_err(internal)? else {
-            return Ok(false);
-        };
-        if row.finished_at.is_some() {
-            return Ok(false);
-        }
-        advance(&mut work, row).await?;
-        work.changes
-            .push(relocation_change(&mut work.tenant, id).await?);
-        let going = work
-            .tenant
-            .get_relocation(id)
-            .await
-            .map_err(internal)?
-            .is_some_and(|row| row.finished_at.is_none());
-        self.commit(work).await?;
-        Ok(going)
+        self.in_work(org, async |work| {
+            let Some(row) = work.tenant.lock_relocation(id).await.map_err(internal)? else {
+                return Ok(false);
+            };
+            if row.finished_at.is_some() {
+                return Ok(false);
+            }
+            advance(work, row).await?;
+            work.changes
+                .push(relocation_change(&mut work.tenant, id).await?);
+            let going = work
+                .tenant
+                .get_relocation(id)
+                .await
+                .map_err(internal)?
+                .is_some_and(|row| row.finished_at.is_none());
+            Ok(going)
+        })
+        .await
     }
 }
 

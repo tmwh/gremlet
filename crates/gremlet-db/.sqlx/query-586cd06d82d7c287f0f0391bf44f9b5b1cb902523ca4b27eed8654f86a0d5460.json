@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE worker SET status = 'offline', disconnected_at = last_seen_at\n            WHERE id = $1 AND status = 'online'\n              AND last_seen_at < now() - make_interval(secs => $2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "586cd06d82d7c287f0f0391bf44f9b5b1cb902523ca4b27eed8654f86a0d5460"
+}

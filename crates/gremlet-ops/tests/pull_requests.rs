@@ -13,6 +13,7 @@ use gremlet_core::id::{IssueId, MemberId, RunId};
 use gremlet_core::model::Via;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_integrations::testing::FakeCheck;
+use gremlet_ops::isolation::Step;
 use gremlet_ops::pull_requests::WebhookOutcome;
 use gremlet_ops::runs::ToolCallRequest;
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
@@ -38,12 +39,14 @@ async fn world() -> Option<World> {
     let other = test.organization("bravo", "BRV").await;
     test.github_fixtures(&org, Some(&other)).await;
     let bare = test.fake_github().create_repository("acme", "app");
-    let branch = std::process::Command::new("git")
-        .args(["branch", "fix-login", "main"])
-        .current_dir(&bare)
-        .status()
-        .unwrap();
-    assert!(branch.success());
+    for name in ["fix-login", "fix-logout"] {
+        let branch = std::process::Command::new("git")
+            .args(["branch", name, "main"])
+            .current_dir(&bare)
+            .status()
+            .unwrap();
+        assert!(branch.success());
+    }
     let url = test.fake_github().clone_url("acme", "app");
     let worker = test.online_worker(&org).await;
     let project = test
@@ -820,5 +823,75 @@ async fn a_repository_with_owned_pull_requests_stays_attached() {
         repositories["items"].as_array().unwrap().len(),
         1,
         "{repositories}"
+    );
+}
+
+/// TMW-172: a pull request that fails to be looked at is skipped and looked at again later; the
+/// other pull requests are polled and the teams are dispatched in the same pass.
+#[tokio::test]
+async fn a_pull_request_that_fails_to_poll_does_not_keep_the_others_from_being_looked_at() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    let first = w.run("Builders", "write").await;
+    w.open(&first).await;
+    let second = w.run("Fixers", "write").await;
+    w.tool_ok(
+        &second,
+        "open-2",
+        "pull_request_create",
+        json!({ "head": "fix-logout", "title": "Fix the logout redirect",
+            "body": "Fixes the redirect after sign-out." }),
+    )
+    .await;
+    let pulls: Vec<(uuid::Uuid, i32)> =
+        sqlx::query_as("SELECT id, number FROM pull_request ORDER BY number")
+            .fetch_all(w.test.database().pool())
+            .await
+            .unwrap();
+    let [(broken, broken_number), (_, fine_number)] = pulls[..] else {
+        panic!("two pull requests: {pulls:?}");
+    };
+    for pull in fake.pulls() {
+        fake.set_check(
+            &pull.head_sha,
+            check("build", "completed", Some("failure"), 1),
+            None,
+        );
+    }
+    w.due_for_polling().await;
+    w.test.platform.fail_item(Step::PullRequests, broken);
+    let team = w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Writers", "harness": "codex",
+                "lead": { "name": "Pip" } }),
+        )
+        .await;
+    let queued = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Write the notes", "project_id": w.project,
+                "assignee_team_id": team["id"] }),
+        )
+        .await;
+    w.orchestrate().await;
+    let numbers = |results: Vec<Value>| -> Vec<i64> {
+        results
+            .iter()
+            .map(|r| r["number"].as_i64().unwrap())
+            .collect()
+    };
+    assert_eq!(numbers(w.ci_results().await), [i64::from(fine_number)]);
+    let runs = w.ok("run.list", json!({ "issue": queued["id"] })).await;
+    assert_eq!(runs["items"].as_array().unwrap().len(), 1, "dispatch ran");
+
+    w.test.platform.heal_item(Step::PullRequests, broken);
+    w.due_for_polling().await;
+    w.orchestrate().await;
+    assert_eq!(
+        numbers(w.ci_results().await),
+        [i64::from(fine_number), i64::from(broken_number)]
     );
 }

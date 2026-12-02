@@ -180,20 +180,44 @@ impl Tenant {
         .await
     }
 
-    /// Marks offline every worker whose last heartbeat is older than `lease_seconds`, as if its
-    /// connection had closed: the gateway replica that held it may be gone and never say so
-    /// (section 5.5). Returns those workers.
-    pub async fn expire_worker_leases(&mut self, lease_seconds: i32) -> Result<Vec<Uuid>, Error> {
+    /// Locks the online workers whose last heartbeat is older than `lease_seconds`: the gateway
+    /// replica that held one may be gone and never say so (section 5.5).
+    pub async fn lock_expired_worker_leases(
+        &mut self,
+        lease_seconds: i32,
+    ) -> Result<Vec<Uuid>, Error> {
         sqlx::query_scalar!(
             r#"
-            UPDATE worker SET status = 'offline', disconnected_at = last_seen_at
+            SELECT id FROM worker
             WHERE status = 'online' AND last_seen_at < now() - make_interval(secs => $1)
-            RETURNING id
+            FOR UPDATE SKIP LOCKED
             "#,
             f64::from(lease_seconds),
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// Marks one worker offline as if its connection had closed, if its last heartbeat is still
+    /// older than `lease_seconds`. Returns whether it did.
+    pub async fn expire_worker_lease(
+        &mut self,
+        worker_id: Uuid,
+        lease_seconds: i32,
+    ) -> Result<bool, Error> {
+        let updated = sqlx::query!(
+            r#"
+            UPDATE worker SET status = 'offline', disconnected_at = last_seen_at
+            WHERE id = $1 AND status = 'online'
+              AND last_seen_at < now() - make_interval(secs => $2)
+            "#,
+            worker_id,
+            f64::from(lease_seconds),
+        )
+        .execute(self.conn())
+        .await?
+        .rows_affected();
+        Ok(updated > 0)
     }
 
     /// The current attempts whose worker has been away longer than its pool's grace period, in

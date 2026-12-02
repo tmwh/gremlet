@@ -227,26 +227,27 @@ impl SessionService {
         let size = i64::try_from(upload.size).map_err(|_| SyncError::Invalid("size"))?;
         let mut tenant = self.tenant(worker.organization_id).await?;
         let Some(session) = tenant.lock_session(upload.session_id.uuid()).await? else {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         };
         let Some(run) = tenant.run_holder(upload.run_id.uuid()).await? else {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         };
         if run.issue_id != session.issue_id || run.team_id != session.team_id {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         if !run.held_by(worker.worker_id.uuid(), attempt) {
-            return Err(SyncError::Stale);
+            return rolled_back(tenant, Err(SyncError::Stale)).await;
         }
         if version == session.manifest_version {
             let stored = tenant.manifest(session.id, version).await?;
-            return match stored {
+            let answer = match stored {
                 Some(row) if row.manifest == upload.encoded => Ok(upload.version),
                 _ => Err(SyncError::Stale),
             };
+            return rolled_back(tenant, answer).await;
         }
         if version != session.manifest_version + 1 {
-            return Err(SyncError::Stale);
+            return rolled_back(tenant, Err(SyncError::Stale)).await;
         }
         let missing = tenant
             .chunks_not_held(
@@ -257,7 +258,7 @@ impl SessionService {
             )
             .await?;
         if !missing.is_empty() {
-            return Err(SyncError::Missing(hashes(&missing)));
+            return rolled_back(tenant, Err(SyncError::Missing(hashes(&missing)))).await;
         }
         tenant
             .insert_manifest(&NewManifest {
@@ -300,7 +301,7 @@ impl SessionService {
             || run.team_id != session.team_id
             || !run.held_by(worker.worker_id.uuid(), attempt)
         {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         let row = tenant
             .manifest(session.id, session.manifest_version)
@@ -339,7 +340,7 @@ impl SessionService {
             || run.team_id != session.team_id
             || !run.held_by(worker.worker_id.uuid(), attempt)
         {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         tenant
             .record_divergence(session.id, worker.worker_id.uuid(), local_version)
@@ -392,7 +393,7 @@ impl SessionService {
                     .attempt_left_behind(run_id.uuid(), attempt, worker_id)
                     .await?
             {
-                return Err(SyncError::Stale);
+                return rolled_back(tenant, Err(SyncError::Stale)).await;
             }
         } else if workspace.worker_id != Some(worker_id) {
             if checkpoint.run_id.is_some()
@@ -400,7 +401,7 @@ impl SessionService {
                     .source_left_behind(workspace.issue_id, worker_id)
                     .await?
             {
-                return Err(SyncError::Stale);
+                return rolled_back(tenant, Err(SyncError::Stale)).await;
             }
             kind = CheckpointKind::Leftover;
         } else if let Some(run_id) = checkpoint.run_id {
@@ -409,17 +410,17 @@ impl SessionService {
                 .await?
                 .ok_or(SyncError::NotFound)?;
             if run.issue_id != workspace.issue_id {
-                return Err(SyncError::NotFound);
+                return rolled_back(tenant, Err(SyncError::NotFound)).await;
             }
             if !run.held_by(worker_id, attempt) {
-                return Err(SyncError::Stale);
+                return rolled_back(tenant, Err(SyncError::Stale)).await;
             }
         }
         let missing = tenant
             .chunks_not_held(&checkpoint.chunks, worker_id, None, Some(workspace.id))
             .await?;
         if !missing.is_empty() {
-            return Err(SyncError::Missing(hashes(&missing)));
+            return rolled_back(tenant, Err(SyncError::Missing(hashes(&missing)))).await;
         }
         if let Some(base) = checkpoint.base {
             tenant
@@ -483,7 +484,7 @@ impl SessionService {
             .await?
             .ok_or(SyncError::NotFound)?;
         if workspace.worker_id != Some(worker.worker_id.uuid()) {
-            return Err(SyncError::NotFound);
+            return rolled_back(tenant, Err(SyncError::NotFound)).await;
         }
         let row = tenant
             .checkpoint(checkpoint_id.uuid())
@@ -599,6 +600,15 @@ impl SessionService {
         }
         Ok(())
     }
+}
+
+/// Rolls `tenant` back, and its row locks with it, before the worker gets `answer`. The answer
+/// stands when the rollback fails: the connection is dropped then, which ends the transaction.
+async fn rolled_back<T>(tenant: Tenant, answer: Result<T, SyncError>) -> Result<T, SyncError> {
+    if let Err(error) = tenant.rollback().await {
+        tracing::warn!(%error, "cannot roll back a transaction; its connection is dropped");
+    }
+    answer
 }
 
 fn hashes(rows: &[Vec<u8>]) -> Vec<BlobHash> {

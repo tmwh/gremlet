@@ -345,13 +345,13 @@ impl Tenant {
         Ok(())
     }
 
-    /// Marks the runs stuck in a state that should be brief (section 5.9): starting or ending
-    /// longer than `brief`, or running while the worker's link has been offline past its pool's
-    /// grace period. Clears the mark of runs that moved on. Returns the runs newly marked.
-    pub async fn mark_needs_recovery(
+    /// Clears the recovery mark of the runs that moved on from a state that should be brief, and
+    /// locks the runs to mark (section 5.9): starting or ending longer than `brief`, or running
+    /// while the worker's link has been offline past its pool's grace period.
+    pub async fn lock_runs_needing_recovery(
         &mut self,
         brief: time::Duration,
-    ) -> Result<Vec<RunRow>, Error> {
+    ) -> Result<Vec<Uuid>, Error> {
         let seconds = brief.as_seconds_f64();
         sqlx::query!(
             r#"
@@ -373,10 +373,9 @@ impl Tenant {
         )
         .execute(self.conn())
         .await?;
-        sqlx::query_as!(
-            RunRow,
+        sqlx::query_scalar!(
             r#"
-            UPDATE run SET needs_recovery_since = now()
+            SELECT id FROM run
             WHERE needs_recovery_since IS NULL
               AND ((state IN ('starting', 'ending')
                     AND state_changed_at <= now() - make_interval(secs => $1))
@@ -388,13 +387,30 @@ impl Tenant {
                       AND a.worker_link = 'offline'
                       AND a.worker_offline_since
                           <= now() - make_interval(secs => coalesce(p.grace_seconds, 600)))))
-            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
+            ORDER BY id
+            FOR UPDATE SKIP LOCKED
             "#,
             seconds,
         )
         .fetch_all(self.conn())
+        .await
+    }
+
+    /// Marks one run locked by [`Self::lock_runs_needing_recovery`] as needing recovery and
+    /// returns it.
+    pub async fn mark_needs_recovery(&mut self, run_id: Uuid) -> Result<Option<RunRow>, Error> {
+        sqlx::query_as!(
+            RunRow,
+            r#"
+            UPDATE run SET needs_recovery_since = now()
+            WHERE id = $1 AND needs_recovery_since IS NULL
+            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
+            "#,
+            run_id,
+        )
+        .fetch_optional(self.conn())
         .await
     }
 

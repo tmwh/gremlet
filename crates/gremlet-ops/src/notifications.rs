@@ -1238,12 +1238,19 @@ impl PushService {
 
     async fn record(&self, org: Uuid, results: &[(Uuid, PushResult)]) -> Result<()> {
         let mut tenant = self.inner.db.begin_tenant(org).await.map_err(internal)?;
-        for (subscription, result) in results {
-            tenant
-                .record_push_result(*subscription, *result)
-                .await
-                .map_err(internal)?;
+        let recorded: std::result::Result<(), gremlet_db::Error> = async {
+            for (subscription, result) in results {
+                tenant.record_push_result(*subscription, *result).await?;
+            }
+            Ok(())
         }
-        tenant.commit().await.map_err(internal)
+        .await;
+        match recorded {
+            Ok(()) => tenant.commit().await.map_err(internal),
+            Err(error) => {
+                let _ = tenant.rollback().await;
+                Err(internal(error))
+            }
+        }
     }
 }

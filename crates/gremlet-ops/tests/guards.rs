@@ -13,6 +13,7 @@ use gremlet_core::model::{Harness, Role, Via, WaitKind};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
 use gremlet_ops::Platform;
+use gremlet_ops::isolation::Step;
 use gremlet_ops::orchestration::WaitSpec;
 use gremlet_ops::runs::{EndReport, ReportedPhase, StatusReport};
 use gremlet_ops::scheduler::Scheduler;
@@ -977,4 +978,63 @@ async fn us_25_3_a_stuck_card_names_the_issue_only_to_a_member_who_may_read_it()
         cards[0]["resolved_at"].is_string(),
         "settled for the member who is no longer responsible: {cards:?}"
     );
+}
+
+/// TMW-172: an issue whose stuck cause fails to be kept is skipped; the other waiting issues show
+/// theirs, the teams are dispatched, and the issue shows its cause once it can.
+#[tokio::test]
+async fn an_issue_that_fails_to_be_marked_stuck_does_not_keep_the_others_from_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let leads = w.team("Leads").await;
+    let builders = w.team("Builders").await;
+    w.worker("builder").await;
+    let broken = id(&w.issue(&leads).await);
+    let fine = id(&w.issue(&leads).await);
+    let sub = id(&w.issue(&builders).await);
+    for issue in [&broken, &fine] {
+        w.platform()
+            .add_wait(
+                w.org.id,
+                WaitSpec {
+                    issue_id: issue.parse::<IssueId>().unwrap(),
+                    kind: WaitKind::Issue,
+                    created_by_run_id: None,
+                    waited_issue_id: Some(sub.parse::<IssueId>().unwrap()),
+                    reference: None,
+                    note: None,
+                    due_at: None,
+                    max_age: None,
+                },
+            )
+            .await
+            .unwrap();
+    }
+    w.call(
+        "hold.place",
+        json!({ "team_id": builders, "note": "Paused for review." }),
+    )
+    .await;
+    let issue: IssueId = broken.parse().unwrap();
+    w.platform().fail_item(Step::Stuck, issue.uuid());
+    let writers = w.team("Writers").await;
+    let queued = id(&w.issue(&writers).await);
+    w.pass().await;
+    let sub_id: IssueId = sub.parse().unwrap();
+    let kept = async |issue: &str| -> Option<Uuid> {
+        let issue: IssueId = issue.parse().unwrap();
+        sqlx::query_scalar("SELECT stuck_source_issue_id FROM issue WHERE id = $1")
+            .bind(issue.uuid())
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap()
+    };
+    assert_eq!(kept(&fine).await, Some(sub_id.uuid()));
+    assert_eq!(kept(&broken).await, None, "the failing issue is skipped");
+    assert!(w.active(&queued).await.is_some(), "dispatch ran");
+
+    w.platform().heal_item(Step::Stuck, issue.uuid());
+    w.pass().await;
+    assert_eq!(kept(&broken).await, Some(sub_id.uuid()));
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE worker SET status = 'offline', disconnected_at = last_seen_at\n            WHERE status = 'online' AND last_seen_at < now() - make_interval(secs => $1)\n            RETURNING id\n            ",
+  "query": "\n            SELECT id FROM worker\n            WHERE status = 'online' AND last_seen_at < now() - make_interval(secs => $1)\n            FOR UPDATE SKIP LOCKED\n            ",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "ba4221cc35e31e527a81ccfc30a91d264831a7a87c6f1864747203175245dcc0"
+  "hash": "af72fece06f4082bfc68e913a74d606bbb618b63fe5072e61534f521e4adad84"
 }

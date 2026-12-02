@@ -434,29 +434,38 @@ impl Tenant {
         }
     }
 
-    /// Expires the pending approvals whose time is up and returns them.
-    pub async fn expire_approvals(&mut self, limit: i64) -> Result<Vec<ApprovalRow>, Error> {
-        let ids = sqlx::query_scalar!(
+    /// Locks the pending approvals whose time is up, oldest first.
+    pub async fn lock_expired_approvals(&mut self, limit: i64) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
             r#"
-            UPDATE approval SET state = 'expired', finished_at = now()
-            WHERE id IN (
-                SELECT id FROM approval
-                WHERE state = 'pending' AND expires_at <= now()
-                ORDER BY expires_at
-                LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            )
-            RETURNING id
+            SELECT id FROM approval
+            WHERE state = 'pending' AND expires_at <= now()
+            ORDER BY expires_at
+            LIMIT $1
+            FOR UPDATE SKIP LOCKED
             "#,
             limit,
         )
         .fetch_all(self.conn())
+        .await
+    }
+
+    /// Expires one pending approval whose time is up and returns it.
+    pub async fn expire_approval(&mut self, id: Uuid) -> Result<Option<ApprovalRow>, Error> {
+        let expired = sqlx::query_scalar!(
+            r#"
+            UPDATE approval SET state = 'expired', finished_at = now()
+            WHERE id = $1 AND state = 'pending' AND expires_at <= now()
+            RETURNING id
+            "#,
+            id,
+        )
+        .fetch_optional(self.conn())
         .await?;
-        let mut rows = Vec::with_capacity(ids.len());
-        for id in ids {
-            rows.extend(self.get_approval(id).await?);
+        match expired {
+            Some(id) => self.get_approval(id).await,
+            None => Ok(None),
         }
-        Ok(rows)
     }
 
     /// Approved calls the platform has not run yet, decided before `before`: the ones a

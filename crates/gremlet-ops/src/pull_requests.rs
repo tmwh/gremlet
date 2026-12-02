@@ -14,6 +14,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::github::{GitHubService, github_error, repository_of};
+use crate::isolation::Step;
 use crate::orchestration::{Source, add_trigger};
 use crate::platform::{Platform, internal};
 
@@ -416,15 +417,22 @@ impl Platform {
         let Some(github) = self.github() else {
             return Ok(0);
         };
-        let mut tenant = self.tenant(org.uuid()).await?;
-        let due = tenant.due_pull_requests(BATCH).await.map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
+        let due = self
+            .in_work(org, async |work| {
+                work.tenant.due_pull_requests(BATCH).await.map_err(internal)
+            })
+            .await?;
         for row in &due {
-            if let Err(error) = self.poll_pull_request(org, github, row).await {
-                tracing::warn!(%org, pull_request = %PullRequestId::from_uuid(row.id),
-                    %error, "could not look at a pull request; trying again later");
-                let mut tenant = self.tenant(org.uuid()).await?;
-                tenant
+            let polled = self
+                .own_item(org, Step::PullRequests, row.id, async || {
+                    self.poll_pull_request(org, github, row).await
+                })
+                .await;
+            if polled.is_some() {
+                continue;
+            }
+            let later = self.in_work(org, async |work| {
+                work.tenant
                     .record_pull_request_poll(
                         row.id,
                         [
@@ -435,8 +443,11 @@ impl Platform {
                         Some(OffsetDateTime::now_utc() + RETRY),
                     )
                     .await
-                    .map_err(internal)?;
-                tenant.commit().await.map_err(internal)?;
+                    .map_err(internal)
+            });
+            if let Err(error) = later.await {
+                tracing::warn!(%org, pull_request = %PullRequestId::from_uuid(row.id), %error,
+                    "cannot put off looking at a pull request");
             }
         }
         Ok(due.len())
@@ -448,9 +459,11 @@ impl Platform {
         github: &GitHubService,
         row: &PullRequestRow,
     ) -> Result<()> {
-        let mut tenant = self.tenant(org.uuid()).await?;
-        let token = token_for(&mut tenant, github, row, PullAccess::Read).await?;
-        tenant.commit().await.map_err(internal)?;
+        let token = self
+            .in_work(org, async |work| {
+                token_for(&mut work.tenant, github, row, PullAccess::Read).await
+            })
+            .await?;
         let client = github.client();
         let repository = &row.github_repository;
         let number = i64::from(row.number);
@@ -506,34 +519,35 @@ impl Platform {
             }
         }
 
-        let mut tenant = self.tenant(org.uuid()).await?;
-        if let Some(pull) = &pull {
+        self.in_work(org, async |work| {
+            let tenant = &mut work.tenant;
+            if let Some(pull) = &pull {
+                tenant
+                    .update_pull_request(row.id, &pull_state(pull))
+                    .await
+                    .map_err(internal)?;
+            }
+            let open = pull
+                .as_ref()
+                .map_or(row.state == "open", |p| state_of(p) == "open");
+            if changed && open {
+                record_ci(tenant, row, &head, &checks).await?;
+            }
+            let now = OffsetDateTime::now_utc();
             tenant
-                .update_pull_request(row.id, &pull_state(pull))
+                .record_pull_request_poll(
+                    row.id,
+                    [
+                        pull_etag.as_deref(),
+                        etags[0].as_deref(),
+                        etags[1].as_deref(),
+                    ],
+                    open.then(|| now + poll_interval(row.created_at, now)),
+                )
                 .await
-                .map_err(internal)?;
-        }
-        let open = pull
-            .as_ref()
-            .map_or(row.state == "open", |p| state_of(p) == "open");
-        if changed && open {
-            record_ci(&mut tenant, row, &head, &checks).await?;
-        }
-        let now = OffsetDateTime::now_utc();
-        tenant
-            .record_pull_request_poll(
-                row.id,
-                [
-                    pull_etag.as_deref(),
-                    etags[0].as_deref(),
-                    etags[1].as_deref(),
-                ],
-                open.then(|| now + poll_interval(row.created_at, now)),
-            )
-            .await
-            .map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
-        Ok(())
+                .map_err(internal)
+        })
+        .await
     }
 }
 

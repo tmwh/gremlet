@@ -28,6 +28,7 @@ gremlet-core.workspace = true
 gremlet-db.workspace = true
 gremlet-integrations.workspace = true
 gremlet-store.workspace = true
+metrics.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -365,21 +365,6 @@ pub(crate) async fn reconcile(
     }
 }
 
-/// Releases the holds of budgets whose period has rolled over or that ended since.
-pub(crate) async fn sweep(
-    tenant: &mut Tenant,
-    changes: &mut Vec<Change>,
-    at: OffsetDateTime,
-) -> Result<()> {
-    for hold in tenant.budget_holds().await.map_err(internal)? {
-        let Some(budget) = tenant.budget(hold.scope_id).await.map_err(internal)? else {
-            continue;
-        };
-        reconcile(tenant, changes, &budget, None, at).await?;
-    }
-    Ok(())
-}
-
 /// What a run of this issue, team, and project may still use before a budget runs out: tokens
 /// and run seconds, the two a worker can count by itself while it is disconnected. None where
 /// no budget limits that metric.

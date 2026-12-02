@@ -13,6 +13,7 @@ use gremlet_core::model::{Harness, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
 use gremlet_ops::credentials::{Audience, Caller, Grant};
+use gremlet_ops::isolation::Step;
 use gremlet_ops::runs::{
     BatchOutcome, Command, EndReport, IncomingEvent, ReportedPhase, StatusReport,
 };
@@ -1334,4 +1335,53 @@ async fn us_24_3_a_stopped_issue_resumes_while_its_usage_report_is_withheld() {
     );
     w.usage(&worker, b, 1, 1, tokens(30, 30)).await;
     assert_eq!(w.budgets().await[0]["used"], 210.0, "once");
+}
+
+/// TMW-172: a budget hold that fails to be released is skipped; the other holds whose period
+/// rolled over are released, the teams are dispatched, and the hold is released once it can be.
+#[tokio::test]
+async fn a_budget_hold_that_fails_to_release_does_not_keep_the_others() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let worker = w.worker("builder").await;
+    let mut budgets = Vec::new();
+    for name in ["Builders", "Testers"] {
+        let team = w.team(name).await;
+        let budget = w
+            .budget(json!({ "team_id": team, "metric": "tokens", "period": "day", "limit": 10 }))
+            .await;
+        let issue = w.issue(&team).await;
+        w.pass().await;
+        let run = w.run_id(&issue).await;
+        w.running(&worker, run).await;
+        w.usage(&worker, run, 1, 1, tokens(10, 10)).await;
+        w.end(&worker, run, 1, "interrupted", tokens(10, 10)).await;
+        let id: BudgetId = budget["id"].as_str().unwrap().parse().unwrap();
+        budgets.push(id);
+    }
+    assert_eq!(w.active_budget_holds().await, 2);
+    for budget in &budgets {
+        w.sql(
+            "UPDATE budget_usage SET period_start = period_start - interval '1 day' WHERE budget_id = $1",
+            budget.uuid(),
+        )
+        .await;
+    }
+    let hold: Uuid =
+        sqlx::query_scalar("SELECT id FROM hold WHERE scope_id = $1 AND released_at IS NULL")
+            .bind(budgets[0].uuid())
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap();
+    w.platform().fail_item(Step::Budgets, hold);
+    let writers = w.team("Writers").await;
+    let queued = w.issue(&writers).await;
+    w.pass().await;
+    assert_eq!(w.active_budget_holds().await, 1, "the failing hold stays");
+    assert_eq!(w.runs_of(&queued).await.len(), 1, "dispatch ran");
+
+    w.platform().heal_item(Step::Budgets, hold);
+    w.pass().await;
+    assert_eq!(w.active_budget_holds().await, 0);
 }

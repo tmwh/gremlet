@@ -13,6 +13,7 @@ pub mod github;
 mod guardrails;
 pub mod guards;
 mod intake;
+pub mod isolation;
 mod keys;
 pub mod lease;
 mod notifications;

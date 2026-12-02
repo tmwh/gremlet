@@ -8,9 +8,10 @@
 use std::time::Duration;
 
 use gremlet_core::ErrorCode;
-use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WaitId, WorkerId};
 use gremlet_core::model::{Role, RunBlockedReason, TriggerKind, Via, WaitKind};
 use gremlet_core::principal::Principal;
+use gremlet_ops::isolation::Step;
 use gremlet_ops::testing::{OneWorker, RecordingChannel, TestOrganization, TestPlatform};
 use gremlet_ops::{RunReport, WaitSpec};
 use serde_json::{Value, json};
@@ -1147,5 +1148,194 @@ async fn archiving_a_team_waits_for_its_run_and_unassigns_its_open_issues() {
 
     let again = w.ok("team.archive", json!({ "team_id": team })).await;
     assert_eq!(again["archived_at"], archived["archived_at"]);
+    w.test.drop().await;
+}
+
+/// The id of an issue's newest run.
+async fn run_id(w: &World, issue: &str) -> RunId {
+    w.run(issue).await["id"].as_str().unwrap().parse().unwrap()
+}
+
+/// How the issue's wait was resolved, null while it is open.
+async fn resolution(w: &World, issue: &str) -> Value {
+    w.ok(
+        "wait.list",
+        json!({ "issue": issue, "include_resolved": true }),
+    )
+    .await["items"][0]["resolution"]
+        .clone()
+}
+
+/// TMW-172: a wait that fails to resolve is skipped and stays open; the other waits resolve,
+/// the teams are dispatched in the same pass, and the wait resolves once it can.
+#[tokio::test]
+async fn a_failing_wait_is_skipped_and_the_pass_goes_on() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Development").await;
+    let broken = w.issue("Read the old logs", None, "high").await;
+    let fine = w.issue("Read the new logs", None, "high").await;
+    for issue in [&broken, &fine] {
+        w.wait(issue, WaitKind::Timer, |spec| {
+            spec.due_at = Some(OffsetDateTime::now_utc() + time::Duration::milliseconds(100));
+        })
+        .await;
+    }
+    let wait: WaitId = w.ok("wait.list", json!({ "issue": broken })).await["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.test.platform.fail_item(Step::Waits, wait.uuid());
+    let queued = w.issue("Ship the release", Some(&team), "high").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    w.pass().await;
+    assert_eq!(resolution(&w, &fine).await, "done");
+    assert_eq!(
+        resolution(&w, &broken).await,
+        Value::Null,
+        "the failing wait stays open"
+    );
+    assert_eq!(w.assigned_issues(), vec![queued], "dispatch ran");
+
+    w.pass().await;
+    assert_eq!(
+        resolution(&w, &broken).await,
+        Value::Null,
+        "it waits before its next try"
+    );
+    w.test.platform.heal_item(Step::Waits, wait.uuid());
+    w.pass().await;
+    assert_eq!(resolution(&w, &broken).await, "done");
+    w.test.drop().await;
+}
+
+/// TMW-172: a team whose dispatch fails is skipped; the other teams start their runs.
+#[tokio::test]
+async fn a_team_whose_dispatch_fails_does_not_keep_the_others_from_starting() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let broken = w.team("Design").await;
+    let fine = w.team("Development").await;
+    let held = w.issue("Draw the screens", Some(&broken), "high").await;
+    let started = w.issue("Build the screens", Some(&fine), "high").await;
+    let team: gremlet_core::id::TeamId = broken.parse().unwrap();
+    w.test.platform.fail_item(Step::Dispatch, team.uuid());
+    w.pass().await;
+    assert_eq!(w.assigned_issues(), vec![started.clone()]);
+    assert!(w.runs(&held).await.is_empty());
+
+    w.test.platform.heal_item(Step::Dispatch, team.uuid());
+    w.pass().await;
+    assert_eq!(w.assigned_issues(), vec![started, held]);
+    w.test.drop().await;
+}
+
+/// TMW-172: a run whose placement fails stays queued; the other runs are sent to their workers.
+#[tokio::test]
+async fn a_run_whose_placement_fails_does_not_keep_the_others_queued() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let design = w.team("Design").await;
+    let development = w.team("Development").await;
+    let held = w.issue("Draw the screens", Some(&design), "high").await;
+    let placed = w
+        .issue("Build the screens", Some(&development), "high")
+        .await;
+    for team in [&design, &development] {
+        w.test
+            .platform
+            .dispatch_team(w.org.id, team.parse().unwrap())
+            .await
+            .unwrap()
+            .expect("a run starts");
+    }
+    let run = run_id(&w, &held).await;
+    w.test.platform.fail_item(Step::Placement, run.uuid());
+    w.pass().await;
+    assert_eq!(w.assigned_issues(), vec![placed.clone()]);
+    assert_eq!(
+        w.run(&held).await["attempt"],
+        0,
+        "the failing run is still queued"
+    );
+
+    w.test.platform.heal_item(Step::Placement, run.uuid());
+    w.pass().await;
+    assert_eq!(w.assigned_issues(), vec![placed, held]);
+    w.test.drop().await;
+}
+
+/// TMW-172: a cancel that fails to be claimed is tried again later; the other cancels are sent
+/// and the pass still dispatches.
+#[tokio::test]
+async fn a_cancel_that_fails_does_not_keep_the_others_from_being_sent() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let design = w.team("Design").await;
+    let development = w.team("Development").await;
+    let broken = w.issue("Draw the screens", Some(&design), "high").await;
+    let fine = w
+        .issue("Build the screens", Some(&development), "high")
+        .await;
+    w.pass().await;
+    for issue in [&broken, &fine] {
+        let run = w.run(issue).await;
+        w.ok("run.stop", json!({ "run_id": run["id"] })).await;
+    }
+    let run = run_id(&w, &broken).await;
+    w.test.platform.fail_item(Step::Cancels, run.uuid());
+    let qa = w.team("Quality").await;
+    let queued = w.issue("Test the screens", Some(&qa), "high").await;
+    w.pass().await;
+    let cancelled = |w: &World| -> Vec<RunId> {
+        w.channel
+            .cancels()
+            .iter()
+            .map(|cancel| cancel.run_id)
+            .collect()
+    };
+    assert_eq!(cancelled(&w), vec![run_id(&w, &fine).await]);
+    assert_eq!(w.assigned_issues().last(), Some(&queued), "dispatch ran");
+
+    w.test.platform.heal_item(Step::Cancels, run.uuid());
+    w.pass().await;
+    assert_eq!(cancelled(&w), vec![run_id(&w, &fine).await, run]);
+    w.test.drop().await;
+}
+
+/// TMW-172: a run that fails to be marked as needing recovery is skipped; the others are marked.
+#[tokio::test]
+async fn a_run_that_fails_to_be_marked_for_recovery_does_not_stop_the_others() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let design = w.team("Design").await;
+    let development = w.team("Development").await;
+    let broken = w.issue("Draw the screens", Some(&design), "high").await;
+    let fine = w
+        .issue("Build the screens", Some(&development), "high")
+        .await;
+    w.pass().await;
+    sqlx::query("UPDATE run SET state_changed_at = now() - interval '1 hour'")
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    let run = run_id(&w, &broken).await;
+    w.test.platform.fail_item(Step::NeedsRecovery, run.uuid());
+    let qa = w.team("Quality").await;
+    let queued = w.issue("Test the screens", Some(&qa), "high").await;
+    w.pass().await;
+    assert!(w.run(&fine).await["needs_recovery_since"].is_string());
+    assert!(w.run(&broken).await["needs_recovery_since"].is_null());
+    assert_eq!(w.assigned_issues().last(), Some(&queued), "dispatch ran");
+
+    w.test.platform.heal_item(Step::NeedsRecovery, run.uuid());
+    w.pass().await;
+    assert!(w.run(&broken).await["needs_recovery_since"].is_string());
     w.test.drop().await;
 }

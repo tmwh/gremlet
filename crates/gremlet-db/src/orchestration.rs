@@ -687,26 +687,37 @@ impl Tenant {
         Ok(updated > 0)
     }
 
-    /// Claims the cancels to send: runs asked to stop that a worker may still be running.
-    pub async fn claim_cancels(&mut self, limit: i64) -> Result<Vec<RunRow>, Error> {
-        sqlx::query_as!(
-            RunRow,
+    /// The runs asked to stop that a worker may still be running and that no cancel was sent
+    /// for yet.
+    pub async fn cancels_due(&mut self, limit: i64) -> Result<Vec<Uuid>, Error> {
+        sqlx::query_scalar!(
             r#"
-            UPDATE run SET cancel_sent_at = clock_timestamp()
-            WHERE id IN (
-                SELECT id FROM run
-                WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
-                  AND cancel_sent_at IS NULL AND current_attempt > 0
-                ORDER BY id LIMIT $1
-                FOR UPDATE SKIP LOCKED
-            )
-            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
-                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
-                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
+            SELECT id FROM run
+            WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
+              AND cancel_sent_at IS NULL AND current_attempt > 0
+            ORDER BY id LIMIT $1
             "#,
             limit,
         )
         .fetch_all(self.conn())
+        .await
+    }
+
+    /// Claims the cancel to send for one run, if it is still due.
+    pub async fn claim_cancel(&mut self, run_id: Uuid) -> Result<Option<RunRow>, Error> {
+        sqlx::query_as!(
+            RunRow,
+            r#"
+            UPDATE run SET cancel_sent_at = clock_timestamp()
+            WHERE id = $1 AND stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')
+              AND cancel_sent_at IS NULL AND current_attempt > 0
+            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,
+                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,
+                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
+            "#,
+            run_id,
+        )
+        .fetch_optional(self.conn())
         .await
     }
 

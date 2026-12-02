@@ -29,6 +29,7 @@ use uuid::Uuid;
 use crate::accounts;
 use crate::budgets::{self, Charge};
 use crate::guards::{self, GuardSettings};
+use crate::isolation::Step;
 use crate::notifications::{self, NotificationParts, Raise};
 use crate::operation::{Change, ChangeKind};
 use crate::ops::workspace::{self, WorkspaceMode};
@@ -58,6 +59,16 @@ enum Dispatched {
     Capped(OffsetDateTime),
     /// Nothing: the team is held or busy, its queue is empty, or another dispatcher has it.
     Nothing,
+}
+
+/// How starting the attempt of a placed run went.
+enum Begun {
+    /// The attempt started, with the triggers its assignment carries.
+    Started(Box<RunRow>, Vec<RunTrigger>),
+    /// The run was no longer queued.
+    Taken,
+    /// Another issue holds the checkout on the chosen worker.
+    CheckoutBusy(Uuid),
 }
 
 /// A run placed on a worker: what the gateway sends as the assignment (section 4.4).
@@ -891,6 +902,35 @@ impl Platform {
         Ok(())
     }
 
+    /// Ends `work` without keeping anything. Its row locks end before this returns, not when
+    /// the connection goes back to the pool, so whatever the caller does next does not run
+    /// into them.
+    pub(crate) async fn rollback(&self, work: Work) {
+        if let Err(error) = work.tenant.rollback().await {
+            tracing::warn!(%error, "cannot roll back a transaction; its connection is dropped");
+        }
+    }
+
+    /// Runs `body` in a transaction of its own and ends it before returning: commits it when
+    /// `body` succeeds, and rolls it back when `body` fails.
+    pub(crate) async fn in_work<T>(
+        &self,
+        org: OrganizationId,
+        body: impl AsyncFnOnce(&mut Work) -> Result<T>,
+    ) -> Result<T> {
+        let mut work = self.work(org.uuid()).await?;
+        match body(&mut work).await {
+            Ok(value) => {
+                self.commit(work).await?;
+                Ok(value)
+            }
+            Err(error) => {
+                self.rollback(work).await;
+                Err(error)
+            }
+        }
+    }
+
     /// Wakes the orchestrator when a trigger is inserted, a run ends or is asked to stop, a hold
     /// is released, or a wait is registered, on any replica.
     pub async fn orchestration_signals(&self) -> Result<OrchestrationSignals> {
@@ -923,47 +963,74 @@ impl Platform {
                     OffsetDateTime::now_utc() + PLACEMENT_RETRY
                 }
             };
-            self.database()
+            if let Err(error) = self
+                .database()
                 .system()
                 .finish_orchestration(*org_id, *lease_until, next)
                 .await
-                .map_err(internal)?;
+            {
+                tracing::warn!(%org, %error, "cannot record when the organization next needs a look");
+            }
         }
         Ok(claimed.len())
     }
 
     /// Everything one organization needs now: due waits, dispatch for every team with work,
-    /// placement, and cancels. Returns when it next needs a look.
+    /// placement, and cancels. Returns when it next needs a look. Every step runs even when an
+    /// earlier one failed, and each step skips the items that fail (see [`crate::isolation`]).
     pub async fn orchestrate(
         &self,
         org: OrganizationId,
         chooser: &dyn WorkerChooser,
         channel: &dyn RunChannel,
     ) -> Result<OffsetDateTime> {
-        self.sweep_waits(org).await?;
-        self.sweep_approvals(org).await?;
-        self.sweep_budgets(org).await?;
-        self.sweep_idle_teams(org).await?;
-        self.sweep_credentials(org).await?;
-        self.reclaim_lost_attempts(org).await?;
-        self.mark_needs_recovery(org).await?;
-        let relocating = self.advance_relocations(org).await?;
-        self.poll_pull_requests(org).await?;
-        let teams = self
-            .tenant(org.uuid())
-            .await?
-            .teams_with_pending_work()
-            .await
-            .map_err(internal)?;
+        self.step(org, Step::Waits, self.sweep_waits(org).await);
+        self.step(org, Step::Approvals, self.sweep_approvals(org).await);
+        self.step(org, Step::Budgets, self.sweep_budgets(org).await);
+        self.step(org, Step::IdleTeams, self.sweep_idle_teams(org).await);
+        self.step(org, Step::Credentials, self.sweep_credentials(org).await);
+        self.step(
+            org,
+            Step::LostAttempts,
+            self.reclaim_lost_attempts(org).await,
+        );
+        self.step(
+            org,
+            Step::NeedsRecovery,
+            self.mark_needs_recovery(org).await,
+        );
+        let relocating = self
+            .step(org, Step::Relocations, self.advance_relocations(org).await)
+            .unwrap_or(true);
+        self.step(org, Step::PullRequests, self.poll_pull_requests(org).await);
+        let teams = async {
+            self.tenant(org.uuid())
+                .await?
+                .teams_with_pending_work()
+                .await
+                .map_err(internal)
+        };
         let mut capped_until: Option<OffsetDateTime> = None;
-        for team in teams {
-            if let Dispatched::Capped(until) = self.dispatch(org, TeamId::from_uuid(team)).await? {
+        for team in self
+            .step(org, Step::Dispatch, teams.await)
+            .unwrap_or_default()
+        {
+            let dispatched = self
+                .own_item(org, Step::Dispatch, team, async || {
+                    self.dispatch(org, TeamId::from_uuid(team)).await
+                })
+                .await;
+            if let Some(Dispatched::Capped(until)) = dispatched {
                 capped_until = Some(capped_until.map_or(until, |at| at.min(until)));
             }
         }
-        self.place_runs(org, chooser, channel).await?;
-        self.send_cancels(org, channel).await?;
-        self.mark_stuck(org).await?;
+        self.step(
+            org,
+            Step::Placement,
+            self.place_runs(org, chooser, channel).await,
+        );
+        self.step(org, Step::Cancels, self.send_cancels(org, channel).await);
+        self.step(org, Step::Stuck, self.mark_stuck(org).await);
         if let Err(error) = self.push().deliver(org.uuid()).await {
             tracing::warn!(%org, %error, "cannot push notifications");
         }
@@ -991,127 +1058,182 @@ impl Platform {
         Ok(next)
     }
 
+    /// What a step that failed as a whole returned, after noting the failure.
+    fn step<T>(&self, org: OrganizationId, step: Step, done: Result<T>) -> Option<T> {
+        done.inspect_err(|error| self.step_failed(org, step, error))
+            .ok()
+    }
+
     /// Marks the runs stuck in a state that should be brief, and says so once on each issue
     /// with the way out, run.force_end (section 5.9, RUN-17). Returns how many it marked.
     pub async fn mark_needs_recovery(&self, org: OrganizationId) -> Result<usize> {
-        let mut work = self.work(org.uuid()).await?;
-        let marked = work
-            .tenant
-            .mark_needs_recovery(RECOVERY_AFTER)
-            .await
-            .map_err(internal)?;
-        for run in &marked {
-            let text = if run.state == "running" {
-                "The run's worker has been away longer than its pool's grace period. If it is \
-                 gone, end the run now with run.force_end."
-                    .to_owned()
-            } else {
-                format!(
-                    "The run has been {} for longer than it should be. If its worker is gone, end \
-                     the run now with run.force_end.",
-                    run.state
-                )
-            };
-            notice(&mut work.tenant, run, "warning", "needs_recovery", &text).await?;
-            let change = run_change(&mut work.tenant, run, ChangeKind::Updated).await?;
-            work.changes.push(change);
-            if let Some(issue) =
-                issue_view(&mut work.tenant, run.issue_id, run.responsible_member_id).await?
-            {
-                work.changes.push(issue.change(ChangeKind::Updated)?);
+        self.in_work(org, async |work| {
+            let due = work
+                .tenant
+                .lock_runs_needing_recovery(RECOVERY_AFTER)
+                .await
+                .map_err(internal)?;
+            let mut marked = 0;
+            for id in due {
+                let done = self
+                    .item(org, work, Step::NeedsRecovery, id, async |work| {
+                        let Some(run) = work
+                            .tenant
+                            .mark_needs_recovery(id)
+                            .await
+                            .map_err(internal)?
+                        else {
+                            return Ok(false);
+                        };
+                        Self::needs_recovery(work, &run).await?;
+                        Ok(true)
+                    })
+                    .await?;
+                marked += usize::from(done == Some(true));
             }
+            Ok(marked)
+        })
+        .await
+    }
+
+    /// Says on a run newly marked as needing recovery, and on its issue, what to do.
+    async fn needs_recovery(work: &mut Work, run: &RunRow) -> Result<()> {
+        let text = if run.state == "running" {
+            "The run's worker has been away longer than its pool's grace period. If it is \
+             gone, end the run now with run.force_end."
+                .to_owned()
+        } else {
+            format!(
+                "The run has been {} for longer than it should be. If its worker is gone, end \
+                 the run now with run.force_end.",
+                run.state
+            )
+        };
+        notice(&mut work.tenant, run, "warning", "needs_recovery", &text).await?;
+        let change = run_change(&mut work.tenant, run, ChangeKind::Updated).await?;
+        work.changes.push(change);
+        if let Some(issue) =
+            issue_view(&mut work.tenant, run.issue_id, run.responsible_member_id).await?
+        {
+            work.changes.push(issue.change(ChangeKind::Updated)?);
         }
-        self.commit(work).await?;
-        Ok(marked.len())
+        Ok(())
     }
 
     /// Keeps on each issue that waits on other issues why it cannot move, if something along its
     /// chain of waits is stuck, and the issue that cause is on (section 5.9, TEAM-21). Returns
     /// how many issues it changed.
     pub async fn mark_stuck(&self, org: OrganizationId) -> Result<usize> {
-        let mut work = self.work(org.uuid()).await?;
-        let issues = work.tenant.issues_to_unstick().await.map_err(internal)?;
-        let mut changed = 0;
-        for issue in issues {
-            let stuck = guards::stuck(&mut work.tenant, issue, None).await?;
-            let cause = stuck
-                .as_ref()
-                .map(|(_, cause)| serde_json::to_value(cause))
-                .transpose()
-                .map_err(internal)?;
-            let stored = stuck
-                .as_ref()
-                .zip(cause.as_ref())
-                .map(|((source, _), cause)| (*source, cause));
-            let updated = work
-                .tenant
-                .set_stuck(issue, stored)
-                .await
-                .map_err(internal)?;
-            if let Some(responsible) = updated {
-                changed += 1;
-                if let Some(view) = issue_view(&mut work.tenant, issue, responsible).await? {
-                    work.changes.push(view.change(ChangeKind::Updated)?);
-                }
+        self.in_work(org, async |work| {
+            let issues = work.tenant.issues_to_unstick().await.map_err(internal)?;
+            let mut changed = 0;
+            for issue in issues {
+                let done = self
+                    .item(org, work, Step::Stuck, issue, async |work| {
+                        Self::mark_issue_stuck(work, issue).await
+                    })
+                    .await?;
+                changed += usize::from(done == Some(true));
             }
-            let Some((source, cause)) = &stuck else {
-                continue;
-            };
-            let responsible = match updated {
-                Some(member) => Some(member),
-                None => work
-                    .tenant
-                    .issue_responsible(issue)
-                    .await
-                    .map_err(internal)?,
-            };
-            if let Some(member) = responsible {
-                notifications::issue_stuck(
-                    &mut work.tenant,
-                    &mut work.changes,
-                    issue,
-                    member,
-                    *source,
-                    cause,
-                )
-                .await?;
-            }
+            self.item(org, work, Step::Stuck, org.uuid(), async |work| {
+                notifications::settle_stuck(&mut work.tenant, &mut work.changes).await
+            })
+            .await?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    /// Keeps on one issue why it cannot move, and tells its responsible member. Returns whether
+    /// the issue changed.
+    async fn mark_issue_stuck(work: &mut Work, issue: Uuid) -> Result<bool> {
+        let stuck = guards::stuck(&mut work.tenant, issue, None).await?;
+        let cause = stuck
+            .as_ref()
+            .map(|(_, cause)| serde_json::to_value(cause))
+            .transpose()
+            .map_err(internal)?;
+        let stored = stuck
+            .as_ref()
+            .zip(cause.as_ref())
+            .map(|((source, _), cause)| (*source, cause));
+        let updated = work
+            .tenant
+            .set_stuck(issue, stored)
+            .await
+            .map_err(internal)?;
+        if let Some(responsible) = updated
+            && let Some(view) = issue_view(&mut work.tenant, issue, responsible).await?
+        {
+            work.changes.push(view.change(ChangeKind::Updated)?);
         }
-        notifications::settle_stuck(&mut work.tenant, &mut work.changes).await?;
-        self.commit(work).await?;
-        Ok(changed)
+        let Some((source, cause)) = &stuck else {
+            return Ok(updated.is_some());
+        };
+        let responsible = match updated {
+            Some(member) => Some(member),
+            None => work
+                .tenant
+                .issue_responsible(issue)
+                .await
+                .map_err(internal)?,
+        };
+        if let Some(member) = responsible {
+            notifications::issue_stuck(
+                &mut work.tenant,
+                &mut work.changes,
+                issue,
+                member,
+                *source,
+                cause,
+            )
+            .await?;
+        }
+        Ok(updated.is_some())
     }
 
     /// Resolves the waits that came due or expired, each once, with its trigger (section 5.8).
     pub async fn sweep_waits(&self, org: OrganizationId) -> Result<usize> {
-        let mut work = self.work(org.uuid()).await?;
-        let due = work.tenant.lock_due_waits(BATCH).await.map_err(internal)?;
-        let mut resolved = 0;
-        for wait in &due {
-            let fired = wait.due_at.is_some_and(|due_at| due_at <= wait.expires_at);
-            let resolution = if fired {
-                WaitResolution::Done
-            } else {
-                WaitResolution::TimedOut
-            };
-            if resolve(&mut work.tenant, wait, resolution, Value::Null).await? {
-                resolved += 1;
+        self.in_work(org, async |work| {
+            let due = work.tenant.lock_due_waits(BATCH).await.map_err(internal)?;
+            let mut resolved = 0;
+            for wait in &due {
+                let fired = wait.due_at.is_some_and(|due_at| due_at <= wait.expires_at);
+                let resolution = if fired {
+                    WaitResolution::Done
+                } else {
+                    WaitResolution::TimedOut
+                };
+                let done = self
+                    .item(org, work, Step::Waits, wait.id, async |work| {
+                        resolve(&mut work.tenant, wait, resolution, Value::Null).await
+                    })
+                    .await?;
+                resolved += usize::from(done == Some(true));
             }
-        }
-        self.commit(work).await?;
-        Ok(resolved)
+            Ok(resolved)
+        })
+        .await
     }
 
     /// Releases the budget holds whose period rolled over (section 13.2).
     pub async fn sweep_budgets(&self, org: OrganizationId) -> Result<()> {
-        let mut work = self.work(org.uuid()).await?;
-        budgets::sweep(
-            &mut work.tenant,
-            &mut work.changes,
-            OffsetDateTime::now_utc(),
-        )
-        .await?;
-        self.commit(work).await
+        self.in_work(org, async |work| {
+            let now = OffsetDateTime::now_utc();
+            for hold in work.tenant.budget_holds().await.map_err(internal)? {
+                self.item(org, work, Step::Budgets, hold.id, async |work| {
+                    let Some(budget) = work.tenant.budget(hold.scope_id).await.map_err(internal)?
+                    else {
+                        return Ok(());
+                    };
+                    budgets::reconcile(&mut work.tenant, &mut work.changes, &budget, None, now)
+                        .await
+                })
+                .await?;
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// The dispatcher for one team (section 5.3): lock the team, stop if it is held or busy,
@@ -1128,90 +1250,91 @@ impl Platform {
     /// next issue is tried; at the team's cap nothing starts (section 5.9). Either way the answer
     /// says when the window allows the next start.
     async fn dispatch(&self, org: OrganizationId, team: TeamId) -> Result<Dispatched> {
-        let mut work = self.work(org.uuid()).await?;
-        let tenant = &mut work.tenant;
-        let Some(locked) = tenant
-            .lock_team_for_dispatch(team.uuid())
-            .await
-            .map_err(internal)?
-        else {
-            return Ok(Dispatched::Nothing);
-        };
-        if guards::held(tenant, locked.id, locked.project_id, None, None)
-            .await?
-            .is_some()
-            || tenant
-                .active_run_of_team(locked.id)
+        self.in_work(org, async |work| {
+            let tenant = &mut work.tenant;
+            let Some(locked) = tenant
+                .lock_team_for_dispatch(team.uuid())
                 .await
                 .map_err(internal)?
+            else {
+                return Ok(Dispatched::Nothing);
+            };
+            if guards::held(tenant, locked.id, locked.project_id, None, None)
+                .await?
                 .is_some()
-        {
-            return Ok(Dispatched::Nothing);
-        }
-        let settings = GuardSettings::of_team(tenant, locked.id).await?;
-        let now = OffsetDateTime::now_utc();
-        let mut capped_until: Option<OffsetDateTime> = None;
-        let mut head = None;
-        for entry in tenant
-            .team_queue(locked.id, DISPATCH_LOOKAHEAD)
-            .await
-            .map_err(internal)?
-        {
-            match guards::capped(tenant, &settings, locked.id, entry.issue_id, now).await? {
-                Some(until) => {
-                    capped_until = Some(capped_until.map_or(until, |at| at.min(until)));
-                }
-                None => {
-                    head = Some(entry);
-                    break;
+                || tenant
+                    .active_run_of_team(locked.id)
+                    .await
+                    .map_err(internal)?
+                    .is_some()
+            {
+                return Ok(Dispatched::Nothing);
+            }
+            let settings = GuardSettings::of_team(tenant, locked.id).await?;
+            let now = OffsetDateTime::now_utc();
+            let mut capped_until: Option<OffsetDateTime> = None;
+            let mut head = None;
+            for entry in tenant
+                .team_queue(locked.id, DISPATCH_LOOKAHEAD)
+                .await
+                .map_err(internal)?
+            {
+                match guards::capped(tenant, &settings, locked.id, entry.issue_id, now).await? {
+                    Some(until) => {
+                        capped_until = Some(capped_until.map_or(until, |at| at.min(until)));
+                    }
+                    None => {
+                        head = Some(entry);
+                        break;
+                    }
                 }
             }
-        }
-        let Some(head) = head else {
-            return Ok(capped_until.map_or(Dispatched::Nothing, Dispatched::Capped));
-        };
-        let row = match tenant
-            .insert_run(
-                RunId::new().uuid(),
+            let Some(head) = head else {
+                return Ok(capped_until.map_or(Dispatched::Nothing, Dispatched::Capped));
+            };
+            let row = match tenant
+                .insert_run(
+                    RunId::new().uuid(),
+                    head.issue_id,
+                    locked.id,
+                    head.responsible_member_id,
+                )
+                .await
+            {
+                Ok(row) => row,
+                Err(error) if unique_violation(&error).is_some() => return Ok(Dispatched::Nothing),
+                Err(error) => return Err(internal(error)),
+            };
+            budgets::charge(
+                tenant,
+                &mut work.changes,
                 head.issue_id,
                 locked.id,
-                head.responsible_member_id,
+                locked.project_id,
+                Charge {
+                    runs: 1.0,
+                    ..Charge::default()
+                },
+                OffsetDateTime::now_utc(),
             )
-            .await
-        {
-            Ok(row) => row,
-            Err(error) if unique_violation(&error).is_some() => return Ok(Dispatched::Nothing),
-            Err(error) => return Err(internal(error)),
-        };
-        budgets::charge(
-            tenant,
-            &mut work.changes,
-            head.issue_id,
-            locked.id,
-            locked.project_id,
-            Charge {
-                runs: 1.0,
-                ..Charge::default()
-            },
-            OffsetDateTime::now_utc(),
-        )
-        .await?;
-        for comment in tenant
-            .consume_triggers(head.issue_id, row.id)
-            .await
-            .map_err(internal)?
-            .into_iter()
-            .filter_map(|trigger| trigger.comment_id)
-        {
-            work.changes
-                .push(Comment::delivery_changed(tenant, comment).await?);
-        }
-        work_started(tenant, &mut work.changes, &row).await?;
-        let change = run_change(tenant, &row, ChangeKind::Created).await?;
-        let run = Run::load(tenant, row, true).await?;
-        work.changes.push(change);
-        self.commit(work).await?;
-        Ok(Dispatched::Started(Box::new(run)))
+            .await?;
+            for comment in tenant
+                .consume_triggers(head.issue_id, row.id)
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .filter_map(|trigger| trigger.comment_id)
+            {
+                work.changes
+                    .push(Comment::delivery_changed(tenant, comment).await?);
+            }
+            work_started(tenant, &mut work.changes, &row).await?;
+            let change = run_change(tenant, &row, ChangeKind::Created).await?;
+            let run = Run::load(tenant, row, true).await?;
+            work.changes.push(change);
+            Ok(Dispatched::Started(Box::new(run)))
+        })
+        .await
     }
 
     /// Offers every queued run to the scheduler and sends the placed ones to their workers.
@@ -1228,43 +1351,56 @@ impl Platform {
             .await
             .map_err(internal)?;
         let mut placed = 0;
-        for run in queued {
-            let request = PlacementRequest {
-                org_id: org,
-                run_id: RunId::from_uuid(run.id),
-                issue_id: IssueId::from_uuid(run.issue_id),
-                team_id: TeamId::from_uuid(run.team_id),
-            };
-            let worker = match chooser.choose(self, &request).await? {
-                Placement::Worker(worker) => worker,
-                Placement::Blocked(RunBlockedReason::AccountLimited)
-                    if self.wait_out_limit(org, &run).await? =>
-                {
-                    continue;
-                }
-                Placement::Blocked(reason) => {
-                    if run.blocked_reason.as_deref() != Some(reason.as_str()) {
-                        self.block(org, run.id, None, reason, None).await?;
-                        if reason == RunBlockedReason::LoginProviderMismatch {
-                            self.notice_provider_mismatch(org, &run).await?;
-                        }
+        for run in &queued {
+            let done = self
+                .own_item(org, Step::Placement, run.id, async || {
+                    self.place_run(org, chooser, channel, run).await
+                })
+                .await;
+            placed += usize::from(done == Some(true));
+        }
+        Ok(placed)
+    }
+
+    /// Offers one queued run to the scheduler and sends it to its worker if placed. Returns
+    /// whether the worker took it.
+    async fn place_run(
+        &self,
+        org: OrganizationId,
+        chooser: &dyn WorkerChooser,
+        channel: &dyn RunChannel,
+        run: &RunRow,
+    ) -> Result<bool> {
+        let request = PlacementRequest {
+            org_id: org,
+            run_id: RunId::from_uuid(run.id),
+            issue_id: IssueId::from_uuid(run.issue_id),
+            team_id: TeamId::from_uuid(run.team_id),
+        };
+        let worker = match chooser.choose(self, &request).await? {
+            Placement::Worker(worker) => worker,
+            Placement::Blocked(RunBlockedReason::AccountLimited)
+                if self.wait_out_limit(org, run).await? =>
+            {
+                return Ok(false);
+            }
+            Placement::Blocked(reason) => {
+                if run.blocked_reason.as_deref() != Some(reason.as_str()) {
+                    self.block(org, run.id, None, reason, None).await?;
+                    if reason == RunBlockedReason::LoginProviderMismatch {
+                        self.notice_provider_mismatch(org, run).await?;
                     }
-                    continue;
                 }
-            };
-            let mut work = self.work(org.uuid()).await?;
+                return Ok(false);
+            }
+        };
+        let mut work = self.work(org.uuid()).await?;
+        let begun: Result<Begun> = async {
             let Some(started) = work.tenant.start_attempt(run.id).await.map_err(internal)? else {
-                continue;
+                return Ok(Begun::Taken);
             };
-            if let Some(holder) = checkout_holder(&mut work.tenant, &run, worker).await? {
-                drop(work);
-                let reason = RunBlockedReason::CheckoutBusy;
-                if run.blocked_reason.as_deref() != Some(reason.as_str())
-                    || run.blocked_by_issue_id != Some(holder)
-                {
-                    self.block(org, run.id, None, reason, Some(holder)).await?;
-                }
-                continue;
+            if let Some(holder) = checkout_holder(&mut work.tenant, run, worker).await? {
+                return Ok(Begun::CheckoutBusy(holder));
             }
             let triggers = work
                 .tenant
@@ -1276,26 +1412,52 @@ impl Platform {
                 .collect::<Result<Vec<_>>>()?;
             let change = run_change(&mut work.tenant, &started, ChangeKind::Updated).await?;
             work.changes.push(change);
-            self.commit(work).await?;
-            let attempt = u32::try_from(started.current_attempt).map_err(internal)?;
-            let assignment = RunAssignment {
-                org_id: org,
-                run_id: request.run_id,
-                attempt,
-                worker_id: worker,
-                issue_id: request.issue_id,
-                team_id: request.team_id,
-                responsible_member_id: MemberId::from_uuid(started.responsible_member_id),
-                triggers,
-            };
-            match channel.assign(assignment).await {
-                Ok(()) => placed += 1,
-                Err(error @ (ChannelError::NotConnected | ChannelError::Refused(_))) => {
-                    let reason = match error {
-                        ChannelError::Refused(reason) => reason,
-                        _ => RunBlockedReason::WorkerOffline,
-                    };
-                    let mut work = self.work(org.uuid()).await?;
+            Ok(Begun::Started(Box::new(started), triggers))
+        }
+        .await;
+        let (started, triggers) = match begun {
+            Ok(Begun::Started(started, triggers)) => {
+                self.commit(work).await?;
+                (*started, triggers)
+            }
+            Ok(Begun::Taken) => {
+                self.rollback(work).await;
+                return Ok(false);
+            }
+            Ok(Begun::CheckoutBusy(holder)) => {
+                self.rollback(work).await;
+                let reason = RunBlockedReason::CheckoutBusy;
+                if run.blocked_reason.as_deref() != Some(reason.as_str())
+                    || run.blocked_by_issue_id != Some(holder)
+                {
+                    self.block(org, run.id, None, reason, Some(holder)).await?;
+                }
+                return Ok(false);
+            }
+            Err(error) => {
+                self.rollback(work).await;
+                return Err(error);
+            }
+        };
+        let attempt = u32::try_from(started.current_attempt).map_err(internal)?;
+        let assignment = RunAssignment {
+            org_id: org,
+            run_id: request.run_id,
+            attempt,
+            worker_id: worker,
+            issue_id: request.issue_id,
+            team_id: request.team_id,
+            responsible_member_id: MemberId::from_uuid(started.responsible_member_id),
+            triggers,
+        };
+        match channel.assign(assignment).await {
+            Ok(()) => return Ok(true),
+            Err(error @ (ChannelError::NotConnected | ChannelError::Refused(_))) => {
+                let reason = match error {
+                    ChannelError::Refused(reason) => reason,
+                    _ => RunBlockedReason::WorkerOffline,
+                };
+                self.in_work(org, async |work| {
                     if work
                         .tenant
                         .return_attempt(run.id, started.current_attempt, reason.as_str())
@@ -1307,29 +1469,30 @@ impl Platform {
                             run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
                         work.changes.push(change);
                     }
-                    self.commit(work).await?;
-                }
-                Err(error) => {
-                    tracing::warn!(run = %request.run_id, %error, "the assignment may not have reached its worker");
-                    self.block(
-                        org,
-                        run.id,
-                        Some(started.current_attempt),
-                        RunBlockedReason::WorkerOffline,
-                        None,
-                    )
-                    .await?;
-                }
+                    Ok(())
+                })
+                .await?;
+            }
+            Err(error) => {
+                tracing::warn!(run = %request.run_id, %error, "the assignment may not have reached its worker");
+                self.block(
+                    org,
+                    run.id,
+                    Some(started.current_attempt),
+                    RunBlockedReason::WorkerOffline,
+                    None,
+                )
+                .await?;
             }
         }
-        Ok(placed)
+        Ok(false)
     }
 
     /// Tells the issue why its run waits with `login_provider_mismatch` (D28 with D67): the
     /// provider of the team's model, the worker's chosen oh-my-pi login, and what to change.
     /// Gremlet never switches the chosen login by itself.
     async fn notice_provider_mismatch(&self, org: OrganizationId, run: &RunRow) -> Result<()> {
-        let mut work = self.work(org.uuid()).await?;
+        let noticed = self.in_work(org, async |work| {
         let providers = accounts::model_providers(&mut work.tenant, run.team_id).await?;
         let mut mismatch = None;
         for login in work.tenant.worker_logins(None).await.map_err(internal)? {
@@ -1354,7 +1517,7 @@ impl Platform {
             }
         }
         let Some((model, login)) = mismatch else {
-            return Ok(());
+            return Ok(false);
         };
         let notice = NewEvent {
             attempt: None,
@@ -1378,8 +1541,12 @@ impl Platform {
             .append_events(run.issue_id, run.id, &[notice])
             .await
             .map_err(internal)?;
-        self.commit(work).await?;
-        self.runs().stored();
+        Ok(true)
+        })
+        .await?;
+        if noticed {
+            self.runs().stored();
+        }
         Ok(())
     }
 
@@ -1389,7 +1556,7 @@ impl Platform {
     /// starts again by itself then. False when no login of the harness is limited any more, so
     /// the run stays queued with the cause.
     async fn wait_out_limit(&self, org: OrganizationId, run: &RunRow) -> Result<bool> {
-        let mut work = self.work(org.uuid()).await?;
+        let waited = self.in_work(org, async |work| {
         let Some(team) = work
             .tenant
             .get_team(run.team_id, true)
@@ -1478,9 +1645,13 @@ impl Platform {
             &wait,
         )?);
         end_run(&mut work.tenant, &mut work.changes, run, None, None).await?;
-        self.commit(work).await?;
-        self.runs().stored();
         Ok(true)
+        })
+        .await?;
+        if waited {
+            self.runs().stored();
+        }
+        Ok(waited)
     }
 
     async fn block(
@@ -1491,18 +1662,20 @@ impl Platform {
         reason: RunBlockedReason,
         blocked_by_issue_id: Option<Uuid>,
     ) -> Result<()> {
-        let mut work = self.work(org.uuid()).await?;
-        if work
-            .tenant
-            .block_run(run_id, attempt, reason.as_str(), blocked_by_issue_id)
-            .await
-            .map_err(internal)?
-            && let Some(row) = work.tenant.get_run(run_id).await.map_err(internal)?
-        {
-            let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
-            work.changes.push(change);
-        }
-        self.commit(work).await
+        self.in_work(org, async |work| {
+            if work
+                .tenant
+                .block_run(run_id, attempt, reason.as_str(), blocked_by_issue_id)
+                .await
+                .map_err(internal)?
+                && let Some(row) = work.tenant.get_run(run_id).await.map_err(internal)?
+            {
+                let change = run_change(&mut work.tenant, &row, ChangeKind::Updated).await?;
+                work.changes.push(change);
+            }
+            Ok(())
+        })
+        .await
     }
 
     /// Sends a cancel, once, for every run asked to stop that a worker may be running.
@@ -1511,26 +1684,44 @@ impl Platform {
         org: OrganizationId,
         channel: &dyn RunChannel,
     ) -> Result<usize> {
-        let mut tenant = self.tenant(org.uuid()).await?;
-        let claimed = tenant.claim_cancels(BATCH).await.map_err(internal)?;
-        tenant.commit().await.map_err(internal)?;
-        for run in &claimed {
-            let cancel = RunCancel {
-                org_id: org,
-                run_id: RunId::from_uuid(run.id),
-                attempt: u32::try_from(run.current_attempt).map_err(internal)?,
-                reason: run
-                    .stop_reason
-                    .as_deref()
-                    .unwrap_or("stopped")
-                    .parse()
-                    .map_err(internal)?,
+        let due = self
+            .in_work(org, async |work| {
+                work.tenant.cancels_due(BATCH).await.map_err(internal)
+            })
+            .await?;
+        let mut sent = 0;
+        for id in due {
+            let claimed = self
+                .own_item(org, Step::Cancels, id, async || {
+                    self.in_work(org, async |work| {
+                        let Some(run) = work.tenant.claim_cancel(id).await.map_err(internal)?
+                        else {
+                            return Ok(None);
+                        };
+                        Ok(Some(RunCancel {
+                            org_id: org,
+                            run_id: RunId::from_uuid(run.id),
+                            attempt: u32::try_from(run.current_attempt).map_err(internal)?,
+                            reason: run
+                                .stop_reason
+                                .as_deref()
+                                .unwrap_or("stopped")
+                                .parse()
+                                .map_err(internal)?,
+                        }))
+                    })
+                    .await
+                })
+                .await;
+            let Some(cancel) = claimed.flatten() else {
+                continue;
             };
+            sent += 1;
             if let Err(error) = channel.cancel(cancel).await {
-                tracing::info!(run = %run.id, %error, "the cancel did not reach its worker");
+                tracing::info!(run = %id, %error, "the cancel did not reach its worker");
             }
         }
-        Ok(claimed.len())
+        Ok(sent)
     }
 
     /// A worker's report about an attempt: the gateway calls this for every run status frame.
@@ -1543,7 +1734,7 @@ impl Platform {
         attempt: u32,
         report: RunReport,
     ) -> Result<()> {
-        let mut work = self.work(org.uuid()).await?;
+        let ended = self.in_work(org, async |work| {
         let run = work
             .tenant
             .lock_run(run_id.uuid())
@@ -1552,7 +1743,7 @@ impl Platform {
             .ok_or_else(|| Error::not_found("no run has this id"))?;
         let current = u32::try_from(run.current_attempt).map_err(internal)?;
         if run.state == "ended" || current != attempt {
-            return Ok(());
+            return Ok(false);
         }
         let ended = match report {
             RunReport::Running => {
@@ -1666,7 +1857,9 @@ impl Platform {
                 }
             }
         };
-        self.commit(work).await?;
+        Ok(ended)
+        })
+        .await?;
         if ended {
             self.runs().stored();
         }
@@ -1675,18 +1868,19 @@ impl Platform {
 
     /// Registers a wait on an issue (section 5.8). The toolset's wait tools call this.
     pub async fn add_wait(&self, org: OrganizationId, spec: WaitSpec) -> Result<Wait> {
-        let mut work = self.work(org.uuid()).await?;
-        let row = insert_wait(&mut work.tenant, &spec).await?;
-        let wait = Wait::from_row(row)?;
-        work.changes.push(Change::new(
-            "wait",
-            wait.id.uuid(),
-            ChangeKind::Created,
-            format!("{} wait", wait.kind),
-            &wait,
-        )?);
-        self.commit(work).await?;
-        Ok(wait)
+        self.in_work(org, async |work| {
+            let row = insert_wait(&mut work.tenant, &spec).await?;
+            let wait = Wait::from_row(row)?;
+            work.changes.push(Change::new(
+                "wait",
+                wait.id.uuid(),
+                ChangeKind::Created,
+                format!("{} wait", wait.kind),
+                &wait,
+            )?);
+            Ok(wait)
+        })
+        .await
     }
 
     /// Resolves the open waits on an ask, an approval, a deliverable, or a background command,
@@ -1703,10 +1897,11 @@ impl Platform {
                 "timer and issue waits resolve on their own",
             ));
         }
-        let mut work = self.work(org.uuid()).await?;
-        let resolved =
-            resolve_waits_on(&mut work.tenant, kind, None, Some(reference), detail).await?;
-        self.commit(work).await?;
-        Ok(resolved)
+        self.in_work(org, async |work| {
+            let resolved =
+                resolve_waits_on(&mut work.tenant, kind, None, Some(reference), detail).await?;
+            Ok(resolved)
+        })
+        .await
     }
 }

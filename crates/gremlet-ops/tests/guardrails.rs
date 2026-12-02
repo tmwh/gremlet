@@ -10,6 +10,7 @@ use gremlet_core::id::{ApprovalId, IssueId, MemberId, RunId, TeamId, UserId};
 use gremlet_core::model::{Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
+use gremlet_ops::isolation::Step;
 use gremlet_ops::runs::ToolCallRequest;
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
 use gremlet_ops::{Platform, RunReport};
@@ -1770,5 +1771,79 @@ async fn us_17_4_work_inside_the_issue_runs_without_asking_and_gates_follow_poli
 
     let person = w.ok("team.create", hire("By a person")).await;
     assert_eq!(person["name"], "By a person", "a person is never gated");
+    w.test.drop().await;
+}
+
+/// TMW-172: an approval that fails to expire is skipped and stays pending; the other approvals
+/// expire, the teams are dispatched, and the approval expires once it can.
+#[tokio::test]
+async fn an_approval_that_fails_to_expire_does_not_keep_the_others_pending() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let mut issues = Vec::new();
+    let mut tenant = w
+        .test
+        .database()
+        .begin_tenant(w.org.id.uuid())
+        .await
+        .unwrap();
+    for title in ["Delete the old branch", "Delete the new branch"] {
+        let issue: IssueId = w
+            .ok(
+                "issue.create",
+                json!({ "title": title, "project_id": w.project }),
+            )
+            .await["id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let approval = gremlet_core::id::ApprovalId::new();
+        let team: gremlet_core::id::TeamId = w.management.parse().unwrap();
+        let arguments = json!({ "command": title });
+        tenant
+            .insert_approval(&gremlet_db::NewApproval {
+                id: approval.uuid(),
+                issue_id: issue.uuid(),
+                run_id: None,
+                requested_by_team_id: team.uuid(),
+                requested_by_agent_id: None,
+                requested_by_agent: "lead",
+                gate: Some("harness_permission"),
+                operation: "Bash",
+                arguments: &arguments,
+                arguments_hash: &"0".repeat(64),
+                definition_hash: &"0".repeat(64),
+                summary: title,
+                expires_at: time::OffsetDateTime::now_utc() - time::Duration::seconds(1),
+                base: None,
+                approver_member_id: None,
+            })
+            .await
+            .unwrap();
+        issues.push((issue, approval));
+    }
+    tenant.commit().await.unwrap();
+    let [(broken, approval), (fine, _)] = issues[..] else {
+        unreachable!()
+    };
+    w.platform().fail_item(Step::Approvals, approval.uuid());
+    let queued = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Ship it", "project_id": w.project,
+                "assignee_team_id": w.development }),
+        )
+        .await;
+    w.orchestrate().await;
+    assert_eq!(w.approvals(&fine).await[0]["state"], "expired");
+    assert_eq!(w.approvals(&broken).await[0]["state"], "pending");
+    let queued: IssueId = queued["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(w.runs(&queued).await.len(), 1, "dispatch ran");
+
+    w.platform().heal_item(Step::Approvals, approval.uuid());
+    w.orchestrate().await;
+    assert_eq!(w.approvals(&broken).await[0]["state"], "expired");
     w.test.drop().await;
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE run SET cancel_sent_at = clock_timestamp()\n            WHERE id IN (\n                SELECT id FROM run\n                WHERE stop_reason IS NOT NULL AND state IN ('starting', 'running', 'ending')\n                  AND cancel_sent_at IS NULL AND current_attempt > 0\n                ORDER BY id LIMIT $1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at\n            ",
+  "query": "\n            UPDATE run SET needs_recovery_since = now()\n            WHERE id = $1 AND needs_recovery_since IS NULL\n            RETURNING id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at\n            ",
   "describe": {
     "columns": [
       {
@@ -226,7 +226,7 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -252,5 +252,5 @@
       true
     ]
   },
-  "hash": "8621bbc4d5b2d3e151f098fd65c40f75baee3e48e1523344e543f90103b95063"
+  "hash": "9a2872c75f0b2d81ece26ad70aab26128d28004b9d685bd7f746d32acc0626a8"
 }

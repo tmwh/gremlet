@@ -23,6 +23,7 @@ use crate::credentials::{self, Audience, Caller, Grant, Throttle, TokenKind, Tok
 use crate::feed::{self, FeedBatch, FeedStart};
 use crate::github::{GitHubService, GitHubSettings};
 use crate::guardrails;
+use crate::isolation::Step;
 use crate::keys::Keyring;
 use crate::notifications::{PushService, PushSettings};
 use crate::operation::{Effect, Operation};
@@ -101,6 +102,7 @@ pub struct Platform {
     pairing_lookups: std::sync::Arc<crate::ops::PairingLookups>,
     device_lookups: std::sync::Arc<Throttle>,
     changes: watch::Sender<u64>,
+    pub(crate) failing: crate::isolation::Failing,
 }
 
 impl Platform {
@@ -140,6 +142,7 @@ impl Platform {
             pairing_lookups: std::sync::Arc::default(),
             device_lookups: std::sync::Arc::new(crate::ops::device_lookups()),
             changes,
+            failing: crate::isolation::Failing::default(),
         }
     }
 
@@ -833,13 +836,14 @@ impl Platform {
             .map_err(internal)?;
         let mut dismissed = 0;
         for team in &idle {
-            if self
-                .registry
-                .dismiss_idle_team(self.services(), org, team)
-                .await?
-            {
-                dismissed += 1;
-            }
+            let done = self
+                .own_item(org, Step::IdleTeams, team.id, async || {
+                    self.registry
+                        .dismiss_idle_team(self.services(), org, team)
+                        .await
+                })
+                .await;
+            dismissed += usize::from(done == Some(true));
         }
         if dismissed > 0 {
             self.notify_changes();

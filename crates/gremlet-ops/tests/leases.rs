@@ -14,6 +14,7 @@ use std::time::{Duration, SystemTime};
 use gremlet_core::id::{IssueId, RunId, WorkerId};
 use gremlet_core::model::{Harness, Via};
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
+use gremlet_ops::isolation::Step;
 use gremlet_ops::runs::{BatchOutcome, Command, IncomingDelta, IncomingEvent, SignalReport};
 use gremlet_ops::scheduler::Scheduler;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
@@ -634,5 +635,50 @@ async fn us_26_several_scheduler_replicas_never_run_one_run_twice_or_lose_one() 
     for issue in &issues {
         assert_eq!(w.run(issue).await["state"], "starting");
     }
+    w.test.drop().await;
+}
+
+/// TMW-172: an attempt that fails to be ended as lost is skipped and its run waits; the other
+/// lost attempts move, the teams are dispatched, and the attempt is ended once it can be.
+#[tokio::test]
+async fn a_lost_attempt_that_fails_does_not_keep_the_others_from_moving() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.pool(true, 0).await;
+    let first = w.team("Builders", json!({})).await;
+    let second = w.team("Testers", json!({})).await;
+    w.worker("silent").await;
+    w.worker("quiet").await;
+    let broken = w.issue(&first).await;
+    let fine = w.issue(&second).await;
+    w.pass().await;
+    let (broken_run, fine_run) = (w.run_id(&broken).await, w.run_id(&fine).await);
+    sqlx::query("UPDATE worker SET last_seen_at = now() - interval '2 minutes'")
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    w.worker("other").await;
+    w.test
+        .platform
+        .fail_item(Step::LostAttempts, broken_run.uuid());
+    let third = w.team("Writers", json!({})).await;
+    let queued = w.issue(&third).await;
+    w.pass().await;
+    let phases =
+        |attempts: Vec<Attempt>| -> Vec<String> { attempts.into_iter().map(|a| a.phase).collect() };
+    assert_eq!(phases(w.attempts(fine_run).await), ["lost", "assigned"]);
+    assert_eq!(phases(w.attempts(broken_run).await), ["assigned"]);
+    assert_eq!(
+        phases(w.attempts(w.run_id(&queued).await).await),
+        ["assigned"],
+        "dispatch ran"
+    );
+
+    w.test
+        .platform
+        .heal_item(Step::LostAttempts, broken_run.uuid());
+    w.pass().await;
+    assert_eq!(phases(w.attempts(broken_run).await)[0], "lost");
     w.test.drop().await;
 }

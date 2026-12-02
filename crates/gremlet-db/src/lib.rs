@@ -207,6 +207,12 @@ pub struct Tenant {
     audit: Vec<registry::AuditEntry>,
 }
 
+/// One item of a batch begun with [`Tenant::begin_item`].
+#[must_use]
+pub struct Item {
+    audit: usize,
+}
+
 impl Tenant {
     pub fn org_id(&self) -> Uuid {
         self.org_id
@@ -246,6 +252,47 @@ impl Tenant {
             .await?;
         self.audit.truncate(savepoint.audit);
         Ok(())
+    }
+
+    /// Marks where one item of a batch starts, so that [`Self::rollback_item`] can undo that
+    /// item alone, an error included, and leave the rest of the transaction usable.
+    pub async fn begin_item(&mut self) -> Result<Item, Error> {
+        sqlx::query("SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await?;
+        Ok(Item {
+            audit: self.audit.len(),
+        })
+    }
+
+    /// Keeps what the item since [`Self::begin_item`] did.
+    pub async fn keep_item(&mut self, _item: Item) -> Result<(), Error> {
+        sqlx::query("RELEASE SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await
+            .map(drop)
+    }
+
+    /// Undoes what the item since [`Self::begin_item`] did, the audit events it appended
+    /// included.
+    pub async fn rollback_item(&mut self, item: Item) -> Result<(), Error> {
+        sqlx::query("ROLLBACK TO SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await?;
+        self.audit.truncate(item.audit);
+        sqlx::query("RELEASE SAVEPOINT batch_item")
+            .execute(self.conn())
+            .await
+            .map(drop)
+    }
+
+    /// Fails the transaction with an error from the database, as a broken row would.
+    #[cfg(feature = "testing")]
+    pub async fn fail(&mut self) -> Result<(), Error> {
+        sqlx::query("SELECT 1 / 0")
+            .execute(self.conn())
+            .await
+            .map(drop)
     }
 
     /// The raw connection, for tests that probe row-level security directly.

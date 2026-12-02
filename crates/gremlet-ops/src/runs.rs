@@ -775,6 +775,15 @@ struct Inner {
     github: RwLock<Option<GitHubService>>,
 }
 
+/// Rolls `tenant` back, and its row locks with it, before `answer` goes back. The answer
+/// stands when the rollback fails: the connection is dropped then, which ends the transaction.
+async fn rolled_back<T>(tenant: Tenant, answer: Result<T>) -> Result<T> {
+    if let Err(error) = tenant.rollback().await {
+        tracing::warn!(%error, "cannot roll back a transaction; its connection is dropped");
+    }
+    answer
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -918,7 +927,11 @@ impl RunService {
             .worker_attempt(&mut tenant, worker, &request.run_id, request.attempt)
             .await?
         else {
-            return refused("this attempt is not one of this worker's".into());
+            return rolled_back(
+                tenant,
+                refused("this attempt is not one of this worker's".into()),
+            )
+            .await;
         };
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
@@ -1100,17 +1113,21 @@ impl RunService {
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no run has this id"))?;
         if run.state != "starting" || run.current_attempt != number {
-            return Err(Error::conflict("the run is not starting this attempt"));
+            return rolled_back(
+                tenant,
+                Err(Error::conflict("the run is not starting this attempt")),
+            )
+            .await;
         }
         let Some((max_attempts, active)) = tenant
             .lock_worker_load(assignment.worker_id.uuid(), run.id)
             .await
             .map_err(internal)?
         else {
-            return Ok(Err(RunBlockedReason::NoWorker));
+            return rolled_back(tenant, Ok(Err(RunBlockedReason::NoWorker))).await;
         };
         if u64::try_from(active).unwrap_or(0) >= scheduler::max_attempts(max_attempts) {
-            return Ok(Err(RunBlockedReason::Capacity));
+            return rolled_back(tenant, Ok(Err(RunBlockedReason::Capacity))).await;
         }
         let team = tenant
             .get_team(run.team_id, true)
@@ -1133,7 +1150,7 @@ impl RunService {
             OffsetDateTime::now_utc(),
         ) {
             Ok(credential) => credential,
-            Err(reason) => return Ok(Err(reason)),
+            Err(reason) => return rolled_back(tenant, Ok(Err(reason))).await,
         };
         let (choice_id, kind, provider, account_id, key_id) = match &credential {
             Credential::Login(login) => (
@@ -1389,7 +1406,7 @@ impl RunService {
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no run has this id"))?;
         if run.state == "ended" || run.current_attempt != number {
-            return Ok(false);
+            return rolled_back(tenant, Ok(false)).await;
         }
         let attempt = tenant
             .lock_attempt(run.id, number)
@@ -1402,7 +1419,7 @@ impl RunService {
                 .await
                 .map_err(internal)?
         {
-            return Ok(false);
+            return rolled_back(tenant, Ok(false)).await;
         }
         queue(
             &mut tenant,
@@ -1658,7 +1675,7 @@ impl RunService {
             .worker_attempt(&mut tenant, worker, run_id, attempt)
             .await?
         else {
-            return Ok(BatchOutcome::Unknown);
+            return rolled_back(tenant, Ok(BatchOutcome::Unknown)).await;
         };
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             let changes = late_usage(&mut tenant, &run, &attempt, events).await?;
@@ -1826,10 +1843,10 @@ impl RunService {
             .worker_attempt(&mut tenant, worker, &report.run_id, report.attempt)
             .await?
         else {
-            return Ok(None);
+            return rolled_back(tenant, Ok(None)).await;
         };
         if attempt.finished() {
-            return Ok(None);
+            return rolled_back(tenant, Ok(None)).await;
         }
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
@@ -2021,7 +2038,7 @@ impl RunService {
             .worker_attempt(&mut tenant, worker, &call.run_id, call.attempt)
             .await?
         else {
-            return Ok(());
+            return rolled_back(tenant, Ok(())).await;
         };
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;
@@ -2120,7 +2137,7 @@ impl RunService {
             .worker_attempt(&mut tenant, worker, &prompt.run_id, prompt.attempt)
             .await?
         else {
-            return Ok(());
+            return rolled_back(tenant, Ok(())).await;
         };
         if self.fenced(&mut tenant, worker, &run, &attempt).await? {
             tenant.commit().await.map_err(internal)?;

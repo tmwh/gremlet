@@ -8,12 +8,13 @@
 use std::time::SystemTime;
 
 use gremlet_core::Error;
-use gremlet_core::id::{IssueId, MemberId, RunId, UserId};
+use gremlet_core::id::{IssueId, MemberId, RunId, UserId, WorkerId};
 use gremlet_core::model::{Harness, Role, Via};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerStore};
+use gremlet_ops::isolation::Step;
 use gremlet_ops::runs::ToolCallRequest;
-use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
+use gremlet_ops::testing::{OneWorker, RecordingChannel, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
 
 struct World {
@@ -1162,4 +1163,52 @@ async fn a_team_above_the_top_of_its_range_is_not_kept() {
     w.call("team.dismiss", json!({ "team_id": hired[2] })).await;
     let kept = w.call("team.keep", json!({ "team_id": hired[1] })).await;
     assert_eq!(kept["origin"], "standing");
+}
+
+/// TMW-172: a team that fails to be dismissed is skipped; the other idle teams are dismissed,
+/// the teams with work are dispatched, and the team is dismissed once it can be.
+#[tokio::test]
+async fn an_idle_team_that_fails_to_be_dismissed_does_not_keep_the_others() {
+    let Some(w) = world().await else { return };
+    let manager = w.team("Management", None, false).await;
+    let broken = w.team("Idle", Some(&manager), true).await;
+    let fine = w.team("Also idle", Some(&manager), true).await;
+    let standing = w.team("Standing", None, false).await;
+    w.call(
+        "hiring_policy.set",
+        json!({ "team_id": manager, "idle_dismiss_after_seconds": 1 }),
+    )
+    .await;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let team: gremlet_core::id::TeamId = broken.parse().unwrap();
+    w.test.platform.fail_item(Step::IdleTeams, team.uuid());
+    let queued = w
+        .call(
+            "issue.create",
+            json!({ "title": "Ship it", "assignee_team_id": standing, "project_id": w.project }),
+        )
+        .await;
+    let channel = RecordingChannel::default();
+    let pass = async || {
+        w.test
+            .platform
+            .orchestrate(w.org.id, &OneWorker(WorkerId::new()), &channel)
+            .await
+            .unwrap();
+    };
+    let dismissed = async |team: &str| {
+        w.call("team.get", json!({ "team_id": team })).await["dismissed_at"].is_string()
+    };
+    pass().await;
+    assert!(dismissed(&fine).await);
+    assert!(!dismissed(&broken).await, "the failing team is kept");
+    assert_eq!(
+        channel.assignments()[0].issue_id.to_string(),
+        queued["id"].as_str().unwrap(),
+        "dispatch ran"
+    );
+
+    w.test.platform.heal_item(Step::IdleTeams, team.uuid());
+    pass().await;
+    assert!(dismissed(&broken).await);
 }

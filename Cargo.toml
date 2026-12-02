@@ -45,6 +45,7 @@ gremlet-store = { path = "crates/gremlet-store" }
 gremlet-worker = { path = "crates/gremlet-worker" }
 hkdf = "0.13"
 http-body-util = "0.1.5"
+metrics = { version = "0.25", default-features = false }
 object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
 prost = "0.14"
 prost-build = "0.14"
