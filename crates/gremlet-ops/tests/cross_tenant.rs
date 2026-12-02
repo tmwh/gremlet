@@ -171,6 +171,8 @@ async fn no_operation_reads_or_changes_another_organization() {
     test.structure_fixtures(&alpha).await;
     // The member in template.instantiate's example, which its preview's hash covers.
     test.template_fixtures(&alpha).await;
+    // The member and invitation the access grant and invitation examples name.
+    test.access_fixtures(&alpha).await;
     test.people_fixtures(&alpha).await;
     let bravo_project = platform
         .call(
@@ -636,6 +638,9 @@ async fn no_operation_reads_or_changes_another_organization() {
     assert_eq!(
         alpha_members["items"],
         json!([
+            { "id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32", "name": "access",
+                "email": "access@fixture.example", "role": "admin", "deactivated_at": null,
+                "live_tokens": 0, "connected_apps": 0 },
             { "id": alpha.principal.member_id().to_string(), "name": "alpha",
                 "email": "owner@alpha.example", "role": "owner", "deactivated_at": null,
                 "live_tokens": 1, "connected_apps": 0 },

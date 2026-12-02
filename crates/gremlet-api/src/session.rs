@@ -242,6 +242,46 @@ pub(crate) async fn sign_in(
     )
 }
 
+/// What an invitation link offers before anyone accepts it. The token is in the body, never
+/// the URL, and the answer is never cached.
+pub(crate) async fn invitation_preview(
+    State(platform): State<Arc<Platform>>,
+    body: Bytes,
+) -> Response {
+    respond(
+        async {
+            let input: gremlet_ops::InvitationTokenInput = json_body(&body)?;
+            let preview = platform.invitation_preview(input).await?;
+            Ok(no_store(axum::Json(preview).into_response()))
+        }
+        .await,
+    )
+}
+
+/// Accepts an invitation link: the person joins the organization with the role the link carries
+/// and is signed in, unless the organization invites by email only.
+pub(crate) async fn accept_invitation(
+    State(platform): State<Arc<Platform>>,
+    headers: HeaderMap,
+    extensions: Extensions,
+    body: Bytes,
+) -> Response {
+    respond(
+        async {
+            let input: gremlet_ops::AcceptInvitationInput = json_body(&body)?;
+            let kind = input.client;
+            if kind == ClientKind::Web {
+                check_web_write(&headers)?;
+            }
+            let grant = platform
+                .accept_invitation(input, &client_address(&headers, &extensions))
+                .await?;
+            Ok(signed_in(grant, kind))
+        }
+        .await,
+    )
+}
+
 /// Who a password reset link is for, while it works. The token is in the body, never the URL.
 pub(crate) async fn password_reset_lookup(
     State(platform): State<Arc<Platform>>,

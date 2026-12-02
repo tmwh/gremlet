@@ -949,8 +949,7 @@ async fn us_03_4_invitations_roles_and_visibility_work_through_the_public_api() 
         "the grant is recorded: {}",
         listed.text
     );
-    // A grant opens nothing by itself yet: the reads that honour it come with the run-reach
-    // work, which reads a project's visibility for the granting member.
+    // The grant opens the project it names, for the member it names and no one else.
     let seen = send(
         &app,
         Method::GET,
@@ -959,7 +958,7 @@ async fn us_03_4_invitations_roles_and_visibility_work_through_the_public_api() 
         None,
     )
     .await;
-    assert_eq!(seen.status, StatusCode::NOT_FOUND, "{}", seen.text);
+    assert_eq!(seen.status, StatusCode::OK, "{}", seen.text);
 
     let promoted = send(
         &app,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE member SET role = $3 WHERE org_id = $1 AND id = $2 RETURNING id, user_id, role",
+  "query": "UPDATE member SET role = $3 WHERE org_id = $1 AND id = $2 RETURNING id, user_id, role, deactivated_at",
   "describe": {
     "columns": [
       {
@@ -35,6 +35,17 @@
             "name": "role"
           }
         }
+      },
+      {
+        "ordinal": 3,
+        "name": "deactivated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "member",
+            "name": "deactivated_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -47,8 +58,9 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "bca3c3add221225372ee80a117c8d88ba1f3043c45861c211acef6002ac01382"
+  "hash": "700324785d032a775690212329fb55a7f77a6767b264f158c37f2f9c4a3dfc26"
 }

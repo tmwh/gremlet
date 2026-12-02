@@ -10,7 +10,7 @@ use gremlet_db::GrantTarget;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use super::structure::{managers_only, sees_private};
+use super::structure::{managers_only, sight};
 use super::worker::MEMBERS_ONLY;
 use crate::operation::{
     Capability, Change, ChangeKind, Cx, Decision, Effect, HttpBinding, Operation, OperationDef,
@@ -30,17 +30,17 @@ pub struct AccessTarget {
 /// The target as the database names it, once the caller is shown to see it. A project or
 /// team the caller cannot see answers exactly as a missing one does.
 async fn visible_target(cx: &mut Cx, target: AccessTarget) -> Result<GrantTarget> {
-    let see_private = sees_private(cx);
+    let sight = sight(cx);
     let tenant = cx.tenant();
     match (target.project_id, target.team_id) {
         (Some(project), None) => tenant
-            .get_project(project.uuid(), see_private)
+            .get_project(project.uuid(), &sight)
             .await
             .map_err(internal)?
             .map(|_| GrantTarget::Project(project.uuid()))
             .ok_or_else(|| Error::not_found("no project has this id")),
         (None, Some(team)) => tenant
-            .get_team(team.uuid(), see_private)
+            .get_team(team.uuid(), &sight)
             .await
             .map_err(internal)?
             .map(|_| GrantTarget::Team(team.uuid()))
@@ -220,6 +220,7 @@ impl Operation for AccessGrantAdd {
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
         Ok(managers_only(
             cx,
+            Capability::Projects,
             "give access to private projects and teams",
         ))
     }
@@ -267,6 +268,7 @@ impl Operation for AccessGrantRemove {
     async fn authorize(cx: &mut Cx, _: &Self::Input) -> Result<Decision> {
         Ok(managers_only(
             cx,
+            Capability::Projects,
             "take access to private projects and teams away",
         ))
     }

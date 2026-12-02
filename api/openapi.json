@@ -27086,7 +27086,7 @@
     },
     "/v1/members/{member_id}": {
       "post": {
-        "description": "Changes a member's role. Owners and admins change roles; only an owner             makes an owner or changes an owner's role, the last owner keeps the role, and             nobody changes their own. The change is in the audit log.",
+        "description": "Changes a member's role. Owners and admins change roles; only an owner makes an owner or changes an owner's role, the last owner keeps the role, and nobody changes their own. The change is in the audit log.",
         "operationId": "member_update",
         "parameters": [
           {

@@ -1,7 +1,7 @@
 //! Invitations, roles, and who sees a private project or team (architecture sections 8.3
-//! and 10.2). Visibility itself is the SQL functions `project_visible`, `team_visible`, and
-//! `issue_visible`; they read the member set with [`Tenant::read_as`] or the team set with
-//! [`Tenant::read_as_team`], never both.
+//! and 10.2). Visibility itself is [`Sight`](crate::structure::Sight): what a request sees is
+//! its principal's own reach plus, for a member, the private projects and teams their grants
+//! name, read by [`Tenant::grants_of`].
 
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -118,38 +118,14 @@ impl GrantTarget {
     }
 }
 
+/// The private projects and teams a member's grants open, by id.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Grants {
+    pub projects: Vec<Uuid>,
+    pub teams: Vec<Uuid>,
+}
+
 impl Tenant {
-    /// Reads from now on as this member: their grants open private projects and teams.
-    pub async fn read_as(&mut self, member_id: Uuid) -> Result<(), Error> {
-        self.read_for(Some(member_id), None).await
-    }
-
-    /// Reads from now on as this team's run: its own team and the teams above it, with their
-    /// projects, and never the grants of a member it acts for.
-    pub async fn read_as_team(&mut self, team_id: Uuid) -> Result<(), Error> {
-        self.read_for(None, Some(team_id)).await
-    }
-
-    /// Reads from now on for no one: nothing private beyond what a role shows.
-    pub async fn read_as_nobody(&mut self) -> Result<(), Error> {
-        self.read_for(None, None).await
-    }
-
-    async fn read_for(
-        &mut self,
-        member_id: Option<Uuid>,
-        team_id: Option<Uuid>,
-    ) -> Result<(), Error> {
-        sqlx::query(
-            "SELECT set_config('gremlet.member_id', $1, true), set_config('gremlet.team_id', $2, true)",
-        )
-        .bind(member_id.map(|id| id.to_string()).unwrap_or_default())
-        .bind(team_id.map(|id| id.to_string()).unwrap_or_default())
-        .execute(self.conn())
-        .await
-        .map(drop)
-    }
-
     pub async fn create_invitation(&mut self, new: &NewInvitation<'_>) -> Result<(), Error> {
         let org_id = self.org_id;
         sqlx::query!(
@@ -230,13 +206,37 @@ impl Tenant {
         let org_id = self.org_id;
         sqlx::query_as!(
             MemberRow,
-            "UPDATE member SET role = $3 WHERE org_id = $1 AND id = $2 RETURNING id, user_id, role",
+            "UPDATE member SET role = $3 WHERE org_id = $1 AND id = $2 RETURNING id, user_id, role, deactivated_at",
             org_id,
             member_id,
             role,
         )
         .fetch_optional(self.conn())
         .await
+    }
+
+    /// The private projects and teams this member holds a grant on: what
+    /// [`Sight`](crate::structure::Sight) adds to their own reach.
+    pub async fn grants_of(&mut self, member_id: Uuid) -> Result<Grants, Error> {
+        let org_id = self.org_id;
+        let rows = sqlx::query!(
+            "SELECT project_id, team_id FROM access_grant WHERE org_id = $1 AND member_id = $2 \
+             ORDER BY project_id NULLS LAST, team_id NULLS LAST",
+            org_id,
+            member_id,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        let mut grants = Grants::default();
+        for row in rows {
+            if let Some(project_id) = row.project_id {
+                grants.projects.push(project_id);
+            }
+            if let Some(team_id) = row.team_id {
+                grants.teams.push(team_id);
+            }
+        }
+        Ok(grants)
     }
 
     /// The members granted a project or a team, by name.

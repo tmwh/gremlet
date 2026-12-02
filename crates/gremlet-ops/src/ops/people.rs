@@ -72,7 +72,7 @@ async fn load(cx: &mut Cx, member_id: MemberId) -> Result<MemberRow> {
         .ok_or_else(|| Error::not_found("there is no member with this id"))
 }
 
-async fn view(cx: &mut Cx, member_id: MemberId, email: bool) -> Result<Member> {
+pub(super) async fn view(cx: &mut Cx, member_id: MemberId, email: bool) -> Result<Member> {
     let row = cx
         .tenant()
         .colleague(member_id.uuid())

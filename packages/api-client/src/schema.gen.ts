@@ -1651,7 +1651,7 @@ export interface paths {
         put?: never;
         /**
          * Change a member's role
-         * @description Changes a member's role. Owners and admins change roles; only an owner             makes an owner or changes an owner's role, the last owner keeps the role, and             nobody changes their own. The change is in the audit log.
+         * @description Changes a member's role. Owners and admins change roles; only an owner makes an owner or changes an owner's role, the last owner keeps the role, and nobody changes their own. The change is in the audit log.
          */
         post: operations["member_update"];
         delete?: never;

@@ -43,11 +43,15 @@ pub(super) fn managers_only(cx: &Cx, capability: Capability, what: &str) -> Deci
     }
 }
 
-/// The private projects and teams the caller sees: owners and admins every one, a member none
-/// until access grants arrive, and a team its own team and project and the teams above it with
+/// The private projects and teams the caller sees: owners and admins every one, a member the
+/// ones their grants name, and a team its own team and project and the teams above it with
 /// theirs, never the private reach of the member it acts for.
 pub(super) fn sight(cx: &Cx) -> Sight {
-    sight_of(cx.principal())
+    let grants = cx.grants();
+    let mut sight = sight_of(cx.principal());
+    sight.projects.extend(grants.projects.iter().copied());
+    sight.teams.extend(grants.teams.iter().copied());
+    sight
 }
 
 /// What `principal` sees, as [sight] says.

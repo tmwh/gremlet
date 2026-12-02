@@ -3,7 +3,7 @@ use std::future::Future;
 use gremlet_core::id::MemberId;
 use gremlet_core::principal::Principal;
 use gremlet_core::{Error, Result};
-use gremlet_db::Tenant;
+use gremlet_db::{Grants, Tenant};
 
 use crate::keys::Keyring;
 use schemars::JsonSchema;
@@ -290,6 +290,9 @@ impl Change {
 /// What an operation sees: the principal and the call's tenant transaction.
 pub struct Cx {
     pub(crate) principal: Principal,
+    /// What the caller's own grants open: a member's, and empty for a team's run, which reads
+    /// its team's sight and never the grants of the member it acts for.
+    pub(crate) grants: Grants,
     pub(crate) tenant: Tenant,
     pub(crate) keys: Keyring,
     pub(crate) changes: Vec<Change>,
@@ -355,6 +358,11 @@ impl Cx {
 
     pub fn principal(&self) -> &Principal {
         &self.principal
+    }
+
+    /// The private projects and teams the caller's own grants open.
+    pub(crate) fn grants(&self) -> &Grants {
+        &self.grants
     }
 
     pub fn tenant(&mut self) -> &mut Tenant {

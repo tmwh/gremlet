@@ -207,6 +207,76 @@ impl Member {
     }
 }
 
+/// The member and their new role.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MemberUpdateInput {
+    /// The member's identifier.
+    pub member_id: MemberId,
+    /// owner, admin, or member.
+    pub role: Role,
+}
+
+pub struct MemberUpdate;
+
+impl Operation for MemberUpdate {
+    type Input = MemberUpdateInput;
+    type Output = Member;
+
+    const DEF: OperationDef = OperationDef {
+        name: "member.update",
+        summary: "Change a member's role",
+        description: "Changes a member's role. Owners and admins change roles; only an owner \
+            makes an owner or changes an owner's role, the last owner keeps the role, and \
+            nobody changes their own. The change is in the audit log.",
+        http: HttpBinding::post("/v1/members/{member_id}"),
+        capability: Capability::Accounts,
+        effect: Effect::Write,
+        exposure: MEMBERS_ONLY,
+        example: r#"{"member_id": "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32", "role": "admin"}"#,
+    };
+
+    async fn authorize(cx: &mut Cx, input: &Self::Input) -> Result<Decision> {
+        if input.member_id == cx.principal().member_id() {
+            return Ok(Decision::Deny("nobody changes their own role".to_owned()));
+        }
+        Ok(may_give(cx, input.role))
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let owners = cx.tenant().lock_owners().await.map_err(internal)?;
+        let current = cx
+            .tenant()
+            .member_by_id(input.member_id.uuid())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| Error::not_found("no member has this identifier"))?;
+        let was: Role = current.role.parse().map_err(internal)?;
+        if was == Role::Owner && cx.principal().role() != Role::Owner {
+            return Err(Error::forbidden("only owners change an owner's role"));
+        }
+        if was == Role::Owner && input.role != Role::Owner && owners <= 1 {
+            return Err(Error::conflict(
+                "the organization's last owner keeps the role; make another owner first",
+            ));
+        }
+        cx.tenant()
+            .set_member_role(input.member_id.uuid(), input.role.as_str())
+            .await
+            .map_err(internal)?;
+        let member = super::people::view(cx, input.member_id, false).await?;
+        cx.changed(Change::new(
+            "member",
+            member.id.uuid(),
+            ChangeKind::Updated,
+            format!("{} {was} to {}", member.name, member.role),
+            &member,
+        )?);
+        let email = manager(cx) && cx.session();
+        super::people::view(cx, input.member_id, email).await
+    }
+}
+
 /// The settings to change.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

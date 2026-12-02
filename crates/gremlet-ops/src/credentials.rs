@@ -524,6 +524,7 @@ pub const TOKENS_NEVER_CALL: &[&str] = &[
     "invitation.create",
     "invitation.revoke",
     "member.revoke_credentials",
+    "member.update",
     "member.deactivate",
     "member.reactivate",
     "member.password_reset",

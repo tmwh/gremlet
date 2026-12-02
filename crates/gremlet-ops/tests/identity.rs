@@ -780,16 +780,23 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
     )
     .await;
     assert_eq!(granted["items"][0]["name"], "dana@example.com");
-    // A grant is recorded and read back to the people who may manage access, and it opens
-    // nothing by itself yet: the reads that honour it come with the run-reach work, which
-    // reads a project's visibility for the member the grant names.
-    assert_eq!(projects(member.clone()).await, ["Open", "acme"]);
-    assert_eq!(teams(member.clone()).await, ["Outer"]);
+    // The grant opens the project it names and what is in it, through the same reads a
+    // colleague's role opens a shared one.
+    assert_eq!(
+        projects(member.clone()).await,
+        ["Closed", "Open", "acme"],
+        "a granted private project is listed"
+    );
+    assert_eq!(
+        teams(member.clone()).await,
+        ["Outer", "Quiet"],
+        "the private team of the granted project comes with it, through the grant on the team"
+    );
     assert_eq!(
         issues(member.clone()).await,
-        ["On the inner team", "Open work"]
+        ["In the closed project", "On the inner team", "Open work"]
     );
-    let refused = refused(
+    let listed = ok(
         &test,
         &member,
         "access_grant.list",
@@ -797,9 +804,8 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
     )
     .await;
     assert_eq!(
-        refused.code,
-        ErrorCode::NotFound,
-        "the project is still out of sight, so its grants answer as a missing project"
+        listed["items"][0]["name"], "dana@example.com",
+        "a member who sees the project reads who else it is open to: {listed}"
     );
 
     ok(
@@ -809,10 +815,10 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
         json!({ "team_id": private_team["id"], "member_id": member.member_id() }),
     )
     .await;
-    assert_eq!(teams(member.clone()).await, ["Outer"]);
+    assert_eq!(teams(member.clone()).await, ["Inner", "Outer", "Quiet"]);
     assert_eq!(
         issues(member.clone()).await,
-        ["On the inner team", "Open work"]
+        ["In the closed project", "On the inner team", "Open work"]
     );
 
     let left = ok(
@@ -823,11 +829,15 @@ async fn us_03_3_private_projects_and_teams_are_invisible_to_members_outside_the
     )
     .await;
     assert_eq!(left["items"], json!([]));
-    assert_eq!(projects(member.clone()).await, ["Open", "acme"]);
+    assert_eq!(
+        projects(member.clone()).await,
+        ["Open", "acme"],
+        "taking the grant back closes the project again"
+    );
     assert_eq!(
         teams(member.clone()).await,
-        ["Outer"],
-        "nothing was open to begin with, and nothing opens"
+        ["Inner", "Outer"],
+        "the team of the granted project closes with it, and the granted team stays"
     );
     assert_eq!(
         issues(member.clone()).await,

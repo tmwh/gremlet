@@ -27,7 +27,7 @@ use crate::operation::{
 use crate::platform::internal;
 use crate::terminals::TerminalSettings;
 use crate::toolset::{self, WriteLimits};
-use gremlet_db::Sight;
+use gremlet_db::{Grants, Sight, Tenant};
 
 /// `?` for a call that holds its transaction: rolls the transaction back before the error
 /// returns.
@@ -160,6 +160,17 @@ pub(crate) struct Services<'a> {
 pub struct Registry {
     entries: BTreeMap<&'static str, Box<dyn Entry>>,
     retried: AtomicU64,
+}
+
+/// What the caller's own grants open, for the sight its reads take: a member's, and empty for a
+/// team's run, which reads its team's sight and never the grants of the member it acts for.
+async fn caller_grants(principal: &Principal, tenant: &mut Tenant) -> Result<Grants> {
+    match principal {
+        Principal::Member { member_id, .. } => {
+            tenant.grants_of(member_id.uuid()).await.map_err(internal)
+        }
+        Principal::Team(_) => Ok(Grants::default()),
+    }
 }
 
 impl Registry {
@@ -557,8 +568,10 @@ impl Registry {
                 }
             }
         }
+        let grants = caller_grants(&principal, &mut tenant).await?;
         let mut cx = Cx {
             principal,
+            grants,
             tenant,
             keys: services.keys.clone(),
             changes: Vec::new(),
@@ -1003,8 +1016,10 @@ impl Registry {
         let entry = or_abandon!(tenant, self.entry(def.name));
         let savepoint = tenant.savepoint().await.map_err(internal);
         let savepoint = or_abandon!(tenant, savepoint);
+        let grants = Grants::default();
         let mut cx = Cx {
             principal: Principal::Team(Box::new(caller)),
+            grants,
             tenant,
             keys: services.keys.clone(),
             changes: Vec::new(),
@@ -1075,6 +1090,7 @@ impl Registry {
         else {
             return Ok(false);
         };
+        let grants = or_abandon!(tenant, tenant.grants_of(member.id).await.map_err(internal));
         let mut cx = Cx {
             principal: Principal::Member {
                 org_id: org,
@@ -1082,6 +1098,7 @@ impl Registry {
                 user_id: UserId::from_uuid(member.user_id),
                 role: member.role.parse().map_err(internal)?,
             },
+            grants,
             tenant,
             keys: services.keys.clone(),
             changes: Vec::new(),

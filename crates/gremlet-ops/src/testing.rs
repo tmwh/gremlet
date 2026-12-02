@@ -505,6 +505,50 @@ impl TestPlatform {
             .expect("a member is added");
     }
 
+    /// invitation.revoke's example revokes.
+    pub async fn access_fixtures(&self, org: &TestOrganization) {
+        use gremlet_core::id::InvitationId;
+        let member: MemberId = "mem_019ad6a0c3e47b2a9f1d5e8c4b7a6d32"
+            .parse()
+            .expect("a member id");
+        let user_id = UserId::new();
+        let system = self.platform.db().system();
+        system
+            .create_user(user_id.uuid(), "access@fixture.example", "access", None)
+            .await
+            .expect("a user is created");
+        system
+            .add_member(
+                member.uuid(),
+                org.id.uuid(),
+                user_id.uuid(),
+                Role::Member.as_str(),
+            )
+            .await
+            .expect("a member is added");
+        let invitation: InvitationId = "inv_019ad6a0c3e47b2a9f1d5e8c4b7a6d31"
+            .parse()
+            .expect("an invitation id");
+        let mut tenant = self
+            .platform
+            .db()
+            .begin_tenant(org.id.uuid())
+            .await
+            .expect("a tenant transaction");
+        tenant
+            .create_invitation(&gremlet_db::NewInvitation {
+                id: invitation.uuid(),
+                role: Role::Member.as_str(),
+                email: None,
+                token_hash: &new_session_token().hash,
+                invited_by_member_id: org.principal.member_id().uuid(),
+                lifetime_seconds: Duration::days(7).as_seconds_f64(),
+            })
+            .await
+            .expect("an invitation is created");
+        tenant.commit().await.expect("commit");
+    }
+
     /// The member member.password_reset's example names. Its own, because that example runs
     /// after member.deactivate's, which deactivates the templates fixture member.
     pub async fn people_fixtures(&self, org: &TestOrganization) {
