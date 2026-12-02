@@ -66,13 +66,15 @@ pub struct ToolDefinition {
 
 /// One operation of the injected surface, with what decides who gets it.
 #[derive(Clone, Debug)]
-pub(crate) struct CatalogueEntry {
+pub struct CatalogueEntry {
     def: OperationDef,
     input_schema: Value,
 }
 
 /// Every operation served on the injected surface, from the registry (section 9.7).
-pub(crate) fn catalogue(registry: &Registry) -> Vec<CatalogueEntry> {
+/// Every injected operation the platform can offer a team, with its schemas: the catalogue a
+/// run's tool list is drawn from.
+pub fn catalogue(registry: &Registry) -> Vec<CatalogueEntry> {
     let mut generator = SchemaSettings::draft2020_12()
         .with(|settings| {
             settings.inline_subschemas = true;
@@ -97,10 +99,7 @@ pub(crate) fn catalogue(registry: &Registry) -> Vec<CatalogueEntry> {
 /// The tools a team's lead is given: the injected operations of every group the team holds.
 /// Subagents call through the same server, and the platform refuses what their audience
 /// leaves out (MCP-11), so this is the whole list a run injects.
-pub(crate) fn lead_tools(
-    catalogue: &[CatalogueEntry],
-    groups: &BTreeSet<String>,
-) -> Vec<ToolDefinition> {
+pub fn lead_tools(catalogue: &[CatalogueEntry], groups: &BTreeSet<String>) -> Vec<ToolDefinition> {
     catalogue
         .iter()
         .filter(|entry| groups.contains(group(entry.def.capability)))
@@ -114,7 +113,7 @@ pub(crate) fn lead_tools(
 
 /// The capability groups a team holds: the defaults, `pull_requests` for a team with access to
 /// its project's repositories (a reader gets only its reading operations), and its grants.
-pub(crate) fn team_groups(
+pub fn team_groups(
     repo_access: &str,
     grants: impl IntoIterator<Item = String>,
 ) -> BTreeSet<String> {

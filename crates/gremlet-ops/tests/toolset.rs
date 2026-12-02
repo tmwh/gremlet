@@ -60,7 +60,7 @@ async fn world() -> Option<World> {
     call(
         "agent.add",
         json!({ "team_id": management["id"], "name": "Scribe", "handle": "g-scribe",
-            "tools": ["read", "comment_add"] }),
+            "tools": ["read", "comment_add", "drive_write"] }),
     )
     .await;
     let development = call(
@@ -452,6 +452,30 @@ async fn us_12_6_tools_follow_grants_and_audiences_and_calls_record_their_princi
         return;
     };
     let run = w.run("Organize the work", &w.management).await;
+    // What the run is offered: the injected operations of the groups the team holds.
+    let team = w.ok("team.get", json!({ "team_id": w.management })).await;
+    let catalogue = gremlet_ops::toolset::catalogue(&Registry::standard());
+    let offered = |grants: &[&str]| {
+        gremlet_ops::toolset::lead_tools(
+            &catalogue,
+            &gremlet_ops::toolset::team_groups(
+                team["repo_access"].as_str().unwrap(),
+                grants.iter().map(|grant| (*grant).to_owned()),
+            ),
+        )
+        .into_iter()
+        .map(|tool| tool.name)
+        .collect::<Vec<_>>()
+    };
+    let without = offered(&[]);
+    assert!(without.contains(&"issue_list".to_owned()), "{without:?}");
+    assert!(without.contains(&"drive_write".to_owned()), "{without:?}");
+    assert!(
+        !without.contains(&"team_create".to_owned()),
+        "a team without the grant is not offered the managing tools: {without:?}"
+    );
+    let with = offered(&["teams.manage"]);
+    assert!(with.contains(&"team_create".to_owned()), "{with:?}");
     let (code_, message) = code(
         w.tool(&run, "lead", "m-1", "team_create",
             json!({ "project_id": w.project, "name": "Hired", "harness": "codex", "lead": { "name": "New" } }))
@@ -528,6 +552,19 @@ async fn us_12_6_tools_follow_grants_and_audiences_and_calls_record_their_princi
         comment["comment"]["author_agent_id"].is_string(),
         "{comment}"
     );
+    let written = w
+        .tool(
+            &run,
+            "g-scribe",
+            "s-6",
+            "drive_write",
+            json!({ "scope": "team", "path": "notes.md", "text": "What the run found." }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(written["drive"]["scope_id"], w.management.as_str());
+    assert_eq!(written["written_by"]["agent"], "g-scribe");
+    assert_eq!(written["written_by"]["member_id"], json!(run.member));
     let (code_, _) = code(
         w.tool(&run, "g-nobody", "s-5", "issue_list", json!({}))
             .await,
@@ -590,6 +627,19 @@ async fn us_12_6_tools_follow_grants_and_audiences_and_calls_record_their_princi
                 && summary.contains("comment.add")
                 && summary.contains("by g-scribe")),
         "{rows:?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|(_, _, _, _, decision, summary)| decision == "allowed"
+                && summary.contains("drive.write")
+                && summary.contains("by g-scribe")),
+        "{rows:?}"
+    );
+    assert!(
+        rows.iter().any(|(_, _, _, _, decision, summary)| {
+            decision == "denied" && summary.contains("team_create needs the teams.manage")
+        }),
+        "the refusal is audited too: {rows:?}"
     );
     w.test.drop().await;
 }
