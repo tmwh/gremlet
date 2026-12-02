@@ -25,7 +25,10 @@ export function WorkersPage() {
     >
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-3">
-          <h1 id="workers-title" className="font-display text-5xl tracking-tight">
+          <h1
+            id="workers-title"
+            className="font-display text-5xl tracking-tight max-[760px]:text-3xl"
+          >
             <Trans>Workers</Trans>
           </h1>
           <p className="text-sm text-muted-foreground">

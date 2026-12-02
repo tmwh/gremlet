@@ -433,7 +433,7 @@ function TeamRow({
             <Link
               to="/issues"
               search={{ issue: current.key }}
-              className="shrink-0 font-mono text-[11px] hover:underline"
+              className="shrink-0 font-mono text-[11px] hover:underline max-[760px]:inline-flex max-[760px]:min-h-11 max-[760px]:items-center"
             >
               {current.key}
             </Link>

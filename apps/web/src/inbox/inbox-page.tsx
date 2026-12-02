@@ -37,7 +37,7 @@ export function validateInboxSearch(search: Record<string, unknown>): InboxSearc
 }
 
 const tabClass =
-  "inline-flex min-h-9 items-center gap-2 rounded-full border border-border px-3 py-1.5 text-sm outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium";
+  "inline-flex min-h-9 items-center gap-2 rounded-full max-[760px]:min-h-11 border border-border px-3 py-1.5 text-sm outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:bg-accent aria-[current=page]:font-medium";
 
 export function InboxPage() {
   const { t } = useLingui();
@@ -162,7 +162,7 @@ function UpdatesList({ unread }: { unread: boolean }) {
         <Trans>Updates</Trans>
       </h2>
       <div className="flex flex-wrap items-center gap-3">
-        <label className="inline-flex min-h-9 items-center gap-2 text-sm">
+        <label className="inline-flex min-h-9 items-center gap-2 text-sm max-[760px]:min-h-11">
           <input
             type="checkbox"
             checked={unread}
@@ -377,7 +377,7 @@ function NotificationRow({
       to="/issues"
       search={{ issue: issue.key }}
       hash={request ? requestElementId(requestId(request)) : undefined}
-      className="mt-1 flex min-w-0 items-baseline gap-2 text-sm text-link underline-offset-4 hover:underline"
+      className="mt-1 flex min-w-0 items-baseline gap-2 text-sm text-link underline-offset-4 hover:underline max-[760px]:min-h-11 max-[760px]:items-center"
     >
       <span className="shrink-0 font-mono text-xs">{issue.key}</span>
       <span className="line-clamp-2 min-w-0 wrap-anywhere">{issue.title}</span>
@@ -385,7 +385,7 @@ function NotificationRow({
   ) : (
     <Link
       to="/usage"
-      className="mt-1 inline-flex text-sm text-link underline-offset-4 hover:underline"
+      className="mt-1 inline-flex text-sm text-link underline-offset-4 hover:underline max-[760px]:min-h-11 max-[760px]:items-center"
     >
       <Trans>Usage and budgets</Trans>
     </Link>
@@ -445,12 +445,13 @@ function NotificationRow({
               {i18n._(kindLabels[notification.kind])}
             </span>
             <time dateTime={notification.created_at}>{time(notification.created_at)}</time>
+            {request && issue && raiser && <span>{raiser.name}</span>}
           </p>
-          <p className={cn("wrap-anywhere min-[760px]:line-clamp-2", unread && "font-semibold")}>
-            {title}
-          </p>
+          {!(request && issue) && (
+            <p className={cn("line-clamp-3 wrap-anywhere", unread && "font-semibold")}>{title}</p>
+          )}
           {!request && issueLink}
-          {!request && notification.excerpt && (
+          {!request && notification.excerpt && !title.includes(notification.excerpt) && (
             <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
               {notification.excerpt}
             </p>
@@ -533,7 +534,7 @@ function ReadToggle({ notification }: { notification: Notification }) {
           { onError: () => toast.error(t`Could not change the read mark. Try again.`) },
         )
       }
-      className="size-9 shrink-0 min-[760px]:opacity-0 min-[760px]:group-hover:opacity-100 min-[760px]:group-focus-within:opacity-100 min-[760px]:focus-visible:opacity-100"
+      className="size-9 shrink-0 max-[760px]:size-11 min-[760px]:opacity-0 min-[760px]:group-hover:opacity-100 min-[760px]:group-focus-within:opacity-100 min-[760px]:focus-visible:opacity-100"
     >
       {read ? <Mail aria-hidden /> : <MailOpen aria-hidden />}
     </Button>
@@ -574,7 +575,7 @@ export function InboxItem({ request, issueLink }: { request: Request; issueLink?
             to="/issues"
             search={{ issue: issue.key }}
             hash={requestElementId(requestId(request))}
-            className="mt-1 flex min-w-0 items-baseline gap-2 text-sm text-link underline-offset-4 hover:underline"
+            className="mt-1 flex min-w-0 items-baseline gap-2 text-sm text-link underline-offset-4 hover:underline max-[760px]:min-h-11 max-[760px]:items-center"
           >
             <span className="shrink-0 font-mono text-xs">{issue.key}</span>
             <span className="line-clamp-2 min-w-0 wrap-anywhere">{issue.title}</span>

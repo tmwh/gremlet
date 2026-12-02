@@ -47,21 +47,16 @@ test("smoke/US-21.2 a phone gets the bottom bar, lists that push to detail, and 
     "Projects",
     "Usage",
     "Notifications",
-    "Accounts",
+    "API keys",
     "Settings",
     "Design system",
-    "Push notifications",
   ]) {
     await expect(more.getByRole("link", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
   await expect(more.getByText(/^Not available yet/)).toHaveCount(0);
   await more.getByRole("link", { name: /^Notifications/ }).click();
-  await expect(page).toHaveURL(`${platform.origin}/settings/notifications#push-rules`);
+  await expect(page).toHaveURL(`${platform.origin}/settings/notifications`);
   await expect(page.getByRole("heading", { name: "What is pushed" })).toBeVisible();
-  await bar.getByRole("link", { name: "More" }).click();
-  await expect(page).toHaveURL(`${platform.origin}/more`);
-  await more.getByRole("link", { name: /^Push notifications/ }).click();
-  await expect(page).toHaveURL(`${platform.origin}/settings/notifications#push-this-device`);
   await expect(page.getByRole("heading", { name: "Push on this device" })).toBeVisible();
   await bar.getByRole("link", { name: "More" }).click();
   await expect(page).toHaveURL(`${platform.origin}/more`);

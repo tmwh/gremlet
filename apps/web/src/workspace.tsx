@@ -87,6 +87,7 @@ function WorkspaceNavigation() {
   const needs = useNotificationCount().data?.action_required ?? 0;
   const checklist = useChecklist();
   const showGetStarted = checklist.applies && checklist.loaded && !checklist.complete;
+  const role = useCompany().role;
 
   return (
     <Sidebar className="border-sidebar-border">
@@ -143,18 +144,20 @@ function WorkspaceNavigation() {
       </SidebarContent>
       <SidebarFooter className="mx-4 mb-4 gap-2 border-t border-sidebar-border px-0 pt-3">
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              className="h-9 gap-3 px-2.5"
-              isActive={pathname === "/design"}
-              render={<Link to="/design" onClick={closeMobile} />}
-            >
-              <Component aria-hidden />
-              <span>
-                <Trans>Design system</Trans>
-              </span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {(role === "owner" || role === "admin") && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                className="h-9 gap-3 px-2.5"
+                isActive={pathname === "/design"}
+                render={<Link to="/design" onClick={closeMobile} />}
+              >
+                <Component aria-hidden />
+                <span>
+                  <Trans>Design system</Trans>
+                </span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           {hostBridge.isDesktop() ? null : auth?.state.kind === "signed-in" ? (
             <SignOutItem signOut={auth.signOut} />
           ) : (
@@ -350,8 +353,8 @@ export function Workspace() {
         tabIndex={-1}
         className="min-w-0 max-[760px]:pb-[calc(3.5rem+env(safe-area-inset-bottom))]"
       >
-        <header className="flex h-13 items-center justify-between gap-4 border-b bg-card/55 px-4 min-[760px]:h-15 sm:px-7">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="flex h-13 items-center justify-between gap-4 border-b bg-card/55 px-4 max-[760px]:gap-2 max-[760px]:px-3 min-[760px]:h-15 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3 max-[760px]:gap-2">
             <PhoneBack />
             <SidebarTrigger className="max-[760px]:hidden" />
             <div className="h-4 w-px bg-border max-[760px]:hidden" aria-hidden />
@@ -359,7 +362,7 @@ export function Workspace() {
               {organization?.name ?? <Trans>Workspace</Trans>}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2 max-[760px]:gap-1">
             {session && (
               <>
                 <Button
@@ -491,7 +494,7 @@ function PausedBanner() {
       className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-muted px-4 py-2.5 text-sm sm:px-7"
     >
       <Pause aria-hidden className="size-4 shrink-0" />
-      <p className="min-w-0 flex-1">
+      <p className="min-w-0 flex-1 max-[760px]:basis-[calc(100%-1.75rem)]">
         <Trans>
           All teams are paused. {who} paused them on {when}. Nothing new starts until someone
           resumes them.
@@ -501,6 +504,7 @@ function PausedBanner() {
         <Button
           size="sm"
           variant="outline"
+          className="max-[760px]:ms-7"
           disabled={resume.isPending}
           onClick={() => resume.mutate(hold.id)}
         >

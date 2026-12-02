@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { misfits } from "./fit-check.mjs";
 import { expect, test } from "./fixtures.mjs";
-import { createIssue, signIn } from "./runs.mjs";
+import { createIssue, signIn, startRunWorker } from "./runs.mjs";
 
 const shots = process.env.GREMLET_FIT_SHOTS;
 const widths = [320, 360, 390, 430];
@@ -230,6 +230,103 @@ test("smoke/US-21.2 the hiring policy, the workspace policy with a repository op
       await expect(page.getByText(/rep_[0-9a-f]{8}/)).toHaveCount(0);
       await check(`${width} px ${route} with the repository open`);
     }
+  }
+  expect(problems).toEqual([]);
+});
+
+test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the paused banner, fit a phone", async ({
+  page,
+  platform,
+  stub,
+  scratch,
+}) => {
+  test.setTimeout(240_000);
+  const api = await platform.setup();
+  const { team } = await startRunWorker({ platform, api, stub, scratch }, [
+    {
+      when: "Tune the cache",
+      steps: [
+        {
+          do: "tool",
+          server: "gremlet",
+          name: "ask_question",
+          input: {
+            prompt: "Which eviction policy?",
+            options: [
+              { label: "LRU", effect: "Evicts the least recently used entry" },
+              { label: "LFU", effect: "Evicts the least frequently used entry" },
+            ],
+          },
+        },
+        { do: "say", text: "asked" },
+      ],
+    },
+  ]);
+  const asked = await createIssue(api, { title: "Tune the cache", assignee_team_id: team.id });
+  for (const n of [1, 2, 3, 4, 5])
+    await createIssue(api, {
+      title: `Fit check ${n}: add a retry limit to webhook delivery and cover it with an integration test`,
+      assignee_team_id: team.id,
+    });
+  await expect
+    .poll(async () => (await api("/v1/notifications/count")).action_required, { timeout: 30_000 })
+    .toBe(1);
+  await signIn(page, platform);
+
+  const problems = [];
+  const check = async (where) => {
+    for (const problem of await page.evaluate(misfits)) problems.push(`${where}: ${problem}`);
+    if (shots) {
+      await mkdir(resolve(shots, "first-screens"), { recursive: true });
+      await page.screenshot({
+        path: resolve(shots, "first-screens", `${where.replace(/[^a-z0-9]+/gi, "-")}.png`),
+      });
+    }
+  };
+  const main = page.getByRole("main");
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
+    const height = page.viewportSize().height;
+
+    await page.goto(`${platform.origin}/issues`);
+    const first = main.locator("[data-issue-row]").first();
+    await expect(first).toBeVisible();
+    const row = await first.boundingBox();
+    if (row.y + row.height > height)
+      problems.push(`${width} px Issues: the first issue starts at ${row.y} px`);
+    await check(`${width} px Issues`);
+
+    await page.goto(`${platform.origin}/issues?issue=${asked.key}`);
+    const tabs = main.getByRole("tablist", { name: "Show" }).getByRole("tab");
+    await expect(tabs.first()).toBeVisible();
+    const tops = new Set();
+    for (const tab of await tabs.all()) tops.add(Math.round((await tab.boundingBox()).y));
+    if (tops.size > 1) problems.push(`${width} px issue: the tabs wrap onto ${tops.size} rows`);
+    const log = main.getByRole("log", { name: "Conversation" });
+    if (await log.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
+      problems.push(`${width} px issue: the conversation scrolls inside the page`);
+    await check(`${width} px issue`);
+
+    await page.goto(`${platform.origin}/inbox`);
+    const card = main.locator('[data-notification="ask"]');
+    await expect(card).toBeVisible();
+    const top = (await card.boundingBox()).y;
+    if (top > 200)
+      problems.push(`${width} px inbox: the first card starts at ${Math.round(top)} px`);
+    const said = ((await card.textContent()) ?? "").split("Which eviction policy?").length - 1;
+    if (said !== 1) problems.push(`${width} px inbox: the card says its subject ${said} times`);
+    await check(`${width} px inbox`);
+  }
+
+  await api("/v1/holds", { method: "POST", status: 201, data: { organization: true } });
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${platform.origin}/issues`);
+    const banner = page.getByRole("status").filter({ hasText: "All teams are paused." });
+    await expect(banner).toBeVisible();
+    const box = await banner.boundingBox();
+    if (box.height > 140) problems.push(`${width} px banner: ${Math.round(box.height)} px high`);
+    await check(`${width} px banner`);
   }
   expect(problems).toEqual([]);
 });

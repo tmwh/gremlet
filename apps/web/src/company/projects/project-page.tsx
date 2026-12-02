@@ -53,7 +53,7 @@ export function ProjectPage({
           <header className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <ProjectSummary project={project.data} teamCount={teams.data?.length}>
-                <h1 className="font-display text-4xl tracking-tight wrap-anywhere sm:text-5xl">
+                <h1 className="font-display text-4xl tracking-tight wrap-anywhere max-[760px]:text-3xl sm:text-5xl">
                   {project.data.name}
                 </h1>
               </ProjectSummary>

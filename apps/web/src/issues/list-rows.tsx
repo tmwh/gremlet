@@ -37,12 +37,13 @@ export function IssueRows({
   onMarkRead: (issue: Issue) => void;
 }) {
   const { i18n, t } = useLingui();
+  const unread = issues.some((issue) => issue.unread_comments > 0 || issue.unread_mentions > 0);
   return (
     <Table aria-label={t`Organization issues`} className="table-fixed">
       <colgroup>
-        <col className="w-20 sm:w-28" />
+        <col className="w-16 sm:w-28" />
         <col />
-        <col className="w-13" />
+        <col className={unread ? "w-13" : "w-2"} />
       </colgroup>
       <TableHeader className="sr-only">
         <TableRow>
@@ -139,7 +140,7 @@ function IssueRow({
       onFocus={onActive}
       className="align-top data-[state=selected]:bg-accent/55"
     >
-      <TableCell className="px-3 py-3 align-top font-mono text-xs leading-5 whitespace-normal text-muted-foreground wrap-anywhere sm:pl-4">
+      <TableCell className="py-3 pr-2 pl-3 align-top font-mono text-xs leading-5 whitespace-normal text-muted-foreground wrap-anywhere sm:pr-3 sm:pl-4">
         {key}
       </TableCell>
       <TableCell
@@ -233,7 +234,7 @@ function IssueRow({
           </div>
         )}
       </TableCell>
-      <TableCell className="px-1 py-2 text-center align-top sm:pr-2">
+      <TableCell className="px-0 py-2 text-center align-top sm:pr-2">
         {hasUnread && (
           <Button
             variant="ghost"

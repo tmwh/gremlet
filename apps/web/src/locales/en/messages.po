@@ -58,12 +58,12 @@ msgid "{0, plural, one {# team} other {# teams}}"
 msgstr "{0, plural, one {# team} other {# teams}}"
 
 #. placeholder {0}: issue.unread_comments
-#: src/issues/list-rows.tsx:217
+#: src/issues/list-rows.tsx:218
 msgid "{0, plural, one {# unread comment} other {# unread comments}}"
 msgstr "{0, plural, one {# unread comment} other {# unread comments}}"
 
 #. placeholder {0}: issue.unread_mentions
-#: src/issues/list-rows.tsx:226
+#: src/issues/list-rows.tsx:227
 msgid "{0, plural, one {# unread mention} other {# unread mentions}}"
 msgstr "{0, plural, one {# unread mention} other {# unread mentions}}"
 
@@ -143,7 +143,7 @@ msgstr "{0} can clear it."
 
 #. placeholder {0}: parts.issue
 #. placeholder {1}: parts.text ?? ""
-#: src/inbox/notification-title.ts:82
+#: src/inbox/notification-title.ts:91
 msgid "{0} cannot run, and your issue waits on it: {1}"
 msgstr "{0} cannot run, and your issue waits on it: {1}"
 
@@ -886,7 +886,7 @@ msgid "A managing team with teams under it, from a template: it hires the teams 
 msgstr "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 
 #: src/company/teams/context-editors.tsx:494
-#: src/inbox/inbox-page.tsx:505
+#: src/inbox/inbox-page.tsx:506
 #: src/workers/organization-keys.tsx:65
 msgid "a member"
 msgstr "a member"
@@ -900,9 +900,9 @@ msgstr "a member"
 #: src/company/teams/team-context.tsx:453
 #: src/company/teams/team-settings.tsx:473
 #: src/drive/drive-people.tsx:19
-#: src/inbox/inbox-page.tsx:567
+#: src/inbox/inbox-page.tsx:568
 #: src/issue-view/issue-view.tsx:149
-#: src/workspace.tsx:485
+#: src/workspace.tsx:488
 msgid "A member"
 msgstr "A member"
 
@@ -997,18 +997,18 @@ msgstr "A rule with the same key as a broader one replaces it for this team."
 msgid "A run ended needing you"
 msgstr "A run ended needing you"
 
-#: src/inbox/notification-title.ts:63
+#: src/inbox/notification-title.ts:72
 #: src/inbox/notifications-api.ts:40
 msgid "A run failed"
 msgstr "A run failed"
 
 #. placeholder {0}: parts.said
-#: src/inbox/notification-title.ts:63
+#: src/inbox/notification-title.ts:72
 msgid "A run failed: {0}"
 msgstr "A run failed: {0}"
 
 #. placeholder {0}: parts.reason
-#: src/inbox/notification-title.ts:65
+#: src/inbox/notification-title.ts:74
 msgid "A run needs you: {0}"
 msgstr "A run needs you: {0}"
 
@@ -1122,7 +1122,7 @@ msgid "A worker refused to start a run"
 msgstr "A worker refused to start a run"
 
 #. placeholder {0}: i18n._(blockedSentences[parts.reason])
-#: src/inbox/notification-title.ts:68
+#: src/inbox/notification-title.ts:77
 msgid "A worker refused to start the run: {0}"
 msgstr "A worker refused to start the run: {0}"
 
@@ -1159,14 +1159,10 @@ msgstr "Account"
 msgid "Account limit reached"
 msgstr "Account limit reached"
 
-#: src/phone/more-page.tsx:68
-msgid "Accounts"
-msgstr "Accounts"
-
 #: src/issues/command-palette.tsx:140
 #: src/issues/command-palette.tsx:203
 #: src/issues/command-palette.tsx:209
-#: src/issues/list-rows.tsx:56
+#: src/issues/list-rows.tsx:57
 msgid "Actions"
 msgstr "Actions"
 
@@ -1344,7 +1340,7 @@ msgstr "Agent repository access"
 msgid "Agent saved."
 msgstr "Agent saved."
 
-#: src/workspace.tsx:103
+#: src/workspace.tsx:104
 msgid "Agent workspace"
 msgstr "Agent workspace"
 
@@ -1383,7 +1379,7 @@ msgstr "all teams"
 msgid "All teams"
 msgstr "All teams"
 
-#: src/workspace.tsx:495
+#: src/workspace.tsx:498
 msgid "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 msgstr "All teams are paused. {who} paused them on {when}. Nothing new starts until someone resumes them."
 
@@ -1472,7 +1468,7 @@ msgstr "An issue in the backlog is routed when it leaves it. An issue created wi
 msgid "An issue is held"
 msgstr "An issue is held"
 
-#: src/inbox/notification-title.ts:83
+#: src/inbox/notification-title.ts:92
 msgid "An issue you cannot see cannot run, and your issue waits on it"
 msgstr "An issue you cannot see cannot run, and your issue waits on it"
 
@@ -1526,7 +1522,7 @@ msgid "Answer the browser's question."
 msgstr "Answer the browser's question."
 
 #. placeholder {0}: parts.prompt
-#: src/inbox/notification-title.ts:51
+#: src/inbox/notification-title.ts:60
 msgid "Answer: {0}"
 msgstr "Answer: {0}"
 
@@ -1574,6 +1570,7 @@ msgstr "Anything that needs a decision shows up here and on your phone."
 msgid "API key"
 msgstr "API key"
 
+#: src/phone/more-page.tsx:67
 #: src/routes/_workspace.settings.tsx:48
 #: src/workers/organization-keys.tsx:117
 msgid "API keys"
@@ -1628,8 +1625,8 @@ msgstr "Approvals"
 msgid "Approve"
 msgstr "Approve"
 
-#. placeholder {0}: parts.summary
-#: src/inbox/notification-title.ts:53
+#. placeholder {0}: briefly(parts.summary)
+#: src/inbox/notification-title.ts:62
 msgid "Approve or deny: {0}"
 msgstr "Approve or deny: {0}"
 
@@ -1649,7 +1646,7 @@ msgid "Approved, but the call failed when it ran."
 msgstr "Approved, but the call failed when it ran."
 
 #. placeholder {0}: parts.deliverable
-#: src/inbox/notification-title.ts:58
+#: src/inbox/notification-title.ts:67
 msgid "Approved: {0}"
 msgstr "Approved: {0}"
 
@@ -1703,7 +1700,7 @@ msgstr "Archive team"
 #: src/company/teams/teams-page.tsx:164
 #: src/company/templates/template-parts.tsx:12
 #: src/company/templates/templates-page.tsx:114
-#: src/issues/list-rows.tsx:209
+#: src/issues/list-rows.tsx:210
 msgid "Archived"
 msgstr "Archived"
 
@@ -1816,7 +1813,7 @@ msgstr "Assigned to {to} by {0}"
 msgid "Assigned to {to}, the intake team: no rule matched"
 msgstr "Assigned to {to}, the intake team: no rule matched"
 
-#: src/issues/list-rows.tsx:186
+#: src/issues/list-rows.tsx:187
 msgid "Assigned to me"
 msgstr "Assigned to me"
 
@@ -1879,7 +1876,7 @@ msgstr "Avatars and skeleton"
 #: src/company/templates/template-hire.tsx:107
 #: src/company/templates/template-hire.tsx:141
 #: src/tokens/tokens-settings.tsx:325
-#: src/workspace.tsx:435
+#: src/workspace.tsx:438
 msgid "Back"
 msgstr "Back"
 
@@ -1993,7 +1990,7 @@ msgstr "Budget of {0}"
 #. placeholder {0}: scope(parts.budget)
 #. placeholder {1}: parts.threshold
 #. placeholder {2}: limit(parts.budget)
-#: src/inbox/notification-title.ts:72
+#: src/inbox/notification-title.ts:81
 msgid "Budget of {0} at {1}% of {2}"
 msgstr "Budget of {0} at {1}% of {2}"
 
@@ -2176,7 +2173,7 @@ msgstr "Change who they report to, or archive them first."
 msgid "changed"
 msgstr "changed"
 
-#: src/issue-view/issue-view.tsx:290
+#: src/issue-view/issue-view.tsx:298
 msgid "Changes"
 msgstr "Changes"
 
@@ -2192,7 +2189,7 @@ msgid "Changes requested"
 msgstr "Changes requested"
 
 #. placeholder {0}: parts.deliverable
-#: src/inbox/notification-title.ts:59
+#: src/inbox/notification-title.ts:68
 msgid "Changes requested: {0}"
 msgstr "Changes requested: {0}"
 
@@ -2383,7 +2380,7 @@ msgstr "Close"
 msgid "Close details"
 msgstr "Close details"
 
-#: src/issue-view/issue-view.tsx:522
+#: src/issue-view/issue-view.tsx:531
 msgid "Close the pane"
 msgstr "Close the pane"
 
@@ -2407,7 +2404,7 @@ msgstr "Codex CLI"
 msgid "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 msgstr "Codex CLI only enforces some per-subagent tool limits. It can disable groups of tools, but does not support a per-subagent allowlist for every tool."
 
-#: src/workspace.tsx:230
+#: src/workspace.tsx:233
 msgid "Collapse teams in {name}"
 msgstr "Collapse teams in {name}"
 
@@ -2420,8 +2417,8 @@ msgid "Command finished"
 msgstr "Command finished"
 
 #: src/issues/command-palette.tsx:269
-#: src/workspace.tsx:369
-#: src/workspace.tsx:371
+#: src/workspace.tsx:372
+#: src/workspace.tsx:374
 msgid "Command palette"
 msgstr "Command palette"
 
@@ -2509,7 +2506,7 @@ msgid "Connect to an organization to view its projects."
 msgstr "Connect to an organization to view its projects."
 
 #: src/workers/worker-page.tsx:202
-#: src/workers/workers-page.tsx:164
+#: src/workers/workers-page.tsx:167
 msgid "Connect to an organization to view its workers."
 msgstr "Connect to an organization to view its workers."
 
@@ -2578,7 +2575,7 @@ msgid "Controls"
 msgstr "Controls"
 
 #: src/issue-view/conversation.tsx:107
-#: src/issue-view/issue-view.tsx:288
+#: src/issue-view/issue-view.tsx:296
 msgid "Conversation"
 msgstr "Conversation"
 
@@ -2669,7 +2666,7 @@ msgstr "Could not change the hold. Check the current state and try again."
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
-#: src/inbox/inbox-page.tsx:533
+#: src/inbox/inbox-page.tsx:534
 msgid "Could not change the read mark. Try again."
 msgstr "Could not change the read mark. Try again."
 
@@ -2742,7 +2739,7 @@ msgstr "Could not keep {0}. Try again."
 msgid "Could not load all repository reports for this worker."
 msgstr "Could not load all repository reports for this worker."
 
-#: src/issue-view/issue-view.tsx:451
+#: src/issue-view/issue-view.tsx:460
 msgid "Could not load comments."
 msgstr "Could not load comments."
 
@@ -2856,7 +2853,7 @@ msgid "Could not load this diff."
 msgstr "Could not load this diff."
 
 #: src/issue-view/changes-view.tsx:375
-#: src/issue-view/issue-view.tsx:372
+#: src/issue-view/issue-view.tsx:381
 msgid "Could not load this document."
 msgstr "Could not load this document."
 
@@ -2897,15 +2894,15 @@ msgstr "Could not load this."
 msgid "Could not load what a token may do."
 msgstr "Could not load what a token may do."
 
-#: src/issue-view/issue-view.tsx:395
+#: src/issue-view/issue-view.tsx:404
 msgid "Could not load what this issue changed."
 msgstr "Could not load what this issue changed."
 
-#: src/issue-view/issue-view.tsx:446
+#: src/issue-view/issue-view.tsx:455
 msgid "Could not load what this issue is waiting for."
 msgstr "Could not load what this issue is waiting for."
 
-#: src/issue-view/issue-view.tsx:353
+#: src/issue-view/issue-view.tsx:362
 msgid "Could not load what was submitted for review."
 msgstr "Could not load what was submitted for review."
 
@@ -2918,7 +2915,7 @@ msgid "Could not load workers for the preview."
 msgstr "Could not load workers for the preview."
 
 #: src/company/workspace/project-workspace.tsx:220
-#: src/workers/workers-page.tsx:152
+#: src/workers/workers-page.tsx:155
 msgid "Could not load workers."
 msgstr "Could not load workers."
 
@@ -3017,7 +3014,7 @@ msgstr "Could not resolve workspace policy."
 msgid "Could not restore it."
 msgstr "Could not restore it."
 
-#: src/workspace.tsx:512
+#: src/workspace.tsx:516
 msgid "Could not resume the teams. Try again."
 msgstr "Could not resume the teams. Try again."
 
@@ -3058,8 +3055,8 @@ msgstr "Could not save the template. Try again."
 msgid "Could not save the workspace policy. Try again."
 msgstr "Could not save the workspace policy. Try again."
 
-#: src/phone/more-page.tsx:209
-#: src/workspace.tsx:545
+#: src/phone/more-page.tsx:206
+#: src/workspace.tsx:549
 msgid "Could not sign out. Try again."
 msgstr "Could not sign out. Try again."
 
@@ -3336,7 +3333,7 @@ msgstr "Deleted entries"
 msgid "Deliverable review"
 msgstr "Deliverable review"
 
-#: src/issue-view/issue-view.tsx:291
+#: src/issue-view/issue-view.tsx:299
 msgid "Deliverables"
 msgstr "Deliverables"
 
@@ -3370,7 +3367,7 @@ msgid "Description"
 msgstr "Description"
 
 #: src/phone/more-page.tsx:72
-#: src/workspace.tsx:154
+#: src/workspace.tsx:156
 msgid "Design system"
 msgstr "Design system"
 
@@ -3460,7 +3457,7 @@ msgid "Dismissing…"
 msgstr "Dismissing…"
 
 #. placeholder {0}: parts.prompt
-#: src/inbox/notification-title.ts:50
+#: src/inbox/notification-title.ts:59
 msgid "Do a step: {0}"
 msgstr "Do a step: {0}"
 
@@ -3499,7 +3496,7 @@ msgid "Draining"
 msgstr "Draining"
 
 #: src/drive/drive-page.tsx:104
-#: src/phone/more-page.tsx:56
+#: src/phone/more-page.tsx:55
 #: src/surfaces.ts:65
 msgid "Drive"
 msgstr "Drive"
@@ -3753,7 +3750,7 @@ msgstr "Everything this creates"
 msgid "Example issue list"
 msgstr "Example issue list"
 
-#: src/workspace.tsx:230
+#: src/workspace.tsx:233
 msgid "Expand teams in {name}"
 msgstr "Expand teams in {name}"
 
@@ -4051,10 +4048,6 @@ msgstr "Harness"
 msgid "Harness default"
 msgstr "Harness default"
 
-#: src/phone/more-page.tsx:69
-msgid "Harness sign-ins and API keys, in Settings"
-msgstr "Harness sign-ins and API keys, in Settings"
-
 #: src/company/teams/team-settings.tsx:248
 msgid "Harness version pin"
 msgstr "Harness version pin"
@@ -4351,7 +4344,7 @@ msgstr "In progress"
 msgid "In review"
 msgstr "In review"
 
-#: src/phone/more-page.tsx:166
+#: src/phone/more-page.tsx:163
 msgid "In Safari, tap Share, then Add to Home Screen."
 msgstr "In Safari, tap Share, then Add to Home Screen."
 
@@ -4426,7 +4419,7 @@ msgstr "Input is not recorded. Closing the dialog ends the command."
 msgid "Input, $ per million tokens"
 msgstr "Input, $ per million tokens"
 
-#: src/phone/more-page.tsx:176
+#: src/phone/more-page.tsx:173
 msgid "Install"
 msgstr "Install"
 
@@ -4434,7 +4427,7 @@ msgstr "Install"
 msgid "Install on GitHub"
 msgstr "Install on GitHub"
 
-#: src/phone/more-page.tsx:159
+#: src/phone/more-page.tsx:156
 msgid "Install the app"
 msgstr "Install the app"
 
@@ -4442,11 +4435,11 @@ msgstr "Install the app"
 msgid "Installations"
 msgstr "Installations"
 
-#: src/phone/more-page.tsx:162
+#: src/phone/more-page.tsx:159
 msgid "Installed on this device."
 msgstr "Installed on this device."
 
-#: src/phone/more-page.tsx:168
+#: src/phone/more-page.tsx:165
 msgid "Installing needs HTTPS with a certificate this device trusts."
 msgstr "Installing needs HTTPS with a certificate this device trusts."
 
@@ -4505,7 +4498,7 @@ msgstr "Is this your computer?"
 msgid "Issue"
 msgstr "Issue"
 
-#: src/issue-view/issue-view.tsx:508
+#: src/issue-view/issue-view.tsx:517
 msgid "Issue context"
 msgstr "Issue context"
 
@@ -4635,7 +4628,7 @@ msgstr "It will hold these elevated scopes, which change what teams may do or wh
 
 #. placeholder {0}: i18n._(periods[budget.period])
 #. placeholder {1}: i18n._(metrics[budget.metric])
-#: src/inbox/notification-title.ts:44
+#: src/inbox/notification-title.ts:53
 msgid "its {0} {1} limit"
 msgstr "its {0} {1} limit"
 
@@ -4677,7 +4670,7 @@ msgstr "Its runs here wait until the organization has a key for it."
 msgid "Its selector cannot be evaluated: {0}"
 msgstr "Its selector cannot be evaluated: {0}"
 
-#: src/inbox/inbox-page.tsx:513
+#: src/inbox/inbox-page.tsx:514
 msgid "its team"
 msgstr "its team"
 
@@ -4732,7 +4725,7 @@ msgstr "Keep working"
 
 #: src/company/teams/context-editors.tsx:143
 #: src/company/teams/context-editors.tsx:513
-#: src/issues/list-rows.tsx:50
+#: src/issues/list-rows.tsx:51
 msgid "Key"
 msgstr "Key"
 
@@ -4982,15 +4975,15 @@ msgstr "Loading teams…"
 msgid "Loading templates…"
 msgstr "Loading templates…"
 
-#: src/issue-view/issue-view.tsx:421
+#: src/issue-view/issue-view.tsx:430
 msgid "Loading the changes…"
 msgstr "Loading the changes…"
 
-#: src/issue-view/issue-view.tsx:426
+#: src/issue-view/issue-view.tsx:435
 msgid "Loading the conversation…"
 msgstr "Loading the conversation…"
 
-#: src/issue-view/issue-view.tsx:389
+#: src/issue-view/issue-view.tsx:398
 msgid "Loading the deliverables…"
 msgstr "Loading the deliverables…"
 
@@ -4999,7 +4992,7 @@ msgid "Loading the diff…"
 msgstr "Loading the diff…"
 
 #: src/issue-view/changes-view.tsx:377
-#: src/issue-view/issue-view.tsx:374
+#: src/issue-view/issue-view.tsx:383
 msgid "Loading the document…"
 msgstr "Loading the document…"
 
@@ -5036,7 +5029,7 @@ msgid "Loading worker…"
 msgstr "Loading worker…"
 
 #: src/company/workspace/team-policy.tsx:157
-#: src/workers/workers-page.tsx:160
+#: src/workers/workers-page.tsx:163
 msgid "Loading workers…"
 msgstr "Loading workers…"
 
@@ -5129,7 +5122,7 @@ msgstr "Make the token"
 msgid "Manage"
 msgstr "Manage"
 
-#: src/workers/workers-page.tsx:32
+#: src/workers/workers-page.tsx:35
 msgid "Manage the machines that run your agents."
 msgstr "Manage the machines that run your agents."
 
@@ -5145,7 +5138,7 @@ msgstr "Manage your preferences and workspace configuration."
 msgid "Managing teams may hire into this project"
 msgstr "Managing teams may hire into this project"
 
-#: src/issues/list-rows.tsx:241
+#: src/issues/list-rows.tsx:242
 msgid "Mark {key} as read"
 msgstr "Mark {key} as read"
 
@@ -5153,15 +5146,15 @@ msgstr "Mark {key} as read"
 msgid "Mark all as read"
 msgstr "Mark all as read"
 
-#: src/inbox/inbox-page.tsx:522
+#: src/inbox/inbox-page.tsx:523
 msgid "Mark as read"
 msgstr "Mark as read"
 
-#: src/inbox/inbox-page.tsx:522
+#: src/inbox/inbox-page.tsx:523
 msgid "Mark as unread"
 msgstr "Mark as unread"
 
-#: src/issues/list-rows.tsx:242
+#: src/issues/list-rows.tsx:243
 msgid "Mark read (E)"
 msgstr "Mark read (E)"
 
@@ -5196,7 +5189,7 @@ msgstr "Medium"
 msgid "Member"
 msgstr "Member"
 
-#: src/issues/list-rows.tsx:189
+#: src/issues/list-rows.tsx:190
 msgid "Member ID:"
 msgstr "Member ID:"
 
@@ -5226,7 +5219,7 @@ msgid "Mention"
 msgstr "Mention"
 
 #. placeholder {0}: parts.comment
-#: src/inbox/notification-title.ts:61
+#: src/inbox/notification-title.ts:70
 msgid "Mentioned: {0}"
 msgstr "Mentioned: {0}"
 
@@ -5290,7 +5283,7 @@ msgstr "Month"
 msgid "monthly"
 msgstr "monthly"
 
-#: src/phone/more-page.tsx:52
+#: src/phone/more-page.tsx:51
 #: src/surfaces.ts:73
 msgid "More"
 msgstr "More"
@@ -5349,7 +5342,7 @@ msgid "Move to"
 msgstr "Move to"
 
 #. placeholder {0}: member(notification.moved_to_member_id)
-#: src/inbox/inbox-page.tsx:507
+#: src/inbox/inbox-page.tsx:508
 msgid "Moved to {0} at {at}, who answers it now."
 msgstr "Moved to {0} at {at}, who answers it now."
 
@@ -5460,7 +5453,7 @@ msgstr "New file"
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:135
 #: src/welcome/welcome-page.tsx:42
-#: src/workspace.tsx:384
+#: src/workspace.tsx:387
 msgid "New issue"
 msgstr "New issue"
 
@@ -5644,8 +5637,8 @@ msgid "No open waits or issue holds found in this view."
 msgstr "No open waits or issue holds found in this view."
 
 #: src/workers/worker-page.tsx:142
-#: src/workers/workers-page.tsx:68
-#: src/workers/workers-page.tsx:124
+#: src/workers/workers-page.tsx:71
+#: src/workers/workers-page.tsx:127
 msgid "No pool"
 msgstr "No pool"
 
@@ -5820,7 +5813,7 @@ msgid "No workers are available to add."
 msgstr "No workers are available to add."
 
 #: src/surfaces.ts:44
-#: src/workers/workers-page.tsx:141
+#: src/workers/workers-page.tsx:144
 msgid "No workers connected"
 msgstr "No workers connected"
 
@@ -6102,7 +6095,7 @@ msgid "Notice read"
 msgstr "Notice read"
 
 #: ../../packages/ui/src/components/sonner.tsx:21
-#: src/phone/more-page.tsx:62
+#: src/phone/more-page.tsx:60
 #: src/routes/_workspace.settings.tsx:83
 msgid "Notifications"
 msgstr "Notifications"
@@ -6389,7 +6382,7 @@ msgstr "Opening the sign-in terminal…"
 msgid "Opens a new issue for {name}. The title is written from your first line."
 msgstr "Opens a new issue for {name}. The title is written from your first line."
 
-#: src/phone/more-page.tsx:164
+#: src/phone/more-page.tsx:161
 msgid "Opens on its own, like any app on this device."
 msgstr "Opens on its own, like any app on this device."
 
@@ -6434,7 +6427,7 @@ msgstr "Organization"
 msgid "Organization · By project"
 msgstr "Organization · By project"
 
-#: src/issues/list-rows.tsx:41
+#: src/issues/list-rows.tsx:42
 msgid "Organization issues"
 msgstr "Organization issues"
 
@@ -6539,7 +6532,7 @@ msgstr "Pair a worker"
 msgid "Pair this computer"
 msgstr "Pair this computer"
 
-#: src/workers/workers-page.tsx:144
+#: src/workers/workers-page.tsx:147
 msgid "Pair this computer or another machine to give your agents somewhere to run."
 msgstr "Pair this computer or another machine to give your agents somewhere to run."
 
@@ -6677,7 +6670,7 @@ msgid "Platform · v{0}"
 msgstr "Platform · v{0}"
 
 #: src/workers/worker-page.tsx:139
-#: src/workers/workers-page.tsx:86
+#: src/workers/workers-page.tsx:89
 msgid "Pool"
 msgstr "Pool"
 
@@ -6687,7 +6680,7 @@ msgid "pool {0}"
 msgstr "pool {0}"
 
 #. placeholder {0}: worker.pool
-#: src/workers/workers-page.tsx:68
+#: src/workers/workers-page.tsx:71
 msgid "Pool {0}"
 msgstr "Pool {0}"
 
@@ -6767,14 +6760,14 @@ msgstr "Project sections"
 msgid "Project Workspace"
 msgstr "Project Workspace"
 
-#: src/issues/list-rows.tsx:171
+#: src/issues/list-rows.tsx:172
 msgid "Project:"
 msgstr "Project:"
 
 #: src/company/projects/project-page.tsx:49
 #: src/company/projects/projects-page.tsx:31
 #: src/issues/command-palette.tsx:171
-#: src/phone/more-page.tsx:55
+#: src/phone/more-page.tsx:54
 #: src/surfaces.ts:49
 msgid "Projects"
 msgstr "Projects"
@@ -6792,7 +6785,7 @@ msgid "Proposes each hire · the default"
 msgstr "Proposes each hire · the default"
 
 #. placeholder {0}: parts.prompt
-#: src/inbox/notification-title.ts:48
+#: src/inbox/notification-title.ts:57
 msgid "Provide a secret: {0}"
 msgstr "Provide a secret: {0}"
 
@@ -6855,10 +6848,6 @@ msgstr "Push could not be turned on: the browser's push service did not answer."
 msgid "Push needs a secure address. This page was opened over http, and browsers offer push only over https: open {host} over https to turn it on."
 msgstr "Push needs a secure address. This page was opened over http, and browsers offer push only over https: open {host} over https to turn it on."
 
-#: src/phone/more-page.tsx:93
-msgid "Push notifications"
-msgstr "Push notifications"
-
 #: src/inbox/push-settings.tsx:86
 #: src/inbox/push-settings.tsx:139
 msgid "Push on this device"
@@ -6913,7 +6902,7 @@ msgstr "Raise and resume"
 
 #. placeholder {0}: scope(parts.budget)
 #. placeholder {1}: limit(parts.budget)
-#: src/inbox/notification-title.ts:76
+#: src/inbox/notification-title.ts:85
 msgid "Raise the budget of {0}: {1} is used up"
 msgstr "Raise the budget of {0}: {1} is used up"
 
@@ -7011,7 +7000,7 @@ msgstr "Recent history only is unavailable."
 msgid "Recent issues"
 msgstr "Recent issues"
 
-#: src/issue-view/issue-view.tsx:344
+#: src/issue-view/issue-view.tsx:353
 msgid "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
@@ -7283,7 +7272,7 @@ msgid "Resume"
 msgstr "Resume"
 
 #: src/company/orchestration/controls.tsx:44
-#: src/workspace.tsx:507
+#: src/workspace.tsx:511
 msgid "Resume all teams"
 msgstr "Resume all teams"
 
@@ -7327,7 +7316,7 @@ msgid "Review the release checklist"
 msgstr "Review the release checklist"
 
 #. placeholder {0}: parts.deliverable
-#: src/inbox/notification-title.ts:55
+#: src/inbox/notification-title.ts:64
 msgid "Review: {0}"
 msgstr "Review: {0}"
 
@@ -7897,14 +7886,14 @@ msgstr "Settings saved."
 msgid "Settings sections"
 msgstr "Settings sections"
 
-#: src/inbox/inbox-page.tsx:515
+#: src/inbox/inbox-page.tsx:516
 msgid "Settled at {at}."
 msgstr "Settled at {at}."
 
 #. placeholder {0}: member(notification.resolved_by_member_id)
 #. placeholder {0}: team?.name ?? t`its team`
-#: src/inbox/inbox-page.tsx:510
-#: src/inbox/inbox-page.tsx:513
+#: src/inbox/inbox-page.tsx:511
+#: src/inbox/inbox-page.tsx:514
 msgid "Settled by {0} at {at}."
 msgstr "Settled by {0} at {at}."
 
@@ -7943,7 +7932,7 @@ msgstr "Short text in the system text of every run"
 
 #: src/company/teams/team-context.tsx:200
 #: src/issue-view/composer.tsx:276
-#: src/issue-view/issue-view.tsx:277
+#: src/issue-view/issue-view.tsx:283
 msgid "Show"
 msgstr "Show"
 
@@ -7992,7 +7981,7 @@ msgstr "Show more"
 msgid "Show older versions"
 msgstr "Show older versions"
 
-#: src/issue-view/issue-view.tsx:307
+#: src/issue-view/issue-view.tsx:315
 msgid "Show or hide the terminal (⌘\\)"
 msgstr "Show or hide the terminal (⌘\\)"
 
@@ -8029,7 +8018,7 @@ msgstr "Sign a worker in"
 #: src/routes/sign-in.tsx:33
 #: src/workers/worker-logins.tsx:372
 #: src/workers/worker-logins.tsx:425
-#: src/workspace.tsx:168
+#: src/workspace.tsx:171
 msgid "Sign in"
 msgstr "Sign in"
 
@@ -8059,8 +8048,8 @@ msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
 #: src/desktop/this-computer.tsx:212
-#: src/phone/more-page.tsx:205
-#: src/workspace.tsx:541
+#: src/phone/more-page.tsx:202
+#: src/workspace.tsx:545
 msgid "Sign out"
 msgstr "Sign out"
 
@@ -8113,8 +8102,8 @@ msgstr "Signed in on this computer · not used by Gremlet yet"
 msgid "Signing in needs this worker online."
 msgstr "Signing in needs this worker online."
 
-#: src/phone/more-page.tsx:205
-#: src/workspace.tsx:541
+#: src/phone/more-page.tsx:202
+#: src/workspace.tsx:545
 msgid "Signing out…"
 msgstr "Signing out…"
 
@@ -8140,7 +8129,7 @@ msgid "Some results could not be loaded."
 msgstr "Some results could not be loaded."
 
 #: src/issue-view/issue-view.tsx:147
-#: src/workspace.tsx:482
+#: src/workspace.tsx:485
 msgid "Someone"
 msgstr "Someone"
 
@@ -8214,7 +8203,7 @@ msgstr "Starts a run"
 msgid "Starts a run on this issue."
 msgstr "Starts a run on this issue."
 
-#: src/workers/workers-page.tsx:83
+#: src/workers/workers-page.tsx:86
 msgid "State"
 msgstr "State"
 
@@ -8412,7 +8401,7 @@ msgstr "Team instructions"
 #: src/company/teams/team-context.tsx:80
 #: src/company/templates/template-hire.tsx:250
 #: src/company/templates/templates-page.tsx:436
-#: src/inbox/inbox-page.tsx:560
+#: src/inbox/inbox-page.tsx:561
 #: src/issue-view/issue-view.tsx:135
 msgid "Team lead"
 msgstr "Team lead"
@@ -8440,7 +8429,7 @@ msgstr "Team settings"
 msgid "Team templates"
 msgstr "Team templates"
 
-#: src/issues/list-rows.tsx:181
+#: src/issues/list-rows.tsx:182
 msgid "Team:"
 msgstr "Team:"
 
@@ -8498,8 +8487,8 @@ msgstr "Template to add under it"
 msgid "Templates it brings"
 msgstr "Templates it brings"
 
-#: src/issue-view/issue-view.tsx:311
-#: src/issue-view/issue-view.tsx:516
+#: src/issue-view/issue-view.tsx:319
+#: src/issue-view/issue-view.tsx:525
 #: src/issue-view/terminal-panel.tsx:313
 msgid "Terminal"
 msgstr "Terminal"
@@ -8901,7 +8890,7 @@ msgstr "The new team reports to you."
 msgid "The next version of {0}"
 msgstr "The next version of {0}"
 
-#: src/inbox/notification-title.ts:42
+#: src/inbox/notification-title.ts:51
 msgid "the organization"
 msgstr "the organization"
 
@@ -8925,6 +8914,10 @@ msgstr "The organization is held."
 #: src/company/rules/organization-rules.tsx:101
 msgid "The organization owns no rules yet."
 msgstr "The organization owns no rules yet."
+
+#: src/phone/more-page.tsx:68
+msgid "The organization’s keys for each harness, in Settings"
+msgstr "The organization’s keys for each harness, in Settings"
 
 #: src/company/templates/child-entries.tsx:137
 msgid "The parent's"
@@ -9034,9 +9027,9 @@ msgstr "the team"
 
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
-#: src/inbox/inbox-page.tsx:557
+#: src/inbox/inbox-page.tsx:558
 #: src/issue-view/issue-view.tsx:152
-#: src/issue-view/issue-view.tsx:440
+#: src/issue-view/issue-view.tsx:449
 msgid "The team"
 msgstr "The team"
 
@@ -9141,7 +9134,7 @@ msgid "The workspace is released. This is the report stored when it ended."
 msgstr "The workspace is released. This is the report stored when it ended."
 
 #: src/issues/command-palette.tsx:110
-#: src/phone/more-page.tsx:98
+#: src/phone/more-page.tsx:91
 #: src/theme-menu.tsx:40
 #: src/theme-menu.tsx:71
 #: src/theme-menu.tsx:73
@@ -9197,7 +9190,7 @@ msgstr "This browser cannot receive push."
 msgid "This cannot be undone. Press the action again to approve it."
 msgstr "This cannot be undone. Press the action again to approve it."
 
-#: src/routes/_workspace.this-computer.tsx:12
+#: src/routes/_workspace.this-computer.tsx:15
 #: src/workers/add-worker-dialog.tsx:59
 #: src/workspace.tsx:75
 msgid "This computer"
@@ -9268,7 +9261,7 @@ msgstr "This issue is held."
 msgid "This issue will be unassigned."
 msgstr "This issue will be unassigned."
 
-#: src/issue-view/issue-view.tsx:347
+#: src/issue-view/issue-view.tsx:356
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
 
@@ -9398,7 +9391,7 @@ msgstr "Tick at least one thing it may do."
 msgid "Timer"
 msgstr "Timer"
 
-#: src/issues/list-rows.tsx:53
+#: src/issues/list-rows.tsx:54
 msgid "Title"
 msgstr "Title"
 
@@ -9546,7 +9539,7 @@ msgstr "Trigger"
 #: src/workers/worker-logins.tsx:225
 #: src/workers/worker-page.tsx:193
 #: src/workers/worker-repositories.tsx:71
-#: src/workers/workers-page.tsx:155
+#: src/workers/workers-page.tsx:158
 msgid "Try again"
 msgstr "Try again"
 
@@ -9571,10 +9564,6 @@ msgstr "Turn on"
 msgid "Turn on push"
 msgstr "Turn on push"
 
-#: src/phone/more-page.tsx:94
-msgid "Turn push on or off for this device, in Settings"
-msgstr "Turn push on or off for this device, in Settings"
-
 #. placeholder {0}: notice.confirmation ?? provider
 #: src/workers/worker-logins.tsx:770
 msgid "Type {0} exactly to accept the risk."
@@ -9585,7 +9574,7 @@ msgstr "Type {0} exactly to accept the risk."
 msgid "type changed"
 msgstr "type changed"
 
-#: src/issues/list-rows.tsx:192
+#: src/issues/list-rows.tsx:193
 #: src/issues/new-issue-dialog.tsx:200
 msgid "Unassigned"
 msgstr "Unassigned"
@@ -9653,7 +9642,7 @@ msgstr "Up to"
 msgid "Updated {0}"
 msgstr "Updated {0}"
 
-#: src/issues/list-rows.tsx:203
+#: src/issues/list-rows.tsx:204
 msgid "Updated:"
 msgstr "Updated:"
 
@@ -9673,7 +9662,7 @@ msgstr "Urgent"
 msgid "US dollars"
 msgstr "US dollars"
 
-#: src/phone/more-page.tsx:57
+#: src/phone/more-page.tsx:56
 #: src/surfaces.ts:57
 msgid "Usage"
 msgstr "Usage"
@@ -9737,7 +9726,7 @@ msgstr "Use the one-time code from the server log to create the first administra
 msgid "Use this login"
 msgstr "Use this login"
 
-#: src/phone/more-page.tsx:170
+#: src/phone/more-page.tsx:167
 msgid "Use your browser’s menu: Install app, or Add to Home Screen."
 msgstr "Use your browser’s menu: Install app, or Add to Home Screen."
 
@@ -10006,9 +9995,9 @@ msgstr "What is fetched: {0}"
 msgid "What is pushed"
 msgstr "What is pushed"
 
-#: src/phone/more-page.tsx:63
-msgid "What is pushed to you, in Settings"
-msgstr "What is pushed to you, in Settings"
+#: src/phone/more-page.tsx:61
+msgid "What is pushed to you, and push on this device, in Settings"
+msgstr "What is pushed to you, and push on this device, in Settings"
 
 #: src/company/templates/templates-page.tsx:283
 msgid "What it is for"
@@ -10165,13 +10154,13 @@ msgstr "Work comes down to a team from the one it reports to, and what blocks it
 #: src/company/workspace/project-workspace.tsx:411
 #: src/desktop/this-computer.tsx:138
 #: src/workers/worker-page.tsx:181
-#: src/workers/workers-page.tsx:80
+#: src/workers/workers-page.tsx:83
 msgid "Worker"
 msgstr "Worker"
 
 #. placeholder {0}: worker.worker_version
-#: src/workers/workers-page.tsx:63
-#: src/workers/workers-page.tsx:113
+#: src/workers/workers-page.tsx:66
+#: src/workers/workers-page.tsx:116
 msgid "Worker {0}"
 msgstr "Worker {0}"
 
@@ -10221,9 +10210,9 @@ msgstr "Worker’s installed version"
 #: src/relocation/move-dialog.tsx:219
 #: src/surfaces.ts:41
 #: src/workers/worker-page.tsx:38
-#: src/workers/workers-page.tsx:29
-#: src/workers/workers-page.tsx:40
-#: src/workers/workers-page.tsx:76
+#: src/workers/workers-page.tsx:32
+#: src/workers/workers-page.tsx:43
+#: src/workers/workers-page.tsx:79
 msgid "Workers"
 msgstr "Workers"
 
@@ -10238,9 +10227,9 @@ msgstr "Working"
 
 #: src/company/projects/project-page.tsx:102
 #: src/design-reference.tsx:355
-#: src/phone/more-page.tsx:54
-#: src/surface-page.tsx:45
-#: src/workspace.tsx:359
+#: src/phone/more-page.tsx:53
+#: src/surface-page.tsx:32
+#: src/workspace.tsx:362
 msgid "Workspace"
 msgstr "Workspace"
 
@@ -10258,7 +10247,7 @@ msgstr "Workspace limit: {0}"
 msgid "Workspace limits aren’t reported. Drain and rename aren’t available here."
 msgstr "Workspace limits aren’t reported. Drain and rename aren’t available here."
 
-#: src/workspace.tsx:109
+#: src/workspace.tsx:110
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
@@ -10283,7 +10272,7 @@ msgstr "Workspace settings"
 msgid "Workspace settings for {name}."
 msgstr "Workspace settings for {name}."
 
-#: src/workers/workers-page.tsx:132
+#: src/workers/workers-page.tsx:135
 msgid "Workspace usage and installed harnesses aren’t reported in the worker list."
 msgstr "Workspace usage and installed harnesses aren’t reported in the worker list."
 
@@ -10329,7 +10318,7 @@ msgstr "Written by a person"
 msgid "Written by another team"
 msgstr "Written by another team"
 
-#: src/inbox/inbox-page.tsx:504
+#: src/inbox/inbox-page.tsx:505
 #: src/workers/organization-keys.tsx:64
 msgid "you"
 msgstr "you"
@@ -10338,9 +10327,9 @@ msgstr "you"
 #: src/company/rules/organization-rules.tsx:40
 #: src/company/teams/team-context.tsx:452
 #: src/drive/drive-people.tsx:18
-#: src/inbox/inbox-page.tsx:566
+#: src/inbox/inbox-page.tsx:567
 #: src/issue-view/issue-view.tsx:148
-#: src/workspace.tsx:484
+#: src/workspace.tsx:487
 msgid "You"
 msgstr "You"
 
@@ -10427,7 +10416,7 @@ msgstr "Your personal worker. Your teams run on it, as your user."
 msgid "Your role does not allow this."
 msgstr "Your role does not allow this."
 
-#: src/issue-view/issue-view.tsx:346
+#: src/issue-view/issue-view.tsx:355
 msgid "Your session has ended. Sign in again to follow this issue live."
 msgstr "Your session has ended. Sign in again to follow this issue live."
 

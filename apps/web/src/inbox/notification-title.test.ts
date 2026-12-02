@@ -94,3 +94,18 @@ test("ux 17.13 row 157: a card raised by a team leads its title with the team's 
     "Core team · Old title",
   );
 });
+
+test("an approval's title names the tool, not its whole call, and cuts a long summary at a word", () => {
+  const title = (summary: string) => notificationTitle(card({ kind: "approval", summary }), i18n);
+  expect(
+    title(
+      'shell {"command":"curl -sS https://partner.example.com/api/v2/webhooks/deliveries?status=failed&limit=100"}',
+    ),
+  ).toBe("Approve or deny: shell");
+  expect(title("Post the notes on the issue\nwith the numbers")).toBe(
+    "Approve or deny: Post the notes on the issue",
+  );
+  expect(title(`Post ${"the notes on the issue ".repeat(5)}`)).toBe(
+    "Approve or deny: Post the notes on the issue the notes on the issue the notes on the issue the…",
+  );
+});

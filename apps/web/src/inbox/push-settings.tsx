@@ -295,7 +295,7 @@ function WhatIsPushed() {
                 return (
                   <label
                     key={kind}
-                    className="flex min-h-10 items-center justify-between gap-3 text-sm"
+                    className="flex min-h-11 items-center justify-between gap-3 text-sm"
                   >
                     <span className="min-w-0">{i18n._(label)}</span>
                     <input

@@ -24,7 +24,7 @@ function SettingsLayout() {
       ?.scrollIntoView({ inline: "center", block: "nearest" });
   }, [pathname, scope]);
   return (
-    <SurfacePage surface={surfaces.settings} compact>
+    <SurfacePage surface={surfaces.settings}>
       {scope && (
         <div className="space-y-5">
           <nav aria-label={t`Settings sections`}>

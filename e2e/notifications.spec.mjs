@@ -53,7 +53,7 @@ test("smoke/US-21.1 notifications: the badge counts what needs you, cards settle
   await expect(ask).toHaveAttribute("data-unread", "true");
   await expect(ask).toContainText("Question");
   await expect(ask.locator('[data-request="question"]')).toContainText("Which eviction policy?");
-  await expect(ask).toContainText("Answer: Which eviction policy?");
+  await expect(ask).toHaveAttribute("aria-label", /Answer: Which eviction policy\?$/);
   await expect(needs.locator('[data-notification="run_needs_you"]')).toHaveCount(0);
   await expect(needs.locator('[data-notification="mention"]')).toHaveCount(0);
 

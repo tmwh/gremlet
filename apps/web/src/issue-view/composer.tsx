@@ -680,7 +680,7 @@ export function Composer({
               void submit();
             }
           }}
-          className="block max-h-60 min-h-16 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground"
+          className="block max-h-60 min-h-16 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground max-[760px]:text-base"
         />
         {files.length > 0 && (
           <ul aria-label={t`Files to attach`} className="flex flex-wrap gap-1.5 px-3 pb-2">

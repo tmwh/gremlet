@@ -130,7 +130,7 @@ function TeamDetails({ team, tab, onTabChange }: TeamTabs & { team: Team }) {
         <Link
           to="/projects/$projectId"
           params={{ projectId: team.project_id }}
-          className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline"
+          className="mb-3 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline max-[760px]:mb-1 max-[760px]:min-h-11"
         >
           <Folder className="size-4" aria-hidden />
           {project.data?.name || team.key.split("/")[0] || t`Project`}

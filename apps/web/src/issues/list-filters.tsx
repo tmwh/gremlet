@@ -21,7 +21,7 @@ const fieldClass = "grid min-w-0 gap-1.5 text-xs font-medium";
 const chipClass =
   "relative inline-flex min-h-9 cursor-pointer items-center rounded-full border px-3 text-sm outline-offset-2 has-focus-visible:outline-2 has-focus-visible:outline-ring has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground max-[760px]:min-h-11";
 const selectClass =
-  "h-9 w-full min-w-0 rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring";
+  "h-9 w-full min-w-0 rounded-lg border border-input bg-card px-2.5 text-sm text-foreground outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring max-[760px]:h-11 max-[760px]:text-base";
 
 export function IssueListFilters({
   filters,
@@ -101,7 +101,7 @@ export function IssueListFilters({
           className="group rounded-lg border bg-card"
           onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
         >
-          <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-3 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-9 cursor-pointer max-[760px]:min-h-11 list-none items-center gap-2 rounded-lg px-3 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronDown
               aria-hidden
               className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
@@ -367,7 +367,7 @@ function FilterCheckbox({
   children: ReactNode;
 }) {
   return (
-    <label className="flex min-h-9 items-center gap-2 text-sm">
+    <label className="flex min-h-9 items-center gap-2 text-sm max-[760px]:min-h-11">
       <input
         name={name}
         type="checkbox"

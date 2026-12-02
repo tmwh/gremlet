@@ -17,7 +17,7 @@ function PairRoute() {
       aria-labelledby="pair-title"
       className="mx-auto w-full max-w-2xl space-y-6 px-5 py-9 sm:px-9 sm:py-12"
     >
-      <h1 id="pair-title" className="font-display text-5xl tracking-tight">
+      <h1 id="pair-title" className="font-display text-5xl tracking-tight max-[760px]:text-3xl">
         <Trans>Pair a computer</Trans>
       </h1>
       {scope ? (

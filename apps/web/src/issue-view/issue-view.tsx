@@ -255,7 +255,7 @@ export function IssueView({
           <Link
             to="/teams/$teamId"
             params={{ teamId: team.data.id }}
-            className="rounded-full border border-border px-2 py-0.5 text-xs hover:bg-accent/50"
+            className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs hover:bg-accent/50 max-[760px]:min-h-11 max-[760px]:px-3"
           >
             {team.data.name}
           </Link>
@@ -274,44 +274,53 @@ export function IssueView({
             <Trans>Open issue</Trans>
           </Link>
         )}
-        <div role="tablist" aria-label={t`Show`} className="flex flex-wrap gap-1">
-          {(["conversation", "changes", "deliverables"] as const).map((id) => (
-            <Button
-              key={id}
-              role="tab"
-              variant={tab === id ? "secondary" : "ghost"}
-              size="sm"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-            >
-              {id === "conversation"
-                ? t`Conversation`
-                : id === "changes"
-                  ? t`Changes`
-                  : t`Deliverables`}
-              {id === "changes" && changeCount > 0 && (
-                <span className="ms-1 tabular-nums">{changeCount}</span>
-              )}
-              {id === "deliverables" && waitingForReview > 0 && (
-                <span className="ms-1 tabular-nums">{waitingForReview}</span>
-              )}
-            </Button>
-          ))}
-        </div>
-        {access && onPane && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-pressed={paneOpen}
-            aria-keyshortcuts="Meta+Backslash"
-            title={t`Show or hide the terminal (⌘\\)`}
-            onClick={() => onPane(paneOpen ? undefined : "terminal")}
+        <div
+          data-scrolls-sideways
+          className="contents max-[760px]:-mx-1 max-[760px]:flex max-[760px]:basis-full max-[760px]:gap-1 max-[760px]:overflow-x-auto max-[760px]:px-1"
+        >
+          <div
+            role="tablist"
+            aria-label={t`Show`}
+            className="flex flex-wrap gap-1 max-[760px]:shrink-0 max-[760px]:flex-nowrap"
           >
-            <SquareTerminal aria-hidden />
-            <Trans>Terminal</Trans>
-          </Button>
-        )}
-        {team.data && <MoveButton team={team.data} issue={issue} />}
+            {(["conversation", "changes", "deliverables"] as const).map((id) => (
+              <Button
+                key={id}
+                role="tab"
+                variant={tab === id ? "secondary" : "ghost"}
+                size="sm"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+              >
+                {id === "conversation"
+                  ? t`Conversation`
+                  : id === "changes"
+                    ? t`Changes`
+                    : t`Deliverables`}
+                {id === "changes" && changeCount > 0 && (
+                  <span className="ms-1 tabular-nums">{changeCount}</span>
+                )}
+                {id === "deliverables" && waitingForReview > 0 && (
+                  <span className="ms-1 tabular-nums">{waitingForReview}</span>
+                )}
+              </Button>
+            ))}
+          </div>
+          {access && onPane && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={paneOpen}
+              aria-keyshortcuts="Meta+Backslash"
+              title={t`Show or hide the terminal (⌘\\)`}
+              onClick={() => onPane(paneOpen ? undefined : "terminal")}
+            >
+              <SquareTerminal aria-hidden />
+              <Trans>Terminal</Trans>
+            </Button>
+          )}
+          {team.data && <MoveButton team={team.data} issue={issue} />}
+        </div>
       </header>
       {team.data && <MoveBanner team={team.data} issue={issue} />}
       <LastMove

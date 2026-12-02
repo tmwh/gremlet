@@ -3,7 +3,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import {
   Bell,
-  BellRing,
   ChartNoAxesColumn,
   ChevronRight,
   Component,
@@ -57,19 +56,20 @@ export function MorePage() {
         <LinkRow to="/usage" icon={ChartNoAxesColumn} label={t`Usage`} />
         <LinkRow
           to="/settings/notifications"
-          hash="push-rules"
           icon={Bell}
           label={t`Notifications`}
-          note={t`What is pushed to you, in Settings`}
+          note={t`What is pushed to you, and push on this device, in Settings`}
         />
-        <LinkRow
-          to="/settings"
-          icon={KeyRound}
-          label={t`Accounts`}
-          note={t`Harness sign-ins and API keys, in Settings`}
-        />
+        {admin && (
+          <LinkRow
+            to="/settings/api-keys"
+            icon={KeyRound}
+            label={t`API keys`}
+            note={t`The organization’s keys for each harness, in Settings`}
+          />
+        )}
         <LinkRow to="/settings" icon={Settings} label={t`Settings`} />
-        <LinkRow to="/design" icon={Component} label={t`Design system`} />
+        {admin && <LinkRow to="/design" icon={Component} label={t`Design system`} />}
       </Group>
       {company.scope && (
         <Group label={t`All teams`}>
@@ -86,13 +86,6 @@ export function MorePage() {
       )}
       <Group label={t`This device`}>
         <InstallRow />
-        <LinkRow
-          to="/settings/notifications"
-          hash="push-this-device"
-          icon={BellRing}
-          label={t`Push notifications`}
-          note={t`Turn push on or off for this device, in Settings`}
-        />
         <div className="flex min-h-11 items-center justify-between gap-3 px-4 py-2">
           <span className="text-sm font-medium">
             <Trans>Theme</Trans>
@@ -120,13 +113,18 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 
 function LinkRow({
   to,
-  hash,
   icon: Icon,
   label,
   note,
 }: {
-  to: "/projects" | "/drive" | "/usage" | "/settings" | "/settings/notifications" | "/design";
-  hash?: string;
+  to:
+    | "/projects"
+    | "/drive"
+    | "/usage"
+    | "/settings"
+    | "/settings/notifications"
+    | "/settings/api-keys"
+    | "/design";
   icon: LucideIcon;
   label: string;
   note?: string;
@@ -134,7 +132,6 @@ function LinkRow({
   return (
     <Link
       to={to}
-      hash={hash}
       className="flex min-h-11 items-center gap-3 px-4 py-2.5 outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />

@@ -311,7 +311,7 @@ function Repository({
       )}
       {repository.commits.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-xs text-muted-foreground">
+          <summary className="cursor-pointer text-xs text-muted-foreground max-[760px]:flex max-[760px]:min-h-11 max-[760px]:items-center">
             <Plural value={repository.commits.length} one="# commit" other="# commits" />
           </summary>
           <ul className="mt-2 flex flex-col gap-1.5">

@@ -80,7 +80,7 @@ const numericFields = [
 ] as const;
 
 const controlClass =
-  "w-full min-w-0 rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "w-full min-w-0 rounded-lg border border-input bg-background px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 max-[760px]:min-h-11 max-[760px]:text-base";
 const helpClass = "text-xs leading-5 text-muted-foreground";
 const gb = 1_000_000_000n;
 

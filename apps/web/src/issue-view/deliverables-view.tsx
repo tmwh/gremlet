@@ -55,7 +55,7 @@ export function Review({
           onChange={(event) => setBody(event.target.value)}
           maxLength={8000}
           rows={3}
-          className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-1 block w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring max-[760px]:text-base"
         />
       </label>
       <div className="flex flex-wrap gap-2">

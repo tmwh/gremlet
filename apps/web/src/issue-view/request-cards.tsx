@@ -42,7 +42,7 @@ const gateAsks = {
 export const requestElementId = (id: string) => `request-${id}`;
 
 const field =
-  "block w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+  "block w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 max-[760px]:text-base";
 
 export function Requests({
   issueId,
@@ -560,7 +560,7 @@ function ApprovalCard({
       {hire && <HireFacts preview={hire} />}
       {!harness || !tried.target ? (
         <details className="group" open={approval.gate !== "context_change"}>
-          <summary className="cursor-pointer text-xs text-muted-foreground">
+          <summary className="cursor-pointer text-xs text-muted-foreground max-[760px]:flex max-[760px]:min-h-11 max-[760px]:items-center">
             <Trans>Arguments</Trans>
           </summary>
           <pre

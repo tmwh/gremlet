@@ -110,7 +110,7 @@ export function Conversation({
           const element = event.currentTarget;
           setStick(element.scrollHeight - element.scrollTop - element.clientHeight < 48);
         }}
-        className="max-h-[min(68dvh,60rem)] min-h-64 space-y-4 overflow-y-auto px-3 py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
+        className="max-h-[min(68dvh,60rem)] min-h-64 space-y-4 overflow-y-auto px-3 max-[760px]:max-h-none max-[760px]:min-h-0 max-[760px]:overflow-visible py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5"
       >
         {hidden > 0 ? (
           <div className="flex justify-center">

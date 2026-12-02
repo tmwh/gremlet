@@ -43,7 +43,7 @@ export function WorkerPage({ workerId }: { workerId: string }) {
             <div className="flex min-w-0 items-center gap-3">
               <WorkerIcon worker={worker} />
               <div className="min-w-0">
-                <h1 className="font-display text-4xl tracking-tight wrap-anywhere sm:text-5xl">
+                <h1 className="font-display text-4xl tracking-tight wrap-anywhere max-[760px]:text-3xl sm:text-5xl">
                   {worker.name}
                 </h1>
                 {worker.name !== worker.hostname && (
@@ -177,7 +177,7 @@ export function WorkerPage({ workerId }: { workerId: string }) {
         </>
       ) : (
         <div className="space-y-3">
-          <h1 className="font-display text-4xl tracking-tight">
+          <h1 className="font-display text-4xl tracking-tight max-[760px]:text-3xl">
             <Trans>Worker</Trans>
           </h1>
           {workers.data ? (

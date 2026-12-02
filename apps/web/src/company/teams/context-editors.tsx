@@ -27,7 +27,7 @@ import {
 import { controlClass, Field, listItems } from "./fields";
 import { loadModes, useAgentName } from "./team-context";
 
-const areaClass = `${controlClass} min-h-32 resize-y font-mono text-xs leading-5`;
+const areaClass = `${controlClass} min-h-32 resize-y font-mono text-xs leading-5 max-[760px]:text-base`;
 const keyPattern = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 export function RuleEditor({

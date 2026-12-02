@@ -34,6 +34,15 @@ export function notificationTitle(notification: Notification, i18n: I18n, raiser
   return raiser ? i18n._(msg`${raiser} · ${subject}`) : subject;
 }
 
+// A tool call's summary names the tool before its arguments: a title names the tool, and the card
+// under it shows the whole call.
+function briefly(summary: string) {
+  const line = summary.split(/ \{|\n/, 1)[0]?.trim() || summary;
+  if (line.length <= 80) return line;
+  const space = line.lastIndexOf(" ", 79);
+  return `${line.slice(0, space > 40 ? space : 79)}…`;
+}
+
 // What a card is about, worded in the reader's language from its parts. A card raised before
 // cards had parts keeps the English title the server wrote.
 function cardSubject(notification: Notification, i18n: I18n): string {
@@ -50,7 +59,7 @@ function cardSubject(notification: Notification, i18n: I18n): string {
           ? i18n._(msg`Do a step: ${parts.prompt}`)
           : i18n._(msg`Answer: ${parts.prompt}`);
     case "approval":
-      return i18n._(msg`Approve or deny: ${parts.summary}`);
+      return i18n._(msg`Approve or deny: ${briefly(parts.summary)}`);
     case "review_requested":
       return i18n._(msg`Review: ${parts.deliverable}`);
     case "review_decided":
