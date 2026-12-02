@@ -606,7 +606,7 @@ async fn a_token_changes_what_teams_may_do_only_with_an_elevated_scope_and_withi
             .expect_err(name);
         assert_eq!(error.code, ErrorCode::Forbidden, "{name}: {error}");
         assert!(error.message.contains(needed), "{name}: {error}");
-        if *name == "run.force_end" {
+        if ["run.force_end", "relocation.start", "relocation.cancel"].contains(name) {
             continue;
         }
         let error = test

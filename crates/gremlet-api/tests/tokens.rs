@@ -7,7 +7,8 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use gremlet_core::id::{MemberId, UserId};
-use gremlet_ops::credentials::{SCOPES, TOKENS_NEVER_CALL};
+use gremlet_core::model::Via;
+use gremlet_ops::credentials::{Audience, SCOPES, TOKENS_NEVER_CALL};
 use gremlet_ops::schema::SESSION_COOKIE;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{Platform, Registry, new_session_token};
@@ -870,5 +871,116 @@ async fn a_token_adds_a_project_and_hires_a_team_into_it() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{hired}");
     assert_eq!(hired["project_id"], project["id"]);
+    test.drop().await;
+}
+
+/// A plain member's token reads the credentials as that member may: the logins of their own
+/// workers and, without the notice, of the shared ones, nothing of another member's personal
+/// worker, and no organization key.
+#[tokio::test]
+async fn a_plain_members_token_reads_only_the_logins_that_member_may_list_and_no_key() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.20");
+    let principal = |session: String| {
+        let platform = test.platform.clone();
+        async move {
+            platform
+                .authenticate(&session, Some(alpha.id), Audience::Api)
+                .await
+                .expect("a member")
+                .principal
+        }
+    };
+    let call = |principal: gremlet_core::principal::Principal, name: &'static str, input: Value| {
+        let platform = test.platform.clone();
+        async move {
+            platform
+                .call(principal, Via::Api, name, input)
+                .await
+                .unwrap_or_else(|error| panic!("{name}: {error}"))
+        }
+    };
+    let (_, mia_session) = member(&test, &alpha, "mia", "member").await;
+    let (_, bo_session) = member(&test, &alpha, "bo", "member").await;
+    let mia = principal(mia_session.clone()).await;
+    let bo = principal(bo_session).await;
+    let shared = test.enrolled_worker(alpha.id, "office-box", None).await.0;
+    let mut personal = Vec::new();
+    for (owner, code) in [(&mia, "MXAW2345"), (&bo, "BXWK2345")] {
+        test.open_worker_pairing(code, &format!("{code}-laptop"))
+            .await;
+        let worker = call(
+            owner.clone(),
+            "worker_pairing.confirm",
+            json!({ "code": format!("{}-{}", &code[..4], &code[4..]), "owner": "me" }),
+        )
+        .await;
+        personal.push(worker["id"].clone());
+    }
+    for (who, worker) in [
+        (&alpha.principal, json!(shared)),
+        (&mia, personal[0].clone()),
+        (&bo, personal[1].clone()),
+    ] {
+        let mut input = json!({ "worker_id": worker, "harness": "codex" });
+        let notice = call(who.clone(), "worker_login.notice", input.clone()).await;
+        input["notice_version"] = notice["version"].clone();
+        input["confirmation"] = notice["confirmation"].clone();
+        call(who.clone(), "worker_login.acknowledge", input).await;
+    }
+    call(
+        alpha.principal.clone(),
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+
+    let plain = TestOrganization {
+        id: alpha.id,
+        principal: mia.clone(),
+        token: mia_session,
+    };
+    let token = client.token(&plain, &["api"], &["read"]).await;
+    let (status, listed) = client
+        .send(Method::GET, "/v1/workers/logins", &token, None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let logins = listed["items"].as_array().unwrap();
+    let on = |worker: &Value| -> Vec<&Value> {
+        logins
+            .iter()
+            .filter(|login| login["worker_id"] == *worker)
+            .collect()
+    };
+    assert_eq!(on(&personal[0]).len(), 1, "{listed}");
+    assert!(
+        on(&personal[1]).is_empty(),
+        "another member's worker: {listed}"
+    );
+    let shared_logins = on(&json!(shared));
+    assert_eq!(shared_logins.len(), 1, "{listed}");
+    assert!(shared_logins[0]["notice"].is_null(), "{listed}");
+    assert_eq!(logins.len(), 2, "{listed}");
+    let (status, error) = client
+        .send(Method::GET, "/v1/organization/keys", &token, None, None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+
+    let owners = client.token(&alpha, &["api"], &["read"]).await;
+    let (status, keys) = client
+        .send(
+            Method::GET,
+            "/v1/organization/keys",
+            &owners,
+            Some(&org),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{keys}");
+    assert_eq!(keys["items"].as_array().unwrap().len(), 1);
     test.drop().await;
 }

@@ -1624,9 +1624,14 @@ async fn a_plain_member_reads_only_their_own_and_the_shared_workers_logins_and_n
         .expect("a session");
     let bearer = test
         .platform
-        .authenticate(&session.token, org.id)
+        .authenticate(
+            &session.token,
+            Some(org.id),
+            gremlet_ops::credentials::Audience::Api,
+        )
         .await
-        .expect("mia's token");
+        .expect("mia's token")
+        .principal;
     assert_eq!(every(&bearer).await, logins);
     refused(
         &test,
