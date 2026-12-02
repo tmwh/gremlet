@@ -535,14 +535,14 @@ impl Notification {
         let member = MemberId::from_uuid(row.member_id);
         let notification = Self::from_row(row)?;
         let label = notification.title.clone();
-        Ok(Change::new(
+        Change::new(
             "notification",
             notification.id.uuid(),
             kind,
             label,
             &notification,
             Audience::member(member),
-        )?)
+        )
     }
 }
 
