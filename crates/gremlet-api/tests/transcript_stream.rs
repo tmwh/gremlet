@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::body::Body;
@@ -18,7 +18,7 @@ use gremlet_core::principal::Principal;
 use gremlet_core::worker::{AccountReport, Connection, WorkerCredential};
 use gremlet_ops::AnyOnlineWorker;
 use gremlet_ops::credentials::Audience;
-use gremlet_ops::feed::format_cursor;
+use gremlet_ops::feed::{FeedChange, format_cursor};
 use gremlet_ops::runs::{
     BatchOutcome, EndReport, HeldAttempt, IncomingDelta, IncomingEvent, ReportedPhase, StatusReport,
 };
@@ -945,6 +945,30 @@ async fn colleague(test: &TestPlatform, alpha: &TestOrganization) -> Principal {
     }
 }
 
+/// What `principal` reads of the feed from `from` on, read until `done` holds or ten seconds
+/// pass, and the position reached. One read can stop short: the feed releases nothing above a
+/// transaction that may still be running, and one it cannot place in another database holds
+/// it back for a moment (architecture section 11.3). A stream reads on by itself; a test that
+/// reads the feed once must too.
+async fn read_feed_until(
+    test: &TestPlatform,
+    principal: &Principal,
+    from: i64,
+    done: impl Fn(&[FeedChange], i64) -> bool,
+) -> (Vec<FeedChange>, i64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let (mut changes, mut position) = (Vec::new(), from);
+    while !done(&changes, position) && Instant::now() < deadline {
+        let batch = test.platform.feed(principal, position).await.unwrap();
+        changes.extend(batch.changes);
+        position = batch.position;
+        if !batch.more {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+    (changes, position)
+}
+
 /// A worker's login changes when the worker reports it signed in, reach every member's
 /// stream, and replay when a member reconnects from an earlier cursor (D67, D70).
 #[tokio::test]
@@ -1009,20 +1033,17 @@ async fn a_worker_s_login_changes_reach_every_member_and_replay_on_reconnect() {
     change_of(&mut replay, "harness_account", login_in("signed_in")).await;
     drop(replay);
 
-    let theirs = test
-        .platform
-        .feed(&colleague, start.position)
-        .await
-        .unwrap();
     let signed_in = login_in("signed_in");
-    assert!(
-        theirs
-            .changes
-            .iter()
-            .any(|change| change.change.entity_type == "harness_account"
-                && signed_in(&change.change.data)),
-        "every member sees a worker's logins"
-    );
+    let seen = |changes: &[FeedChange]| {
+        changes.iter().any(|change| {
+            change.change.entity_type == "harness_account" && signed_in(&change.change.data)
+        })
+    };
+    let (theirs, _) = read_feed_until(&test, &colleague, start.position, |changes, _| {
+        seen(changes)
+    })
+    .await;
+    assert!(seen(&theirs), "every member sees a worker's logins");
     test.drop().await;
 }
 
@@ -1060,29 +1081,26 @@ async fn a_member_s_own_changes_reach_only_them_and_replay_on_reconnect() {
     change_of(&mut replay, "secret", is_it).await;
     drop(replay);
 
-    let theirs = test
-        .platform
-        .feed(&colleague, start.position)
-        .await
-        .unwrap();
+    let has_it = |changes: &[FeedChange]| {
+        changes
+            .iter()
+            .any(|change| change.change.entity_type == "secret" && is_it(&change.change.data))
+    };
+    let (owners, reached) =
+        read_feed_until(&test, &alpha.principal, start.position, |changes, _| {
+            has_it(changes)
+        })
+        .await;
+    assert!(has_it(&owners), "the owner's feed has it");
+    let (theirs, _) = read_feed_until(&test, &colleague, start.position, |_, position| {
+        position >= reached
+    })
+    .await;
     assert!(
         theirs
-            .changes
             .iter()
             .all(|change| change.change.entity_type != "secret"),
         "another member's secret is not in a colleague's feed"
-    );
-    let owners = test
-        .platform
-        .feed(&alpha.principal, start.position)
-        .await
-        .unwrap();
-    assert!(
-        owners
-            .changes
-            .iter()
-            .any(|change| change.change.entity_type == "secret" && is_it(&change.change.data)),
-        "the owner's feed has it"
     );
     test.drop().await;
 }
