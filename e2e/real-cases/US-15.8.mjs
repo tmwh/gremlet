@@ -46,7 +46,9 @@ function build() {
       console.error(`${crate} has no contract target yet.`);
       continue;
     }
-    const [test] = cargo(["test", "--no-run", "-p", crate, "--test", "contract"]);
+    const test = cargo(["test", "--no-run", "-p", crate, "--test", "contract"]).find(
+      ({ target }) => target.kind.includes("test"),
+    );
     copyFileSync(test.executable, join(out, `${name}-contract`));
   }
   return 0;

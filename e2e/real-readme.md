@@ -37,7 +37,9 @@ to `claude-code`, `codex`, or `omp` and omits `CI` because either a set `CI`
 or a mismatched selector makes the current suite return success without
 executing. Verify that the target is selected (e.g., with
 `gremlet_harness::suite::selected` on that target) and require a nonempty
-suite before accepting its result. Configure the target with the supplied
+suite before accepting its result: `US-15.8.mjs` counts the tests the binary lists and
+accepts only a run in which that many passed and none failed, was ignored, or was filtered out.
+`GREMLET_REAL_HARNESS=stub` runs the same check on the stub target's binary, with no key. Configure the target with the supplied
 binary, model, and API-key fixture; don't use the README's local signed-in
 account example.
 

@@ -282,7 +282,7 @@
     "rustTests": ["gremlet-ops::pull_requests us_15_6_a_merge_waits_for_a_persons_approval"]
   },
   { "id": "US-15.7", "tag": "real", "waitsFor": ["WP-19"] },
-  { "id": "US-15.8", "tag": "real", "waitsFor": ["G7"] },
+  { "id": "US-15.8", "tag": "real", "waitsFor": [] },
   { "id": "US-16.1", "tag": "stub", "waitsFor": ["WP-21", "WP-27", "WP-35"] },
   { "id": "US-16.2", "tag": "stub", "waitsFor": ["WP-19", "WP-28"] },
   { "id": "US-16.3", "tag": "stub", "waitsFor": ["WP-21"] },

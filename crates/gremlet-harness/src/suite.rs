@@ -1,12 +1,14 @@
 //! The adapter contract suite: one test per spike scenario S1 to S11 (section 17.1), one for a
 //! subagent's permission prompt (section 3.8), one for the delivery of a compiled context by
-//! load mode (section 20.6), and one for a compaction (D69), written against
+//! load mode (section 20.6), one for a compaction (D69), one for an input larger than one
+//! argument (AGT-1), and one for a native fetch (section 9.9), written against
 //! [`HarnessAdapter`] and nothing else, so that every adapter passes the same suite (AGT-14).
 //!
 //! A [`Target`] supplies an adapter and what it needs around it: account homes, models, a
 //! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into one
-//! `#[test]` function per [`Scenario`]. The stub target ([`StubTarget`](crate::stub::StubTarget)) needs no model,
-//! account, or network and always runs. A target that spends model turns runs only when
+//! `#[test]` function per [`Scenario`]. The stub target
+//! ([`StubTarget`](crate::stub::StubTarget)) needs no model, account, or network and always runs.
+//! A target that spends model turns runs only when
 //! `GREMLET_CONTRACT_HARNESS` names it, and never when `CI` is set.
 //!
 //! The prompts are written for a real model; the stub's script answers the same prompts. Where a
