@@ -200,6 +200,10 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
   }>();
   const [made, setMade] = useState<{ token: string; name: string }>();
   const [copied, setCopied] = useState<"yes" | "no">();
+  const [confirming, setConfirming] = useState(false);
+  const elevated = (scopes.data ?? [])
+    .filter((scope) => scope.elevated && may.includes(scope.name))
+    .map((scope) => scope.name);
 
   const toggle = <T,>(list: T[], value: T) =>
     list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
@@ -214,11 +218,13 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
     if (may.length === 0)
       return setProblem({ field: "scope", text: t`Tick at least one thing it may do.` });
     setProblem(undefined);
+    if (elevated.length > 0 && !confirming) return setConfirming(true);
     create.mutate(
       { name: label, audiences: where, scopes: may, expires_in_days: days },
       {
         onSuccess: (created) => setMade({ token: created.token, name: created.api_token.name }),
-        onError: (error) =>
+        onError: (error) => {
+          setConfirming(false);
           setProblem({
             field: "form",
             text:
@@ -227,7 +233,8 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
                 : error instanceof TokenError && error.message
                   ? error.message
                   : t`The token could not be made. Try again.`,
-          }),
+          });
+        },
       },
     );
   };
@@ -286,6 +293,44 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
             </Button>
             <Button className={phoneButton} onClick={onClose}>
               <Trans>Done</Trans>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+
+  if (confirming)
+    return (
+      <Dialog open onOpenChange={(open) => !open && !create.isPending && onClose()}>
+        <DialogContent className={dialogClass} data-token-confirm>
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>Make a token that can change what teams may do?</Trans>
+            </DialogTitle>
+            <DialogDescription>
+              <Trans>
+                It will hold these elevated scopes, which change what teams may do or where they
+                run: {elevated.join(", ")}. Anything that holds the token can use them as you.
+              </Trans>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className={phoneButton}
+              disabled={create.isPending}
+              onClick={() => setConfirming(false)}
+            >
+              <Trans>Back</Trans>
+            </Button>
+            <Button
+              type="button"
+              className={phoneButton}
+              disabled={create.isPending}
+              onClick={submit}
+            >
+              <Trans>Make the token</Trans>
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -387,6 +432,11 @@ function NewTokenDialog({ onClose }: { onClose: () => void }) {
                     <code className="wrap-anywhere">{scope.name}</code>
                     <span className="block text-xs text-muted-foreground">
                       {scope.description}
+                      {scope.elevated && (
+                        <span data-elevated className="mt-0.5 block font-medium text-foreground">
+                          <Trans>Elevated: only for a token you would trust with this.</Trans>
+                        </span>
+                      )}
                       {!scope.allowed_by_role && (
                         <>
                           {" "}

@@ -38,8 +38,14 @@ const token = (over: Record<string, unknown>) => ({
 
 const scopes = {
   items: [
-    { name: "read", description: "Every read.", allowed_by_role: true },
-    { name: "teams.manage", description: "Manage teams.", allowed_by_role: false },
+    { name: "read", description: "Every read.", allowed_by_role: true, elevated: false },
+    { name: "teams.manage", description: "Manage teams.", allowed_by_role: false, elevated: true },
+    {
+      name: "workers",
+      description: "Change where teams run.",
+      allowed_by_role: true,
+      elevated: true,
+    },
   ],
 };
 
@@ -161,4 +167,44 @@ test("a token caller's refusal is worded, not echoed", async () => {
   expect((await within(dialog).findByRole("alert")).textContent).toContain(
     "A token cannot make tokens",
   );
+});
+
+test("an elevated scope carries a warning, is never ticked beforehand, and is named before the value is shown", async () => {
+  const posts: unknown[] = [];
+  mount(async (request) => {
+    const path = new URL(request.url).pathname;
+    if (request.method === "POST") {
+      posts.push(await request.json());
+      return Response.json(
+        { token: "gat_synthetic", api_token: token({ name: "ci", id: "tok_new" }) },
+        { status: 201 },
+      );
+    }
+    return path.endsWith("/scopes") ? Response.json(scopes) : Response.json({ items: [] });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "New token" }));
+  const dialog = await screen.findByRole("dialog");
+  const workers = await within(dialog).findByRole<HTMLInputElement>("checkbox", {
+    name: /workers/,
+  });
+  expect(workers.checked).toBe(false);
+  expect(dialog.querySelectorAll("[data-elevated]")).toHaveLength(2);
+  expect(
+    dialog.querySelector("[data-scope=read]")?.closest("label")?.querySelector("[data-elevated]"),
+  ).toBeNull();
+
+  fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "ci" } });
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /MCP clients/ }));
+  fireEvent.click(within(dialog).getByRole("checkbox", { name: /read/ }));
+  fireEvent.click(workers);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create token" }));
+
+  const confirm = await screen.findByRole("dialog");
+  expect(confirm.textContent).toContain("workers");
+  expect(confirm.textContent).not.toContain("read,");
+  expect(posts).toEqual([]);
+  expect(screen.queryByDisplayValue("gat_synthetic")).toBeNull();
+  fireEvent.click(within(confirm).getByRole("button", { name: "Make the token" }));
+  await screen.findByDisplayValue("gat_synthetic");
+  expect(posts).toHaveLength(1);
 });
