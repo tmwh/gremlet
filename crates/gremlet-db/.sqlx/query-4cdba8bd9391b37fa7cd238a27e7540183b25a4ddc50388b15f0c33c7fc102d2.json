@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id FROM relocation WHERE finished_at IS NULL\n            ORDER BY created_at, id\n            LIMIT $1\n            ",
+  "query": "\n            SELECT id FROM relocation WHERE finished_at IS NULL AND id <> ALL($1)\n            ORDER BY created_at, id\n            LIMIT $2\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "UuidArray",
         "Int8"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "b54342347efb88079e0c69643e864a44a73b58b59795175510904fc9312c81e5"
+  "hash": "4cdba8bd9391b37fa7cd238a27e7540183b25a4ddc50388b15f0c33c7fc102d2"
 }

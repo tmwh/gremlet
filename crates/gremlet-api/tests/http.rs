@@ -156,6 +156,8 @@ async fn the_generated_routes_serve_the_operations() {
     // The terminal the workspace terminal operations' examples name, in the workspace of the
     // structure fixtures' first issue on the login fixtures' worker.
     test.terminal_fixtures(&alpha).await;
+    // The leftovers the leftover operations' examples take and discard, in that workspace.
+    test.leftover_fixtures(&alpha).await;
     // The change report the issue change operations' examples read.
     test.change_fixtures(&alpha).await;
     // The worker worker.remove's example removes.

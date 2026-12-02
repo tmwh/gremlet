@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE kept (id, base_id) AS (\n                SELECT c.id, c.base_id\n                FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id\n                WHERE c.id = w.last_checkpoint_id\n                   OR ((c.kind = 'run_end' OR (c.kind = 'leftover' AND c.decided_at IS NULL))\n                       AND c.created_at > $1)\n                UNION\n                SELECT b.id, b.base_id\n                FROM workspace_checkpoint b JOIN kept k ON b.id = k.base_id\n            )\n            DELETE FROM workspace_checkpoint c\n            WHERE NOT EXISTS (SELECT 1 FROM kept k WHERE k.id = c.id)\n            RETURNING c.chunks\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "chunks",
+        "type_info": "ByteaArray",
+        "origin": {
+          "Table": {
+            "table": "workspace_checkpoint",
+            "name": "chunks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "9c69fd7103312c4c5f30c37b786cad169f24d5dc6029bc8a4aaf41c6f671844e"
+}

@@ -13,12 +13,12 @@ use gremlet_core::id::{CheckpointId, IssueId, MemberId, RunId, UserId, WorkerId}
 use gremlet_core::model::{Harness, Role, Via, WaitKind};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
-use gremlet_ops::Platform;
 use gremlet_ops::isolation::Step;
 use gremlet_ops::orchestration::WaitSpec;
 use gremlet_ops::runs::{EndReport, ReportedPhase, StatusReport};
 use gremlet_ops::scheduler::Scheduler;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::{Platform, Retention};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -861,6 +861,86 @@ async fn us_25_4_a_person_takes_or_discards_a_returning_worker_s_leftover() {
     );
     let gone = decide("issue.discard_leftover", late).await.unwrap_err();
     assert_eq!(gone.code, ErrorCode::NotFound);
+
+    let pool = w.test.database().pool();
+    let built_on = |leftover: CheckpointId| async move {
+        sqlx::query(
+            "INSERT INTO workspace_checkpoint
+                (id, org_id, workspace_id, seq, kind, worker_id, run_id, attempt, base_ref,
+                 tree_id, bundle_hash, chunks, size, skipped, base_id)
+             SELECT gen_random_uuid(), org_id, workspace_id,
+                 (SELECT max(seq) + 1 FROM workspace_checkpoint w WHERE w.workspace_id = c.workspace_id),
+                 'run_end', worker_id, run_id, attempt, base_ref, tree_id, bundle_hash, chunks,
+                 size, skipped, id
+             FROM workspace_checkpoint c WHERE id = $1",
+        )
+        .bind(leftover.uuid())
+        .execute(pool)
+        .await
+        .unwrap();
+    };
+    let decided = |leftover: CheckpointId| async move {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT decided_at IS NOT NULL FROM workspace_checkpoint WHERE id = $1",
+        )
+        .bind(leftover.uuid())
+        .fetch_optional(pool)
+        .await
+        .unwrap()
+    };
+    let to_take = w
+        .test
+        .leftover_fixture(&w.org, issue_id, worker, (run_id, 1))
+        .await;
+    built_on(to_take).await;
+    let to_discard = w
+        .test
+        .leftover_fixture(&w.org, issue_id, worker, (run_id, 1))
+        .await;
+    built_on(to_discard).await;
+    assert_eq!(w.leftovers(&issue).await, 2, "both are still offered");
+    let taken = decide("issue.take_leftover", to_take).await.unwrap();
+    assert_ne!(taken["latest_checkpoint_id"], to_take.to_string());
+    decide("issue.discard_leftover", to_discard).await.unwrap();
+    assert_eq!(w.leftovers(&issue).await, 0, "the offer is cleared");
+    for leftover in [to_take, to_discard] {
+        assert_eq!(
+            decided(leftover).await,
+            Some(true),
+            "a checkpoint builds on it, so it stays"
+        );
+    }
+    let undecided = w
+        .test
+        .leftover_fixture(&w.org, issue_id, worker, (run_id, 1))
+        .await;
+    w.test
+        .platform
+        .sessions()
+        .expect("a session service")
+        .apply_retention(
+            w.org.id,
+            time::OffsetDateTime::now_utc(),
+            &Retention::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        decided(early).await,
+        None,
+        "retention removes a decided leftover nothing builds on"
+    );
+    assert_eq!(
+        decided(to_take).await,
+        Some(true),
+        "and keeps one a run builds on"
+    );
+    assert_eq!(decided(to_discard).await, Some(true));
+    assert_eq!(
+        decided(undecided).await,
+        Some(false),
+        "and one still offered"
+    );
 }
 
 /// US-25.3 (the cause; the card follows with the notifications): a parent issue waiting on a

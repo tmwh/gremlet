@@ -500,7 +500,7 @@ impl Tenant {
                     WHERE n.workspace_id = c.workspace_id AND n.seq > c.seq AND n.kind <> 'leftover'
                 ) AS "superseded!"
             FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
-            WHERE w.issue_id = $1 AND c.kind = 'leftover'
+            WHERE w.issue_id = $1 AND c.kind = 'leftover' AND c.decided_at IS NULL
             ORDER BY c.seq
             "#,
             issue_id,
@@ -511,8 +511,8 @@ impl Tenant {
 
     /// Makes a leftover checkpoint of `workspace_id` the workspace's latest: it is stored again
     /// as `taken`, a person's checkpoint with the same contents, run and attempt, the leftover is
-    /// deleted, and the next restore starts from it. False when the workspace has no such
-    /// leftover.
+    /// marked decided, and the next restore starts from it. False when the workspace has no such
+    /// leftover left to decide.
     pub async fn take_leftover(
         &mut self,
         workspace_id: Uuid,
@@ -529,7 +529,7 @@ impl Tenant {
                 'manual', worker_id, run_id, attempt, base_ref, tree_id, bundle_hash, chunks, size,
                 skipped, base_id, git_operation
             FROM workspace_checkpoint
-            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover'
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover' AND decided_at IS NULL
             "#,
             workspace_id,
             id,
@@ -541,9 +541,12 @@ impl Tenant {
         if stored == 0 {
             return Ok(false);
         }
-        sqlx::query!("DELETE FROM workspace_checkpoint WHERE id = $1", id)
-            .execute(self.conn())
-            .await?;
+        sqlx::query!(
+            "UPDATE workspace_checkpoint SET decided_at = now() WHERE id = $1",
+            id
+        )
+        .execute(self.conn())
+        .await?;
         sqlx::query!(
             "UPDATE workspace SET last_checkpoint_id = $2, updated_at = now() WHERE id = $1",
             workspace_id,
@@ -554,12 +557,13 @@ impl Tenant {
         Ok(true)
     }
 
-    /// Deletes a leftover checkpoint of `workspace_id`; retention frees the chunks only it held.
-    /// False when the workspace has no such leftover.
+    /// Marks a leftover checkpoint of `workspace_id` decided without taking it; retention removes
+    /// it, and frees the chunks only it held, once no checkpoint it keeps builds on it. False
+    /// when the workspace has no such leftover left to decide.
     pub async fn discard_leftover(&mut self, workspace_id: Uuid, id: Uuid) -> Result<bool, Error> {
         let discarded = sqlx::query!(
-            "DELETE FROM workspace_checkpoint
-            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover'",
+            "UPDATE workspace_checkpoint SET decided_at = now()
+            WHERE workspace_id = $1 AND id = $2 AND kind = 'leftover' AND decided_at IS NULL",
             workspace_id,
             id,
         )
@@ -612,9 +616,9 @@ impl Tenant {
         Ok(removed.into_iter().flatten().collect())
     }
 
-    /// Retention: every checkpoint except each workspace's latest, the run-end and leftover
-    /// checkpoints taken after `run_end_after`, and every checkpoint those build on. Returns the freed
-    /// chunks.
+    /// Retention: every checkpoint except each workspace's latest, the run-end checkpoints and
+    /// the leftovers no one has decided on taken after `run_end_after`, and every checkpoint those
+    /// build on. Returns the freed chunks.
     pub async fn prune_checkpoints(
         &mut self,
         run_end_after: OffsetDateTime,
@@ -625,7 +629,8 @@ impl Tenant {
                 SELECT c.id, c.base_id
                 FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id
                 WHERE c.id = w.last_checkpoint_id
-                   OR (c.kind IN ('run_end', 'leftover') AND c.created_at > $1)
+                   OR ((c.kind = 'run_end' OR (c.kind = 'leftover' AND c.decided_at IS NULL))
+                       AND c.created_at > $1)
                 UNION
                 SELECT b.id, b.base_id
                 FROM workspace_checkpoint b JOIN kept k ON b.id = k.base_id

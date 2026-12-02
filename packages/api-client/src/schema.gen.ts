@@ -1183,7 +1183,7 @@ export interface paths {
         put?: never;
         /**
          * Discard a leftover checkpoint of an issue
-         * @description Deletes a leftover checkpoint (see issue.session). The issue keeps its latest checkpoint; when the worker that stored the leftover still holds the workspace, it is told to restore that latest checkpoint, so its next run does not start from what it still held. Refused while the issue has a run under way. Whoever may see the issue may decide.
+         * @description Discards a leftover checkpoint (see issue.session): it is no longer offered, and retention removes it once no checkpoint builds on it. The issue keeps its latest checkpoint; when the worker that stored the leftover still holds the workspace, it is told to restore that latest checkpoint, so its next run does not start from what it still held. Refused while the issue has a run under way. Whoever may see the issue may decide.
          */
         post: operations["issue_discard_leftover"];
         delete?: never;

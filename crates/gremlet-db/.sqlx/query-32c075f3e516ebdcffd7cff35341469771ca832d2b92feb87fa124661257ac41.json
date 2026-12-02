@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id, c.worker_id, c.run_id, c.attempt, c.size, c.created_at,\n                EXISTS (\n                    SELECT 1 FROM workspace_checkpoint n\n                    WHERE n.workspace_id = c.workspace_id AND n.seq > c.seq AND n.kind <> 'leftover'\n                ) AS \"superseded!\"\n            FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id\n            WHERE w.issue_id = $1 AND c.kind = 'leftover'\n            ORDER BY c.seq\n            ",
+  "query": "\n            SELECT c.id, c.worker_id, c.run_id, c.attempt, c.size, c.created_at,\n                EXISTS (\n                    SELECT 1 FROM workspace_checkpoint n\n                    WHERE n.workspace_id = c.workspace_id AND n.seq > c.seq AND n.kind <> 'leftover'\n                ) AS \"superseded!\"\n            FROM workspace_checkpoint c JOIN workspace w ON w.id = c.workspace_id\n            WHERE w.issue_id = $1 AND c.kind = 'leftover' AND c.decided_at IS NULL\n            ORDER BY c.seq\n            ",
   "describe": {
     "columns": [
       {
@@ -91,5 +91,5 @@
       null
     ]
   },
-  "hash": "12ec051329088e427fb8ba7234cf216f0a76797ecec20355e6e2f0219f9f71ba"
+  "hash": "32c075f3e516ebdcffd7cff35341469771ca832d2b92feb87fa124661257ac41"
 }
