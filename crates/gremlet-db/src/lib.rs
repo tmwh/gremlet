@@ -213,6 +213,27 @@ impl Tenant {
         self.tx.commit().await
     }
 
+    /// Marks a point this transaction can go back to, keeping the row locks taken before it.
+    pub async fn savepoint(&mut self) -> Result<Savepoint, Error> {
+        sqlx::query("SAVEPOINT attempt")
+            .execute(&mut *self.tx)
+            .await?;
+        Ok(Savepoint {
+            audit: self.audit.len(),
+        })
+    }
+
+    /// Undoes what this transaction did after the savepoint, the audit events it queued
+    /// included. It also clears a statement that failed there, a deadlock included, so the
+    /// transaction can go on.
+    pub async fn roll_back_to(&mut self, savepoint: Savepoint) -> Result<(), Error> {
+        sqlx::query("ROLLBACK TO SAVEPOINT attempt")
+            .execute(&mut *self.tx)
+            .await?;
+        self.audit.truncate(savepoint.audit);
+        Ok(())
+    }
+
     /// The raw connection, for tests that probe row-level security directly.
     #[cfg(feature = "testing")]
     pub fn connection(&mut self) -> &mut PgConnection {
@@ -222,4 +243,10 @@ impl Tenant {
     fn conn(&mut self) -> &mut PgConnection {
         &mut self.tx
     }
+}
+
+/// A point a `Tenant` transaction can go back to.
+#[derive(Debug)]
+pub struct Savepoint {
+    audit: usize,
 }

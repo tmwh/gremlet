@@ -669,8 +669,10 @@ impl Registry {
     /// ended on the approval. Does nothing for an approval that is not approved and waiting.
     /// A transaction that ran into another one is run again like an operation's; when it
     /// still cannot finish, the approval stays approved and the sweep runs it after its grace.
-    /// A call that reached outside the database before it failed is recorded as failed, with
-    /// what to check, so neither the sweep nor a retry runs it a second time.
+    /// A call that fails while it runs is rolled back to a savepoint taken after the approval
+    /// was locked, and recorded as failed in that same transaction, so no other runner waiting
+    /// on the lock finds it still approved. One that reached outside the database first is
+    /// recorded with what to check, so neither the sweep nor a retry runs it a second time.
     pub(crate) async fn execute_approval(
         &self,
         services: Services<'_>,
@@ -684,10 +686,10 @@ impl Registry {
                 .execute_approval_once(services, org, id, &outside, None)
                 .await
             {
+                Err(_) if outside.load(Ordering::Relaxed) => {
+                    return self.fail_approval(services, org, id, &outside).await;
+                }
                 Err(error) if error.is_transient() => {
-                    if outside.load(Ordering::Relaxed) {
-                        return self.fail_approval(services, org, id, &outside).await;
-                    }
                     if attempt == ATTEMPTS {
                         tracing::warn!(%org, %id, "an approved call is left for the sweep");
                         return Ok(());
@@ -702,8 +704,9 @@ impl Registry {
     }
 
     /// Records an approved call that reached outside the database as failed, with what to
-    /// check. Recording it is one row in its own transaction, run again when it runs into
-    /// another, so the approval does not stay approved for the sweep to run a second time.
+    /// check, when the transaction it ran in could not record it: one row in a new
+    /// transaction, run again when it runs into another. When that still fails, the approval
+    /// stays approved and the sweep runs it again after its grace.
     async fn fail_approval(
         &self,
         services: Services<'_>,
@@ -789,19 +792,6 @@ impl Registry {
                 ApprovalState::Failed,
                 serde_json::json!({ "error": reason }),
             ),
-            Attempt::Failed(reason) => {
-                let mut tenant = services
-                    .db
-                    .begin_tenant(org.uuid())
-                    .await
-                    .map_err(internal)?;
-                tenant.lock_approval(id.uuid()).await.map_err(internal)?;
-                (
-                    tenant,
-                    ApprovalState::Failed,
-                    serde_json::json!({ "error": reason }),
-                )
-            }
         };
         if !tenant
             .finish_approval(row.id, state.as_str(), &result)
@@ -905,6 +895,7 @@ impl Registry {
             return Ok(Attempt::Refused(tenant, reason));
         }
         let entry = self.entry(def.name)?;
+        let savepoint = tenant.savepoint().await.map_err(internal)?;
         let mut cx = Cx {
             principal: Principal::Team(Box::new(caller)),
             tenant,
@@ -918,21 +909,26 @@ impl Registry {
             drive_quota: services.drive_quota,
             outside: outside.clone(),
         };
-        Ok(match entry.run(&mut cx, row.arguments.clone()).await {
-            Ok(Outcome::Done(output)) => Attempt::Ran {
-                tenant: cx.tenant,
-                principal: cx.principal,
-                def,
-                output,
-                changes: cx.changes,
-            },
-            Ok(Outcome::Denied(reason)) => Attempt::Failed(reason),
+        let reason = match entry.run(&mut cx, row.arguments.clone()).await {
+            Ok(Outcome::Done(output)) => {
+                return Ok(Attempt::Ran {
+                    tenant: cx.tenant,
+                    principal: cx.principal,
+                    def,
+                    output,
+                    changes: cx.changes,
+                });
+            }
+            Ok(Outcome::Denied(reason)) => reason,
             Err(error) if error.code == ErrorCode::Internal && outside.load(Ordering::Relaxed) => {
-                Attempt::Failed(REACHED_OUTSIDE.to_owned())
+                REACHED_OUTSIDE.to_owned()
             }
             Err(error) if error.code == ErrorCode::Internal => return Err(error),
-            Err(error) => Attempt::Failed(error.message),
-        })
+            Err(error) => error.message,
+        };
+        let mut tenant = cx.tenant;
+        tenant.roll_back_to(savepoint).await.map_err(internal)?;
+        Ok(Attempt::Refused(tenant, reason))
     }
 
     /// Dismisses an idle team hired on demand (section 9.11) when its managing team's idle time
@@ -1060,10 +1056,9 @@ enum Attempt {
         output: Value,
         changes: Vec<Change>,
     },
-    /// It was refused before it ran, in a transaction that can go on.
+    /// It was refused before it ran, or failed while it ran and what it did is rolled back to
+    /// the savepoint taken before it; the transaction still holds the approval's lock.
     Refused(gremlet_db::Tenant, String),
-    /// It failed while it ran: its transaction is rolled back.
-    Failed(String),
 }
 
 /// Writes a call's change-feed rows and its audit row.
