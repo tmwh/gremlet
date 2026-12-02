@@ -4,8 +4,8 @@
 //! [`HarnessAdapter`] and nothing else, so that every adapter passes the same suite (AGT-14).
 //!
 //! A [`Target`] supplies an adapter and what it needs around it: account homes, models, a
-//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into fourteen
-//! `#[test]` functions. The stub target ([`StubTarget`](crate::stub::StubTarget)) needs no model,
+//! logging MCP server. [`contract_suite!`](crate::contract_suite) turns a target into one
+//! `#[test]` function per [`Scenario`]. The stub target ([`StubTarget`](crate::stub::StubTarget)) needs no model,
 //! account, or network and always runs. A target that spends model turns runs only when
 //! `GREMLET_CONTRACT_HARNESS` names it, and never when `CI` is set.
 //!
