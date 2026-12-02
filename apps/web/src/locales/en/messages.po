@@ -86,7 +86,7 @@ msgid "{0, plural, one {# unread mention} other {# unread mentions}}"
 msgstr "{0, plural, one {# unread mention} other {# unread mentions}}"
 
 #. placeholder {0}: agent.excluded.length
-#: src/company/teams/team-context.tsx:409
+#: src/company/teams/team-context.tsx:443
 msgid "{0, plural, one {Not applied · # rule} other {Not applied · # rules}}"
 msgstr "{0, plural, one {Not applied · # rule} other {Not applied · # rules}}"
 
@@ -339,12 +339,12 @@ msgstr "{0} of {1} {2}"
 
 #. placeholder {0}: size(agent.always_bytes)
 #. placeholder {1}: size(agent.always_limit_bytes)
-#: src/company/teams/team-context.tsx:218
+#: src/company/teams/team-context.tsx:219
 msgid "{0} of {1}. Over the limit, the narrowest owner’s largest rules become index rules; text is never cut."
 msgstr "{0} of {1}. Over the limit, the narrowest owner’s largest rules become index rules; text is never cut."
 
 #. placeholder {0}: kept.length
-#: src/company/teams/team-context.tsx:734
+#: src/company/teams/team-context.tsx:768
 msgid "{0} of {MEMORY_LIMIT} entries"
 msgstr "{0} of {MEMORY_LIMIT} entries"
 
@@ -505,7 +505,7 @@ msgstr "{0}, version {1}"
 #. placeholder {0}: rule.origin.repository
 #. placeholder {1}: rule.origin.path
 #. placeholder {2}: rule.origin.commit.slice(0, 7)
-#: src/company/teams/team-context.tsx:271
+#: src/company/teams/team-context.tsx:273
 msgid "{0}: {1} at {2}"
 msgstr "{0}: {1} at {2}"
 
@@ -574,10 +574,6 @@ msgstr "{count, plural, one {Worked for {took} · # step} other {Worked for {too
 msgid "{count, plural, one {Working · # step so far} other {Working · # steps so far}}"
 msgstr "{count, plural, one {Working · # step so far} other {Working · # steps so far}}"
 
-#: src/company/teams/team-context.tsx:329
-msgid "{harness} receives always rules as system text; index rules and memory come through the Gremlet toolset when the agent asks for them."
-msgstr "{harness} receives always rules as system text; index rules and memory come through the Gremlet toolset when the agent asks for them."
-
 #: src/company/projects/team-tree.tsx:141
 msgid "{hiddenIssues, plural, one {# open issue} other {# open issues}}"
 msgstr "{hiddenIssues, plural, one {# open issue} other {# open issues}}"
@@ -606,7 +602,7 @@ msgstr "{lead} has nothing on its desk"
 msgid "{lead} is working on another issue"
 msgstr "{lead} is working on another issue"
 
-#: src/company/teams/team-context.tsx:725
+#: src/company/teams/team-context.tsx:759
 msgid "{lead} writes these itself, without asking. It sees each entry’s description at the start of a run and opens what it needs. Subagents have no memory: they know what {lead} puts in their brief."
 msgstr "{lead} writes these itself, without asking. It sees each entry’s description at the start of a run and opens what it needs. Subagents have no memory: they know what {lead} puts in their brief."
 
@@ -1036,7 +1032,7 @@ msgstr "a member"
 #: src/company/staffing/hire-card.tsx:224
 #: src/company/staffing/hiring-policy.tsx:158
 #: src/company/staffing/on-demand-banner.tsx:63
-#: src/company/teams/team-context.tsx:457
+#: src/company/teams/team-context.tsx:491
 #: src/company/teams/team-settings.tsx:465
 #: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:568
@@ -1075,7 +1071,7 @@ msgstr "a month"
 msgid "a named worker"
 msgstr "a named worker"
 
-#: src/company/teams/team-context.tsx:283
+#: src/company/teams/team-context.tsx:285
 msgid "a narrower owner"
 msgstr "a narrower owner"
 
@@ -1089,7 +1085,7 @@ msgstr "A new project of its own, {0} ({1})"
 msgid "A new template"
 msgstr "A new template"
 
-#: src/company/teams/team-context.tsx:259
+#: src/company/teams/team-context.tsx:261
 msgid "a one-line description; the agent opens the full text when it needs it"
 msgstr "a one-line description; the agent opens the full text when it needs it"
 
@@ -1404,7 +1400,7 @@ msgstr "Add a rule"
 msgid "Add a team under it"
 msgstr "Add a team under it"
 
-#: src/company/teams/team-context.tsx:752
+#: src/company/teams/team-context.tsx:786
 msgid "Add an entry"
 msgstr "Add an entry"
 
@@ -1449,23 +1445,23 @@ msgstr "Added {0}."
 msgid "Additional settings"
 msgstr "Additional settings"
 
-#: src/company/teams/team-context.tsx:292
+#: src/company/teams/team-context.tsx:294
 msgid "Addressed to {roles}, not to {name}."
 msgstr "Addressed to {roles}, not to {name}."
 
-#: src/company/teams/team-context.tsx:290
+#: src/company/teams/team-context.tsx:292
 msgid "Addressed to {wanted}; {name} is tagged {tags}."
 msgstr "Addressed to {wanted}; {name} is tagged {tags}."
 
-#: src/company/teams/team-context.tsx:294
+#: src/company/teams/team-context.tsx:296
 msgid "Addressed to other teams."
 msgstr "Addressed to other teams."
 
-#: src/company/teams/team-context.tsx:297
+#: src/company/teams/team-context.tsx:299
 msgid "Addressed to the labels {wantedLabels}, which this issue does not have."
 msgstr "Addressed to the labels {wantedLabels}, which this issue does not have."
 
-#: src/company/teams/team-context.tsx:298
+#: src/company/teams/team-context.tsx:300
 msgid "Addressed to the labels {wantedLabels}. Choose a label to see it apply."
 msgstr "Addressed to the labels {wantedLabels}. Choose a label to see it apply."
 
@@ -1498,7 +1494,7 @@ msgstr "After this wait, a worker that has to fetch the repository can be used."
 msgid "After you answer, you are sent to"
 msgstr "After you answer, you are sent to"
 
-#: src/company/teams/team-context.tsx:158
+#: src/company/teams/team-context.tsx:159
 #: src/design-reference.tsx:517
 #: src/issue-view/issue-view.tsx:160
 msgid "Agent"
@@ -1587,12 +1583,12 @@ msgstr "Allowed"
 msgid "allows this exact call once, the next time the agent makes it."
 msgstr "allows this exact call once, the next time the agent makes it."
 
-#: src/company/teams/team-context.tsx:698
+#: src/company/teams/team-context.tsx:732
 msgid "always"
 msgstr "always"
 
-#: src/company/teams/team-context.tsx:34
-#: src/company/teams/team-context.tsx:258
+#: src/company/teams/team-context.tsx:35
+#: src/company/teams/team-context.tsx:260
 msgid "Always"
 msgstr "Always"
 
@@ -1600,7 +1596,7 @@ msgstr "Always"
 msgid "Always in the lead’s system text"
 msgstr "Always in the lead’s system text"
 
-#: src/company/teams/team-context.tsx:207
+#: src/company/teams/team-context.tsx:208
 msgid "Always text"
 msgstr "Always text"
 
@@ -1891,7 +1887,7 @@ msgid "Archive team"
 msgstr "Archive team"
 
 #: src/company/rules/organization-rules.tsx:127
-#: src/company/teams/team-context.tsx:529
+#: src/company/teams/team-context.tsx:563
 #: src/company/teams/teams-page.tsx:156
 #: src/company/templates/template-parts.tsx:12
 #: src/company/templates/templates-page.tsx:114
@@ -2547,7 +2543,7 @@ msgstr "Choose where these workspace settings should differ."
 msgid "Choose…"
 msgstr "Choose…"
 
-#: src/company/teams/team-context.tsx:93
+#: src/company/teams/team-context.tsx:94
 msgid "chosen teams"
 msgstr "chosen teams"
 
@@ -2688,11 +2684,11 @@ msgid "Compactions"
 msgstr "Compactions"
 
 #. placeholder {0}: agent.disciplines.join(", ")
-#: src/company/teams/team-context.tsx:323
+#: src/company/teams/team-context.tsx:325
 msgid "Compiled from every rule addressed to it; tagged {0}."
 msgstr "Compiled from every rule addressed to it; tagged {0}."
 
-#: src/company/teams/team-context.tsx:327
+#: src/company/teams/team-context.tsx:329
 msgid "Compiled from every rule addressed to it."
 msgstr "Compiled from every rule addressed to it."
 
@@ -2802,7 +2798,7 @@ msgstr "containers"
 msgid "Context"
 msgstr "Context"
 
-#: src/company/teams/team-context.tsx:51
+#: src/company/teams/team-context.tsx:52
 msgid "Context views"
 msgstr "Context views"
 
@@ -3395,7 +3391,7 @@ msgstr "Could not use the {0} login. Try again."
 msgid "Couldn’t archive this subagent. Try again."
 msgstr "Couldn’t archive this subagent. Try again."
 
-#: src/company/teams/team-context.tsx:143
+#: src/company/teams/team-context.tsx:144
 msgid "Couldn’t compile this team’s context."
 msgstr "Couldn’t compile this team’s context."
 
@@ -3415,11 +3411,11 @@ msgstr "Couldn’t load the team queue."
 msgid "Couldn’t load the team’s issues."
 msgstr "Couldn’t load the team’s issues."
 
-#: src/company/teams/team-context.tsx:759
+#: src/company/teams/team-context.tsx:793
 msgid "Couldn’t load the team’s memory."
 msgstr "Couldn’t load the team’s memory."
 
-#: src/company/teams/team-context.tsx:497
+#: src/company/teams/team-context.tsx:531
 msgid "Couldn’t load the team’s rules."
 msgstr "Couldn’t load the team’s rules."
 
@@ -3628,7 +3624,7 @@ msgid "Deleted"
 msgstr "Deleted"
 
 #. placeholder {0}: deleted.length
-#: src/company/teams/team-context.tsx:746
+#: src/company/teams/team-context.tsx:780
 msgid "Deleted ({0})"
 msgstr "Deleted ({0})"
 
@@ -3646,8 +3642,8 @@ msgstr "Deleted {0}. Its versions are kept; restore one to bring the file back."
 msgid "Deleted by <0/>"
 msgstr "Deleted by <0/>"
 
-#: src/company/teams/team-context.tsx:774
-#: src/company/teams/team-context.tsx:776
+#: src/company/teams/team-context.tsx:808
+#: src/company/teams/team-context.tsx:810
 msgid "Deleted entries"
 msgstr "Deleted entries"
 
@@ -3659,11 +3655,15 @@ msgstr "Deliverable review"
 msgid "Deliverables"
 msgstr "Deliverables"
 
+#: src/company/teams/team-context.tsx:357
+msgid "Delivered through the Gremlet toolset"
+msgstr "Delivered through the Gremlet toolset"
+
 #: src/issue-view/composer.tsx:361
 msgid "Delivered to the worker"
 msgstr "Delivered to the worker"
 
-#: src/company/teams/team-context.tsx:260
+#: src/company/teams/team-context.tsx:262
 msgid "delivered when an issue matches"
 msgstr "delivered when an issue matches"
 
@@ -3739,7 +3739,7 @@ msgid "Disciplines"
 msgstr "Disciplines"
 
 #. placeholder {0}: selector.disciplines.join(", ")
-#: src/company/teams/team-context.tsx:89
+#: src/company/teams/team-context.tsx:90
 msgid "disciplines: {0}"
 msgstr "disciplines: {0}"
 
@@ -3920,7 +3920,7 @@ msgstr "Edited"
 msgid "Editing a message {leadName} has not read yet."
 msgstr "Editing a message {leadName} has not read yet."
 
-#: src/company/teams/team-context.tsx:43
+#: src/company/teams/team-context.tsx:44
 msgid "Effective context"
 msgstr "Effective context"
 
@@ -4677,6 +4677,10 @@ msgstr "History without old file contents keeps every commit, so log, blame and 
 msgid "Hold released for {name}"
 msgstr "Hold released for {name}"
 
+#: src/company/teams/team-context.tsx:338
+msgid "How {name}'s harness loads this"
+msgstr "How {name}'s harness loads this"
+
 #: src/company/workspace/policy-editor.tsx:69
 msgid "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
 msgstr "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
@@ -4792,7 +4796,7 @@ msgstr "in the parent's project"
 msgid "in the project it is hired into"
 msgstr "in the project it is hired into"
 
-#: src/company/teams/team-context.tsx:258
+#: src/company/teams/team-context.tsx:260
 msgid "in the system text of every run"
 msgstr "in the system text of every run"
 
@@ -4819,8 +4823,8 @@ msgstr "Inbox lists"
 msgid "Include archived"
 msgstr "Include archived"
 
-#: src/company/teams/team-context.tsx:35
-#: src/company/teams/team-context.tsx:259
+#: src/company/teams/team-context.tsx:36
+#: src/company/teams/team-context.tsx:261
 msgid "Index"
 msgstr "Index"
 
@@ -5155,7 +5159,7 @@ msgid "Its runs here wait until the organization has a key for it."
 msgstr "Its runs here wait until the organization has a key for it."
 
 #. placeholder {0}: entry.error ?? ""
-#: src/company/teams/team-context.tsx:306
+#: src/company/teams/team-context.tsx:308
 msgid "Its selector cannot be evaluated: {0}"
 msgstr "Its selector cannot be evaluated: {0}"
 
@@ -5257,7 +5261,7 @@ msgid "Labels {labels}"
 msgstr "Labels {labels}"
 
 #. placeholder {0}: selector.labels.join(", ")
-#: src/company/teams/team-context.tsx:91
+#: src/company/teams/team-context.tsx:92
 msgid "labels: {0}"
 msgstr "labels: {0}"
 
@@ -5271,7 +5275,7 @@ msgid "Larger than 256 KB, so it is not shown here. Its diff is in Changes."
 msgstr "Larger than 256 KB, so it is not shown here. Its diff is in Changes."
 
 #. placeholder {0}: size(entry.limit_bytes ?? 0)
-#: src/company/teams/team-context.tsx:308
+#: src/company/teams/team-context.tsx:310
 msgid "Larger than the {0} a rule may be."
 msgstr "Larger than the {0} a rule may be."
 
@@ -5325,7 +5329,7 @@ msgstr "Later"
 
 #: src/company/teams/hire-dialog.tsx:138
 #: src/company/teams/hire-dialog.tsx:328
-#: src/company/teams/team-context.tsx:173
+#: src/company/teams/team-context.tsx:174
 #: src/company/teams/team-roster.tsx:83
 #: src/issue-view/issue-view.tsx:163
 msgid "Lead"
@@ -5583,6 +5587,10 @@ msgstr "Loading your tokens…"
 msgid "Loading…"
 msgstr "Loading…"
 
+#: src/company/teams/team-context.tsx:347
+msgid "Loads natively"
+msgstr "Loads natively"
+
 #. placeholder {0}: key.provider
 #: src/workers/worker-logins.tsx:134
 msgid "Login not used here · runs use the organization's {0} API key"
@@ -5729,12 +5737,12 @@ msgstr "Member ID:"
 msgid "Members"
 msgstr "Members"
 
-#: src/company/teams/team-context.tsx:45
+#: src/company/teams/team-context.tsx:46
 msgid "Memory"
 msgstr "Memory"
 
 #. placeholder {0}: rule.version
-#: src/company/teams/team-context.tsx:265
+#: src/company/teams/team-context.tsx:267
 msgid "Memory · v{0}"
 msgstr "Memory · v{0}"
 
@@ -5742,7 +5750,7 @@ msgstr "Memory · v{0}"
 msgid "Memory belongs to a team: open a team to read what it remembers."
 msgstr "Memory belongs to a team: open a team to read what it remembers."
 
-#: src/company/teams/team-context.tsx:769
+#: src/company/teams/team-context.tsx:803
 msgid "Memory entries"
 msgstr "Memory entries"
 
@@ -5883,7 +5891,7 @@ msgstr "Move to"
 msgid "Moved to {0} at {at}, who answers it now."
 msgstr "Moved to {0} at {at}, who answers it now."
 
-#: src/company/teams/team-context.tsx:390
+#: src/company/teams/team-context.tsx:424
 msgid "Moved to the index: the always text is over its limit"
 msgstr "Moved to the index: the always text is over its limit"
 
@@ -6019,7 +6027,7 @@ msgstr "New memory entry"
 
 #: src/company/rules/organization-rules.tsx:58
 #: src/company/teams/context-editors.tsx:122
-#: src/company/teams/team-context.tsx:490
+#: src/company/teams/team-context.tsx:524
 msgid "New rule"
 msgstr "New rule"
 
@@ -6139,7 +6147,7 @@ msgstr "No GitHub repository"
 msgid "No intake team"
 msgstr "No intake team"
 
-#: src/company/teams/team-context.tsx:195
+#: src/company/teams/team-context.tsx:196
 msgid "No issue"
 msgstr "No issue"
 
@@ -6440,7 +6448,7 @@ msgstr "Nobody: they wait unassigned"
 msgid "None"
 msgstr "None"
 
-#: src/company/teams/team-context.tsx:347
+#: src/company/teams/team-context.tsx:381
 msgid "None for this choice. Choose a label to see what an issue with it adds."
 msgstr "None for this choice. Choose a label to see what an issue with it adds."
 
@@ -6448,8 +6456,8 @@ msgstr "None for this choice. Choose a label to see what an issue with it adds."
 msgid "None of its own"
 msgstr "None of its own"
 
-#: src/company/teams/team-context.tsx:351
-#: src/company/teams/team-context.tsx:582
+#: src/company/teams/team-context.tsx:385
+#: src/company/teams/team-context.tsx:616
 msgid "None."
 msgstr "None."
 
@@ -6480,7 +6488,7 @@ msgstr "Not all commits are pushed"
 msgid "not applied"
 msgstr "not applied"
 
-#: src/company/teams/team-context.tsx:416
+#: src/company/teams/team-context.tsx:450
 msgid "Not applied"
 msgstr "Not applied"
 
@@ -6692,7 +6700,7 @@ msgstr "Nothing was signed in. You can close this page."
 msgid "Nothing was typed for {minutes} minutes, so it ended by itself. The workspace is as you left it."
 msgstr "Nothing was typed for {minutes} minutes, so it ended by itself. The workspace is as you left it."
 
-#: src/company/teams/team-context.tsx:766
+#: src/company/teams/team-context.tsx:800
 msgid "Nothing yet. The lead adds entries as it learns."
 msgstr "Nothing yet. The lead adds entries as it learns."
 
@@ -6767,7 +6775,7 @@ msgstr "Oldest trigger: {age}"
 msgid "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
 msgstr "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to Home Screen. Open it from there and turn push on."
 
-#: src/company/teams/team-context.tsx:189
+#: src/company/teams/team-context.tsx:190
 msgid "On an issue labelled"
 msgstr "On an issue labelled"
 
@@ -7000,7 +7008,7 @@ msgstr "Open Workspace for {0}"
 msgid "Opening a terminal…"
 msgstr "Opening a terminal…"
 
-#: src/company/teams/team-context.tsx:280
+#: src/company/teams/team-context.tsx:282
 msgid "Opening message of the run"
 msgstr "Opening message of the run"
 
@@ -7044,7 +7052,7 @@ msgstr "Or upload a file"
 #: src/company/staffing/hiring-policy.tsx:593
 #: src/company/staffing/hiring-policy.tsx:720
 #: src/company/staffing/hiring-policy.tsx:801
-#: src/company/teams/team-context.tsx:103
+#: src/company/teams/team-context.tsx:104
 #: src/company/teams/team-queue.tsx:91
 #: src/company/teams/team-settings.tsx:286
 #: src/device/grant-parts.tsx:49
@@ -7075,7 +7083,7 @@ msgstr "Organization name"
 msgid "Organization rules"
 msgstr "Organization rules"
 
-#: src/company/teams/team-context.tsx:574
+#: src/company/teams/team-context.tsx:608
 msgid "Organization rules are written by owners and admins, and project rules live in .gremlet/rules/ in the repository, changed by pull request. A team rule with the same key replaces one for this team, and the team can switch one off for itself."
 msgstr "Organization rules are written by owners and admins, and project rules live in .gremlet/rules/ in the repository, changed by pull request. A team rule with the same key replaces one for this team, and the team can switch one off for itself."
 
@@ -7230,7 +7238,7 @@ msgid "Paths for {repository}"
 msgstr "Paths for {repository}"
 
 #. placeholder {0}: selector.paths.join(", ")
-#: src/company/teams/team-context.tsx:92
+#: src/company/teams/team-context.tsx:93
 msgid "paths: {0}"
 msgstr "paths: {0}"
 
@@ -7311,7 +7319,7 @@ msgid "Pick an area of the sample workspace."
 msgstr "Pick an area of the sample workspace."
 
 #. placeholder {0}: rule.version
-#: src/company/teams/team-context.tsx:272
+#: src/company/teams/team-context.tsx:274
 msgid "Platform · v{0}"
 msgstr "Platform · v{0}"
 
@@ -7371,7 +7379,7 @@ msgstr "Private"
 #: src/company/staffing/hiring-policy.tsx:91
 #: src/company/staffing/hiring-policy.tsx:806
 #: src/company/teams/hire-dialog.tsx:196
-#: src/company/teams/team-context.tsx:105
+#: src/company/teams/team-context.tsx:106
 #: src/company/teams/team-queue.tsx:92
 #: src/company/teams/teams-page.tsx:137
 #: src/company/templates/child-entries.tsx:129
@@ -7582,7 +7590,7 @@ msgstr "Read"
 msgid "Read after the current step"
 msgstr "Read after the current step"
 
-#: src/company/teams/team-context.tsx:275
+#: src/company/teams/team-context.tsx:277
 msgid "Read by {harness} itself"
 msgstr "Read by {harness} itself"
 
@@ -7755,7 +7763,7 @@ msgstr "Replace"
 msgid "Replace {name}"
 msgstr "Replace {name}"
 
-#: src/company/teams/team-context.tsx:636
+#: src/company/teams/team-context.tsx:670
 msgid "Replace for this team"
 msgstr "Replace for this team"
 
@@ -7775,11 +7783,11 @@ msgstr "Replace the {company} key for {name}"
 msgid "Replace the {name} key"
 msgstr "Replace the {name} key"
 
-#: src/company/teams/team-context.tsx:300
+#: src/company/teams/team-context.tsx:302
 msgid "Replaced by the rule with the same key from {by}."
 msgstr "Replaced by the rule with the same key from {by}."
 
-#: src/company/teams/team-context.tsx:602
+#: src/company/teams/team-context.tsx:636
 msgid "Replaced for this team"
 msgstr "Replaced for this team"
 
@@ -7797,15 +7805,15 @@ msgstr "Replaced version {0}."
 msgid "Replaced version {replaced}."
 msgstr "Replaced version {replaced}."
 
-#: src/company/teams/team-context.tsx:384
+#: src/company/teams/team-context.tsx:418
 msgid "Replaces a broader rule"
 msgstr "Replaces a broader rule"
 
-#: src/company/teams/team-context.tsx:380
+#: src/company/teams/team-context.tsx:414
 msgid "Replaces the organization’s rule"
 msgstr "Replaces the organization’s rule"
 
-#: src/company/teams/team-context.tsx:382
+#: src/company/teams/team-context.tsx:416
 msgid "Replaces the project’s rule"
 msgstr "Replaces the project’s rule"
 
@@ -7835,7 +7843,7 @@ msgid "Repositories on {target}"
 msgstr "Repositories on {target}"
 
 #: src/company/projects/add-project-dialog.tsx:251
-#: src/company/teams/team-context.tsx:269
+#: src/company/teams/team-context.tsx:271
 #: src/company/templates/templates-page.tsx:303
 msgid "Repository"
 msgstr "Repository"
@@ -7899,13 +7907,13 @@ msgstr "Reset project policy"
 msgid "Resolving workspace policy…"
 msgstr "Resolving workspace policy…"
 
-#: src/company/teams/team-context.tsx:108
+#: src/company/teams/team-context.tsx:109
 #: src/company/teams/team-settings.tsx:347
 #: src/issues/list-filters.tsx:242
 msgid "Responsible member"
 msgstr "Responsible member"
 
-#: src/company/teams/team-context.tsx:796
+#: src/company/teams/team-context.tsx:830
 #: src/drive/drive-file.tsx:242
 msgid "Restore"
 msgstr "Restore"
@@ -8052,7 +8060,7 @@ msgid "Roles"
 msgstr "Roles"
 
 #. placeholder {0}: selector.roles.join(", ")
-#: src/company/teams/team-context.tsx:90
+#: src/company/teams/team-context.tsx:91
 msgid "roles: {0}"
 msgstr "roles: {0}"
 
@@ -8064,7 +8072,7 @@ msgstr "Roll <0>{key}</0> back to v{rollbackTo}."
 msgid "Roll back to v{number}"
 msgstr "Roll back to v{number}"
 
-#: src/company/teams/team-context.tsx:267
+#: src/company/teams/team-context.tsx:269
 #: src/company/teams/teams-page.tsx:212
 msgid "Roster"
 msgstr "Roster"
@@ -8087,20 +8095,20 @@ msgstr "rule {0}"
 msgid "rule {0}, label {labels}"
 msgstr "rule {0}, label {labels}"
 
-#: src/company/teams/team-context.tsx:44
+#: src/company/teams/team-context.tsx:45
 #: src/company/templates/templates-page.tsx:323
 #: src/routes/_workspace.settings.tsx:83
 msgid "Rules"
 msgstr "Rules"
 
 #. placeholder {0}: team.name
-#: src/company/teams/team-context.tsx:482
-#: src/company/teams/team-context.tsx:485
+#: src/company/teams/team-context.tsx:516
+#: src/company/teams/team-context.tsx:519
 msgid "Rules {0} owns"
 msgstr "Rules {0} owns"
 
-#: src/company/teams/team-context.tsx:569
-#: src/company/teams/team-context.tsx:571
+#: src/company/teams/team-context.tsx:603
+#: src/company/teams/team-context.tsx:605
 msgid "Rules from broader owners"
 msgstr "Rules from broader owners"
 
@@ -8659,7 +8667,7 @@ msgstr "Short name"
 msgid "Short text in the system text of every run"
 msgstr "Short text in the system text of every run"
 
-#: src/company/teams/team-context.tsx:200
+#: src/company/teams/team-context.tsx:201
 #: src/issue-view/composer.tsx:276
 #: src/issue-view/issue-view.tsx:329
 #: src/issue-view/session-panel.tsx:92
@@ -9103,11 +9111,11 @@ msgstr "Summarize provider updates"
 msgid "Suspended"
 msgstr "Suspended"
 
-#: src/company/teams/team-context.tsx:618
+#: src/company/teams/team-context.tsx:652
 msgid "Switch back on"
 msgstr "Switch back on"
 
-#: src/company/teams/team-context.tsx:629
+#: src/company/teams/team-context.tsx:663
 msgid "Switch off for this team"
 msgstr "Switch off for this team"
 
@@ -9115,19 +9123,19 @@ msgstr "Switch off for this team"
 msgid "Switch views without leaving the issue."
 msgstr "Switch views without leaving the issue."
 
-#: src/company/teams/team-context.tsx:302
+#: src/company/teams/team-context.tsx:304
 msgid "Switched off by {by} for its own runs."
 msgstr "Switched off by {by} for its own runs."
 
-#: src/company/teams/team-context.tsx:604
+#: src/company/teams/team-context.tsx:638
 msgid "Switched off for this team"
 msgstr "Switched off for this team"
 
-#: src/company/teams/team-context.tsx:304
+#: src/company/teams/team-context.tsx:306
 msgid "Switched off."
 msgstr "Switched off."
 
-#: src/company/teams/team-context.tsx:533
+#: src/company/teams/team-context.tsx:567
 msgid "Switches off the broader rule"
 msgstr "Switches off the broader rule"
 
@@ -9136,7 +9144,7 @@ msgstr "Switches off the broader rule"
 msgid "System"
 msgstr "System"
 
-#: src/company/teams/team-context.tsx:277
+#: src/company/teams/team-context.tsx:279
 msgid "System text"
 msgstr "System text"
 
@@ -9178,7 +9186,7 @@ msgid "Team instructions"
 msgstr "Team instructions"
 
 #: src/company/projects/team-tree.tsx:524
-#: src/company/teams/team-context.tsx:80
+#: src/company/teams/team-context.tsx:81
 #: src/company/templates/template-preview.tsx:128
 #: src/company/templates/templates-page.tsx:436
 #: src/inbox/inbox-page.tsx:561
@@ -9186,7 +9194,7 @@ msgstr "Team instructions"
 msgid "Team lead"
 msgstr "Team lead"
 
-#: src/company/teams/team-context.tsx:371
+#: src/company/teams/team-context.tsx:405
 msgid "Team memory"
 msgstr "Team memory"
 
@@ -9605,7 +9613,7 @@ msgid "the lead"
 msgstr "the lead"
 
 #: src/company/staffing/on-demand-banner.tsx:64
-#: src/company/teams/team-context.tsx:673
+#: src/company/teams/team-context.tsx:707
 msgid "The lead"
 msgstr "The lead"
 
@@ -9733,7 +9741,7 @@ msgstr "the organization"
 msgid "The organization"
 msgstr "The organization"
 
-#: src/company/teams/team-context.tsx:310
+#: src/company/teams/team-context.tsx:312
 msgid "The organization has a rule with this key; a rule from the repository does not replace or switch it off."
 msgstr "The organization has a rule with this key; a rule from the repository does not replace or switch it off."
 
@@ -9859,7 +9867,7 @@ msgid "The stored disk budget cannot be saved exactly. Enter a new disk budget o
 msgstr "The stored disk budget cannot be saved exactly. Enter a new disk budget or clear the policy before saving."
 
 #: src/company/teams/context-editors.tsx:268
-#: src/company/teams/team-context.tsx:520
+#: src/company/teams/team-context.tsx:554
 msgid "the team"
 msgstr "the team"
 
@@ -9883,7 +9891,7 @@ msgstr "The team has no issues yet."
 msgid "The team is held."
 msgstr "The team is held."
 
-#: src/company/teams/team-context.tsx:504
+#: src/company/teams/team-context.tsx:538
 msgid "The team owns no rules yet. Its roster’s instructions are its own rules."
 msgstr "The team owns no rules yet. Its roster’s instructions are its own rules."
 
@@ -10300,7 +10308,7 @@ msgid "Title"
 msgstr "Title"
 
 #. placeholder {0}: parts.join("; ")
-#: src/company/teams/team-context.tsx:95
+#: src/company/teams/team-context.tsx:96
 msgid "to {0}"
 msgstr "to {0}"
 
@@ -10309,7 +10317,7 @@ msgstr "to {0}"
 msgid "To do"
 msgstr "To do"
 
-#: src/company/teams/team-context.tsx:95
+#: src/company/teams/team-context.tsx:96
 msgid "to Everyone"
 msgstr "to Everyone"
 
@@ -10381,7 +10389,7 @@ msgid "Tools of {agent}"
 msgstr "Tools of {agent}"
 
 #. placeholder {0}: rule.kind === "memory" ? "memory_get" : "rule_read"
-#: src/company/teams/team-context.tsx:279
+#: src/company/teams/team-context.tsx:281
 msgid "Toolset: {0}"
 msgstr "Toolset: {0}"
 
@@ -10410,8 +10418,8 @@ msgstr "Travels"
 msgid "Tree"
 msgstr "Tree"
 
-#: src/company/teams/team-context.tsx:36
-#: src/company/teams/team-context.tsx:260
+#: src/company/teams/team-context.tsx:37
+#: src/company/teams/team-context.tsx:262
 msgid "Trigger"
 msgstr "Trigger"
 
@@ -10425,7 +10433,7 @@ msgstr "Trigger"
 #: src/company/projects/team-tree.tsx:67
 #: src/company/staffing/hiring-policy.tsx:573
 #: src/company/teams/team-chat.tsx:54
-#: src/company/teams/team-context.tsx:145
+#: src/company/teams/team-context.tsx:146
 #: src/company/teams/team-queue.tsx:483
 #: src/company/teams/team-roster.tsx:62
 #: src/company/teams/teams-page.tsx:253
@@ -10789,8 +10797,8 @@ msgstr "Waiting for a person"
 msgid "Waiting for a worker"
 msgstr "Waiting for a worker"
 
-#: src/company/teams/team-context.tsx:551
-#: src/company/teams/team-context.tsx:553
+#: src/company/teams/team-context.tsx:585
+#: src/company/teams/team-context.tsx:587
 msgid "Waiting for approval"
 msgstr "Waiting for approval"
 
@@ -10852,7 +10860,7 @@ msgid "Weekly"
 msgstr "Weekly"
 
 #. placeholder {0}: team.name
-#: src/company/teams/team-context.tsx:723
+#: src/company/teams/team-context.tsx:757
 msgid "What {0} has learned."
 msgstr "What {0} has learned."
 
@@ -10861,11 +10869,15 @@ msgstr "What {0} has learned."
 msgid "What {0} kept after its run was ended is lost: the next run starts from the issue's latest work, and this cannot be taken back."
 msgstr "What {0} kept after its run was ended is lost: the next run starts from the issue's latest work, and this cannot be taken back."
 
-#: src/company/teams/team-context.tsx:315
+#: src/company/teams/team-context.tsx:342
+msgid "What {harness} loads itself, and what Gremlet delivers."
+msgstr "What {harness} loads itself, and what Gremlet delivers."
+
+#: src/company/teams/team-context.tsx:317
 msgid "What {name} is told"
 msgstr "What {name} is told"
 
-#: src/company/teams/team-context.tsx:320
+#: src/company/teams/team-context.tsx:322
 msgid "What {name} is told before a run, and why."
 msgstr "What {name} is told before a run, and why."
 
@@ -11260,11 +11272,11 @@ msgstr "Write what needs doing on the first line."
 msgid "Writing teams take turns using one checkout on each worker."
 msgstr "Writing teams take turns using one checkout on each worker."
 
-#: src/company/teams/team-context.tsx:710
+#: src/company/teams/team-context.tsx:744
 msgid "Written by {lead} in a run"
 msgstr "Written by {lead} in a run"
 
-#: src/company/teams/team-context.tsx:710
+#: src/company/teams/team-context.tsx:744
 msgid "Written by a person"
 msgstr "Written by a person"
 
@@ -11279,7 +11291,7 @@ msgstr "you"
 
 #: src/company/approvals/approvals-page.tsx:60
 #: src/company/rules/organization-rules.tsx:40
-#: src/company/teams/team-context.tsx:456
+#: src/company/teams/team-context.tsx:490
 #: src/drive/drive-people.tsx:18
 #: src/inbox/inbox-page.tsx:567
 #: src/issue-view/issue-view.tsx:170
