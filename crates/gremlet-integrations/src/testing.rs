@@ -812,10 +812,15 @@ fn app_authorized(fake: &Mutex<Fake>, headers: &HeaderMap) -> bool {
     valid
 }
 
+/// An installation as GitHub describes it; an empty `account_type` leaves the account's type out.
 fn installation_json(installation: &FakeInstallation) -> Value {
+    let mut account = json!({"login": installation.account});
+    if !installation.account_type.is_empty() {
+        account["type"] = json!(installation.account_type);
+    }
     json!({
         "id": installation.id,
-        "account": {"login": installation.account, "type": installation.account_type},
+        "account": account,
         "repository_selection": "selected",
         "suspended_at": installation.suspended.then_some("2026-12-01T00:00:00Z"),
     })

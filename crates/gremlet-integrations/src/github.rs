@@ -376,7 +376,7 @@ impl GitHub {
 
     /// Whether the person behind `user` administers the account `installation` is on: is that
     /// account, for a User, or one of its owners, for an Organization. No other kind of account,
-    /// such as an enterprise, is administered this way. Reading a person's role in an
+    /// such as an enterprise or one GitHub names no type for, is administered this way. Reading a person's role in an
     /// organization needs the App's `members: read` permission; without it GitHub answers 403.
     pub async fn administers(
         &self,
@@ -602,7 +602,7 @@ pub(crate) fn installation_of(body: &Value) -> Option<Installation> {
         account_login: body["account"]["login"].as_str()?.to_owned(),
         account_type: body["account"]["type"]
             .as_str()
-            .unwrap_or("User")
+            .unwrap_or_default()
             .to_owned(),
         repository_selection: body["repository_selection"]
             .as_str()

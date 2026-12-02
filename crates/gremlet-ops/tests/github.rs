@@ -674,7 +674,7 @@ async fn only_an_owner_of_the_account_in_the_browser_that_started_it_connects_an
 /// When GitHub refuses to say who owns an organization, the installation is not connected.
 /// Only a refusal for the App's missing members permission names that permission; a rate limit
 /// does not. An installation on an account that is neither a person nor an organization, such as
-/// an enterprise, is refused even to an account of the same name.
+/// an enterprise or one GitHub names no type for, is refused even to an account of the same name.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_membership_check_names_the_permission_only_when_it_is_missing() {
     use gremlet_core::ErrorCode;
@@ -688,6 +688,8 @@ async fn a_refused_membership_check_names_the_permission_only_when_it_is_missing
         .unclaimed_installation(72, "golf-gh", "Organization", &["carol"], "carol");
     w.test
         .unclaimed_installation(73, "hotel-ent", "Enterprise", &["hotel-ent"], "hotel-ent");
+    w.test
+        .unclaimed_installation(74, "india", "", &["india"], "india");
     let ours = Some(user_of(&w.org));
 
     fake.refuse_memberships(Some("Resource not accessible by integration"));
@@ -723,6 +725,17 @@ async fn a_refused_membership_check_names_the_permission_only_when_it_is_missing
         .await
         .unwrap_err();
     assert_eq!(enterprise.code, ErrorCode::Forbidden, "{enterprise}");
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("untyped", "india");
+    let untyped = github
+        .installed(&state, 74, "untyped", ours)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        untyped.code,
+        ErrorCode::Forbidden,
+        "an account GitHub names no type for is not taken for a person's: {untyped}"
+    );
     assert_eq!(accounts(&w.test, &w.org).await, ["acme"]);
 
     let state = connect_state(&w.test, &w.org).await;
