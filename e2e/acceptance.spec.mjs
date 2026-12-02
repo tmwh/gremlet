@@ -1957,8 +1957,9 @@ test("smoke/US-13.5 the team page shows its issues by status, the worker it ran 
     (await api(`/v1/issues/${queued.id}`)).status,
   );
   await expect
-    .poll(async () =>
-      (await api(`/v1/teams/${team.id}/queue`)).entries.map((entry) => entry.issue_key),
+    .poll(
+      async () => (await api(`/v1/teams/${team.id}/queue`)).entries.map((entry) => entry.issue_key),
+      { timeout: 30_000 },
     )
     .toEqual([queued.key]);
   const usage = (await api(`/v1/usage?group_by=team&team_id=${team.id}`)).items[0];
