@@ -17,6 +17,7 @@ import {
 
 const checkClass = "mt-0.5 size-5 shrink-0 accent-primary sm:size-4";
 const phoneButton = "max-[760px]:min-h-11";
+const preTicked = ["read", "issues"];
 
 type View =
   | { kind: "code" }
@@ -33,10 +34,10 @@ type View =
     }
   | { kind: "decided"; decision: "approved" | "denied"; organizationName: string };
 
-/** The scopes a role holds and the client asked for, minus the elevated ones, which only a tick grants. */
+/** Only reading and issue work start ticked: the code may come from someone else's terminal, so anything more takes a tick. */
 const startTicked = (request: DeviceRequest) =>
   request.scopes
-    .filter((scope) => scope.requested && scope.allowed_by_role && !scope.elevated)
+    .filter((scope) => scope.requested && scope.allowed_by_role && preTicked.includes(scope.name))
     .map((scope) => scope.name);
 
 /** /device: the CLI's code, then who asked and what it may do, then the answer. */

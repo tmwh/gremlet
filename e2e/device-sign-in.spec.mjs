@@ -30,7 +30,7 @@ test("smoke/device sign-in: a member approves only the ticked scopes, never from
   platform,
 }) => {
   await platform.setup();
-  const started = await startDevice(platform.origin, "read issues workers");
+  const started = await startDevice(platform.origin, "read issues workers usage.read");
   await signIn(page, platform);
   await page.goto(`${platform.origin}/device?code=${started.user_code}`);
   const card = page.locator('[data-device-state="review"]');
@@ -42,6 +42,8 @@ test("smoke/device sign-in: a member approves only the ticked scopes, never from
   await expect(card.locator('[data-scope="read"]')).toBeChecked();
   await expect(card.locator('[data-scope="issues"]')).toBeChecked();
   await expect(card.locator('[data-scope="workers"]')).not.toBeChecked();
+  await expect(card.locator('[data-scope="usage.read"]')).toBeEnabled();
+  await expect(card.locator('[data-scope="usage.read"]')).not.toBeChecked();
   await expect(card.locator("[data-elevated-ticked]")).toHaveCount(0);
   expect((await poll(platform.origin, started.device_code)).body.error).toBe(
     "authorization_pending",
@@ -147,6 +149,9 @@ test("smoke/device sign-in: choosing the second organization reads the code agai
   const shown = card.getByRole("radio");
   await expect(shown).toHaveCount(2);
   await expect(card.getByRole("radio", { name: new RegExp(first.name) })).toBeChecked();
+  await expect(card.locator('[data-scope="budgets.manage"]')).toBeEnabled();
+  await expect(card.locator('[data-scope="budgets.manage"]')).not.toBeChecked();
+  await card.locator('[data-scope="budgets.manage"]').check();
   await expect(card.locator('[data-scope="budgets.manage"]')).toBeChecked();
 
   await card.getByRole("radio", { name: /Side Yard/ }).check();
@@ -160,10 +165,12 @@ test("smoke/device sign-in: choosing the second organization reads the code agai
   await expect(page.locator('[data-device-state="approved"]')).toContainText("Side Yard");
 
   let token;
+  let granted;
   await expect
     .poll(async () => {
       const answer = await poll(platform.origin, started.device_code);
       token = answer.body.access_token;
+      granted = answer.body.scope;
       return answer.status;
     })
     .toBe(200);
@@ -173,4 +180,5 @@ test("smoke/device sign-in: choosing the second organization reads the code agai
     });
   expect((await read(secondId)).status).toBe(200);
   expect((await read(first.id)).status).not.toBe(200);
+  expect(granted.split(" ").sort()).toEqual(["issues", "read"]);
 });
