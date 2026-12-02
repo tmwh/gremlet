@@ -39,6 +39,19 @@ const hostOf = (address: string) => {
   }
 };
 
+/** Whether an answer goes back to the very address the app registered: the scheme, the host and the path, with no prefix tricks. */
+const returnsTo = (answer: string, registered: string) => {
+  try {
+    const sent = new URL(answer);
+    const back = new URL(registered);
+    return (
+      sent.protocol === back.protocol && sent.host === back.host && sent.pathname === back.pathname
+    );
+  } catch {
+    return false;
+  }
+};
+
 /** The host the answer goes to: the largest line of the page, as the platform gives it. */
 function ReturnHost({ host }: { host: string }) {
   return (
@@ -232,7 +245,7 @@ export function ConsentAnswer({
               .map((scope) => scope.name),
           )
         : await denyConsent(origin, request);
-      if (!decided.redirect_to.startsWith(request.redirect_uri)) {
+      if (!returnsTo(decided.redirect_to, request.redirect_uri)) {
         setView({ kind: "invalid" });
         return;
       }

@@ -974,7 +974,7 @@ msgstr "A person can end any run."
 msgid "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 msgstr "A person denied it, or nobody answered in time. Nothing was hired. {managingName} can ask again."
 
-#: src/consent/consent-page.tsx:54
+#: src/consent/consent-page.tsx:67
 msgid "A program on this computer."
 msgstr "A program on this computer."
 
@@ -1349,7 +1349,7 @@ msgstr "After a failed start or a passing harness error. Each retry waits twice 
 msgid "After this wait, a worker that has to fetch the repository can be used."
 msgstr "After this wait, a worker that has to fetch the repository can be used."
 
-#: src/consent/consent-page.tsx:47
+#: src/consent/consent-page.tsx:60
 msgid "After you answer, you are sent to"
 msgstr "After you answer, you are sent to"
 
@@ -1414,7 +1414,7 @@ msgstr "All teams are paused. {who} paused them on {when}. Nothing new starts un
 msgid "All teams paused"
 msgstr "All teams paused"
 
-#: src/consent/consent-page.tsx:442
+#: src/consent/consent-page.tsx:455
 msgid "Allow"
 msgstr "Allow"
 
@@ -2282,11 +2282,11 @@ msgid "Checking the code in {0}…"
 msgstr "Checking the code in {0}…"
 
 #. placeholder {0}: view.organizationName
-#: src/consent/consent-page.tsx:276
+#: src/consent/consent-page.tsx:289
 msgid "Checking the request in {0}…"
 msgstr "Checking the request in {0}…"
 
-#: src/consent/consent-page.tsx:278
+#: src/consent/consent-page.tsx:291
 msgid "Checking the request…"
 msgstr "Checking the request…"
 
@@ -2561,9 +2561,9 @@ msgstr "Confirming…"
 msgid "Connect a machine that can run agents for your organization."
 msgstr "Connect a machine that can run agents for your organization."
 
-#: src/consent/consent-page.tsx:73
-#: src/consent/consent-page.tsx:121
-#: src/consent/consent-page.tsx:261
+#: src/consent/consent-page.tsx:86
+#: src/consent/consent-page.tsx:134
+#: src/consent/consent-page.tsx:274
 msgid "Connect an app to Gremlet?"
 msgstr "Connect an app to Gremlet?"
 
@@ -2715,7 +2715,7 @@ msgstr "Could not acknowledge the notice. Check whether it has changed and try a
 msgid "Could not add the templates. Nothing was added."
 msgstr "Could not add the templates. Nothing was added."
 
-#: src/consent/consent-page.tsx:255
+#: src/consent/consent-page.tsx:268
 msgid "Could not allow it. Try again."
 msgstr "Could not allow it. Try again."
 
@@ -2774,11 +2774,11 @@ msgstr "Could not check the code. Nothing was signed in."
 
 #. placeholder {0}: nameOf(organizationId)
 #. placeholder {1}: keep.request.organization.name
-#: src/consent/consent-page.tsx:194
+#: src/consent/consent-page.tsx:207
 msgid "Could not check the request in {0}, so this is still for {1}. Choose it again to try once more."
 msgstr "Could not check the request in {0}, so this is still for {1}. Choose it again to try once more."
 
-#: src/consent/consent-page.tsx:292
+#: src/consent/consent-page.tsx:305
 msgid "Could not check the request. Nothing was allowed."
 msgstr "Could not check the request. Nothing was allowed."
 
@@ -2815,7 +2815,7 @@ msgstr "Could not delete it."
 msgid "Could not delete the secret."
 msgstr "Could not delete the secret."
 
-#: src/consent/consent-page.tsx:255
+#: src/consent/consent-page.tsx:268
 #: src/device/device-page.tsx:165
 msgid "Could not deny it. Try again."
 msgstr "Could not deny it. Try again."
@@ -3474,7 +3474,7 @@ msgstr "denied"
 msgid "Denied"
 msgstr "Denied"
 
-#: src/consent/consent-page.tsx:434
+#: src/consent/consent-page.tsx:447
 #: src/device/device-page.tsx:420
 #: src/issue-view/request-cards.tsx:603
 msgid "Deny"
@@ -3735,7 +3735,7 @@ msgstr "Effort"
 msgid "Effort of {agent}"
 msgstr "Effort of {agent}"
 
-#: src/consent/consent-page.tsx:446
+#: src/consent/consent-page.tsx:459
 msgid "Either answer sends you to {host}. To go nowhere, close this page."
 msgstr "Either answer sends you to {host}. To go nowhere, close this page."
 
@@ -3747,7 +3747,7 @@ msgstr "Elevated: only for a terminal you would trust with this."
 msgid "Elevated: only for a token you would trust with this."
 msgstr "Elevated: only for a token you would trust with this."
 
-#: src/consent/consent-page.tsx:391
+#: src/consent/consent-page.tsx:404
 msgid "Elevated: only for an app you would trust with this."
 msgstr "Elevated: only for an app you would trust with this."
 
@@ -4164,7 +4164,7 @@ msgstr "Goes to its queue instead of this issue"
 msgid "Gremlet design system"
 msgstr "Gremlet design system"
 
-#: src/consent/consent-page.tsx:145
+#: src/consent/consent-page.tsx:158
 msgid "Gremlet does not know this app. Nothing was allowed, and you are not sent back to it. The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app's maker has to fix it."
 msgstr "Gremlet does not know this app. Nothing was allowed, and you are not sent back to it. The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app's maker has to fix it."
 
@@ -4731,7 +4731,7 @@ msgstr "Issues that are ready and have no assignee go here, unless a rule below 
 msgid "It acts as you, and never for more than your role allows at the time."
 msgstr "It acts as you, and never for more than your role allows at the time."
 
-#: src/consent/consent-page.tsx:139
+#: src/consent/consent-page.tsx:152
 msgid "It asked to send you to {host}."
 msgstr "It asked to send you to {host}."
 
@@ -4739,17 +4739,17 @@ msgstr "It asked to send you to {host}."
 msgid "It asks for each team it wants, and nothing is hired until a person approves."
 msgstr "It asks for each team it wants, and nothing is hired until a person approves."
 
-#: src/consent/consent-page.tsx:333
+#: src/consent/consent-page.tsx:346
 msgid "It asks to use Gremlet's tools as you."
 msgstr "It asks to use Gremlet's tools as you."
 
 #. placeholder {0}: client.name
-#: src/consent/consent-page.tsx:354
+#: src/consent/consent-page.tsx:367
 msgid "It calls itself “{0}”."
 msgstr "It calls itself “{0}”."
 
 #. placeholder {0}: client.name
-#: src/consent/consent-page.tsx:345
+#: src/consent/consent-page.tsx:358
 msgid "It calls itself “{0}”. The app chose that name itself, and nothing proves who made it, whatever it is called. Allow it only if you started this yourself, just now, and {host} is where you expect to go."
 msgstr "It calls itself “{0}”. The app chose that name itself, and nothing proves who made it, whatever it is called. Allow it only if you started this yourself, just now, and {host} is where you expect to go."
 
@@ -4793,7 +4793,7 @@ msgstr "It opens in the workspace’s directory, in a container without the run�
 msgid "It prints a code and a link. Open the link, or enter the code here."
 msgstr "It prints a code and a link. Open the link, or enter the code here."
 
-#: src/consent/consent-page.tsx:363
+#: src/consent/consent-page.tsx:376
 msgid "It sends you to another host than the one it is published at."
 msgstr "It sends you to another host than the one it is published at."
 
@@ -6221,7 +6221,7 @@ msgstr "Not used: this organization forbids subscription logins through unoffici
 msgid "Not verified"
 msgstr "Not verified"
 
-#: src/consent/consent-page.tsx:343
+#: src/consent/consent-page.tsx:356
 msgid "Not verified."
 msgstr "Not verified."
 
@@ -6580,7 +6580,7 @@ msgstr "Open the roster"
 msgid "Open the template"
 msgstr "Open the template"
 
-#: src/consent/consent-page.tsx:80
+#: src/consent/consent-page.tsx:93
 #: src/device/device-page.tsx:46
 msgid "Open this page in a browser, where you are signed in."
 msgstr "Open this page in a browser, where you are signed in."
@@ -7061,7 +7061,7 @@ msgid "Published {0} by {by}"
 msgstr "Published {0} by {by}"
 
 #. placeholder {0}: client.host
-#: src/consent/consent-page.tsx:358
+#: src/consent/consent-page.tsx:371
 msgid "Published at {0}."
 msgstr "Published at {0}."
 
@@ -8044,7 +8044,7 @@ msgid "Send this answer instead"
 msgstr "Send this answer instead"
 
 #. placeholder {0}: view.host
-#: src/consent/consent-page.tsx:311
+#: src/consent/consent-page.tsx:324
 msgid "Sending you to {0}…"
 msgstr "Sending you to {0}…"
 
@@ -8274,7 +8274,7 @@ msgstr "Sign a worker in"
 msgid "Sign in"
 msgstr "Sign in"
 
-#: src/consent/consent-page.tsx:101
+#: src/consent/consent-page.tsx:114
 msgid "Sign in here first. Then this page asks about the app."
 msgstr "Sign in here first. Then this page asks about the app."
 
@@ -8849,16 +8849,16 @@ msgid "The agent sees the description and opens the text when it is relevant"
 msgstr "The agent sees the description and opens the text when it is relevant"
 
 #. placeholder {0}: request.organization.name
-#: src/consent/consent-page.tsx:418
+#: src/consent/consent-page.tsx:431
 msgid "The app will act as you in {0}, within the scopes you choose. It reaches Gremlet's tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days."
 msgstr "The app will act as you in {0}, within the scopes you choose. It reaches Gremlet's tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days."
 
 #. placeholder {0}: grantedElevated.map((scope) => scope.name).join(", ")
-#: src/consent/consent-page.tsx:411
+#: src/consent/consent-page.tsx:424
 msgid "The app will hold these elevated scopes, which change what teams may do or where they run: {0}. It can use them as you."
 msgstr "The app will hold these elevated scopes, which change what teams may do or where they run: {0}. It can use them as you."
 
-#: src/consent/consent-page.tsx:380
+#: src/consent/consent-page.tsx:393
 msgid "The app will work in the one you choose and in no other. What it may do is listed for that one."
 msgstr "The app will work in the one you choose and in no other. What it may do is listed for that one."
 
@@ -9509,7 +9509,7 @@ msgstr "This"
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
 
-#: src/consent/consent-page.tsx:130
+#: src/consent/consent-page.tsx:143
 msgid "This app asked to send you somewhere it did not register. Nothing was allowed, and you are not sent there. An app may send people back only to an address it registered. If you did not start this yourself, someone may be using the app's name: close this page."
 msgstr "This app asked to send you somewhere it did not register. Nothing was allowed, and you are not sent there. An app may send people back only to an address it registered. If you did not start this yourself, someone may be using the app's name: close this page."
 
@@ -9585,7 +9585,7 @@ msgstr "This instance has no GitHub App yet. Create it, then install it."
 msgid "This instance is not configured for GitHub."
 msgstr "This instance is not configured for GitHub."
 
-#: src/consent/consent-page.tsx:92
+#: src/consent/consent-page.tsx:105
 #: src/device/device-page.tsx:57
 msgid "This instance is not set up yet."
 msgstr "This instance is not set up yet."
@@ -9658,12 +9658,12 @@ msgstr "This project has no teams. This issue will be unassigned."
 msgid "This project takes no hires by managing teams."
 msgstr "This project takes no hires by managing teams."
 
-#: src/consent/consent-page.tsx:290
+#: src/consent/consent-page.tsx:303
 msgid "This request is no longer valid. Go back to the app and start again."
 msgstr "This request is no longer valid. Go back to the app and start again."
 
 #. placeholder {0}: review.request.organization.name
-#: src/consent/consent-page.tsx:252
+#: src/consent/consent-page.tsx:265
 msgid "This request was decided or expired in the meantime. Nothing was allowed. It is read again for {0}, and this is what it shows now."
 msgstr "This request was decided or expired in the meantime. Nothing was allowed. It is read again for {0}, and this is what it shows now."
 
@@ -9897,7 +9897,7 @@ msgstr "Trigger"
 #: src/company/workspace/project-workspace.tsx:506
 #: src/company/workspace/team-policy.tsx:187
 #: src/company/workspace/worker-repositories.tsx:47
-#: src/consent/consent-page.tsx:302
+#: src/consent/consent-page.tsx:315
 #: src/device/device-page.tsx:270
 #: src/drive/drive-file.tsx:332
 #: src/drive/drive-folder.tsx:113
@@ -10400,7 +10400,7 @@ msgstr "What it may do"
 msgid "What needs doing?"
 msgstr "What needs doing?"
 
-#: src/consent/consent-page.tsx:390
+#: src/consent/consent-page.tsx:403
 msgid "What the app asked for. Only what is ticked is granted."
 msgstr "What the app asked for. Only what is ticked is granted."
 
@@ -10732,7 +10732,7 @@ msgstr "you"
 msgid "You"
 msgstr "You"
 
-#: src/consent/consent-page.tsx:314
+#: src/consent/consent-page.tsx:327
 msgid "You allowed it."
 msgstr "You allowed it."
 
@@ -10740,7 +10740,7 @@ msgstr "You allowed it."
 msgid "You answer this: you are responsible for this issue."
 msgstr "You answer this: you are responsible for this issue."
 
-#: src/consent/consent-page.tsx:267
+#: src/consent/consent-page.tsx:280
 #: src/device/device-page.tsx:191
 msgid "You are not a member of an organization here."
 msgstr "You are not a member of an organization here."
@@ -10778,7 +10778,7 @@ msgstr "You closed this terminal."
 msgid "You decide this: you are responsible for this issue."
 msgstr "You decide this: you are responsible for this issue."
 
-#: src/consent/consent-page.tsx:316
+#: src/consent/consent-page.tsx:329
 msgid "You denied it. Nothing was allowed."
 msgstr "You denied it. Nothing was allowed."
 
@@ -10836,7 +10836,7 @@ msgid "Your role in {0} allows nothing of what the {1} asks for."
 msgstr "Your role in {0} allows nothing of what the {1} asks for."
 
 #. placeholder {0}: request.organization.name
-#: src/consent/consent-page.tsx:393
+#: src/consent/consent-page.tsx:406
 msgid "Your role in {0} allows nothing of what the app asks for."
 msgstr "Your role in {0} allows nothing of what the app asks for."
 

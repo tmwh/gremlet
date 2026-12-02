@@ -4,9 +4,15 @@ import { I18nProvider } from "@lingui/react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { messages } from "../locales/en/messages.po";
-import { ConsentAnswer, ConsentRefused } from "./consent-page";
+import { ConsentAnswer, ConsentPage, ConsentRefused } from "./consent-page";
 
-vi.mock("../theme-menu", () => ({ ThemeMenu: () => null }));
+vi.mock("../theme-menu", () => ({ ThemeMenu: () => null, ThemeMenuList: () => null }));
+vi.mock("../instance-config", () => ({
+  getInstanceUrl: () => new URL("https://gremlet.example"),
+}));
+vi.mock("../web-auth", () => ({
+  useWebAuth: () => ({ state: { kind: "signed-out" }, signIn: vi.fn(), retry: vi.fn() }),
+}));
 
 afterEach(() => {
   cleanup();
@@ -133,7 +139,10 @@ test("an answer that sends the member anywhere but the address shown is not foll
   const { go } = mount((path) =>
     path === "/v1/oauth-requests/oar_1"
       ? json(lookup(organizations[0] as never))
-      : json({ redirect_to: "https://elsewhere.example.org/callback?code=x", scopes: ["read"] }),
+      : json({
+          redirect_to: "https://gremlet-desktop.example.net.evil.org/callback?code=x",
+          scopes: ["read"],
+        }),
   );
   fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
   expect(await screen.findByText(/This request is no longer valid/)).toBeTruthy();
@@ -220,4 +229,39 @@ test("the error pages carry no link and show only a host name from the address",
   cleanup();
   view("anything else");
   expect(document.querySelector('[data-consent-error="unknown_client"]')).toBeTruthy();
+});
+
+test("a member who is signed out signs in on the page, which asks about the app afterwards", () => {
+  const i18n = setupI18n({ locale: "en", messages: { en: messages } });
+  i18n.activate("en");
+  render(
+    <I18nProvider i18n={i18n}>
+      <ConsentPage request="oar_1" />
+    </I18nProvider>,
+  );
+  expect(screen.getByRole("heading", { name: "Connect an app to Gremlet?" })).toBeTruthy();
+  expect(screen.getByText(/Sign in here first\. Then this page asks about the app\./)).toBeTruthy();
+  expect(screen.getByLabelText("Email")).toBeTruthy();
+  expect(screen.getByLabelText("Password")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+});
+
+test("the return host is shown as the platform gives it, with no userinfo and an international name in its ASCII form", async () => {
+  const international = lookup(organizations[0] as never);
+  international.redirect_uri = "https://user:secret@bücher.example/callback";
+  mount(() => json(international));
+  const host = await screen.findByText("xn--bcher-kva.example");
+  expect(host.hasAttribute("data-return-host")).toBe(true);
+  expect(document.body.textContent).not.toContain("secret");
+  expect(document.body.textContent).not.toContain("user:");
+});
+
+test("a request that stops waiting while the page is open turns to no longer valid by itself", async () => {
+  const soon = lookup(organizations[0] as never);
+  soon.expires_at = new Date(Date.now() + 150).toISOString();
+  mount(() => json(soon));
+  await screen.findByText(/“Gremlet Desktop”/);
+  expect(
+    await screen.findByText(/This request is no longer valid/, undefined, { timeout: 3000 }),
+  ).toBeTruthy();
 });
