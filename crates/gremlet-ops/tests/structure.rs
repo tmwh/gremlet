@@ -1047,3 +1047,95 @@ async fn us_10_2_a_model_names_its_provider_and_the_catalogue_says_what_is_check
     .await;
     test.drop().await;
 }
+
+/// US-10.2: an issue can run on a model of its own, judged against the harness of the team that
+/// runs it and carried on the issue alone; clearing it puts the issue back on the team's model.
+#[tokio::test]
+async fn us_10_2_an_issue_runs_on_a_model_of_its_own_and_no_other_issue_does() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM" }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
+            "lead": omp_lead("Pip") }),
+    )
+    .await;
+    let issue = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "One", "project_id": project["id"], "assignee_team_id": team["id"] }),
+    )
+    .await;
+    let other = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "Two", "project_id": project["id"], "assignee_team_id": team["id"] }),
+    )
+    .await;
+
+    refused(
+        &test,
+        &org,
+        "issue.update",
+        json!({ "issue": issue["id"], "model": "claude-opus-5-5" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+
+    let changed = ok(
+        &test,
+        &org,
+        "issue.update",
+        json!({ "issue": issue["id"], "model": "anthropic/claude-opus-5-5", "effort": "high" }),
+    )
+    .await;
+    assert_eq!(changed["model"], "anthropic/claude-opus-5-5");
+    assert_eq!(changed["effort"], "high");
+    let untouched = ok(&test, &org, "issue.get", json!({ "issue": other["id"] })).await;
+    assert_eq!(untouched["model"], Value::Null, "{untouched}");
+    assert_eq!(untouched["effort"], Value::Null, "{untouched}");
+
+    let cleared = ok(
+        &test,
+        &org,
+        "issue.update",
+        json!({ "issue": issue["id"], "model": null }),
+    )
+    .await;
+    assert_eq!(cleared["model"], Value::Null);
+    assert_eq!(
+        cleared["effort"], "high",
+        "clearing the model leaves the issue's effort alone"
+    );
+
+    let loose = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "Three", "project_id": project["id"] }),
+    )
+    .await;
+    let refused_model = refused(
+        &test,
+        &org,
+        "issue.update",
+        json!({ "issue": loose["id"], "model": "anthropic/claude-opus-5-5" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(refused_model.contains("assign a team"), "{refused_model}");
+    test.drop().await;
+}

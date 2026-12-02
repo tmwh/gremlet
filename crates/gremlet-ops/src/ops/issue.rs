@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::intake::{Assignment, routing_of};
 use super::orchestration::Wait;
 use super::structure::{decode_cursor, encode_cursor, optional, patch, required, sight};
+use super::team::load_team;
 use super::worker::limit;
 use crate::guards::{self, CannotRun};
 use crate::intake::{self, Actor};
@@ -115,6 +116,10 @@ pub struct Issue {
     pub closed_at: Option<Timestamp>,
     /// When the issue was archived. Null while it is not.
     pub archived_at: Option<Timestamp>,
+    /// The model this issue's run uses instead of the team lead's (AGT-6). Null: the team's own.
+    pub model: Option<String>,
+    /// The effort this issue's run uses instead of the team lead's (AGT-6). Null: the team's own.
+    pub effort: Option<String>,
     /// How the current assignment was made. Null when no assignment of the issue was recorded.
     pub assigned_by: Option<Assignment>,
     /// Why nothing will start on this ready, unassigned issue: no routing rule matches it and its
@@ -249,6 +254,8 @@ impl Issue {
             updated_at: row.updated_at.into(),
             closed_at: row.closed_at.map(Into::into),
             archived_at: row.archived_at.map(Into::into),
+            model: row.model,
+            effort: row.effort,
             assigned_by,
             unrouted,
             cannot_run: None,
@@ -902,6 +909,23 @@ pub struct IssueUpdateInput {
     pub due_date: Option<Option<String>>,
     /// The labels, by name. Replaces the list.
     pub labels: Option<Vec<String>>,
+    /// The model this issue's run uses instead of the team lead's. Null clears it. The issue must
+    /// be assigned to a team, whose harness the name is judged against.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<String>")]
+    pub model: Option<Option<String>>,
+    /// The effort this issue's run uses instead of the team lead's. Null clears it.
+    #[serde(
+        default,
+        deserialize_with = "patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[schemars(with = "Option<String>")]
+    pub effort: Option<Option<String>>,
     /// Makes this member responsible for the issue: they answer its asks and decide its
     /// approvals. An owner or admin takes an issue over this way; the responsible member can
     /// hand it on. Never a team.
@@ -998,6 +1022,27 @@ impl Operation for IssueUpdate {
             None => None,
         };
         let labels = input.labels.map(labels).transpose()?;
+        let model = match &input.model {
+            Some(Some(value)) => {
+                let value = required("model", value, 200)?;
+                let team = row.assignee_team_id.ok_or_else(|| {
+                    Error::invalid_input(
+                        "an issue runs on the team assigned to it: assign a team before setting \
+                         its model",
+                    )
+                })?;
+                let team = load_team(cx, TeamId::from_uuid(team)).await?;
+                crate::models::judge(team.harness, value)?;
+                Some(Some(value.to_owned()))
+            }
+            Some(None) => Some(None),
+            None => None,
+        };
+        let effort = match &input.effort {
+            Some(Some(value)) => Some(Some(required("effort", value, 32)?.to_owned())),
+            Some(None) => Some(None),
+            None => None,
+        };
         cx.tenant()
             .update_issue(
                 row.id,
@@ -1024,6 +1069,14 @@ impl Operation for IssueUpdate {
         if let Some(labels) = labels {
             cx.tenant()
                 .set_issue_labels(row.id, &labels)
+                .await
+                .map_err(internal)?;
+        }
+        if model.is_some() || effort.is_some() {
+            let next_model = model.unwrap_or_else(|| row.model.clone());
+            let next_effort = effort.unwrap_or_else(|| row.effort.clone());
+            cx.tenant()
+                .set_issue_model(row.id, next_model.as_deref(), next_effort.as_deref())
                 .await
                 .map_err(internal)?;
         }

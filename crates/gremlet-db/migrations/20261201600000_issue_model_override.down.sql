@@ -1,0 +1,2 @@
+ALTER TABLE issue DROP COLUMN effort;
+ALTER TABLE issue DROP COLUMN model;

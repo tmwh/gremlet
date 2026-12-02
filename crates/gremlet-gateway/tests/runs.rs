@@ -3172,3 +3172,54 @@ async fn us_10_2_a_run_whose_harness_reports_another_model_ends_instead_of_falli
     served.stop().await;
     test.drop().await;
 }
+
+/// US-10.2: an issue that sets its own model runs on it. The stub reports the model it was
+/// started with, so a finished run whose usage names the issue's model shows the override
+/// reached the harness and that the launch check held the run to that model, not the team's.
+#[tokio::test(flavor = "multi_thread")]
+async fn us_10_2_an_issue_runs_on_the_model_it_sets() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let company = company(&test, "override", "OVR", "look around").await;
+    let platform = test.platform.clone();
+    call(
+        &platform,
+        &company.org,
+        "issue.assign",
+        json!({ "issue": company.issue.to_string(), "team_id": company.team }),
+    )
+    .await;
+    call(
+        &platform,
+        &company.org,
+        "issue.update",
+        json!({ "issue": company.issue.to_string(), "model": "openai/other-model" }),
+    )
+    .await;
+    let addr = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let served = serve(&platform, addr).await;
+    let worker = real_worker(&platform, &company.org, &format!("http://{addr}")).await;
+    connected(&test, &company, worker.id).await;
+
+    start(&platform, &company, &AnyOnlineWorker).await;
+    let run = ended(&platform, &company).await;
+    assert_eq!(run["outcome"], "finished", "{run}");
+    let events = transcript(&platform, &company).await;
+    let models: Vec<String> = events
+        .iter()
+        .filter(|event| event["kind"] == "usage")
+        .filter_map(|event| event["payload"]["model"].as_str().map(str::to_owned))
+        .collect();
+    assert!(
+        !models.is_empty() && models.iter().all(|model| model == "openai/other-model"),
+        "the harness ran the issue's model: {events:#?}"
+    );
+    drop(worker);
+    served.stop().await;
+    test.drop().await;
+}

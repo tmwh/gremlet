@@ -56,7 +56,18 @@ impl WorkerChooser for Scheduler {
             .await
             .map_err(internal)?;
         let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
-        let credentials = accounts::credentials(&mut tenant, harness, run.team_id, &ids).await?;
+        let (override_model, _) = tenant
+            .issue_run_model(run.issue_id)
+            .await
+            .map_err(internal)?;
+        let credentials = accounts::credentials(
+            &mut tenant,
+            harness,
+            run.team_id,
+            &ids,
+            override_model.as_deref(),
+        )
+        .await?;
         let policies = placement_policies(
             &mut tenant,
             ProjectId::from_uuid(run.project_id),

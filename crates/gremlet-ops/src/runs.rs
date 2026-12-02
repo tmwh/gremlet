@@ -1160,8 +1160,18 @@ impl RunService {
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no team has this id"))?;
         let harness: Harness = team.harness.parse().map_err(internal)?;
-        let credentials =
-            accounts::credentials(&mut tenant, harness, team.id, &[assignment.worker_id]).await?;
+        let (override_model, override_effort) = tenant
+            .issue_run_model(run.issue_id)
+            .await
+            .map_err(internal)?;
+        let credentials = accounts::credentials(
+            &mut tenant,
+            harness,
+            team.id,
+            &[assignment.worker_id],
+            override_model.as_deref(),
+        )
+        .await?;
         let features = tenant
             .worker(assignment.worker_id.uuid())
             .await
@@ -1365,7 +1375,7 @@ impl RunService {
             team: TeamSnapshot {
                 team_id: TeamId::from_uuid(team.id).to_string(),
                 harness: wire_harness(&team.harness).to_owned(),
-                lead: snapshot(lead),
+                lead: lead_overridden(snapshot(lead), &override_model, &override_effort),
                 roster: agents
                     .iter()
                     .filter(|agent| agent.kind != "lead")
@@ -3048,4 +3058,20 @@ pub(crate) async fn revise_delivery(
         }
     }
     Ok(true)
+}
+
+/// The lead as this issue's run uses it (AGT-6): its own model and effort where the issue sets
+/// them, and the team lead's otherwise.
+fn lead_overridden(
+    mut lead: AgentSnapshot,
+    model: &Option<String>,
+    effort: &Option<String>,
+) -> AgentSnapshot {
+    if let Some(model) = model {
+        lead.model = model.clone();
+    }
+    if let Some(effort) = effort {
+        lead.effort = effort.clone();
+    }
+    lead
 }

@@ -614,7 +614,13 @@ pub(crate) async fn place_candidate(
         .await
         .map_err(internal)?;
     let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
-    let credentials = crate::accounts::credentials(tenant, harness, team_id, &ids).await?;
+    let (override_model, _) = tenant
+        .issue_run_model(run.issue_id)
+        .await
+        .map_err(internal)?;
+    let credentials =
+        crate::accounts::credentials(tenant, harness, team_id, &ids, override_model.as_deref())
+            .await?;
     let earliest_reset = credentials
         .logins
         .values()

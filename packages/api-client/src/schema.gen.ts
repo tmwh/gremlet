@@ -6566,6 +6566,8 @@ export interface components {
             description: string;
             /** @description The due date, as YYYY-MM-DD. */
             due_date?: string | null;
+            /** @description The effort this issue's run uses instead of the team lead's (AGT-6). Null: the team's own. */
+            effort?: string | null;
             /** @description The issue's identifier. */
             id: components["schemas"]["IssueId"];
             /**
@@ -6575,6 +6577,8 @@ export interface components {
             key: string;
             /** @description The labels, by name. */
             labels: string[];
+            /** @description The model this issue's run uses instead of the team lead's (AGT-6). Null: the team's own. */
+            model?: string | null;
             /**
              * @description Whether the issue's run has stayed too long in a state that should be brief (starting,
              *     ending, or running with its worker away past the grace period) and a person should end
@@ -6871,10 +6875,17 @@ export interface components {
             description?: string | null;
             /** @description The due date, as YYYY-MM-DD. Null clears it. */
             due_date?: string | null;
+            /** @description The effort this issue's run uses instead of the team lead's. Null clears it. */
+            effort?: string | null;
             /** @description The issue's identifier (iss_…) or a key it has had. */
             issue: string;
             /** @description The labels, by name. Replaces the list. */
             labels?: string[] | null;
+            /**
+             * @description The model this issue's run uses instead of the team lead's. Null clears it. The issue must
+             *     be assigned to a team, whose harness the name is judged against.
+             */
+            model?: string | null;
             /** @description The parent issue: an id or a key. Null makes the issue a top-level one. */
             parent_issue?: string | null;
             /** @description The priority. */
@@ -14536,8 +14547,15 @@ export interface operations {
                     description?: string | null;
                     /** @description The due date, as YYYY-MM-DD. Null clears it. */
                     due_date?: string | null;
+                    /** @description The effort this issue's run uses instead of the team lead's. Null clears it. */
+                    effort?: string | null;
                     /** @description The labels, by name. Replaces the list. */
                     labels?: string[] | null;
+                    /**
+                     * @description The model this issue's run uses instead of the team lead's. Null clears it. The issue must
+                     *     be assigned to a team, whose harness the name is judged against.
+                     */
+                    model?: string | null;
                     /** @description The parent issue: an id or a key. Null makes the issue a top-level one. */
                     parent_issue?: string | null;
                     /** @description The priority. */

@@ -340,14 +340,19 @@ pub async fn credentials(
     harness: Harness,
     team: Uuid,
     workers: &[WorkerId],
+    override_model: Option<&str>,
 ) -> Result<Credentials> {
-    let lead_model = tenant
+    let team_lead = tenant
         .lead_models(&[team])
         .await
         .map_err(internal)?
         .into_iter()
         .find_map(|(_, model)| model);
-    let models = tenant.team_models(team).await.map_err(internal)?;
+    let lead_model = override_model.map(str::to_owned).or(team_lead);
+    let mut models = tenant.team_models(team).await.map_err(internal)?;
+    if let Some(model) = override_model {
+        models.push(model.to_owned());
+    }
     credentials_for(tenant, harness, lead_model.as_deref(), &models, workers).await
 }
 

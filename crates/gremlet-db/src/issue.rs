@@ -41,6 +41,10 @@ pub struct IssueRow {
     pub updated_at: OffsetDateTime,
     pub closed_at: Option<OffsetDateTime>,
     pub archived_at: Option<OffsetDateTime>,
+    /// The model this issue's run uses, instead of the team lead's. Null: the team's.
+    pub model: Option<String>,
+    /// The effort this issue's run uses, instead of the team lead's. Null: the team's.
+    pub effort: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -248,7 +252,7 @@ impl Tenant {
                           (SELECT s.last_read_at FROM issue_read_state s
                            WHERE s.issue_id = i.id AND s.member_id = $1), '-infinity')
                 ) AS "unread_mentions!",
-                i.created_at, i.updated_at, i.closed_at, i.archived_at
+                i.created_at, i.updated_at, i.closed_at, i.archived_at, i.model, i.effort
             FROM issue i JOIN project p ON p.id = i.project_id
             WHERE i.id = $2 AND ($3 OR p.visibility = 'organization' OR p.id = ANY($4))
             "#,
@@ -296,7 +300,7 @@ impl Tenant {
                           (SELECT s.last_read_at FROM issue_read_state s
                            WHERE s.issue_id = i.id AND s.member_id = $1), '-infinity')
                 ) AS "unread_mentions!",
-                i.created_at, i.updated_at, i.closed_at, i.archived_at
+                i.created_at, i.updated_at, i.closed_at, i.archived_at, i.model, i.effort
             FROM issue i JOIN project p ON p.id = i.project_id
             WHERE ($2 OR p.visibility = 'organization' OR p.id = ANY($15))
               AND ($3 OR i.archived_at IS NULL)
@@ -393,6 +397,42 @@ impl Tenant {
             parent,
             set_due,
             due,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(updated.rows_affected() > 0)
+    }
+
+    /// The model and effort one issue's run uses instead of the team lead's (AGT-6), which
+    /// decide which credential can pay for the run.
+    pub async fn issue_run_model(
+        &mut self,
+        id: Uuid,
+    ) -> Result<(Option<String>, Option<String>), Error> {
+        let row = sqlx::query!("SELECT model, effort FROM issue WHERE id = $1", id)
+            .fetch_optional(self.conn())
+            .await?;
+        Ok(row
+            .map(|row| (row.model, row.effort))
+            .unwrap_or((None, None)))
+    }
+
+    /// Sets the model and effort one issue's run uses, instead of the team lead's (AGT-6). Both
+    /// null clears the override: the issue runs on the team's own again.
+    pub async fn set_issue_model(
+        &mut self,
+        id: Uuid,
+        model: Option<&str>,
+        effort: Option<&str>,
+    ) -> Result<bool, Error> {
+        let updated = sqlx::query!(
+            r#"
+            UPDATE issue SET model = $2, effort = $3, updated_at = now()
+            WHERE id = $1
+            "#,
+            id,
+            model,
+            effort,
         )
         .execute(self.conn())
         .await?;

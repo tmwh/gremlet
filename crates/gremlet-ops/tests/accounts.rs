@@ -197,7 +197,7 @@ async fn credential_on(
         .begin_tenant(org.id.uuid())
         .await
         .expect("tenant");
-    let found = credentials(&mut tenant, harness, uuid::Uuid::nil(), &[worker])
+    let found = credentials(&mut tenant, harness, uuid::Uuid::nil(), &[worker], None)
         .await
         .expect("credentials");
     tenant.commit().await.expect("commit");

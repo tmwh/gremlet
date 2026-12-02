@@ -7975,6 +7975,13 @@
               "null"
             ]
           },
+          "effort": {
+            "description": "The effort this issue's run uses instead of the team lead's (AGT-6). Null: the team's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "$ref": "#/components/schemas/IssueId",
             "description": "The issue's identifier."
@@ -7989,6 +7996,13 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "model": {
+            "description": "The model this issue's run uses instead of the team lead's (AGT-6). Null: the team's own.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "needs_recovery": {
             "description": "Whether the issue's run has stayed too long in a state that should be brief (starting,\nending, or running with its worker away past the grace period) and a person should end\nit with run.force_end (RUN-17).",
@@ -8906,6 +8920,13 @@
               "null"
             ]
           },
+          "effort": {
+            "description": "The effort this issue's run uses instead of the team lead's. Null clears it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "description": "The issue's identifier (iss_…) or a key it has had.",
             "type": "string"
@@ -8917,6 +8938,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "model": {
+            "description": "The model this issue's run uses instead of the team lead's. Null clears it. The issue must\nbe assigned to a team, whose harness the name is judged against.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -27010,6 +27038,13 @@
                       "null"
                     ]
                   },
+                  "effort": {
+                    "description": "The effort this issue's run uses instead of the team lead's. Null clears it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
                   "labels": {
                     "description": "The labels, by name. Replaces the list.",
                     "items": {
@@ -27017,6 +27052,13 @@
                     },
                     "type": [
                       "array",
+                      "null"
+                    ]
+                  },
+                  "model": {
+                    "description": "The model this issue's run uses instead of the team lead's. Null clears it. The issue must\nbe assigned to a team, whose harness the name is judged against.",
+                    "type": [
+                      "string",
                       "null"
                     ]
                   },

@@ -131,7 +131,8 @@ impl Operation for TeamCredentialGet {
             .await
             .map_err(internal)?;
         let ids: Vec<WorkerId> = workers.iter().map(|w| WorkerId::from_uuid(w.id)).collect();
-        let credentials = crate::accounts::credentials(cx.tenant(), harness, team.id, &ids).await?;
+        let credentials =
+            crate::accounts::credentials(cx.tenant(), harness, team.id, &ids, None).await?;
         let policies = super::workspace::placement_policies(
             cx.tenant(),
             ProjectId::from_uuid(team.project_id),
