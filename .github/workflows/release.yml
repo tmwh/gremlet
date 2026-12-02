@@ -129,6 +129,8 @@ jobs:
                 lipo "$executable" -verify_arch x86_64
                 arch -x86_64 "$executable" --help > /dev/null
                 if [[ "$binary" == gremlet ]]; then
+                  arch -x86_64 "$executable" login --help > /dev/null
+                  arch -x86_64 "$executable" logout --help > /dev/null
                   arch -x86_64 "$executable" issue list --help > /dev/null
                   arch -x86_64 "$executable" issue follow --help > /dev/null
                 fi
@@ -136,6 +138,8 @@ jobs:
               else
                 "$executable" --help > /dev/null
                 if [[ "$binary" == gremlet ]]; then
+                  "$executable" login --help > /dev/null
+                  "$executable" logout --help > /dev/null
                   "$executable" issue list --help > /dev/null
                   "$executable" issue follow --help > /dev/null
                 fi

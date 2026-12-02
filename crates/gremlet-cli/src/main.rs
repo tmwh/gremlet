@@ -268,20 +268,21 @@ fn main() -> ExitCode {
     if client::handles(&matches) {
         let code = runtime.block_on(async {
             let stop = CancellationToken::new();
-            let signal = matches
-                .subcommand_matches("issue")
-                .and_then(|issue| issue.subcommand_matches("follow"))
-                .map(|_| {
-                    let stop = stop.clone();
-                    tokio::spawn(async move {
-                        if tokio::signal::ctrl_c().await.is_ok() {
-                            stop.cancel();
-                        }
-                    })
-                });
-            let result = client::run(
+            let signal = (matches.subcommand_matches("login").is_some()
+                || matches
+                    .subcommand_matches("issue")
+                    .and_then(|issue| issue.subcommand_matches("follow"))
+                    .is_some())
+            .then(|| {
+                let stop = stop.clone();
+                tokio::spawn(async move {
+                    if tokio::signal::ctrl_c().await.is_ok() {
+                        stop.cancel();
+                    }
+                })
+            });
+            let result = client::run_system(
                 &matches,
-                &client::NoCredentials,
                 &mut std::io::stdout(),
                 &mut std::io::stderr(),
                 &stop,

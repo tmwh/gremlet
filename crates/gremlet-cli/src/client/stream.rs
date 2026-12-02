@@ -237,13 +237,17 @@ impl Progress {
     }
 }
 
-pub(super) async fn follow(
-    client: &Client,
+pub(super) async fn follow<F>(
+    mut client: Client,
+    connect: impl Fn() -> F,
     key: &str,
     json_mode: bool,
     stdout: &mut dyn Write,
     stop: &CancellationToken,
-) -> Result<u8, ClientError> {
+) -> Result<u8, ClientError>
+where
+    F: std::future::Future<Output = Result<Client, ClientError>>,
+{
     let listen = async {
         let issue = client
             .call(
@@ -260,10 +264,22 @@ pub(super) async fn follow(
             sequence: 0,
         };
         let mut empty_attempts = 0;
+        let mut tried_new_credential = false;
         loop {
-            match progress.read(client, json_mode, stdout).await {
-                Ok(true) => empty_attempts = 0,
-                Ok(false) => empty_attempts += 1,
+            match progress.read(&client, json_mode, stdout).await {
+                Ok(received) => {
+                    tried_new_credential = false;
+                    empty_attempts = if received { 0 } else { empty_attempts + 1 };
+                }
+                Err(error) if error.exit == 3 && !tried_new_credential => {
+                    let fresh = connect().await?;
+                    if fresh.origin != client.origin || fresh.organization != client.organization {
+                        return Err(ClientError::new(3, "the active sign-in changed; run issue follow again"));
+                    }
+                    client = fresh;
+                    tried_new_credential = true;
+                    continue;
+                }
                 Err(error) if error.reconnect => empty_attempts += 1,
                 Err(error) => return Err(error),
             }

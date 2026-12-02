@@ -1,3 +1,4 @@
+mod auth;
 mod stream;
 
 use std::collections::BTreeMap;
@@ -145,10 +146,11 @@ fn command_operation(group: &str, action: &str) -> Option<&'static Operation> {
 
 pub fn handles(root: &ArgMatches) -> bool {
     root.subcommand().is_some_and(|(group, inner)| {
-        inner.subcommand().is_some_and(|(action, _)| {
-            command_operation(group, action).is_some()
-                || group == "issue" && (action == "follow" || DELIVERY.contains(&action))
-        })
+        matches!(group, "login" | "logout")
+            || inner.subcommand().is_some_and(|(action, _)| {
+                command_operation(group, action).is_some()
+                    || group == "issue" && (action == "follow" || DELIVERY.contains(&action))
+            })
     })
 }
 
@@ -180,6 +182,22 @@ fn private(name: &str, schema: &Value) -> bool {
 }
 
 fn common(cmd: Command) -> Command {
+    context(cmd)
+        .arg(
+            Arg::new("token-file")
+                .long("token-file")
+                .value_name("FILE")
+                .help("Read a personal access token from a private file"),
+        )
+        .arg(
+            Arg::new("json")
+                .long("json")
+                .action(ArgAction::SetTrue)
+                .help("Write JSON to stdout"),
+        )
+}
+
+fn context(cmd: Command) -> Command {
     cmd.arg(
         Arg::new("instance")
             .long("instance")
@@ -191,12 +209,6 @@ fn common(cmd: Command) -> Command {
             .long("org")
             .value_name("ORG")
             .help("Select the organization"),
-    )
-    .arg(
-        Arg::new("json")
-            .long("json")
-            .action(ArgAction::SetTrue)
-            .help("Write JSON to stdout"),
     )
 }
 
@@ -224,7 +236,7 @@ fn generated(op: &Operation, action: String) -> Command {
         assert!(
             !matches!(
                 flag.as_str(),
-                "help" | "input" | "instance" | "org" | "json"
+                "help" | "input" | "instance" | "org" | "json" | "token-file"
             ),
             "reserved CLI flag --{flag} in {}",
             op.operation
@@ -302,7 +314,7 @@ pub fn commands(mut root: Command) -> Command {
             );
         }
     }
-    root
+    auth::commands(root)
 }
 
 fn schema_type(schema: &Value) -> &str {
@@ -412,38 +424,13 @@ fn arguments(op: &Operation, matches: &ArgMatches) -> Result<Map<String, Value>,
 
 struct Client {
     origin: Url,
+    organization: String,
     http: reqwest::Client,
 }
 
 impl Client {
     fn new(credential: Credential) -> Result<Self, ClientError> {
-        let origin = Url::parse(&credential.instance)
-            .map_err(|_| ClientError::usage("invalid instance URL"))?;
-        let local = match origin.host() {
-            Some(Host::Domain("localhost")) => true,
-            Some(Host::Ipv4(ip)) => ip.is_loopback(),
-            Some(Host::Ipv6(ip)) => ip.is_loopback(),
-            _ => false,
-        };
-        if !(origin.scheme() == "https" || origin.scheme() == "http" && local)
-            || origin.host().is_none()
-            || !origin.username().is_empty()
-            || origin.password().is_some()
-            || origin.path() != "/"
-            || origin.query().is_some()
-            || origin.fragment().is_some()
-        {
-            return Err(ClientError::usage(
-                "instance must be an HTTPS origin (HTTP is allowed on loopback)",
-            ));
-        }
-        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .and_then(|builder| builder.with_platform_verifier())
-        .map_err(|_| ClientError::protocol("cannot configure system TLS trust"))?
-        .with_no_client_auth();
+        let origin = instance_origin(&credential.instance)?;
         let mut headers = header::HeaderMap::new();
         let mut authorization =
             header::HeaderValue::from_str(&format!("Bearer {}", credential.token.as_str()))
@@ -455,15 +442,15 @@ impl Client {
             header::HeaderValue::from_str(&credential.organization)
                 .map_err(|_| ClientError::usage("invalid organization"))?,
         );
-        let http = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls)
-            .redirect(reqwest::redirect::Policy::none())
+        let http = http_builder()?
             .default_headers(headers)
-            .connect_timeout(Duration::from_secs(10))
-            .user_agent(concat!("gremlet/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(ClientError::transport)?;
-        Ok(Self { origin, http })
+        Ok(Self {
+            origin,
+            organization: credential.organization,
+            http,
+        })
     }
 
     async fn request(request: RequestBuilder) -> Result<Response, ClientError> {
@@ -556,6 +543,44 @@ impl Client {
     }
 }
 
+fn instance_origin(instance: &str) -> Result<Url, ClientError> {
+    let origin = Url::parse(instance).map_err(|_| ClientError::usage("invalid instance URL"))?;
+    let local = match origin.host() {
+        Some(Host::Domain("localhost")) => true,
+        Some(Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    };
+    if !(origin.scheme() == "https" || origin.scheme() == "http" && local)
+        || origin.host().is_none()
+        || !origin.username().is_empty()
+        || origin.password().is_some()
+        || origin.path() != "/"
+        || origin.query().is_some()
+        || origin.fragment().is_some()
+    {
+        return Err(ClientError::usage(
+            "instance must be an HTTPS origin (HTTP is allowed on loopback)",
+        ));
+    }
+    Ok(origin)
+}
+
+fn http_builder() -> Result<reqwest::ClientBuilder, ClientError> {
+    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .and_then(|builder| builder.with_platform_verifier())
+    .map_err(|_| ClientError::protocol("cannot configure system TLS trust"))?
+    .with_no_client_auth();
+    Ok(reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .user_agent(concat!("gremlet/", env!("CARGO_PKG_VERSION"))))
+}
+
 fn human_text(text: &str) -> String {
     text.chars()
         .filter(|ch| !ch.is_control() || matches!(ch, '\n' | '\t'))
@@ -623,6 +648,58 @@ pub async fn run(
     stderr: &mut dyn Write,
     stop: &CancellationToken,
 ) -> Option<u8> {
+    run_member(
+        root,
+        |args| async {
+            source.credential(
+                args.get_one::<String>("instance").map(String::as_str),
+                args.get_one::<String>("org").map(String::as_str),
+            )
+        },
+        stdout,
+        stderr,
+        stop,
+    )
+    .await
+}
+
+pub async fn run_system(
+    root: &ArgMatches,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    stop: &CancellationToken,
+) -> Option<u8> {
+    if let Some((command @ ("login" | "logout"), args)) = root.subcommand() {
+        return Some(
+            match auth::account_command(command, args, stderr, stop).await {
+                Ok(()) => 0,
+                Err(error) => {
+                    error.output(false, stderr);
+                    error.exit
+                }
+            },
+        );
+    }
+    run_member(
+        root,
+        |args| auth::credential(args, stop),
+        stdout,
+        stderr,
+        stop,
+    )
+    .await
+}
+
+async fn run_member<'a, F>(
+    root: &'a ArgMatches,
+    source: impl Fn(&'a ArgMatches) -> F,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    stop: &CancellationToken,
+) -> Option<u8>
+where
+    F: std::future::Future<Output = Result<Option<Credential>, ClientError>>,
+{
     let (group, inner) = root.subcommand()?;
     let (action, args) = inner.subcommand()?;
     let op = command_operation(group, action);
@@ -633,21 +710,16 @@ pub async fn run(
     let json_mode = args.get_flag("json");
     let result = async {
         let input = op.map(|op| arguments(op, args)).transpose()?;
-        let credential = source
-            .credential(
-                args.get_one::<String>("instance").map(String::as_str),
-                args.get_one::<String>("org").map(String::as_str),
-            )?
-            .ok_or_else(|| {
-                ClientError::new(
-                    3,
-                    "no member credential is available; terminal sign-in is not installed yet",
-                )
+        let connect = || async {
+            let credential = source(args).await?.ok_or_else(|| {
+                ClientError::new(3, "not signed in; run gremlet login or provide a private --token-file")
             })?;
-        let client = Client::new(credential)?;
+            Client::new(credential)
+        };
+        let client = connect().await?;
         if action == "follow" && issue_action {
             let key = args.get_one::<String>("key").expect("required issue");
-            return stream::follow(&client, key, json_mode, stdout, stop).await;
+            return stream::follow(client, connect, key, json_mode, stdout, stop).await;
         }
         let output = if let (Some(op), Some(input)) = (op, input) {
             client.call(op, input).await?
@@ -704,7 +776,7 @@ mod tests {
                 .expect(&op.operation);
             assert!(handles(&matches));
         }
-        assert!(root.find_subcommand("login").is_none());
+        assert!(root.find_subcommand("login").is_some());
         let secret = root
             .find_subcommand("organization-key")
             .and_then(|group| group.find_subcommand("set"))
