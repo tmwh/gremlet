@@ -295,3 +295,21 @@ test("a compaction becomes its own line with the sizes the harness gave, and nul
     { trigger: null, tokensBefore: null, tokensAfter: null, summary: "" },
   ]);
 });
+
+test("US-20.4 each run counts the compactions that happened in it", () => {
+  seq = 0;
+  const runs = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: [] }),
+      event("compaction", 2, { trigger: "auto" }),
+      event("compaction", 3, { trigger: "auto" }),
+      event("run.started", 4, { inputs: [] }, "", "run_2"),
+      event("compaction", 5, { trigger: "manual" }, "", "run_2"),
+      event("run.started", 6, { inputs: [] }, "", "run_3"),
+    ],
+    comments: [],
+    live: [],
+    hasTeam: true,
+  }).filter((entry) => entry.type === "run");
+  expect(runs.map((run) => run.compactions)).toEqual([2, 1, 0]);
+});

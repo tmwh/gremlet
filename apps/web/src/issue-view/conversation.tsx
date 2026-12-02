@@ -210,6 +210,14 @@ function RunDivider({ run }: { run: RunEntry }) {
       )
     : null;
   const outcome = run.outcome ? i18n._(outcomeLabels[run.outcome] ?? msg`Ended`) : null;
+  const compactions = run.compactions > 0 && (
+    <>
+      <span aria-hidden>·</span>
+      <span className="tabular-nums" data-run-compactions>
+        <Plural value={run.compactions} one="# compaction" other="# compactions" />
+      </span>
+    </>
+  );
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
       <span className="font-semibold text-foreground">
@@ -245,6 +253,7 @@ function RunDivider({ run }: { run: RunEntry }) {
               </span>
             </>
           )}
+          {compactions}
           {run.note && <span className="basis-full text-foreground">{run.note}</span>}
         </>
       ) : (
@@ -256,6 +265,7 @@ function RunDivider({ run }: { run: RunEntry }) {
           <Trans>Live</Trans>
         </span>
       )}
+      {!run.endedAt && compactions}
     </div>
   );
 }

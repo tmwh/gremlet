@@ -31,6 +31,7 @@ export type RunEntry = {
   note?: string | null;
   durationMs?: number;
   tokens: number;
+  compactions: number;
 };
 
 export type Entry =
@@ -194,6 +195,7 @@ export function buildConversation({
           sources: Array.isArray(payload.inputs) ? payload.inputs.map(text) : [],
           startedAt: event.occurred_at,
           tokens: 0,
+          compactions: 0,
         };
         runs.set(event.run_id, run);
         work = undefined;
@@ -357,6 +359,8 @@ export function buildConversation({
         break;
       case "compaction": {
         work = undefined;
+        const run = runs.get(event.run_id);
+        if (run) run.compactions += 1;
         const count = (value: unknown) => (typeof value === "number" ? value : null);
         entries.push({
           type: "compaction",

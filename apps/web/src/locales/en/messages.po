@@ -41,6 +41,11 @@ msgstr "{0, plural, one {# archived team} other {# archived teams}}"
 msgid "{0, plural, one {# commit} other {# commits}}"
 msgstr "{0, plural, one {# commit} other {# commits}}"
 
+#. placeholder {0}: run.compactions
+#: src/issue-view/conversation.tsx:217
+msgid "{0, plural, one {# compaction} other {# compactions}}"
+msgstr "{0, plural, one {# compaction} other {# compactions}}"
+
 #. placeholder {0}: files.length
 #: src/issue-view/changes-view.tsx:286
 msgid "{0, plural, one {# file changed} other {# files changed}}"
@@ -251,7 +256,7 @@ msgid "{0} issues"
 msgstr "{0} issues"
 
 #. placeholder {0}: i18n.number(Math.max(1, Math.round(attachment.size / 1024)))
-#: src/issue-view/conversation.tsx:647
+#: src/issue-view/conversation.tsx:657
 msgid "{0} KB"
 msgstr "{0} KB"
 
@@ -288,7 +293,7 @@ msgid "{0} leaves the sidebar, the tree and the pickers and takes no new work. I
 msgstr "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. While a run of the team has not ended it cannot be archived: stop the run or let it end first. An archived team cannot be brought back."
 
 #. placeholder {0}: i18n.number(attachment.size / 1024 / 1024, { maximumFractionDigits: 1 })
-#: src/issue-view/conversation.tsx:648
+#: src/issue-view/conversation.tsx:658
 msgid "{0} MB"
 msgstr "{0} MB"
 
@@ -397,7 +402,7 @@ msgstr "{0} this week"
 #. placeholder {0}: i18n.number(cap.tokens)
 #. placeholder {0}: i18n.number(run.tokens)
 #: src/company/staffing/hiring-policy.tsx:134
-#: src/issue-view/conversation.tsx:244
+#: src/issue-view/conversation.tsx:252
 msgid "{0} tokens"
 msgstr "{0} tokens"
 
@@ -495,11 +500,11 @@ msgstr "{agent} tried to use {0}"
 msgid "{announce} new in Needs you"
 msgstr "{announce} new in Needs you"
 
-#: src/issue-view/conversation.tsx:560
+#: src/issue-view/conversation.tsx:570
 msgid "{asked} allowed {by}"
 msgstr "{asked} allowed {by}"
 
-#: src/issue-view/conversation.tsx:560
+#: src/issue-view/conversation.tsx:570
 msgid "{asked} denied {by}"
 msgstr "{asked} denied {by}"
 
@@ -515,11 +520,11 @@ msgstr "{changes} changes not published"
 msgid "{count, plural, one {# needs you} other {# need you}}"
 msgstr "{count, plural, one {# needs you} other {# need you}}"
 
-#: src/issue-view/conversation.tsx:319
+#: src/issue-view/conversation.tsx:329
 msgid "{count, plural, one {Worked for {took} · # step} other {Worked for {took} · # steps}}"
 msgstr "{count, plural, one {Worked for {took} · # step} other {Worked for {took} · # steps}}"
 
-#: src/issue-view/conversation.tsx:317
+#: src/issue-view/conversation.tsx:327
 msgid "{count, plural, one {Working · # step so far} other {Working · # steps so far}}"
 msgstr "{count, plural, one {Working · # step so far} other {Working · # steps so far}}"
 
@@ -1177,7 +1182,7 @@ msgstr "A token adds a shared worker: every team in the organization can run on 
 msgid "A token cannot make tokens. Sign in to this app to make one."
 msgstr "A token cannot make tokens. Sign in to this app to make one."
 
-#: src/issue-view/conversation.tsx:532
+#: src/issue-view/conversation.tsx:542
 msgid "A tool call"
 msgstr "A tool call"
 
@@ -1235,11 +1240,11 @@ msgstr "A worktree per issue"
 msgid "About this issue"
 msgstr "About this issue"
 
-#: src/issue-view/conversation.tsx:506
+#: src/issue-view/conversation.tsx:516
 msgid "accepted, read after the current step"
 msgstr "accepted, read after the current step"
 
-#: src/issue-view/conversation.tsx:508
+#: src/issue-view/conversation.tsx:518
 msgid "accepted, step stopped and read at once"
 msgstr "accepted, step stopped and read at once"
 
@@ -1852,7 +1857,7 @@ msgid "Asked on {0}"
 msgstr "Asked on {0}"
 
 #. placeholder {0}: step.name
-#: src/issue-view/conversation.tsx:360
+#: src/issue-view/conversation.tsx:370
 msgid "Asked to use {0}"
 msgstr "Asked to use {0}"
 
@@ -2157,7 +2162,7 @@ msgid "By team"
 msgstr "By team"
 
 #. placeholder {0}: entry.rule || "?"
-#: src/issue-view/conversation.tsx:535
+#: src/issue-view/conversation.tsx:545
 msgid "by the rule {0}"
 msgstr "by the rule {0}"
 
@@ -3547,7 +3552,7 @@ msgstr "delivered when an issue matches"
 msgid "Delivered when the agent picks up an issue with a matching label"
 msgstr "Delivered when the agent picks up an issue with a matching label"
 
-#: src/issue-view/conversation.tsx:382
+#: src/issue-view/conversation.tsx:392
 msgid "denied"
 msgstr "denied"
 
@@ -3784,7 +3789,7 @@ msgstr "Edit rule {0}"
 msgid "Edit rule {position}"
 msgstr "Edit rule {position}"
 
-#: src/issue-view/conversation.tsx:476
+#: src/issue-view/conversation.tsx:486
 msgid "edited"
 msgstr "edited"
 
@@ -4034,7 +4039,7 @@ msgstr "Export"
 msgid "Export {0}"
 msgstr "Export {0}"
 
-#: src/issue-view/conversation.tsx:385
+#: src/issue-view/conversation.tsx:395
 msgid "failed"
 msgstr "failed"
 
@@ -4770,7 +4775,7 @@ msgstr "Interrupt"
 msgid "Interrupt · stopping the step"
 msgstr "Interrupt · stopping the step"
 
-#: src/issue-view/conversation.tsx:384
+#: src/issue-view/conversation.tsx:394
 msgid "interrupted"
 msgstr "interrupted"
 
@@ -5222,7 +5227,7 @@ msgstr "Limits on each worker"
 msgid "Link"
 msgstr "Link"
 
-#: src/issue-view/conversation.tsx:256
+#: src/issue-view/conversation.tsx:265
 msgid "Live"
 msgstr "Live"
 
@@ -5237,7 +5242,7 @@ msgid "Load more"
 msgstr "Load more"
 
 #. placeholder {0}: attachment.filename
-#: src/issue-view/conversation.tsx:629
+#: src/issue-view/conversation.tsx:639
 msgid "Loading {0}"
 msgstr "Loading {0}"
 
@@ -6084,7 +6089,7 @@ msgstr "No signed-in account"
 msgid "No team has values of its own."
 msgstr "No team has values of its own."
 
-#: src/issue-view/conversation.tsx:500
+#: src/issue-view/conversation.tsx:510
 msgid "No team is assigned to read this"
 msgstr "No team is assigned to read this"
 
@@ -7365,15 +7370,15 @@ msgstr "Read the notice"
 msgid "Read the provider's notice before {0} uses a login."
 msgstr "Read the provider's notice before {0} uses a login."
 
-#: src/issue-view/conversation.tsx:502
+#: src/issue-view/conversation.tsx:512
 msgid "Read when the next run started"
 msgstr "Read when the next run started"
 
-#: src/issue-view/conversation.tsx:509
+#: src/issue-view/conversation.tsx:519
 msgid "Read when the run ended"
 msgstr "Read when the run ended"
 
-#: src/issue-view/conversation.tsx:504
+#: src/issue-view/conversation.tsx:514
 msgid "Read when the run started"
 msgstr "Read when the run started"
 
@@ -7862,7 +7867,7 @@ msgstr "Rules: {0}"
 msgid "Run"
 msgstr "Run"
 
-#: src/issue-view/conversation.tsx:216
+#: src/issue-view/conversation.tsx:224
 msgid "Run {number}"
 msgstr "Run {number}"
 
@@ -8693,7 +8698,7 @@ msgstr "Start with a letter, up to 10 letters and digits. Leave blank to generat
 msgid "Started {minutes, plural, one {# minute} other {# minutes}} ago, at {0}, from {1}."
 msgstr "Started {minutes, plural, one {# minute} other {# minutes}} ago, at {0}, from {1}."
 
-#: src/issue-view/conversation.tsx:220
+#: src/issue-view/conversation.tsx:228
 msgid "started by {source}"
 msgstr "started by {source}"
 
@@ -9748,7 +9753,7 @@ msgstr "These grants were saved with a scope. A grant is limited by its capabili
 msgid "These hold for every team. An empty value goes back to the default shown in it. A change applies from the next run."
 msgstr "These hold for every team. An empty value goes back to the default shown in it. A change applies from the next run."
 
-#: src/issue-view/conversation.tsx:357
+#: src/issue-view/conversation.tsx:367
 msgid "Thinking"
 msgstr "Thinking"
 
@@ -9995,7 +10000,7 @@ msgstr "This worker hasn’t reported a repository copy for any project you can 
 msgid "This worker isn’t in your organization’s worker list."
 msgstr "This worker isn’t in your organization’s worker list."
 
-#: src/issue-view/conversation.tsx:358
+#: src/issue-view/conversation.tsx:368
 msgid "Thought"
 msgstr "Thought"
 
@@ -10244,7 +10249,7 @@ msgstr "Unread"
 msgid "Unread only"
 msgstr "Unread only"
 
-#: src/issue-view/conversation.tsx:537
+#: src/issue-view/conversation.tsx:547
 msgid "until a person approves it"
 msgstr "until a person approves it"
 
@@ -10760,7 +10765,7 @@ msgid "Who sees the team"
 msgstr "Who sees the team"
 
 #. placeholder {0}: names.member(entry.decidedBy)
-#: src/issue-view/conversation.tsx:541
+#: src/issue-view/conversation.tsx:551
 msgid "with {0}'s approval"
 msgstr "with {0}'s approval"
 
@@ -10772,7 +10777,7 @@ msgstr "With the Gremlet CLI installed on the other machine, save the token in a
 msgid "With the Gremlet CLI installed, run this in a terminal on that computer:"
 msgstr "With the Gremlet CLI installed, run this in a terminal on that computer:"
 
-#: src/issue-view/conversation.tsx:539
+#: src/issue-view/conversation.tsx:549
 msgid "with your approval"
 msgstr "with your approval"
 

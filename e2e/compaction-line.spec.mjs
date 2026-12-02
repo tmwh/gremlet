@@ -36,4 +36,5 @@ test("smoke/compaction shows where the harness compacted the conversation", asyn
   const after = await log.getByText("after-compaction-mark", { exact: true }).boundingBox();
   expect(before.y).toBeLessThan(at.y);
   expect(at.y).toBeLessThan(after.y);
+  await expect(log.locator("[data-run-compactions]")).toHaveText("1 compaction");
 });
