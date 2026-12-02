@@ -1250,3 +1250,59 @@ async fn a_run_names_its_credential_only_to_who_may_read_it() {
     .unwrap();
     assert_eq!(named, 0, "the feed names no credential");
 }
+
+/// US-24.3: a withheld usage report never holds a resume: an issue the hold stopped, whose run
+/// ended without its report, resumes as soon as the limit is raised, and the report is counted
+/// once when it arrives.
+#[tokio::test]
+async fn us_24_3_a_stopped_issue_resumes_while_its_usage_report_is_withheld() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let managers = w.team("Managers").await;
+    let builders = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    w.budget(
+        json!({ "project_id": w.project, "metric": "tokens", "period": "month", "limit": 100 }),
+    )
+    .await;
+    let spender = w.issue(&builders).await;
+    let withheld = w.issue(&managers).await;
+    w.pass().await;
+    let (a, b) = (w.run_id(&spender).await, w.run_id(&withheld).await);
+    w.running(&worker, a).await;
+    w.running(&worker, b).await;
+    w.usage(&worker, a, 1, 1, tokens(100, 50)).await;
+    assert_eq!(w.stopped(b).await.0.as_deref(), Some("held"));
+    w.end(&worker, a, 1, "interrupted", tokens(100, 50)).await;
+    w.end(&worker, b, 1, "interrupted", Value::Null).await;
+    assert_eq!(w.runs_of(&withheld).await[0]["usage_state"], "unknown");
+
+    let raised = w
+        .budget(
+            json!({ "project_id": w.project, "metric": "tokens", "period": "month",
+            "limit": 10000 }),
+        )
+        .await;
+    assert_eq!(raised["held"], false);
+    w.pass().await;
+    let runs = w.runs_of(&withheld).await;
+    assert_eq!(runs.len(), 2, "the stopped issue resumed: {runs:?}");
+    let stopped = runs
+        .iter()
+        .find(|run| run["id"] == json!(b))
+        .expect("the stopped run");
+    assert_eq!(
+        stopped["usage_state"], "unknown",
+        "its report is still withheld"
+    );
+
+    w.usage(&worker, b, 1, 1, tokens(30, 30)).await;
+    assert_eq!(
+        w.budgets().await[0]["used"],
+        210.0,
+        "the late report counts"
+    );
+    w.usage(&worker, b, 1, 1, tokens(30, 30)).await;
+    assert_eq!(w.budgets().await[0]["used"], 210.0, "once");
+}

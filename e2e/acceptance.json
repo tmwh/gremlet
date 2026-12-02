@@ -422,10 +422,19 @@
     "tag": "stub",
     "waitsFor": [],
     "rustTests": [
-      "gremlet-ops::budgets us_24_2_raising_the_limit_releases_the_hold_and_resumes_each_stopped_issue"
+      "gremlet-ops::budgets us_24_2_raising_the_limit_releases_the_hold_and_resumes_each_stopped_issue",
+      "gremlet-ops::budgets us_24_2_raising_the_limit_resumes_every_issue_the_hold_stopped"
     ]
   },
-  { "id": "US-24.3", "tag": "stub", "waitsFor": ["G6"] },
+  {
+    "id": "US-24.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::budgets us_24_3_unknown_usage_holds_nothing_and_a_late_report_is_counted_once",
+      "gremlet-ops::budgets us_24_3_a_stopped_issue_resumes_while_its_usage_report_is_withheld"
+    ]
+  },
   { "id": "US-25.1", "tag": "stub", "waitsFor": ["WP-29", "G2", "G3"] },
   { "id": "US-25.2", "tag": "stub", "waitsFor": ["G2"] },
   { "id": "US-25.3", "tag": "stub", "waitsFor": ["WP-29", "G5"] },
