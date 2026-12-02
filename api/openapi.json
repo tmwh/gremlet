@@ -6406,6 +6406,13 @@
         "additionalProperties": false,
         "description": "Which requests to list.",
         "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "limit": {
             "description": "How many, 1 to 200, the newest first. Defaults to 50.",
             "format": "uint32",
@@ -6442,7 +6449,7 @@
         "type": "object"
       },
       "HireListing": {
-        "description": "Hire requests.",
+        "description": "One page of hire requests, the newest first.",
         "properties": {
           "items": {
             "description": "The newest first.",
@@ -6450,6 +6457,13 @@
               "$ref": "#/components/schemas/HireRequest"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13422,6 +13436,13 @@
         "additionalProperties": false,
         "description": "Whose moves to list. Name a team or an issue.",
         "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "description": "The moves that took this issue, an id or a key: its own, and its team's.",
             "type": [
@@ -13453,14 +13474,21 @@
         "type": "object"
       },
       "RelocationListing": {
-        "description": "Moves, newest first.",
+        "description": "One page of moves, newest first.",
         "properties": {
           "items": {
-            "description": "The moves.",
+            "description": "The moves on this page.",
             "items": {
               "$ref": "#/components/schemas/Relocation"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -14857,6 +14885,13 @@
         "additionalProperties": false,
         "description": "Which runs to list.",
         "properties": {
+          "cursor": {
+            "description": "The `next_cursor` of the previous page.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "description": "Only the runs on this issue: an id or a key.",
             "type": [
@@ -14889,14 +14924,21 @@
         "type": "object"
       },
       "RunListing": {
-        "description": "Runs, newest first.",
+        "description": "One page of runs, newest first.",
         "properties": {
           "items": {
-            "description": "The runs.",
+            "description": "The runs on this page.",
             "items": {
               "$ref": "#/components/schemas/Run"
             },
             "type": "array"
+          },
+          "next_cursor": {
+            "description": "Pass as `cursor` to get the next page. Null on the last page.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -23794,11 +23836,24 @@
     },
     "/v1/hires": {
       "get": {
-        "description": "Lists hire requests, the newest first: a managing team's, or every one the caller can see. A team lists its own unless it names a team below it.",
+        "description": "Lists hire requests, the newest first: a managing team's, or every one the caller can see. A team lists its own unless it names a team below it. Pages with next_cursor.",
         "operationId": "hire_list",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           {
             "description": "How many, 1 to 200, the newest first. Defaults to 50.",
@@ -30395,11 +30450,24 @@
     },
     "/v1/relocations": {
       "get": {
-        "description": "Lists the moves of a team, or the moves that took an issue (its own and its team's), newest first.",
+        "description": "Lists the moves of a team, or the moves that took an issue (its own and its team's), newest first. Pages with next_cursor.",
         "operationId": "relocation_list",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           {
             "description": "The moves that took this issue, an id or a key: its own, and its team's.",
@@ -31215,11 +31283,24 @@
     },
     "/v1/runs": {
       "get": {
-        "description": "Lists runs newest first, on one issue, of one team, or both, each with its state and, once ended, its outcome and note.",
+        "description": "Lists runs newest first, on one issue, of one team, or both, each with its state and, once ended, its outcome and note. Pages with next_cursor.",
         "operationId": "run_list",
         "parameters": [
           {
             "$ref": "#/components/parameters/Organization"
+          },
+          {
+            "description": "The `next_cursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "description": "The `next_cursor` of the previous page.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           },
           {
             "description": "Only the runs on this issue: an id or a key.",

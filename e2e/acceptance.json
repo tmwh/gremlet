@@ -629,7 +629,17 @@
   { "id": "US-26.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-27.1", "tag": "stub", "waitsFor": ["WP-25", "WP-31"] },
   { "id": "US-27.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-27.3", "tag": "stub", "waitsFor": ["WP-31"] },
+  {
+    "id": "US-27.3",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-api::conformance every_list_that_grows_pages_with_a_cursor",
+      "gremlet-api::conformance a_page_ends_where_the_next_begins",
+      "gremlet-api::conformance the_common_errors_are_problem_documents",
+      "gremlet-api::conformance a_rate_limited_route_says_when_to_try_again"
+    ]
+  },
   {
     "id": "US-28.1",
     "tag": "stub",

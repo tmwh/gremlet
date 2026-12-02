@@ -360,7 +360,7 @@ impl Operation for IssueSessionGet {
             .await
             .map_err(internal)?;
         let mut runs = tenant
-            .list_runs(Some(issue.id), None, RUNS_MAX)
+            .list_runs(Some(issue.id), None, None, RUNS_MAX)
             .await
             .map_err(internal)?;
         runs.reverse();

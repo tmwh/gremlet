@@ -447,6 +447,7 @@ impl Tenant {
         &mut self,
         issue_id: Option<Uuid>,
         team_id: Option<Uuid>,
+        before: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<RunRow>, Error> {
         sqlx::query_as!(
@@ -457,11 +458,13 @@ impl Tenant {
                 not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at
             FROM run
             WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)
-            ORDER BY started_at DESC, id DESC
-            LIMIT $3
+              AND ($3::uuid IS NULL OR id < $3)
+            ORDER BY id DESC
+            LIMIT $4
             "#,
             issue_id,
             team_id,
+            before,
             limit,
         )
         .fetch_all(self.conn())

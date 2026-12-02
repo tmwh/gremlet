@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, team_id, issue_id, target_worker_id, target_pool, requested_by_member_id,\n                state, detail, ask_id, hold_id, missing, created_at, cut_at, finished_at\n            FROM relocation r\n            WHERE ($1::uuid IS NULL OR r.team_id = $1)\n              AND ($2::uuid IS NULL OR r.issue_id = $2\n                OR EXISTS (SELECT 1 FROM relocation_issue ri\n                           WHERE ri.relocation_id = r.id AND ri.issue_id = $2))\n            ORDER BY r.created_at DESC, r.id DESC\n            LIMIT $3\n            ",
+  "query": "\n            SELECT id, team_id, issue_id, target_worker_id, target_pool, requested_by_member_id,\n                state, detail, ask_id, hold_id, missing, created_at, cut_at, finished_at\n            FROM relocation r\n            WHERE ($1::uuid IS NULL OR r.team_id = $1)\n              AND ($2::uuid IS NULL OR r.issue_id = $2\n                OR EXISTS (SELECT 1 FROM relocation_issue ri\n                           WHERE ri.relocation_id = r.id AND ri.issue_id = $2))\n              AND ($3::uuid IS NULL OR r.id < $3)\n            ORDER BY r.id DESC\n            LIMIT $4\n            ",
   "describe": {
     "columns": [
       {
@@ -162,6 +162,7 @@
       "Left": [
         "Uuid",
         "Uuid",
+        "Uuid",
         "Int8"
       ]
     },
@@ -182,5 +183,5 @@
       true
     ]
   },
-  "hash": "e979fa9c102bda1eecdfc538133d0bcdc4559fe37a16c78fc1e023b64aad83e1"
+  "hash": "6cb788104b022d2f38a4743071ab3fe95c74863eddf590d1e6ccf202faefa5f1"
 }

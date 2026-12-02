@@ -857,7 +857,7 @@ export interface paths {
         };
         /**
          * List hire requests
-         * @description Lists hire requests, the newest first: a managing team's, or every one the caller can see. A team lists its own unless it names a team below it.
+         * @description Lists hire requests, the newest first: a managing team's, or every one the caller can see. A team lists its own unless it names a team below it. Pages with next_cursor.
          */
         get: operations["hire_list"];
         put?: never;
@@ -2425,7 +2425,7 @@ export interface paths {
         };
         /**
          * List the moves of a team or an issue
-         * @description Lists the moves of a team, or the moves that took an issue (its own and its team's), newest first.
+         * @description Lists the moves of a team, or the moves that took an issue (its own and its team's), newest first. Pages with next_cursor.
          */
         get: operations["relocation_list"];
         put?: never;
@@ -2613,7 +2613,7 @@ export interface paths {
         };
         /**
          * List runs
-         * @description Lists runs newest first, on one issue, of one team, or both, each with its state and, once ended, its outcome and note.
+         * @description Lists runs newest first, on one issue, of one team, or both, each with its state and, once ended, its outcome and note. Pages with next_cursor.
          */
         get: operations["run_list"];
         put?: never;
@@ -6010,6 +6010,8 @@ export interface components {
         };
         /** @description Which requests to list. */
         HireListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
             /**
              * Format: uint32
              * @description How many, 1 to 200, the newest first. Defaults to 50.
@@ -6020,10 +6022,12 @@ export interface components {
             /** @description Only the requests of this managing team. A team lists its own by default. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
-        /** @description Hire requests. */
+        /** @description One page of hire requests, the newest first. */
         HireListing: {
             /** @description The newest first. */
             items: components["schemas"]["HireRequest"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
         };
         /** @description A number of hires in a period. */
         HireRate: {
@@ -8613,6 +8617,8 @@ export interface components {
         RelocationIssueState: "pending" | "checkpointed" | "moved" | "failed";
         /** @description Whose moves to list. Name a team or an issue. */
         RelocationListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
             /** @description The moves that took this issue, an id or a key: its own, and its team's. */
             issue?: string | null;
             /**
@@ -8623,10 +8629,12 @@ export interface components {
             /** @description The team's moves, and its issues' moves. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
-        /** @description Moves, newest first. */
+        /** @description One page of moves, newest first. */
         RelocationListing: {
-            /** @description The moves. */
+            /** @description The moves on this page. */
             items: components["schemas"]["Relocation"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
         };
         /** @description What a move would do now, and what keeps it from going ahead. */
         RelocationPlan: {
@@ -9139,6 +9147,8 @@ export interface components {
         RunId: string;
         /** @description Which runs to list. */
         RunListInput: {
+            /** @description The `next_cursor` of the previous page. */
+            cursor?: string | null;
             /** @description Only the runs on this issue: an id or a key. */
             issue?: string | null;
             /**
@@ -9149,10 +9159,12 @@ export interface components {
             /** @description Only the runs of this team. */
             team_id?: components["schemas"]["TeamId"] | null;
         };
-        /** @description Runs, newest first. */
+        /** @description One page of runs, newest first. */
         RunListing: {
-            /** @description The runs. */
+            /** @description The runs on this page. */
             items: components["schemas"]["Run"][];
+            /** @description Pass as `cursor` to get the next page. Null on the last page. */
+            next_cursor?: string | null;
         };
         /** @description How a run ended (RUN-8). */
         RunOutcome: "finished" | "waiting" | "needs_you" | "failed" | "stopped";
@@ -12999,6 +13011,8 @@ export interface operations {
     hire_list: {
         parameters: {
             query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
                 /** @description How many, 1 to 200, the newest first. Defaults to 50. */
                 limit?: number | null;
                 /**
@@ -16374,6 +16388,8 @@ export interface operations {
     relocation_list: {
         parameters: {
             query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
                 /** @description The moves that took this issue, an id or a key: its own, and its team's. */
                 issue?: string | null;
                 /** @description At most this many, newest first; 50 by default, at most 200. */
@@ -16777,6 +16793,8 @@ export interface operations {
     run_list: {
         parameters: {
             query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string | null;
                 /**
                  * @description Only the runs on this issue: an id or a key.
                  * @example iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30

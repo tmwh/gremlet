@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::issue::{Stuck, find_row};
-use super::structure::{optional, sight};
+use super::structure::{decode_cursor, encode_cursor, optional, sight};
 use super::worker::limit;
 use crate::accounts::model_provider;
 use crate::operation::{
@@ -667,13 +667,17 @@ pub struct RunListInput {
     /// How many runs to return, 1 to 100. Defaults to 50.
     #[schemars(range(min = 1, max = 100))]
     pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<String>,
 }
 
-/// Runs, newest first.
+/// One page of runs, newest first.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct RunListing {
-    /// The runs.
+    /// The runs on this page.
     pub items: Vec<Run>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
 }
 
 pub struct RunList;
@@ -686,7 +690,7 @@ impl Operation for RunList {
         name: "run.list",
         summary: "List runs",
         description: "Lists runs newest first, on one issue, of one team, or both, each with its \
-            state and, once ended, its outcome and note.",
+            state and, once ended, its outcome and note. Pages with next_cursor.",
         http: HttpBinding::get("/v1/runs"),
         capability: Capability::Issues,
         effect: Effect::Read,
@@ -708,14 +712,26 @@ impl Operation for RunList {
             Some(team) => Some(visible_team(cx, team).await?.id),
             None => None,
         };
+        let before = input
+            .cursor
+            .as_deref()
+            .map(decode_cursor::<RunId>)
+            .transpose()?;
         let sight = &sight(cx);
-        let rows = cx
+        let mut rows = cx
             .tenant()
-            .list_runs(issue, team, i64::from(limit))
+            .list_runs(issue, team, before.map(RunId::uuid), i64::from(limit) + 1)
             .await
             .map_err(internal)?;
+        let more = rows.len() > limit as usize;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| encode_cursor(RunId::from_uuid(row.id)));
         Ok(RunListing {
             items: Run::load_all(cx.tenant(), rows, sight).await?,
+            next_cursor,
         })
     }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at\n            FROM run\n            WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)\n            ORDER BY started_at DESC, id DESC\n            LIMIT $3\n            ",
+  "query": "\n            SELECT id, issue_id, team_id, responsible_member_id, state, blocked_reason, stop_reason,\n                stopped_by_hold_id, blocked_by_issue_id, current_attempt, outcome, outcome_detail, note, compactions,\n                not_before, failed_attempts, made_progress, needs_recovery_since, started_at, ended_at\n            FROM run\n            WHERE ($1::uuid IS NULL OR issue_id = $1) AND ($2::uuid IS NULL OR team_id = $2)\n              AND ($3::uuid IS NULL OR id < $3)\n            ORDER BY id DESC\n            LIMIT $4\n            ",
   "describe": {
     "columns": [
       {
@@ -228,6 +228,7 @@
       "Left": [
         "Uuid",
         "Uuid",
+        "Uuid",
         "Int8"
       ]
     },
@@ -254,5 +255,5 @@
       true
     ]
   },
-  "hash": "de57865819e838183a86b8e9d9976ca063058bcc29bd417cdc150c838bd61e4e"
+  "hash": "fffe541554829a00f76e46cbb761f68dd0556fb985bf2357053fb89c0ee41e0e"
 }

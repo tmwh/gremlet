@@ -642,6 +642,7 @@ impl Tenant {
         &mut self,
         managing_team_id: Option<Uuid>,
         state: Option<&str>,
+        before: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<HireRequestRow>, Error> {
         sqlx::query_as!(
@@ -654,11 +655,13 @@ impl Tenant {
             FROM hire_request
             WHERE ($1::uuid IS NULL OR managing_team_id = $1)
               AND ($2::text IS NULL OR state = $2)
-            ORDER BY created_at DESC, id DESC
-            LIMIT $3
+              AND ($3::uuid IS NULL OR id < $3)
+            ORDER BY id DESC
+            LIMIT $4
             "#,
             managing_team_id,
             state,
+            before,
             limit,
         )
         .fetch_all(self.conn())

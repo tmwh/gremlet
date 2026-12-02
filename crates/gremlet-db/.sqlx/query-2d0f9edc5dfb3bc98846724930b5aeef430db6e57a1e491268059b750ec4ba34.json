@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, managing_team_id, child_key, issue_id, state,\n                budgets, dedupe_key, preview, refusal, approval_id, ask_id, created_team_id,\n                revived, requested_by_member_id, requested_by_agent, submitted_at, decided_at,\n                created_at, updated_at\n            FROM hire_request\n            WHERE ($1::uuid IS NULL OR managing_team_id = $1)\n              AND ($2::text IS NULL OR state = $2)\n            ORDER BY created_at DESC, id DESC\n            LIMIT $3\n            ",
+  "query": "\n            SELECT id, managing_team_id, child_key, issue_id, state,\n                budgets, dedupe_key, preview, refusal, approval_id, ask_id, created_team_id,\n                revived, requested_by_member_id, requested_by_agent, submitted_at, decided_at,\n                created_at, updated_at\n            FROM hire_request\n            WHERE ($1::uuid IS NULL OR managing_team_id = $1)\n              AND ($2::text IS NULL OR state = $2)\n              AND ($3::uuid IS NULL OR id < $3)\n            ORDER BY id DESC\n            LIMIT $4\n            ",
   "describe": {
     "columns": [
       {
@@ -217,6 +217,7 @@
       "Left": [
         "Uuid",
         "Text",
+        "Uuid",
         "Int8"
       ]
     },
@@ -242,5 +243,5 @@
       false
     ]
   },
-  "hash": "2edb6c4a796469a3638c86ec32b1ff91aa80e798be08362d17a52be605345fba"
+  "hash": "2d0f9edc5dfb3bc98846724930b5aeef430db6e57a1e491268059b750ec4ba34"
 }

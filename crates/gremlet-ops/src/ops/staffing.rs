@@ -1298,13 +1298,17 @@ pub struct HireListInput {
     /// How many, 1 to 200, the newest first. Defaults to 50.
     #[schemars(range(min = 1, max = 200))]
     pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<String>,
 }
 
-/// Hire requests.
+/// One page of hire requests, the newest first.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct HireListing {
     /// The newest first.
     pub items: Vec<HireRequest>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
 }
 
 pub struct HireList;
@@ -1317,7 +1321,8 @@ impl Operation for HireList {
         name: "hire.list",
         summary: "List hire requests",
         description: "Lists hire requests, the newest first: a managing team's, or every one the \
-            caller can see. A team lists its own unless it names a team below it.",
+            caller can see. A team lists its own unless it names a team below it. Pages with \
+            next_cursor.",
         http: HttpBinding::get("/v1/hires"),
         capability: Capability::Staffing,
         effect: Effect::Read,
@@ -1351,11 +1356,27 @@ impl Operation for HireList {
             None => None,
         };
         let limit = i64::from(input.limit.unwrap_or(50).clamp(1, 200));
-        let rows = cx
+        let before = input
+            .cursor
+            .as_deref()
+            .map(super::structure::decode_cursor::<HireRequestId>)
+            .transpose()?;
+        let mut rows = cx
             .tenant()
-            .hire_requests(team, input.state.map(HireState::as_str), limit)
+            .hire_requests(
+                team,
+                input.state.map(HireState::as_str),
+                before.map(HireRequestId::uuid),
+                limit + 1,
+            )
             .await
             .map_err(internal)?;
+        let more = rows.len() as i64 > limit;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| super::structure::encode_cursor(HireRequestId::from_uuid(row.id)));
         let sight = &super::structure::sight(cx);
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
@@ -1370,7 +1391,7 @@ impl Operation for HireList {
                 items.push(HireRequest::load(cx, row).await?);
             }
         }
-        Ok(HireListing { items })
+        Ok(HireListing { items, next_cursor })
     }
 }
 

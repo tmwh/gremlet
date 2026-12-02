@@ -211,6 +211,7 @@ impl Tenant {
         &mut self,
         team_id: Option<Uuid>,
         issue_id: Option<Uuid>,
+        before: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<RelocationRow>, Error> {
         sqlx::query_as!(
@@ -223,11 +224,13 @@ impl Tenant {
               AND ($2::uuid IS NULL OR r.issue_id = $2
                 OR EXISTS (SELECT 1 FROM relocation_issue ri
                            WHERE ri.relocation_id = r.id AND ri.issue_id = $2))
-            ORDER BY r.created_at DESC, r.id DESC
-            LIMIT $3
+              AND ($3::uuid IS NULL OR r.id < $3)
+            ORDER BY r.id DESC
+            LIMIT $4
             "#,
             team_id,
             issue_id,
+            before,
             limit,
         )
         .fetch_all(self.conn())

@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::issue::find_row;
 use super::orchestration::visible_team;
-use super::structure::optional;
+use super::structure::{decode_cursor, encode_cursor, optional};
 use super::worker::limit;
 use super::workspace::Prefetch;
 use crate::operation::{
@@ -433,13 +433,17 @@ pub struct RelocationListInput {
     pub issue: Option<String>,
     /// At most this many, newest first; 50 by default, at most 200.
     pub limit: Option<u32>,
+    /// The `next_cursor` of the previous page.
+    pub cursor: Option<String>,
 }
 
-/// Moves, newest first.
+/// One page of moves, newest first.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct RelocationListing {
-    /// The moves.
+    /// The moves on this page.
     pub items: Vec<Relocation>,
+    /// Pass as `cursor` to get the next page. Null on the last page.
+    pub next_cursor: Option<String>,
 }
 
 pub struct RelocationList;
@@ -452,7 +456,7 @@ impl Operation for RelocationList {
         name: "relocation.list",
         summary: "List the moves of a team or an issue",
         description: "Lists the moves of a team, or the moves that took an issue (its own and \
-            its team's), newest first.",
+            its team's), newest first. Pages with next_cursor.",
         http: HttpBinding::get("/v1/relocations"),
         capability: Capability::Workers,
         effect: Effect::Read,
@@ -471,16 +475,32 @@ impl Operation for RelocationList {
             (None, Some(reference)) => (None, Some(find_row(cx, reference).await?.id)),
             _ => return Err(Error::invalid_input("name a team_id or an issue, not both")),
         };
+        let before = input
+            .cursor
+            .as_deref()
+            .map(decode_cursor::<RelocationId>)
+            .transpose()?;
         let tenant = cx.tenant();
-        let rows = tenant
-            .list_relocations(team, issue, i64::from(limit))
+        let mut rows = tenant
+            .list_relocations(
+                team,
+                issue,
+                before.map(RelocationId::uuid),
+                i64::from(limit) + 1,
+            )
             .await
             .map_err(internal)?;
+        let more = rows.len() > limit as usize;
+        rows.truncate(limit as usize);
+        let next_cursor = rows
+            .last()
+            .filter(|_| more)
+            .map(|row| encode_cursor(RelocationId::from_uuid(row.id)));
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             items.push(Relocation::load(tenant, row).await?);
         }
-        Ok(RelocationListing { items })
+        Ok(RelocationListing { items, next_cursor })
     }
 }
 
