@@ -623,6 +623,12 @@ impl Registry {
         if let Some(reason) = guardrails::escalation(cx.tenant(), caller, def.name, &input).await? {
             return Ok(Outcome::Denied(reason));
         }
+        if summary.is_none()
+            && let Some(reason) =
+                guardrails::direct_change_of_another_team(caller, def.name, &input)
+        {
+            return Ok(Outcome::Denied(reason));
+        }
         let gate = guardrails::gate_of(def.name, &input);
         let gated = match gate {
             Some(gate) => guardrails::gate_on(cx.tenant(), caller.team_id.uuid(), gate).await?,

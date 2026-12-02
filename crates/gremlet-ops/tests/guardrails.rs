@@ -1471,9 +1471,10 @@ async fn us_17_3_a_team_cannot_raise_its_own_permissions_or_ask_for_approval_to(
         .tool(
             &run,
             "g-1",
-            "team_update",
-            json!({ "team_id": w.development,
-            "grants": [{ "capability": "teams.manage" }] }),
+            "ask_approval",
+            json!({ "summary": "Let Development manage teams", "tool": "team_update",
+            "input": { "team_id": w.development,
+            "grants": [{ "capability": "teams.manage" }] } }),
         )
         .await
         .unwrap();
@@ -1504,6 +1505,108 @@ async fn us_17_3_a_team_cannot_raise_its_own_permissions_or_ask_for_approval_to(
     );
     assert_eq!(code, ErrorCode::Forbidden);
     assert!(message.contains("above it"), "{message}");
+    w.test.drop().await;
+}
+
+/// US-18.5: the managing team may reassign within its subtree, but its own call that changes a
+/// child's grants, harness, or reporting line is refused with the reason, whatever gate says
+/// and whichever tool it uses. The same grant change asked for as a request runs once a person
+/// approves it, and the approval records that person as the one who decided.
+#[tokio::test]
+async fn us_18_5_a_managing_team_asks_a_person_to_change_a_child_s_grants() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let design = id(&w
+        .ok(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Design", "harness": "codex",
+                "parent_team_id": w.management, "lead": { "name": "Ink" } }),
+        )
+        .await);
+    w.ok(
+        "gate_policy.set",
+        json!({ "scope": "team", "scope_id": w.management,
+            "gate": "permission_change", "mode": "off" }),
+    )
+    .await;
+    let run = w.run("Reorganize", &w.management).await;
+    let grant = json!({ "team_id": w.development, "grants": [{ "capability": "teams.manage" }] });
+
+    let tries = [
+        ("team_update", grant.clone()),
+        (
+            "team_update",
+            json!({ "team_id": w.development, "harness": "claude_code" }),
+        ),
+        (
+            "team_move",
+            json!({ "team_id": w.development, "parent_team_id": design }),
+        ),
+    ];
+    for (n, (tool, input)) in tries.iter().enumerate() {
+        let (code, message) = refused(w.tool(&run, &format!("t-{n}"), tool, input.clone()).await);
+        assert_eq!(code, ErrorCode::Forbidden, "{tool} {input}: {message}");
+        assert!(
+            message.contains("cannot change another team's grants")
+                && message.contains("ask for approval"),
+            "{message}"
+        );
+    }
+    let child = w.team(&w.development).await;
+    assert!(child["grants"].as_array().unwrap().is_empty(), "{child}");
+    assert_eq!(child["harness"], "codex");
+    assert_eq!(child["parent_team_id"], json!(w.management));
+    assert!(w.approvals(&run.issue).await.is_empty());
+
+    let issue = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Draw the icons", "project_id": w.project,
+                "assignee_team_id": w.development }),
+        )
+        .await;
+    let moved = w
+        .tool(
+            &run,
+            "r-1",
+            "issue_assign",
+            json!({ "issue": issue["id"], "team_id": design }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(moved["assignee_team_id"], json!(design), "{moved}");
+
+    let asked = w
+        .tool(
+            &run,
+            "a-1",
+            "ask_approval",
+            json!({ "summary": "Let Development manage its own teams",
+                "tool": "team_update", "input": grant }),
+        )
+        .await
+        .unwrap();
+    let approval_id = asked["approval_id"].clone();
+    assert!(approval_id.is_string(), "{asked}");
+    w.end(&run).await;
+    let approved = w
+        .ok(
+            "approval.decide",
+            json!({ "id": approval_id, "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(approved["state"], "executed", "{approved}");
+    assert_eq!(
+        approved["decided_by_member_id"],
+        json!(w.org.principal.member_id()),
+        "the person who approved is the one who granted"
+    );
+    assert_eq!(approved["requested_by_team_id"], json!(w.management));
+    assert_eq!(
+        w.team(&w.development).await["grants"][0]["capability"],
+        "teams.manage"
+    );
     w.test.drop().await;
 }
 

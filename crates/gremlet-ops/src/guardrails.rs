@@ -65,6 +65,43 @@ const OWN_FIELDS: &[&str] = &[
     "target_pool",
 ];
 
+/// Fields of another team that a team changes only through a request a person approves
+/// (US-18.5): what bounds the team's permissions, and its harness.
+const OTHER_TEAM_FIELDS: &[&str] = &[
+    "grants",
+    "repo_access",
+    "responsible_member_id",
+    "harness",
+    "harness_version_pin",
+];
+
+/// Why a team's own call is refused when it would change another team's grants, harness, or
+/// reporting line, or None (US-18.5). A person grants: the team asks for approval instead, and
+/// the change runs once a person approves it.
+pub(crate) fn direct_change_of_another_team(
+    caller: &TeamCaller,
+    operation: &str,
+    input: &Value,
+) -> Option<String> {
+    let target = input
+        .get("team_id")
+        .and_then(Value::as_str)?
+        .parse::<TeamId>()
+        .ok()?;
+    let changes = match operation {
+        "team.update" => OTHER_TEAM_FIELDS
+            .iter()
+            .any(|field| input.get(field).is_some()),
+        "team.move" => true,
+        _ => false,
+    };
+    (changes && target != caller.team_id).then(|| {
+        "a team cannot change another team's grants, repository access, member, harness, or \
+         reporting line itself: ask for approval, and the change runs once a person approves it"
+            .to_owned()
+    })
+}
+
 fn changes_permissions(input: &Value) -> bool {
     PERMISSION_FIELDS
         .iter()
