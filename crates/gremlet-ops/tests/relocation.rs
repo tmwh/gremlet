@@ -1339,6 +1339,7 @@ async fn a_move_that_fails_its_step_leaves_dispatch_running() {
     let Some(w) = world(None).await else {
         return;
     };
+    w.test.platform.stop_backoff_clock();
     w.api_key().await;
     let laptop = w.worker("laptop", None).await;
     let server = w.worker("server", None).await;
@@ -1388,12 +1389,22 @@ async fn a_move_that_fails_its_step_leaves_dispatch_running() {
     )
     .await;
     w.pass().await;
-    let detail: Option<String> = sqlx::query_scalar("SELECT detail FROM relocation WHERE id = $1")
-        .bind(uuid_of(&id))
-        .fetch_one(w.test.database().pool())
-        .await
-        .unwrap();
-    assert_eq!(detail, None, "it waits before its next try");
+    let detail = async || -> Option<String> {
+        sqlx::query_scalar("SELECT detail FROM relocation WHERE id = $1")
+            .bind(uuid_of(&id))
+            .fetch_one(w.test.database().pool())
+            .await
+            .unwrap()
+    };
+    assert_eq!(detail().await, None, "it waits before its next try");
+    w.test
+        .platform
+        .advance_backoff_clock(std::time::Duration::from_secs(2));
+    w.pass().await;
+    assert!(
+        detail().await.unwrap().contains("tried again later"),
+        "once its wait is over it is tried again"
+    );
     w.test.drop().await;
 }
 
@@ -1404,6 +1415,7 @@ async fn a_move_waiting_before_its_next_try_does_not_hold_another_organization()
     let Some(w) = world(None).await else {
         return;
     };
+    w.test.platform.stop_backoff_clock();
     w.api_key().await;
     let laptop = w.worker("laptop", None).await;
     let server = w.worker("server", None).await;

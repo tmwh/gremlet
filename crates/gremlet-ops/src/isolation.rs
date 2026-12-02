@@ -65,6 +65,9 @@ pub(crate) struct Failing {
     items: Mutex<HashMap<(Step, Uuid), Failure>>,
     #[cfg(feature = "testing")]
     injected: Mutex<std::collections::HashSet<(Step, Uuid)>>,
+    /// A test's own clock for the backoff, once it stopped the real one.
+    #[cfg(feature = "testing")]
+    clock: Mutex<Option<Instant>>,
 }
 
 #[derive(Clone, Copy)]
@@ -75,6 +78,19 @@ struct Failure {
 }
 
 impl Failing {
+    /// The time the backoff is measured by: now, or a test's own clock.
+    fn now(&self) -> Instant {
+        #[cfg(feature = "testing")]
+        if let Some(now) = *self
+            .clock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            return now;
+        }
+        Instant::now()
+    }
+
     fn due(&self, step: Step, id: Uuid, now: Instant) -> bool {
         self.items
             .lock()
@@ -135,7 +151,7 @@ impl Failing {
 impl Platform {
     /// The items of `org`'s `step` waiting before their next try, for its listing to leave out.
     pub(crate) fn backing_off(&self, org: OrganizationId, step: Step) -> Vec<Uuid> {
-        self.failing.waiting(org, step, Instant::now())
+        self.failing.waiting(org, step, self.failing.now())
     }
 
     /// Runs one item of `step` in `work`'s transaction. A failing item's writes and changes are
@@ -150,7 +166,7 @@ impl Platform {
         id: Uuid,
         body: impl AsyncFnOnce(&mut Work) -> Result<T>,
     ) -> Result<Option<T>> {
-        if !self.failing.due(step, id, Instant::now()) {
+        if !self.failing.due(step, id, self.failing.now()) {
             return Ok(None);
         }
         let changes = work.changes.len();
@@ -186,7 +202,7 @@ impl Platform {
         id: Uuid,
         body: impl AsyncFnOnce() -> Result<T>,
     ) -> Option<T> {
-        if !self.failing.due(step, id, Instant::now()) {
+        if !self.failing.due(step, id, self.failing.now()) {
             return None;
         }
         #[cfg(feature = "testing")]
@@ -207,7 +223,7 @@ impl Platform {
     }
 
     fn item_failed(&self, org: OrganizationId, step: Step, id: Uuid, error: &Error) {
-        let (failures, wait) = self.failing.failed(org, step, id, Instant::now());
+        let (failures, wait) = self.failing.failed(org, step, id, self.failing.now());
         metrics::counter!("gremlet_orchestration_item_failures_total", "step" => step.as_str())
             .increment(1);
         tracing::warn!(
@@ -226,6 +242,31 @@ impl Platform {
         metrics::counter!("gremlet_orchestration_step_failures_total", "step" => step.as_str())
             .increment(1);
         tracing::warn!(%org, step = step.as_str(), %error, "a step of the orchestration pass failed");
+    }
+
+    /// Stops the clock the backoff is measured by, so an item that failed waits before its next
+    /// try however slowly the test runs, until [`Self::advance_backoff_clock`] moves it on.
+    #[cfg(feature = "testing")]
+    pub fn stop_backoff_clock(&self) {
+        *self
+            .failing
+            .clock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Instant::now());
+    }
+
+    /// Moves the backoff's stopped clock on by `by`.
+    #[cfg(feature = "testing")]
+    pub fn advance_backoff_clock(&self, by: Duration) {
+        if let Some(now) = self
+            .failing
+            .clock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_mut()
+        {
+            *now += by;
+        }
     }
 
     /// Makes every later try of one item fail, inside its transaction where it has one, as a

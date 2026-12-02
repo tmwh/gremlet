@@ -1218,6 +1218,7 @@ async fn failing_waits_waiting_out_their_backoff_leave_room_for_the_others() {
     let Some(w) = world().await else {
         return;
     };
+    w.test.platform.stop_backoff_clock();
     let broken = w.issue("Read the old logs", None, "high").await;
     let fine = w.issue("Read the new logs", None, "high").await;
     let soon = OffsetDateTime::now_utc() + time::Duration::milliseconds(100);
