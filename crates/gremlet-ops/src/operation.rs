@@ -295,8 +295,7 @@ pub struct Cx {
 impl Cx {
     /// The instance's GitHub App, for operations that call GitHub.
     pub(crate) fn github(&self) -> Result<&GitHubService> {
-        self.outside
-            .store(true, std::sync::atomic::Ordering::Relaxed);
+        self.reach_outside();
         self.github
             .as_ref()
             .ok_or_else(|| Error::invalid_input("this platform does not serve a GitHub App"))
@@ -313,9 +312,16 @@ impl Cx {
     /// The failed pairing lookups per member. A count is not part of the transaction, so an
     /// operation that used it is not run again after a deadlock.
     pub(crate) fn pairing_lookups(&self) -> std::sync::Arc<crate::ops::PairingLookups> {
+        self.reach_outside();
+        self.pairing_lookups.clone()
+    }
+
+    /// Notes that the operation is about to act on something outside its transaction that a
+    /// second run would act on again, so a deadlock after this point is not retried: the
+    /// caller gets `outcome_unknown`, and an approved call is recorded as failed.
+    pub fn reach_outside(&self) {
         self.outside
             .store(true, std::sync::atomic::Ordering::Relaxed);
-        self.pairing_lookups.clone()
     }
 
     pub fn principal(&self) -> &Principal {

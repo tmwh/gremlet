@@ -25,7 +25,10 @@ struct World {
 }
 
 async fn world() -> Option<World> {
-    let test = TestPlatform::new().await?;
+    setup(TestPlatform::new().await?).await
+}
+
+async fn setup(test: TestPlatform) -> Option<World> {
     let org = test.organization("acme", "ACME").await;
     let worker = test.online_worker(&org).await;
     let mut w = World {
@@ -763,6 +766,99 @@ async fn us_17_3_a_decision_a_deadlock_ends_is_run_again() {
     let rejected = reject.await.unwrap().unwrap();
     assert_eq!(rejected["state"], "rejected", "{rejected}");
     assert_eq!(w.platform().registry().transactions_retried(), 1);
+    w.test.drop().await;
+}
+
+static OUTSIDE_RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct ReachesOutside;
+
+impl gremlet_ops::Operation for ReachesOutside {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: gremlet_ops::OperationDef = gremlet_ops::OperationDef {
+        name: "test.reaches_outside",
+        summary: "Acts outside the platform, then deadlocks",
+        description: "A test write that acts outside the platform and then deadlocks.",
+        http: gremlet_ops::HttpBinding::post("/v1/test/reaches-outside"),
+        capability: gremlet_ops::Capability::Issues,
+        effect: gremlet_ops::Effect::Write,
+        exposure: gremlet_ops::Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(
+        _: &mut gremlet_ops::Cx,
+        _: &Self::Input,
+    ) -> gremlet_core::Result<gremlet_ops::Decision> {
+        Ok(gremlet_ops::Decision::Allow)
+    }
+
+    async fn execute(cx: &mut gremlet_ops::Cx, _: Self::Input) -> gremlet_core::Result<Value> {
+        OUTSIDE_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        cx.reach_outside();
+        Err(gremlet_core::Error::transient("deadlock detected"))
+    }
+}
+
+/// An approved call that acted outside the platform and then failed is recorded as failed,
+/// with what to check, and neither the decision nor the sweep runs it a second time.
+#[tokio::test]
+async fn us_17_3_an_approved_call_that_reached_outside_and_failed_is_never_run_again() {
+    let Some(test) =
+        TestPlatform::with_registry(gremlet_ops::Registry::standard().with::<ReachesOutside>())
+            .await
+    else {
+        return;
+    };
+    let Some(w) = setup(test).await else {
+        return;
+    };
+    let run = w.run("Open the pull request", &w.management).await;
+    let asked = w
+        .tool(
+            &run,
+            "o-1",
+            "ask_approval",
+            json!({ "summary": "Act outside", "tool": "test_reaches_outside", "input": {} }),
+        )
+        .await
+        .unwrap();
+    w.end(&run).await;
+    let decided = w
+        .ok(
+            "approval.decide",
+            json!({ "id": asked["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(decided["state"], "failed", "{decided}");
+    assert!(
+        decided["result"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("may already have taken it"),
+        "{decided}"
+    );
+    assert_eq!(OUTSIDE_RUNS.load(std::sync::atomic::Ordering::SeqCst), 1);
+    sqlx::query("UPDATE approval SET decided_at = now() - interval '1 day' WHERE id = $1")
+        .bind(
+            asked["approval_id"]
+                .as_str()
+                .unwrap()
+                .parse::<gremlet_core::id::ApprovalId>()
+                .unwrap()
+                .uuid(),
+        )
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    w.platform().sweep_approvals(w.org.id).await.unwrap();
+    assert_eq!(
+        OUTSIDE_RUNS.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "the sweep leaves it to a person"
+    );
     w.test.drop().await;
 }
 

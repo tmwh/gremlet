@@ -6696,7 +6696,7 @@ export interface components {
              * @description The stable error code.
              * @enum {string}
              */
-            code: "invalid_input" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "try_again" | "internal";
+            code: "invalid_input" | "unauthenticated" | "forbidden" | "not_found" | "conflict" | "rate_limited" | "try_again" | "outcome_unknown" | "internal";
             /** @description An explanation specific to this occurrence. */
             detail?: string;
             /** @description The HTTP status code. */

@@ -15,6 +15,9 @@ pub enum ErrorCode {
     /// Another change ran into this one at the same moment and nothing was done; the same
     /// request again succeeds.
     TryAgain,
+    /// The change reached a service outside the platform (GitHub, for one) before it failed,
+    /// so that service may already have taken it; check before sending it again.
+    OutcomeUnknown,
     Internal,
 }
 
@@ -28,6 +31,7 @@ impl ErrorCode {
             Self::Conflict => "conflict",
             Self::RateLimited => "rate_limited",
             Self::TryAgain => "try_again",
+            Self::OutcomeUnknown => "outcome_unknown",
             Self::Internal => "internal",
         }
     }
@@ -49,6 +53,8 @@ pub struct Error {
     /// An internal failure that a new transaction can get past: a deadlock or a serialization
     /// failure in the database.
     transient: bool,
+    /// Whether the cause of an internal failure is already in the log.
+    logged: bool,
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -60,6 +66,7 @@ impl Error {
             message: message.into(),
             retry_after: None,
             transient: false,
+            logged: false,
         }
     }
 
@@ -112,8 +119,27 @@ impl Error {
         }
     }
 
+    /// The change failed after it reached a service outside the platform, which may already
+    /// have taken it.
+    pub fn outcome_unknown(message: impl Into<String>) -> Self {
+        Self::new(ErrorCode::OutcomeUnknown, message)
+    }
+
     /// Whether a new transaction can get past this failure.
     pub fn is_transient(&self) -> bool {
         self.transient
+    }
+
+    /// The same error, noted as already logged where it was made.
+    pub fn logged(self) -> Self {
+        Self {
+            logged: true,
+            ..self
+        }
+    }
+
+    /// Whether the cause is already in the log.
+    pub fn is_logged(&self) -> bool {
+        self.logged
     }
 }

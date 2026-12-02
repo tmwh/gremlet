@@ -391,9 +391,9 @@ impl Registry {
 
     /// Runs an operation in one transaction. A transaction that ran into another one (a
     /// deadlock or a serialization failure) did nothing, and is run again from the start, at
-    /// most [`ATTEMPTS`] times in all; an operation that reached outside the database
-    /// before it failed (GitHub, the pairing lookups) is not run again, and the caller gets
-    /// `try_again`, as it does when the last attempt fails the same way.
+    /// most [`ATTEMPTS`] times in all, and the caller gets `try_again` when the last attempt
+    /// fails the same way. An operation that reached outside the database before it failed
+    /// (GitHub, the pairing lookups) is not run again: the caller gets `outcome_unknown`.
     pub(crate) async fn call(
         &self,
         services: Services<'_>,
@@ -419,7 +419,10 @@ impl Registry {
                 .await;
             match result {
                 Err(error) if error.is_transient() => {
-                    if attempt == ATTEMPTS || outside.load(Ordering::Relaxed) {
+                    if outside.load(Ordering::Relaxed) {
+                        return Err(Error::outcome_unknown(REACHED_OUTSIDE));
+                    }
+                    if attempt == ATTEMPTS {
                         return Err(collided());
                     }
                     attempt += 1;
@@ -644,8 +647,9 @@ impl Registry {
     /// Runs an approved call once, unchanged, as the team that made it, and records how it
     /// ended on the approval. Does nothing for an approval that is not approved and waiting.
     /// A transaction that ran into another one is run again like an operation's; when it
-    /// still cannot finish, or the call reached outside the database first, the approval stays
-    /// approved and the sweep runs it after its grace.
+    /// still cannot finish, the approval stays approved and the sweep runs it after its grace.
+    /// A call that reached outside the database before it failed is recorded as failed, with
+    /// what to check, so neither the sweep nor a retry runs it a second time.
     pub(crate) async fn execute_approval(
         &self,
         services: Services<'_>,
@@ -656,11 +660,22 @@ impl Registry {
         loop {
             let outside = Arc::new(AtomicBool::new(false));
             match self
-                .execute_approval_once(services, org, id, &outside)
+                .execute_approval_once(services, org, id, &outside, None)
                 .await
             {
                 Err(error) if error.is_transient() => {
-                    if attempt == ATTEMPTS || outside.load(Ordering::Relaxed) {
+                    if outside.load(Ordering::Relaxed) {
+                        return self
+                            .execute_approval_once(
+                                services,
+                                org,
+                                id,
+                                &outside,
+                                Some(REACHED_OUTSIDE),
+                            )
+                            .await;
+                    }
+                    if attempt == ATTEMPTS {
                         tracing::warn!(%org, %id, "an approved call is left for the sweep");
                         return Ok(());
                     }
@@ -679,6 +694,7 @@ impl Registry {
         org: OrganizationId,
         id: ApprovalId,
         outside: &Arc<AtomicBool>,
+        failed: Option<&str>,
     ) -> Result<()> {
         let mut tenant = services
             .db
@@ -693,10 +709,14 @@ impl Registry {
         {
             return Ok(());
         }
-        let (mut tenant, state, result) = match self
-            .attempt_approved(tenant, &services, org, &row, outside)
-            .await?
-        {
+        let attempt = match failed {
+            Some(reason) => Attempt::Refused(tenant, reason.to_owned()),
+            None => {
+                self.attempt_approved(tenant, &services, org, &row, outside)
+                    .await?
+            }
+        };
+        let (mut tenant, state, result) = match attempt {
             Attempt::Ran {
                 mut tenant,
                 principal,
@@ -937,6 +957,11 @@ impl Registry {
 
 /// How many times a transaction that ran into another one is run in all.
 const ATTEMPTS: u32 = 3;
+
+/// Why a change that reached outside the database and then failed is not run again.
+const REACHED_OUTSIDE: &str = "this change reached a service outside the platform (GitHub, or \
+    the pairing lookup) before it failed, so that service may already have taken it; check \
+    there before sending it again";
 
 /// What the caller gets when an operation could not finish beside the changes it ran into.
 fn collided() -> Error {

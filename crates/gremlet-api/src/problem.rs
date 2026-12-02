@@ -13,9 +13,10 @@ pub fn problem(error: &Error) -> Response {
         ErrorCode::Conflict => StatusCode::CONFLICT,
         ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
         ErrorCode::TryAgain => StatusCode::SERVICE_UNAVAILABLE,
+        ErrorCode::OutcomeUnknown => StatusCode::CONFLICT,
         ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
     };
-    if error.code == ErrorCode::Internal {
+    if error.code == ErrorCode::Internal && !error.is_logged() {
         tracing::error!(error = %error.message, "a request failed inside the server");
     }
     let detail = match error.code {

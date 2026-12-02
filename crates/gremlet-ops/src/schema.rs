@@ -441,7 +441,7 @@ fn problem_schema() -> Value {
             "code": {
                 "type": "string",
                 "description": "The stable error code.",
-                "enum": ["invalid_input", "unauthenticated", "forbidden", "not_found", "conflict", "rate_limited", "try_again", "internal"],
+                "enum": ["invalid_input", "unauthenticated", "forbidden", "not_found", "conflict", "rate_limited", "try_again", "outcome_unknown", "internal"],
             },
         },
     })

@@ -319,3 +319,130 @@ async fn audit_events_are_written_by_the_commit_and_never_without_it() {
     );
     test.drop().await;
 }
+
+struct AlwaysCollides;
+
+impl Operation for AlwaysCollides {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: OperationDef = OperationDef {
+        name: "test.collides",
+        summary: "Always runs into another transaction",
+        description: "A test write operation whose every transaction ends in a deadlock.",
+        http: HttpBinding::post("/v1/test/collides"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(_: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        Err(gremlet_core::Error::transient("deadlock detected"))
+    }
+}
+
+struct CollidesOutside;
+
+impl Operation for CollidesOutside {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: OperationDef = OperationDef {
+        name: "test.collides_outside",
+        summary: "Reaches outside, then runs into another transaction",
+        description: "A test write operation that acts outside the platform, then deadlocks.",
+        http: HttpBinding::post("/v1/test/collides-outside"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        cx.reach_outside();
+        Err(gremlet_core::Error::transient("deadlock detected"))
+    }
+}
+
+/// A transaction a deadlock ends is run again at most three times in all; then the caller is
+/// told that nothing was done and when to try again. A change that reached outside the
+/// platform first is never run again, and the caller is told to check before sending it again.
+#[tokio::test]
+async fn a_deadlocked_call_is_run_again_three_times_and_never_after_it_reached_outside() {
+    let Some(test) = TestPlatform::with_registry(
+        Registry::standard()
+            .with::<AlwaysCollides>()
+            .with::<CollidesOutside>(),
+    )
+    .await
+    else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let retried = || test.platform.registry().transactions_retried();
+
+    let error = test
+        .platform
+        .call(org.principal.clone(), Via::Api, "test.collides", json!({}))
+        .await
+        .expect_err("every attempt deadlocks");
+    assert_eq!(error.code, ErrorCode::TryAgain, "{error}");
+    assert_eq!(error.retry_after, Some(1));
+    assert!(error.message.contains("nothing was done"), "{error}");
+    assert_eq!(retried(), 2, "three attempts in all");
+
+    let error = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "test.collides_outside",
+            json!({}),
+        )
+        .await
+        .expect_err("it deadlocks after it reached outside");
+    assert_eq!(error.code, ErrorCode::OutcomeUnknown, "{error}");
+    assert!(
+        error
+            .message
+            .contains("check there before sending it again"),
+        "{error}"
+    );
+    assert_eq!(retried(), 2, "it was not run again");
+    test.drop().await;
+}
+
+/// Storing the same content twice succeeds and keeps one object: a write run again after a
+/// deadlock stores what it stored before.
+#[tokio::test]
+async fn the_same_content_stored_twice_is_one_object() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let blobs = test.platform.blobs().expect("a content store");
+    let bytes = bytes::Bytes::from_static(b"the same content");
+    let hash = gremlet_core::blob::BlobHash::digest(&bytes);
+    blobs.put(org.id, hash, bytes.clone()).await.expect("first");
+    blobs
+        .put(org.id, hash, bytes.clone())
+        .await
+        .expect("second");
+    assert_eq!(blobs.get(org.id, hash).await.expect("read"), Some(bytes));
+    let indexed: i64 = sqlx::query_scalar("SELECT count(*) FROM blob WHERE hash = $1")
+        .bind(hash.as_bytes().as_slice())
+        .fetch_one(test.database().pool())
+        .await
+        .unwrap();
+    assert_eq!(indexed, 1);
+    test.drop().await;
+}

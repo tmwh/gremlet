@@ -32,17 +32,34 @@ use crate::toolset::{self, WriteLimits};
 
 /// Logs an internal failure and turns it into an error that tells the caller nothing more.
 pub(crate) fn internal(error: impl Display + 'static) -> Error {
-    let transient = (&error as &dyn std::any::Any)
-        .downcast_ref::<gremlet_db::Error>()
-        .and_then(gremlet_db::Error::as_database_error)
-        .and_then(|error| error.code())
-        .is_some_and(|code| code == "40P01" || code == "40001");
-    if transient {
+    if transient(&error) {
         tracing::warn!(%error, "a transaction ran into another one");
-        return Error::transient(error.to_string());
+        return Error::transient(error.to_string()).logged();
     }
     tracing::error!(%error, "internal error");
-    Error::internal(error.to_string())
+    Error::internal(error.to_string()).logged()
+}
+
+/// Whether a deadlock or a serialization failure in the database is anywhere in this error's
+/// chain of sources, so that a new transaction can get past it.
+fn transient(error: &dyn std::any::Any) -> bool {
+    let error: &(dyn std::error::Error + 'static) =
+        if let Some(error) = error.downcast_ref::<gremlet_db::Error>() {
+            error
+        } else if let Some(error) = error.downcast_ref::<crate::keys::KeyringError>() {
+            error
+        } else if let Some(error) = error.downcast_ref::<crate::blobs::BlobServiceError>() {
+            error
+        } else {
+            return false;
+        };
+    std::iter::successors(Some(error), |error| error.source()).any(|error| {
+        error
+            .downcast_ref::<gremlet_db::Error>()
+            .and_then(gremlet_db::Error::as_database_error)
+            .and_then(|error| error.code())
+            .is_some_and(|code| code == "40P01" || code == "40001")
+    })
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -10151,6 +10151,7 @@
               "conflict",
               "rate_limited",
               "try_again",
+              "outcome_unknown",
               "internal"
             ],
             "type": "string"
