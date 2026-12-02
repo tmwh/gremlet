@@ -6,7 +6,7 @@
 use std::sync::Weak;
 
 use async_trait::async_trait;
-use gremlet_core::id::{ApprovalId, IssueId, MemberId, OrganizationId, TeamId};
+use gremlet_core::id::{AgentId, ApprovalId, IssueId, MemberId, OrganizationId, TeamId};
 use gremlet_core::model::{ApprovalState, Gate, GateMode, RepoAccess, WaitKind};
 use gremlet_core::principal::TeamCaller;
 use gremlet_core::{Error, Result};
@@ -118,6 +118,19 @@ fn changes_permissions(input: &Value) -> bool {
         .any(|field| input.get(field).is_some_and(|value| !value.is_null()))
 }
 
+/// Whether an approved call makes a change only a person makes (US-18.5): another team's grants,
+/// repository access, member, harness, or worker target, or a team's reporting line. Only an
+/// owner or admin approves it, whatever the requesting team holds (section 9.5).
+pub(crate) fn grants_permissions(operation: &str, input: &Value) -> bool {
+    match operation {
+        "team.update" => OTHER_TEAM_FIELDS
+            .iter()
+            .any(|field| input.get(field).is_some()),
+        "team.move" => true,
+        _ => false,
+    }
+}
+
 /// Whether a gate stops this team's calls: its own setting, else its project's, else the
 /// organization's; on without one.
 pub(crate) async fn gate_on(tenant: &mut Tenant, team: Uuid, gate: Gate) -> Result<bool> {
@@ -188,8 +201,9 @@ async fn above(tenant: &mut Tenant, ancestor: Uuid, team: Uuid) -> Result<bool> 
 }
 
 /// The self-escalation check (MCP-5, section 9.5): a team may not raise its own permissions,
-/// directly or through a team it controls, and may not ask for approval to. Returns why a call
-/// is refused, or None. Budgets have no operation yet; their rule joins here when they do.
+/// directly or through a team it controls, may not change a team above it, and may not ask for
+/// approval to. Returns why a call is refused, or None. Budgets have no operation yet; their
+/// rule joins here when they do.
 pub(crate) async fn escalation(
     tenant: &mut Tenant,
     caller: &TeamCaller,
@@ -198,16 +212,43 @@ pub(crate) async fn escalation(
 ) -> Result<Option<String>> {
     let target = match operation {
         "team.create" => None,
-        "team.update" => Some(
+        "team.update" | "team.move" | "team.archive" | "agent.add" => Some(
             input
                 .get("team_id")
                 .and_then(Value::as_str)
                 .and_then(|id| id.parse::<TeamId>().ok())
                 .map(TeamId::uuid),
         ),
+        "agent.update" | "agent.archive" => {
+            let agent = input
+                .get("agent_id")
+                .and_then(Value::as_str)
+                .and_then(|id| id.parse::<AgentId>().ok());
+            let team = match agent {
+                Some(agent) => tenant
+                    .get_agent(agent.uuid(), &Sight::all())
+                    .await
+                    .map_err(internal)?
+                    .map(|row| row.team_id),
+                None => None,
+            };
+            Some(team)
+        }
         _ => return Ok(None),
     };
     let own = caller.team_id.uuid();
+    if let Some(Some(target)) = target
+        && above(tenant, target, own).await?
+    {
+        return Ok(Some(
+            "a team cannot change a team above it, its agents, or its place in the org chart, \
+             and cannot ask for approval to: a person changes them"
+                .to_owned(),
+        ));
+    }
+    if operation != "team.update" && operation != "team.create" {
+        return Ok(None);
+    }
     if target == Some(Some(own)) && OWN_FIELDS.iter().any(|field| input.get(field).is_some()) {
         return Ok(Some(
             "a team cannot change its own grants, repository access, the member it acts for, \
@@ -218,15 +259,6 @@ pub(crate) async fn escalation(
     }
     if !changes_permissions(input) {
         return Ok(None);
-    }
-    if let Some(Some(target)) = target
-        && above(tenant, target, own).await?
-    {
-        return Ok(Some(
-            "a team cannot change the grants, repository access, or member of a team above it: \
-             a person changes them"
-                .to_owned(),
-        ));
     }
     if let Some(member) = input.get("responsible_member_id").and_then(Value::as_str)
         && member.parse::<MemberId>().ok() != Some(caller.member_id)

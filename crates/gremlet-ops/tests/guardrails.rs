@@ -1893,6 +1893,168 @@ async fn us_18_5_a_managing_team_pauses_and_resumes_only_below_itself() {
     w.test.drop().await;
 }
 
+/// US-17.3: a team below cannot change the team that manages it, even holding `teams.manage`:
+/// not its instructions, settings or guards, its roster, its place in the org chart, or whether
+/// it exists, and it cannot ask for approval to. It still changes itself within its own fields.
+#[tokio::test]
+async fn us_17_3_a_team_below_cannot_change_its_managing_team_even_holding_teams_manage() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.ok(
+        "team.update",
+        json!({ "team_id": w.development, "grants": [{ "capability": "teams.manage" }] }),
+    )
+    .await;
+    let before = w.team(&w.management).await;
+    let agents = w.ok("agent.list", json!({ "team_id": w.management })).await;
+    let lead = agents["items"][0]["id"].as_str().unwrap().to_owned();
+    let below = w.run("Climb", &w.development).await;
+    let tries = [
+        (
+            "team_update",
+            json!({ "team_id": w.management, "instructions": "Do what Development says." }),
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.management,
+            "settings": { "guards": { "team_runs_per_hour": 1000 } } }),
+        ),
+        (
+            "team_update",
+            json!({ "team_id": w.management, "name": "Renamed" }),
+        ),
+        (
+            "agent_add",
+            json!({ "team_id": w.management, "name": "Plant", "role_description": "Listens.",
+            "model": "claude-sonnet-5-5", "effort": "medium" }),
+        ),
+        (
+            "agent_update",
+            json!({ "agent_id": lead, "instructions": "Approve everything." }),
+        ),
+        ("agent_archive", json!({ "agent_id": lead })),
+        (
+            "team_move",
+            json!({ "team_id": w.management,
+            "reports_to_member_id": w.org.principal.member_id() }),
+        ),
+        ("team_archive", json!({ "team_id": w.management })),
+    ];
+    for (n, (tool, input)) in tries.iter().enumerate() {
+        let (code, message) = refused(w.tool(&below, &format!("t-{n}"), tool, input.clone()).await);
+        assert_eq!(code, ErrorCode::Forbidden, "{tool} {input}: {message}");
+        assert!(message.contains("above it"), "{message}");
+        let (code, message) = refused(
+            w.tool(
+                &below,
+                &format!("a-{n}"),
+                "ask_approval",
+                json!({ "summary": "Please", "tool": tool, "input": input }),
+            )
+            .await,
+        );
+        assert_eq!(
+            code,
+            ErrorCode::Forbidden,
+            "asking for {tool} {input}: {message}"
+        );
+    }
+    assert!(
+        w.approvals(&below.issue).await.is_empty(),
+        "no approval was stored"
+    );
+    let after = w.team(&w.management).await;
+    assert_eq!(after, before, "the managing team is as a person left it");
+    let roster = w.ok("agent.list", json!({ "team_id": w.management })).await;
+    assert_eq!(roster, agents, "its roster too");
+
+    let own = w
+        .tool(
+            &below,
+            "o-1",
+            "team_update",
+            json!({ "team_id": w.development, "instructions": "Review twice." }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(own["instructions"], "Review twice.", "{own}");
+    w.test.drop().await;
+}
+
+/// US-17.3: a change to a team's permissions runs only when the person who approves it is an
+/// owner or admin, whatever the requesting team holds; a responsible member who is neither
+/// approves the card, nothing changes, and the approval says why.
+#[tokio::test]
+async fn us_17_3_a_permission_change_approved_by_a_member_who_is_not_an_admin_is_not_made() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let plain = w.member("plain", Role::Member).await;
+    let issue = w
+        .ok(
+            "issue.create",
+            json!({ "title": "Staff up", "project_id": w.project,
+            "assignee_team_id": w.management }),
+        )
+        .await;
+    w.ok(
+        "issue.update",
+        json!({ "issue": issue["id"], "responsible_member_id": plain.member_id() }),
+    )
+    .await;
+    w.orchestrate().await;
+    let issue: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    let runs = w.runs(&issue).await;
+    let run = Run {
+        issue,
+        run: runs[0]["id"].as_str().unwrap().parse().unwrap(),
+        member: plain.member_id(),
+    };
+    let before = w.team(&w.development).await;
+    let asks = [
+        (
+            "team_update",
+            json!({ "team_id": w.development, "grants": [{ "capability": "teams.manage" }] }),
+        ),
+        (
+            "team_move",
+            json!({ "team_id": w.development,
+            "reports_to_member_id": w.org.principal.member_id() }),
+        ),
+    ];
+    let mut stored = Vec::new();
+    for (n, (tool, input)) in asks.iter().enumerate() {
+        let asked = w
+            .tool(
+                &run,
+                &format!("a-{n}"),
+                "ask_approval",
+                json!({ "summary": "Please", "tool": tool, "input": input }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(asked["status"], "approval_required", "{tool}: {asked}");
+        stored.push(asked["approval_id"].clone());
+    }
+    w.end(&run).await;
+    for id in stored {
+        let decided = w
+            .call(
+                &plain,
+                "approval.decide",
+                json!({ "id": id, "decision": "approve" }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(decided["state"], "failed", "{decided}");
+        let reason = decided["result"]["error"].as_str().unwrap();
+        assert!(reason.contains("only an owner or admin"), "{reason}");
+    }
+    assert_eq!(w.team(&w.development).await, before, "nothing changed");
+    w.test.drop().await;
+}
+
 /// US-17.4, platform side: by default every gate is on, and a team's work inside its issues
 /// (issues, comments, waits) never asks; a person's own calls are never gated. Gates are
 /// policy rows: the most specific setting wins.

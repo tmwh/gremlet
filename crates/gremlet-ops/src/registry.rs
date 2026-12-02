@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use gremlet_core::id::{
     AgentId, ApprovalId, IssueId, MemberId, OrganizationId, RunId, TeamId, UserId,
 };
-use gremlet_core::model::{ApprovalState, Gate, Via};
+use gremlet_core::model::{ApprovalState, Gate, Role, Via};
 use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_core::{Error, ErrorCode, Result};
 use gremlet_db::{Db, NewAuditEvent, NewChangeEvent, ToolWriteClaim};
@@ -948,12 +948,23 @@ impl Registry {
             ));
         };
         let member = tenant.member_by_id(member_id).await.map_err(internal);
-        let Some(_) = or_abandon!(tenant, member) else {
+        let Some(decider) = or_abandon!(tenant, member) else {
             return Ok(Attempt::Refused(
                 tenant,
                 "the member who approved is no longer in the organization".to_owned(),
             ));
         };
+        if guardrails::grants_permissions(def.name, &row.arguments)
+            && !matches!(decider.role.parse::<Role>(), Ok(Role::Owner | Role::Admin))
+        {
+            return Ok(Attempt::Refused(
+                tenant,
+                "only an owner or admin can approve a change to a team's grants, repository \
+                 access, member, harness, worker target, or reporting line: the person who \
+                 approved is neither, so nothing changed"
+                    .to_owned(),
+            ));
+        }
         let run = tenant
             .get_run(run_id)
             .await
