@@ -427,6 +427,59 @@ async fn a_deadlocked_call_is_run_again_three_times_and_never_after_it_reached_o
     test.drop().await;
 }
 
+struct FailsOutside;
+
+impl Operation for FailsOutside {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: OperationDef = OperationDef {
+        name: "test.fails_outside",
+        summary: "Fails inside the platform, or after it reached outside",
+        description: "A test write that fails as GitHub does when it answers 502, after it \
+            reached outside when reached is true.",
+        http: HttpBinding::post("/v1/test/fails-outside"),
+        capability: Capability::Issues,
+        effect: Effect::Write,
+        exposure: Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        if input.get("reached") == Some(&Value::Bool(true)) {
+            cx.reach_outside();
+        }
+        Err(gremlet_core::Error::internal("GitHub answered 502"))
+    }
+}
+
+/// A failure after the change reached outside, such as GitHub answering 5xx or not at all, is
+/// never answered as a retryable internal failure: the caller is told to check first. Before
+/// it reached outside, the failure stays internal.
+#[tokio::test]
+async fn an_internal_failure_after_reaching_outside_answers_outcome_unknown() {
+    let Some(test) = TestPlatform::with_registry(Registry::standard().with::<FailsOutside>()).await
+    else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let call = |input: Value| {
+        test.platform
+            .call(org.principal.clone(), Via::Api, "test.fails_outside", input)
+    };
+    let error = call(json!({ "reached": true }))
+        .await
+        .expect_err("it fails");
+    assert_eq!(error.code, ErrorCode::OutcomeUnknown, "{error}");
+    let error = call(json!({})).await.expect_err("it fails");
+    assert_eq!(error.code, ErrorCode::Internal, "{error}");
+    test.drop().await;
+}
+
 /// Storing the same content twice succeeds and keeps one object: a write run again after a
 /// deadlock stores what it stored before.
 #[tokio::test]

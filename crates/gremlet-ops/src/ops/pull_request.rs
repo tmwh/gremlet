@@ -433,6 +433,7 @@ impl Operation for PullRequestCreate {
         let token = github
             .pull_token(repo.installation_id, &repo.name, PullAccess::Write)
             .await?;
+        cx.reach_outside();
         let pull = github
             .client()
             .create_pull(
@@ -657,6 +658,7 @@ impl Operation for PullRequestUpdate {
             base: input.base.as_deref(),
             state: input.state.as_deref(),
         };
+        cx.reach_outside();
         let mut pull = client
             .update_pull(&token, repository, number, &changes)
             .await
@@ -1057,6 +1059,7 @@ impl Operation for PullRequestCommentCreate {
         }
         let github = cx.github()?.clone();
         let token = token_for(cx.tenant(), &github, &row, PullAccess::Write).await?;
+        cx.reach_outside();
         let id = github
             .client()
             .comment(
@@ -1126,6 +1129,7 @@ impl Operation for PullRequestThreadResolve {
             .find(|thread| thread.id == input.thread_id)
             .ok_or_else(|| Error::not_found("the pull request has no such review thread"))?;
         let resolved = input.resolved.unwrap_or(true);
+        cx.reach_outside();
         client
             .resolve_thread(&token, &thread.id, resolved)
             .await
@@ -1222,6 +1226,7 @@ impl Operation for PullRequestMerge {
         let client = github.client();
         let sha = input.sha.as_deref().unwrap_or(&row.head_sha);
         let number = i64::from(row.number);
+        cx.reach_outside();
         let merged = client
             .merge_pull(
                 &token,

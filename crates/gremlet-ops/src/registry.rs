@@ -439,6 +439,11 @@ impl Registry {
                     self.retried.fetch_add(1, Ordering::Relaxed);
                     pause(attempt).await;
                 }
+                Err(error)
+                    if error.code == ErrorCode::Internal && outside.load(Ordering::Relaxed) =>
+                {
+                    return Err(Error::outcome_unknown(REACHED_OUTSIDE));
+                }
                 result => return result,
             }
         }
@@ -681,20 +686,38 @@ impl Registry {
             {
                 Err(error) if error.is_transient() => {
                     if outside.load(Ordering::Relaxed) {
-                        return self
-                            .execute_approval_once(
-                                services,
-                                org,
-                                id,
-                                &outside,
-                                Some(REACHED_OUTSIDE),
-                            )
-                            .await;
+                        return self.fail_approval(services, org, id, &outside).await;
                     }
                     if attempt == ATTEMPTS {
                         tracing::warn!(%org, %id, "an approved call is left for the sweep");
                         return Ok(());
                     }
+                    attempt += 1;
+                    self.retried.fetch_add(1, Ordering::Relaxed);
+                    pause(attempt).await;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    /// Records an approved call that reached outside the database as failed, with what to
+    /// check. Recording it is one row in its own transaction, run again when it runs into
+    /// another, so the approval does not stay approved for the sweep to run a second time.
+    async fn fail_approval(
+        &self,
+        services: Services<'_>,
+        org: OrganizationId,
+        id: ApprovalId,
+        outside: &Arc<AtomicBool>,
+    ) -> Result<()> {
+        let mut attempt = 1;
+        loop {
+            match self
+                .execute_approval_once(services, org, id, outside, Some(REACHED_OUTSIDE))
+                .await
+            {
+                Err(error) if error.is_transient() && attempt < ATTEMPTS => {
                     attempt += 1;
                     self.retried.fetch_add(1, Ordering::Relaxed);
                     pause(attempt).await;
@@ -787,14 +810,27 @@ impl Registry {
         {
             return Ok(());
         }
-        let row = tenant
-            .get_approval(row.id)
-            .await
-            .map_err(internal)?
-            .ok_or_else(|| internal("an approval being run is gone"))?;
-        guardrails::settle(&mut tenant, &row, serde_json::json!({ "result": result })).await?;
-        let change = crate::ops::approval_change(row, ChangeKind::Updated)?;
-        crate::orchestration::publish(&mut tenant, &[change]).await?;
+        if state == ApprovalState::Failed {
+            tenant.commit().await.map_err(internal)?;
+            let mut attempt = 1;
+            loop {
+                let mut tenant = services
+                    .db
+                    .begin_tenant(org.uuid())
+                    .await
+                    .map_err(internal)?;
+                match announce_finished(&mut tenant, row.id, &result).await {
+                    Ok(()) => return tenant.commit().await.map_err(internal),
+                    Err(error) if error.is_transient() && attempt < ATTEMPTS => {
+                        attempt += 1;
+                        self.retried.fetch_add(1, Ordering::Relaxed);
+                        pause(attempt).await;
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        announce_finished(&mut tenant, row.id, &result).await?;
         tenant.commit().await.map_err(internal)?;
         Ok(())
     }
@@ -891,6 +927,9 @@ impl Registry {
                 changes: cx.changes,
             },
             Ok(Outcome::Denied(reason)) => Attempt::Failed(reason),
+            Err(error) if error.code == ErrorCode::Internal && outside.load(Ordering::Relaxed) => {
+                Attempt::Failed(REACHED_OUTSIDE.to_owned())
+            }
             Err(error) if error.code == ErrorCode::Internal => return Err(error),
             Err(error) => Attempt::Failed(error.message),
         })
@@ -969,6 +1008,22 @@ impl Registry {
             .map(Box::as_ref)
             .ok_or_else(|| Error::not_found(format!("there is no operation {name}")))
     }
+}
+
+/// Wakes what waited on a finished approval and publishes its change.
+async fn announce_finished(
+    tenant: &mut gremlet_db::Tenant,
+    id: Uuid,
+    result: &Value,
+) -> Result<()> {
+    let row = tenant
+        .get_approval(id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| internal("an approval being run is gone"))?;
+    guardrails::settle(tenant, &row, serde_json::json!({ "result": result })).await?;
+    let change = crate::ops::approval_change(row, ChangeKind::Updated)?;
+    crate::orchestration::publish(tenant, &[change]).await
 }
 
 /// How many times a transaction that ran into another one is run in all.

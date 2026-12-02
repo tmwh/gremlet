@@ -306,9 +306,9 @@ pub struct Cx {
 }
 
 impl Cx {
-    /// The instance's GitHub App, for operations that call GitHub.
+    /// The instance's GitHub App, for operations that call GitHub. An operation that writes to
+    /// GitHub calls [`Cx::reach_outside`] right before its first writing request.
     pub(crate) fn github(&self) -> Result<&GitHubService> {
-        self.reach_outside();
         self.github
             .as_ref()
             .ok_or_else(|| Error::invalid_input("this platform does not serve a GitHub App"))
@@ -330,8 +330,9 @@ impl Cx {
     }
 
     /// Notes that the operation is about to act on something outside its transaction that a
-    /// second run would act on again, so a deadlock after this point is not retried: the
-    /// caller gets `outcome_unknown`, and an approved call is recorded as failed.
+    /// second run would act on again. From here on no failure is retried or left for the
+    /// sweep: a deadlock, or an internal failure such as GitHub answering 5xx or not at all,
+    /// answers `outcome_unknown`, and an approved call is recorded as failed.
     pub fn reach_outside(&self) {
         self.outside
             .store(true, std::sync::atomic::Ordering::Relaxed);

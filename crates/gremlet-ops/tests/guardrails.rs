@@ -994,6 +994,98 @@ async fn us_17_3_an_approved_call_that_reached_outside_and_failed_is_never_run_a
     w.test.drop().await;
 }
 
+static FAILED_OUTSIDE_RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+struct FailsOutside;
+
+impl gremlet_ops::Operation for FailsOutside {
+    type Input = serde_json::Map<String, Value>;
+    type Output = Value;
+
+    const DEF: gremlet_ops::OperationDef = gremlet_ops::OperationDef {
+        name: "test.fails_outside",
+        summary: "Acts outside the platform, then fails as GitHub does on a 502",
+        description: "A test write that acts outside the platform and then fails inside it.",
+        http: gremlet_ops::HttpBinding::post("/v1/test/fails-outside"),
+        capability: gremlet_ops::Capability::Issues,
+        effect: gremlet_ops::Effect::Write,
+        exposure: gremlet_ops::Exposure::ALL,
+        example: "{}",
+    };
+
+    async fn authorize(
+        _: &mut gremlet_ops::Cx,
+        _: &Self::Input,
+    ) -> gremlet_core::Result<gremlet_ops::Decision> {
+        Ok(gremlet_ops::Decision::Allow)
+    }
+
+    async fn execute(cx: &mut gremlet_ops::Cx, _: Self::Input) -> gremlet_core::Result<Value> {
+        FAILED_OUTSIDE_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        cx.reach_outside();
+        Err(gremlet_core::Error::internal("GitHub answered 502"))
+    }
+}
+
+/// An approved call that acted outside the platform and then failed inside it, as when GitHub
+/// answers 5xx or not at all, is recorded as failed instead of staying approved, so the sweep
+/// never runs it a second time.
+#[tokio::test]
+async fn us_17_3_an_approved_call_that_failed_after_reaching_outside_is_not_left_approved() {
+    let Some(test) =
+        TestPlatform::with_registry(gremlet_ops::Registry::standard().with::<FailsOutside>()).await
+    else {
+        return;
+    };
+    let Some(w) = setup(test).await else {
+        return;
+    };
+    let run = w.run("Merge the pull request", &w.management).await;
+    let asked = w
+        .tool(
+            &run,
+            "o-1",
+            "ask_approval",
+            json!({ "summary": "Act outside", "tool": "test_fails_outside", "input": {} }),
+        )
+        .await
+        .unwrap();
+    w.end(&run).await;
+    let decided = w
+        .ok(
+            "approval.decide",
+            json!({ "id": asked["approval_id"], "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(decided["state"], "failed", "{decided}");
+    assert!(
+        decided["result"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("may already have taken it"),
+        "{decided}"
+    );
+    sqlx::query("UPDATE approval SET decided_at = now() - interval '1 day' WHERE id = $1")
+        .bind(
+            asked["approval_id"]
+                .as_str()
+                .unwrap()
+                .parse::<gremlet_core::id::ApprovalId>()
+                .unwrap()
+                .uuid(),
+        )
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    w.platform().sweep_approvals(w.org.id).await.unwrap();
+    assert_eq!(
+        FAILED_OUTSIDE_RUNS.load(std::sync::atomic::Ordering::SeqCst),
+        1,
+        "the sweep leaves it to a person"
+    );
+    w.test.drop().await;
+}
+
 /// US-17.3: a team can never raise its own permissions, directly or through a team it
 /// controls, and can never ask for approval to; it cannot decide an approval, answer an ask,
 /// set a gate, or change who is responsible for its issue. Within what it holds, a change to a
