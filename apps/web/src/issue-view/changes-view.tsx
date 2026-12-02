@@ -162,7 +162,7 @@ function FileRow({
       >
         <span className="w-24 shrink-0 text-xs text-muted-foreground">{labels[file.status]}</span>
         <code className="min-w-0 flex-1 font-mono text-xs break-all">
-          {file.old_path ? file.old_path + " → " + file.path : file.path}
+          {file.old_path ? `${file.old_path} → ${file.path}` : file.path}
         </code>
         <Counts file={file} />
       </button>
@@ -224,7 +224,7 @@ function Repository({
         <h3 className="min-w-0 font-mono text-sm font-medium wrap-anywhere">
           {repositoryName(repository.remote_url)}
           {repository.path && (
-            <span className="text-muted-foreground">{" / " + repository.path}</span>
+            <span className="text-muted-foreground">{` / ${repository.path}`}</span>
           )}
         </h3>
         <span className="min-w-0 text-xs wrap-anywhere text-muted-foreground">

@@ -50,6 +50,6 @@ export function changedFileCount(report: ChangesReport | undefined) {
   const paths = new Set<string>();
   for (const repository of report?.repositories ?? [])
     for (const file of [...repository.committed, ...repository.uncommitted])
-      paths.add(repositoryKey(repository) + "\0" + file.path);
+      paths.add(`${repositoryKey(repository)}\0${file.path}`);
   return paths.size;
 }
