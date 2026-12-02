@@ -11,6 +11,7 @@ mod drive_workspace;
 mod enrollment;
 mod github;
 mod guardrail;
+mod harness;
 mod intake;
 mod invitation;
 mod issue;
@@ -71,6 +72,7 @@ pub use guardrail::{
     AskApproval, AskGet, AskList, AskManualStep, AskQuestion, AskSecret, AskWithdraw, GatePolicy,
     GatePolicyList, GatePolicySet,
 };
+pub use harness::HarnessList;
 pub use intake::{IssueAssignments, IssueSendBack, ProjectIntakeGet, ProjectIntakeSet};
 pub use invitation::{InvitationCreate, InvitationList, InvitationRevoke};
 pub(crate) use issue::issue_view;

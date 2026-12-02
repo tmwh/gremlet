@@ -991,6 +991,21 @@ async fn us_10_2_a_model_names_its_provider_and_the_catalogue_says_what_is_check
         catalogue["shape"],
         "provider/model, such as openai-codex/gpt-6-luna"
     );
+    let harnesses = ok(&test, &org, "harness.list", json!({})).await;
+    let offered = harnesses["items"].as_array().expect("items");
+    assert_eq!(offered.len(), gremlet_core::model::Harness::ALL.len());
+    for entry in offered {
+        let harness: gremlet_core::model::Harness = entry["harness"]
+            .as_str()
+            .expect("harness")
+            .parse()
+            .expect("a harness name");
+        assert_eq!(
+            entry["compaction_threshold"].as_bool(),
+            Some(harness.compaction_threshold()),
+            "the read follows the platform's own decision for {harness}"
+        );
+    }
     assert_eq!(catalogue["judges"]["provider"], true);
     assert_eq!(catalogue["judges"]["model"], false);
     assert_eq!(catalogue["judges"]["effort"], false);

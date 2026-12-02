@@ -828,6 +828,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/harnesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What each harness offers
+         * @description Reports, for every harness the platform drives, whether a team may set the size at which it compacts its conversation: the fact the platform decides per harness and a settings screen has to branch on. Where it is false the harness keeps its own threshold and no control is offered. It reads no organization's data.
+         */
+        get: operations["harness_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/harnesses/{harness}/models": {
         parameters: {
             query?: never;
@@ -6037,6 +6057,22 @@ export interface components {
         };
         /** @description The harness a team runs on: one per team (D17). */
         Harness: "claude_code" | "codex" | "oh_my_pi";
+        HarnessListInput: Record<string, never>;
+        /** @description One harness the platform drives, and what it offers. */
+        HarnessOffering: {
+            /**
+             * @description Whether a team may set the size at which this harness compacts its conversation. Where it
+             *     is false the harness keeps its own, and a screen offers no control.
+             */
+            compaction_threshold: boolean;
+            /** @description The harness. */
+            harness: components["schemas"]["Harness"];
+        };
+        /** @description Every harness the platform drives. */
+        HarnessOfferings: {
+            /** @description One entry per harness, in the order the platform lists them. */
+            items: components["schemas"]["HarnessOffering"][];
+        };
         /** @description A budget a hire carves for the new team. */
         HireBudget: {
             /**
@@ -13172,6 +13208,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GitHubRepositoryListing"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    harness_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What each harness offers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarnessOfferings"];
                 };
             };
             default: components["responses"]["Problem"];

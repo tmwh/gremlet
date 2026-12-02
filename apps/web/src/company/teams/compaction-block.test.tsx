@@ -21,10 +21,15 @@ const session: ApiSession = {
   role: "owner",
 };
 
-function show(settings: Record<string, unknown>, extra: Partial<Team> = {}) {
+function show(settings: Record<string, unknown>, extra: Partial<Team> = {}, offers?: boolean) {
   const writes: { path: string; body: unknown }[] = [];
   vi.stubGlobal("fetch", async (input: Request) => {
-    writes.push({ path: new URL(input.url).pathname, body: await input.json() });
+    const url = new URL(input.url);
+    if (url.pathname === "/v1/harnesses" && offers !== undefined)
+      return Response.json({
+        items: [{ harness: extra.harness ?? "codex", compaction_threshold: offers }],
+      });
+    writes.push({ path: url.pathname, body: await input.json() });
     return Response.json({ id: "tem_1" });
   });
   const team = { id: "tem_1", name: "Core team", settings, ...extra } as unknown as Team;
@@ -95,4 +100,18 @@ test("an archived team's threshold is shown but not edited", () => {
   show({ compaction: { threshold_tokens: 50_000 } }, { archived_at: "2026-12-01T00:00:00Z" });
   expect(screen.queryByLabelText("Tokens")).toBeNull();
   expect(document.querySelector("[data-compaction-source=set]")).toBeTruthy();
+});
+
+test("AGT-23 offers the control where the harness takes a threshold", async () => {
+  show({}, { harness: "codex" } as Partial<Team>, true);
+  await waitFor(() => expect(screen.getByLabelText("Tokens")).toBeTruthy());
+  expect(document.querySelector("[data-compaction-offers=yes]")).toBeTruthy();
+});
+
+test("AGT-23 offers no control where the harness keeps its own compaction size", async () => {
+  show({}, { harness: "codex" } as Partial<Team>, false);
+  await waitFor(() => expect(document.querySelector("[data-compaction-offers=no]")).toBeTruthy());
+  expect(screen.queryByLabelText("Tokens")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Set threshold" })).toBeNull();
+  expect(screen.getByText(/keeps its own compaction size, so a team cannot set one/)).toBeTruthy();
 });

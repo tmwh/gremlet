@@ -281,6 +281,11 @@ msgstr "{0} KB"
 msgid "{0} keeps its copy until {1} at the latest."
 msgstr "{0} keeps its copy until {1} at the latest."
 
+#. placeholder {0}: harnessNames[team.harness]
+#: src/company/teams/compaction-block.tsx:68
+msgid "{0} keeps its own compaction size, so a team cannot set one."
+msgstr "{0} keeps its own compaction size, so a team cannot set one."
+
 #. placeholder {0}: key.provider
 #: src/workers/organization-keys.tsx:66
 msgid "{0} key · set by {who} on {on}."
@@ -933,7 +938,7 @@ msgstr "A budget reached a threshold"
 msgid "A built-in template cannot be changed: save a team hired from it as a template of your own to change it."
 msgstr "A built-in template cannot be changed: save a team hired from it as a template of your own to change it."
 
-#: src/company/teams/compaction-block.tsx:70
+#: src/company/teams/compaction-block.tsx:83
 msgid "A change applies from the next run."
 msgstr "A change applies from the next run."
 
@@ -982,11 +987,11 @@ msgstr "a dismissed team"
 msgid "A file and a folder cannot take the same place. Pick another name, or another folder."
 msgstr "A file and a folder cannot take the same place. Pick another name, or another folder."
 
-#: src/drive/drive-write.tsx:70
+#: src/drive/drive-write.tsx:72
 msgid "A file can be at most 10 MB."
 msgstr "A file can be at most 10 MB."
 
-#: src/drive/drive-write.tsx:102
+#: src/drive/drive-write.tsx:104
 msgid "A file is already at that path. Open it and edit it instead."
 msgstr "A file is already at that path. Open it and edit it instead."
 
@@ -2288,7 +2293,7 @@ msgstr "Cached input (optional)"
 #: src/company/templates/templates-page.tsx:578
 #: src/company/workspace/policy-editor.tsx:573
 #: src/design-reference.tsx:240
-#: src/drive/drive-write.tsx:176
+#: src/drive/drive-write.tsx:178
 #: src/issue-view/request-cards.tsx:590
 #: src/issue-view/run-model.tsx:63
 #: src/relocation/move-dialog.tsx:286
@@ -2694,7 +2699,7 @@ msgstr "Commits kept: {0}"
 msgid "Committed"
 msgstr "Committed"
 
-#: src/company/teams/compaction-block.tsx:59
+#: src/company/teams/compaction-block.tsx:64
 msgid "Compact the context at"
 msgstr "Compact the context at"
 
@@ -3476,7 +3481,7 @@ msgstr "Couldn’t load who has access."
 msgid "Couldn’t refresh the roster."
 msgstr "Couldn’t refresh the roster."
 
-#: src/company/teams/compaction-block.tsx:38
+#: src/company/teams/compaction-block.tsx:43
 msgid "Couldn’t save the threshold. Try again."
 msgstr "Couldn’t save the threshold. Try again."
 
@@ -3931,7 +3936,7 @@ msgstr "Edit"
 msgid "Edit an issue"
 msgstr "Edit an issue"
 
-#: src/drive/drive-write.tsx:113
+#: src/drive/drive-write.tsx:115
 msgid "Edit file"
 msgstr "Edit file"
 
@@ -4058,7 +4063,7 @@ msgstr "Enter a positive disk budget of up to 9007199.254740991 GB with at most 
 msgid "Enter a value between 1 byte and 64 KiB with no null characters."
 msgstr "Enter a value between 1 byte and 64 KiB with no null characters."
 
-#: src/company/teams/compaction-block.tsx:45
+#: src/company/teams/compaction-block.tsx:50
 msgid "Enter a whole number of tokens."
 msgstr "Enter a whole number of tokens."
 
@@ -4111,7 +4116,7 @@ msgstr "Every active run in the organization is asked to stop. Queues stay in or
 msgid "Every commit and every file of every commit."
 msgstr "Every commit and every file of every commit."
 
-#: src/drive/drive-write.tsx:115
+#: src/drive/drive-write.tsx:117
 msgid "Every earlier version is kept."
 msgstr "Every earlier version is kept."
 
@@ -6084,7 +6089,7 @@ msgid "New edits appear here when the next run ends."
 msgstr "New edits appear here when the next run ends."
 
 #: src/drive/drive-folder.tsx:105
-#: src/drive/drive-write.tsx:113
+#: src/drive/drive-write.tsx:115
 msgid "New file"
 msgstr "New file"
 
@@ -7172,7 +7177,7 @@ msgstr "OPS-12 · Operations"
 msgid "OPS-12 belongs to Operations."
 msgstr "OPS-12 belongs to Operations."
 
-#: src/drive/drive-write.tsx:148
+#: src/drive/drive-write.tsx:150
 msgid "Or upload a file"
 msgstr "Or upload a file"
 
@@ -7356,7 +7361,7 @@ msgstr "Password"
 msgid "past the limit"
 msgstr "past the limit"
 
-#: src/drive/drive-write.tsx:120
+#: src/drive/drive-write.tsx:122
 msgid "Path"
 msgstr "Path"
 
@@ -8455,7 +8460,7 @@ msgstr "Runs use their worker’s credentials. This member’s budget and permis
 
 #: src/company/guards/run-guards.tsx:135
 #: src/company/teams/context-editors.tsx:599
-#: src/drive/drive-write.tsx:179
+#: src/drive/drive-write.tsx:181
 #: src/issue-view/request-cards.tsx:391
 #: src/issue-view/run-model.tsx:107
 msgid "Save"
@@ -8551,7 +8556,7 @@ msgid "Saved as {0}, version {1}."
 msgstr "Saved as {0}, version {1}."
 
 #. placeholder {0}: saved.version
-#: src/drive/drive-write.tsx:85
+#: src/drive/drive-write.tsx:87
 msgid "Saved as version {0}."
 msgstr "Saved as version {0}."
 
@@ -8730,7 +8735,7 @@ msgid "Set by you"
 msgstr "Set by you"
 
 #. placeholder {0}: count.format(current)
-#: src/company/teams/compaction-block.tsx:68
+#: src/company/teams/compaction-block.tsx:81
 msgid "Set for this team: {0} tokens."
 msgstr "Set for this team: {0} tokens."
 
@@ -8755,7 +8760,7 @@ msgstr "Set the organization's key"
 msgid "Set the organization's key for {name}"
 msgstr "Set the organization's key for {name}"
 
-#: src/company/teams/compaction-block.tsx:97
+#: src/company/teams/compaction-block.tsx:110
 msgid "Set threshold"
 msgstr "Set threshold"
 
@@ -9066,7 +9071,7 @@ msgstr "Someone mentioned you"
 msgid "Someone reviewed a deliverable on your issue"
 msgstr "Someone reviewed a deliverable on your issue"
 
-#: src/drive/drive-write.tsx:101
+#: src/drive/drive-write.tsx:103
 msgid "Someone saved a newer version while you were editing. Close this, read it, and make your change again."
 msgstr "Someone saved a newer version while you were editing. Close this, read it, and make your change again."
 
@@ -9451,7 +9456,7 @@ msgid "Terminal in the workspace of {issueKey}"
 msgstr "Terminal in the workspace of {issueKey}"
 
 #: src/company/teams/context-editors.tsx:234
-#: src/drive/drive-write.tsx:135
+#: src/drive/drive-write.tsx:137
 msgid "Text"
 msgstr "Text"
 
@@ -9624,7 +9629,7 @@ msgstr "The email or password is incorrect."
 msgid "The file could not be loaded."
 msgstr "The file could not be loaded."
 
-#: src/drive/drive-write.tsx:103
+#: src/drive/drive-write.tsx:105
 msgid "The file could not be saved."
 msgstr "The file could not be saved."
 
@@ -9691,11 +9696,11 @@ msgstr "the harness's model"
 msgid "the harness's own"
 msgstr "the harness's own"
 
-#: src/company/teams/compaction-block.tsx:88
+#: src/company/teams/compaction-block.tsx:101
 msgid "The harness’s own"
 msgstr "The harness’s own"
 
-#: src/company/teams/compaction-block.tsx:66
+#: src/company/teams/compaction-block.tsx:79
 msgid "The harness’s own. Nothing is set for this team."
 msgstr "The harness’s own. Nothing is set for this team."
 
@@ -9809,7 +9814,7 @@ msgid "The lead’s model is on {provider}, which works only with a worker’s l
 msgstr "The lead’s model is on {provider}, which works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
 
 #. placeholder {0}: count.format(minimumThreshold)
-#: src/company/teams/compaction-block.tsx:48
+#: src/company/teams/compaction-block.tsx:53
 msgid "The least it can be is {0} tokens: below that, a harness compacts before every request."
 msgstr "The least it can be is {0} tokens: below that, a harness compacts before every request."
 
@@ -9856,7 +9861,7 @@ msgid "The model was not saved."
 msgstr "The model was not saved."
 
 #. placeholder {0}: count.format(maximumThreshold)
-#: src/company/teams/compaction-block.tsx:51
+#: src/company/teams/compaction-block.tsx:56
 msgid "The most it can be is {0} tokens."
 msgstr "The most it can be is {0} tokens."
 
@@ -9938,7 +9943,7 @@ msgstr "The organization key its next run would pay with."
 msgid "The organization owns no rules yet."
 msgstr "The organization owns no rules yet."
 
-#: src/drive/drive-write.tsx:95
+#: src/drive/drive-write.tsx:97
 msgid "The organization’s Drives are full."
 msgstr "The organization’s Drives are full."
 
@@ -10546,7 +10551,7 @@ msgstr "tokens"
 #: src/company/projects/project-setup-step.tsx:132
 #: src/company/staffing/hiring-policy.tsx:370
 #: src/company/staffing/hiring-policy.tsx:371
-#: src/company/teams/compaction-block.tsx:82
+#: src/company/teams/compaction-block.tsx:95
 #: src/routes/_workspace.settings.tsx:48
 #: src/tokens/client-access.tsx:23
 #: src/usage/budgets-block.tsx:176
@@ -10838,7 +10843,7 @@ msgstr "Use it here"
 msgid "Use lowercase letters, numbers, and hyphens."
 msgstr "Use lowercase letters, numbers, and hyphens."
 
-#: src/company/teams/compaction-block.tsx:107
+#: src/company/teams/compaction-block.tsx:120
 msgid "Use the harness’s own"
 msgstr "Use the harness’s own"
 

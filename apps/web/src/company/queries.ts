@@ -487,3 +487,18 @@ export function useArchiveAgent(teamId: string) {
     ),
   );
 }
+
+// What each harness offers the platform (AGT-23): the facts a control has to follow instead of
+// assuming, such as whether a team may set when its harness compacts the conversation.
+export function useHarnesses() {
+  const company = useCompany();
+  return useQuery({
+    queryKey: company.key("harnesses"),
+    enabled: Boolean(company.scope),
+    retry: false,
+    queryFn: ({ signal }) => {
+      const { client, header } = company.request();
+      return client.GET("/v1/harnesses", { params: { header }, signal }).then(result);
+    },
+  });
+}

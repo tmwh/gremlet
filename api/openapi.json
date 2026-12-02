@@ -6380,6 +6380,44 @@
           }
         ]
       },
+      "HarnessListInput": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "HarnessOffering": {
+        "description": "One harness the platform drives, and what it offers.",
+        "properties": {
+          "compaction_threshold": {
+            "description": "Whether a team may set the size at which this harness compacts its conversation. Where it\nis false the harness keeps its own, and a screen offers no control.",
+            "type": "boolean"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/Harness",
+            "description": "The harness."
+          }
+        },
+        "required": [
+          "harness",
+          "compaction_threshold"
+        ],
+        "type": "object"
+      },
+      "HarnessOfferings": {
+        "description": "Every harness the platform drives.",
+        "properties": {
+          "items": {
+            "description": "One entry per harness, in the order the platform lists them.",
+            "items": {
+              "$ref": "#/components/schemas/HarnessOffering"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "HireBudget": {
         "additionalProperties": false,
         "description": "A budget a hire carves for the new team.",
@@ -24134,6 +24172,46 @@
           "github_installation"
         ],
         "x-gremlet-capability": "projects.manage",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/harnesses": {
+      "get": {
+        "description": "Reports, for every harness the platform drives, whether a team may set the size at which it compacts its conversation: the fact the platform decides per harness and a settings screen has to branch on. Where it is false the harness keeps its own threshold and no control is offered. It reads no organization's data.",
+        "operationId": "harness_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HarnessOfferings"
+                }
+              }
+            },
+            "description": "What each harness offers"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What each harness offers",
+        "tags": [
+          "harness"
+        ],
+        "x-gremlet-capability": "teams.manage",
         "x-gremlet-effect": "read"
       }
     },
