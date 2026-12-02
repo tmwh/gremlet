@@ -6,7 +6,7 @@
 // person: the cause needs a person and raises one card. Otherwise it clears with time and raises none.
 // team: the cause holds the whole team, so its queued issues cannot start either.
 function coreCause() {
-  if (state.paused.core || state.stopAll) return { k: "paused", person: true, team: true, say: "Core team is paused. You paused it at 14:06, and nothing starts until someone resumes it.", btn: ["Resume Core team", "resume-team", "core"], who: "You, or an admin" };
+  if (state.paused.core || state.stopAll || state.q.run === "team-paused") return { k: "paused", person: true, team: true, say: "Core team is paused. You paused it at 14:06, and nothing starts until someone resumes it.", btn: ["Resume Core team", "resume-team", "core"], who: "You, or an admin" };
   return {
     stopped: { k: "stopped", person: true, team: false, say: "You stopped the run on GRM-142 at 14:06. A stop holds until a person resumes it.", btn: ["Resume GRM-142", "resume-run"], who: "You, or an admin" },
     budget: { k: "budget", person: true, team: true, say: "Core team used its 20 hours of run time for this week.", btn: ["Raise the limit", "dialog", "raise"], who: "Mira, who is responsible for Core team, or an admin" },
@@ -18,6 +18,7 @@ function coreCause() {
     provider: { k: "provider", person: true, team: true, say: "A model’s provider is not the worker’s oh-my-pi login. Core team’s models are Anthropic’s, and mira-mbp’s oh-my-pi login is xAI.", btn: ["Change provider", "dialog", "signin", "oh-my-pi|mira-mbp|use"], who: "mira-mbp’s owner" },
     noprogress: { k: "noprogress", person: true, team: false, say: "GRM-142 is held: 5 runs in a row changed nothing.", btn: ["Show the hold", "go", "issue/GRM-142"], who: "Mira, who is responsible for GRM-142, or an admin" },
     capped: { k: "capped", person: false, team: false, say: "GRM-142 started 12 runs in the last hour, so the next triggers are kept.", until: "14:31" },
+    model: { k: "model", person: true, team: true, say: "Claude Max on mira-mbp does not offer Opus 5.5. Nothing starts until the model changes.", btn: ["Change the model", "go", "team/core/roster"], who: "Mira, who is responsible for Core team, or an admin" },
     recovery: { k: "recovery", person: true, team: true, say: "Run 3 on GRM-142 has been ending for 14 minutes, and mira-mbp does not answer.", btn: ["End the run now", "dialog", "end-run"], who: "Mira, or anyone who may stop this run" },
   }[state.run] || null;
 }

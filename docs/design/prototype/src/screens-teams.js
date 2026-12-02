@@ -14,6 +14,46 @@ function TeamCard(id) {
 }
 
 var TEAM_TABS = [["chat", "Chat"], ["issues", "Queue"], ["roster", "Roster"], ["context", "Context"], ["settings", "Settings"]];
+// What the team spent of what it holds, and what its runs use, on every tab (US-13.5).
+function TeamChips(id) {
+  var t = team(id), b = t.budget, pct = b.limit ? Math.round((b.used / b.limit) * 100) : 0;
+  var use = state.q.use === "none" ? '<span class="chip line"><span class="num">' + hrs(b.used) + ' h this week</span></span>'
+    : '<span class="chip line"' + (state.q.use === "out" || b.used >= b.limit ? " bad" : pct >= 80 ? " warn" : "") + '><span class="num">' + hrs(b.used) + " of " + b.limit + ' h this week</span></span>';
+  return '<span class="sep only-desk"></span>' + use + CredChip(id);
+}
+function CredChip(id) {
+  var t = team(id), w = DATA.workers[t.worker] || {}, h = (w.harnesses || []).filter(function (x) { return x.name === t.harness; })[0], l = h && h.login, q = state.q.cred;
+  var to = '" href="' + href("worker/" + t.worker) + '">';
+  if (q === "none") return '<a class="chip line bad"' + to + icon("alert", "sm") + "No credential</a>";
+  if (q === "key") return '<a class="chip line"' + to + icon("key", "sm") + "Organization key</a>";
+  if (q === "limited" || (l && l.state === "limited")) return '<a class="chip line warn"' + to + icon("clock", "sm") + (l ? esc(l.label) : "Claude Max") + " · limited until " + (l && l.resets ? l.resets : "16:40") + "</a>";
+  if (!l) return '<a class="chip line bad"' + to + icon("alert", "sm") + "No credential</a>";
+  return '<a class="chip line"' + to + icon("key", "sm") + esc(l.label) + "</a>";
+}
+// The team's ended runs, newest first, as run.list answers them (US-12.5).
+var FINISHED = [
+  { key: "GRM-137", title: "Change feed over server-sent events", outcome: "finished", note: "gremlet#28 is merged and the checks pass.", ended: "13:43", took: "2m 10s", compactions: 1 },
+  { key: "GRM-131", title: "Team memory: list, read, write, delete", outcome: "finished", note: null, ended: "12:58", took: "9m 04s" },
+  { key: "GRM-126", title: "Show the queue position on the issue", outcome: "needs_you", note: "Order by priority first or by age first? Both orderings are in the request.", ended: "11:40", took: "3m 31s" },
+  { key: "GRM-119", title: "Group the inbox by team", outcome: "failed", note: null, detail: "cargo nextest failed in gremlet-server: pairing", ended: "10:22", took: "1m 47s", compactions: 1 },
+  { key: "GRM-114", title: "Sign-in terminal closes when the harness exits", outcome: "stopped", note: "Stopped to take GRM-142 first.", ended: "Mon 17:05", took: "48s" }
+];
+function FinishedRuns(id) {
+  var t = team(id), rows = id === "core" ? FINISHED : [], q = state.q.runs;
+  var head = '<div class="sec-h">Finished runs<span class="count">' + rows.length + '</span><span class="faint" style="font-weight:400">newest first</span></div>';
+  if (q === "loading") return "<section>" + head + '<div class="block"><div class="setrow"><span class="muted">Loading the finished runs…</span></div></div></section>';
+  if (q === "error") return "<section>" + head + '<div class="callout">' + icon("alert") + "<span><b>Couldn’t load the finished runs.</b></span><button class=\"btn btn-outline btn-sm\">Try again</button></div></section>";
+  if (!rows.length) return "<section>" + head + '<p class="muted">No run of ' + esc(t.name) + " has ended yet.</p></section>";
+  var OUT = { finished: ["done", "Finished"], waiting: ["waiting", "Waiting"], needs_you: ["needs", "Needs you"], failed: ["failed", "Failed"], stopped: ["paused", "Stopped"] };
+  return "<section>" + head + '<div class="block">' + rows.map(function (r) {
+    var o = OUT[r.outcome];
+    return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto" href="' + href("issue/" + r.key) + '">' + statusIcon(o[0]) +
+      '<span class="col"><span class="row" style="gap:6px"><span class="key">' + r.key + '</span><span style="font-weight:500">' + esc(r.title) + '</span><span class="chip line">' + o[1] + "</span></span>" +
+      (r.note ? "<span>" + esc(r.note) + "</span>" : r.detail ? "<span>" + esc(r.detail) + "</span>" : "") +
+      '<span class="muted" style="font-size:12px">ended ' + r.ended + " · " + r.took + (r.compactions ? " · " + r.compactions + " compaction" + (r.compactions === 1 ? "" : "s") : "") + "</span></span><span></span></a>";
+  }).join("") + '</div><div class="row" style="margin-top:10px"><button class="btn btn-ghost btn-sm">Show earlier</button></div></section>';
+}
+
 Screens.team = {
   title: function (a) { return team(a[0]) ? team(a[0]).name : "Team"; },
   render: function (a) {
@@ -21,7 +61,7 @@ Screens.team = {
     var body = { chat: TeamChat, issues: TeamQueue, roster: TeamRoster, context: TeamContext, settings: TeamSettings }[tab](id);
     return ScenarioBanner() + (paused && !state.stopAll ? '<div class="banner">' + icon("st-paused") + '<span class="grow"><b>' + esc(t.name) + " is paused.</b> You paused it at 14:06. Its run was stopped with the session saved. Nothing starts until you resume.</span><button class=\"btn btn-outline btn-sm\"" + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button></div>" : "") +
       (t.onDemand ? '<div class="banner">' + icon("bolt") + '<span class="grow"><b>Hired on demand.</b> ' + esc(t.onDemand.by) + " of " + esc(team(t.onDemand.byTeam).name) + " hired this team " + t.onDemand.ago + " for " + t.onDemand.forIssue + ", inside its staffing range. " + MadeBy(id) + "It is dismissed after a day with no open issue.</span>" + (isMember() ? "" : '<button class="btn btn-outline btn-sm"' + act("dialog", "keep-team") + ' data-arg2="' + id + '">Keep this team</button><button class="btn btn-ghost btn-sm"' + act("dialog", "dismiss-team") + ' data-arg2="' + id + '">Dismiss</button>') + "</div>" : "") +
-      '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + PrivateMark("team", id) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span></span></div>" +
+      '<div class="hero">' + teamAv(id, 48, paused ? "asleep" : null) + '<div class="col"><h1><a class="crumb" href="' + href("project/" + t.project) + '">' + esc(DATA.projects[t.project].name) + '</a><span class="crumb-s">/</span>' + esc(t.name) + PrivateMark("team", id) + '</h1><span class="row muted" style="flex-wrap:wrap;gap:6px">' + status(hs[0], hs[1]) + '<span class="sep only-desk"></span><span class="only-desk">' + esc(t.harness) + '</span><span class="sep only-desk"></span><a class="only-desk link" style="color:inherit" href="' + href("worker/" + (id === "core" ? runWorker() : t.worker)) + '">' + esc(id === "core" ? runWorker() : t.worker) + '</a><span class="sep only-desk"></span><span class="only-desk">' + esc(person(t.responsible).name) + " is responsible</span>" + TeamChips(id) + "</span></div>" +
       '<div class="acts">' + (paused ? '<button class="btn btn-outline"' + act("resume-team", id) + ">" + icon("play", "sm") + "Resume</button>" : '<button class="btn btn-outline"' + act("dialog", "pause") + ' data-arg2="' + id + '">' + icon("pause", "sm") + "Pause</button>") +
       MoveHeadBtn(id) + "</div></div>" +
       '<div class="subtabs tabs" role="tablist">' + TEAM_TABS.map(function (x) { return '<a class="tab" role="tab" aria-selected="' + (tab === x[0]) + '" href="' + href("team/" + id + "/" + x[0]) + '">' + x[1] + "</a>"; }).join("") + "</div>" + body;
@@ -84,7 +124,24 @@ function TeamQueue(id) {
     }).join("") + "</div>" : '<p class="muted">Nothing is queued.</p>') + "</section>" +
     '<section><div class="sec-h">Not holding the team<span class="count">' + waiting.length + '</span><span class="faint" style="font-weight:400">each rejoins the queue when what it waits on arrives</span></div><div class="block">' + waiting.map(function (i) {
       return '<a class="setrow" style="grid-template-columns:20px minmax(0,1fr) auto" href="' + href("issue/" + i.key) + '">' + statusIcon(i.status) + '<span class="col"><span style="font-weight:500">' + esc(i.title) + '</span><span class="muted" style="font-size:12px">' + i.key + " · " + esc(i.run) + "</span></span><span></span></a>";
-    }).join("") + "</div></section></div></div>";
+    }).join("") + "</div></section>" + FinishedRuns(id) + "</div></div>";
+}
+
+// Model and effort come from what the credential the team runs with offers (US-10.2).
+function ModelField(id, sel) {
+  var t = team(id), q = state.q.mdl || "", own = "The harness’s own", cred = "Claude Max on mira-mbp";
+  if (q === "nocred") return '<div class="row"><select class="select" aria-label="Model" disabled><option>' + own + '</option></select><select class="select" style="width:140px" aria-label="Effort" disabled><option>' + own + '</option></select></div><p class="help">' + esc(t.name) + " has no credential for " + esc(t.harness) + " yet. Models can be chosen when it has one.</p>";
+  if (q === "unread") return '<div class="row"><select class="select" aria-label="Model" disabled><option>' + esc(sel.model) + '</option></select><select class="select" style="width:140px" aria-label="Effort" disabled><option>' + sel.effort + '</option></select><button class="btn btn-outline btn-sm">Try again</button></div><p class="help">Could not read what the credential offers. The stored values stay as they are.</p>';
+  var bad = q === "gone" || q === "refused";
+  var modelOpts = [own, "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"].map(function (m) {
+    var label = q === "gone" && m === "Opus 5.5" ? m + " · not offered by " + cred : m;
+    return "<option" + (m === sel.model ? " selected" : "") + ">" + label + "</option>";
+  }).join("");
+  var effOpts = [own, "low", "medium", "high"].map(function (e) { return "<option" + (e === sel.effort ? " selected" : "") + ">" + e + "</option>"; }).join("");
+  var err = q === "gone" ? '<p class="help" style="color:var(--status-failed)">' + cred + " does not offer Opus 5.5. Pick one it offers, or the team’s runs do not start.</p>"
+    : q === "refused" ? '<p class="help" style="color:var(--status-failed)">' + cred + " does not offer Opus 5.5 at high effort. Nothing was changed.</p>" : "";
+  return '<div class="row"><select class="select" aria-label="Model"' + (bad ? ' aria-invalid="true"' : "") + ">" + modelOpts + '</select><select class="select" style="width:140px" aria-label="Effort">' + effOpts + "</select></div>" + err +
+    '<p class="help">What ' + cred + " offers " + esc(t.harness) + ". A model or effort it does not offer is not in the list, so it cannot be chosen. Haiku 5.5 has no high effort: changing the model to it puts the effort back to the harness’s own.</p>";
 }
 function TeamRoster(id) {
   var t = team(id), sel = state.rosterSel && t.roster.filter(function (a) { return a.handle === state.rosterSel; })[0] || t.roster[1] || t.roster[0];
@@ -98,7 +155,7 @@ function TeamRoster(id) {
     '<label for="r-role">Role</label><div><input id="r-role" class="input" value="' + esc(sel.role) + '"><p class="help">The handle <span class="mono">' + sel.handle + "</span> is what rules are addressed to.</p></div>" +
     '<label for="r-desc">What it does</label><div><textarea id="r-desc" class="area">' + (sel.handle === "lead" ? "Picks up every issue given to the team, plans it, calls the subagents, checks what they return, and submits the result." : sel.handle === "eng-manager" ? "Breaks an issue into steps, decides who takes each one, and checks the result against the plan before QA sees it." : sel.handle === "qa" ? "Tries to break the change. Runs the tests the developer did not think of and reports exactly what it ran." : sel.handle === "writer" ? "Writes the draft from the brief and the notes, and says what it left out and why." : sel.handle === "editor" ? "Reads the draft as a stranger would, cuts it, and checks every claim against its source." : "Writes the change and its tests, and hands back a summary of what changed and what it did not do.") + '</textarea><p class="help">' + esc(t.roster[0].name) + " reads this to decide when to call " + esc(sel.name) + ".</p></div>" +
     '<span class="lab">Disciplines</span><div class="row" style="flex-wrap:wrap;min-height:32px">' + sel.tags.map(function (g) { return '<span class="chip">' + g + "</span>"; }).join("") + '<button class="chip line">' + icon("plus", "sm") + 'Add</button><a class="link" style="font-size:12.5px;margin-left:auto" href="' + href("team/" + id + "/context") + '">See what ' + esc(sel.name) + " is told</a></div>" +
-    '<label for="r-model">Model</label><div class="row"><select id="r-model" class="select"><option>' + esc(sel.model) + '</option><option>Sonnet 5.5</option><option>Haiku 5.5</option></select><select class="select" style="width:140px" aria-label="Effort"><option>' + sel.effort + "</option><option>low</option><option>medium</option><option>high</option></select></div>" +
+    '<label for="r-model">Model</label>' + ModelField(id, sel) +
     '<span class="lab">Tools</span><div>' + tools.map(function (x) {
       return '<label class="check"><input type="checkbox"' + (x[1] ? " checked" : "") + "><span>" + x[0] + (x[2] ? "" : ' <span class="badge warn">Not enforced by ' + esc(t.harness) + "</span>") + "</span></label>";
     }).join("") + (partial ? '<div class="callout warn" style="margin-top:8px">' + icon("alert") + "<span><b>" + esc(t.harness) + " enforces a subagent's tool limits only in part.</b> Limits marked “not enforced” are written into the subagent's instructions, but the harness will not stop a call." + (t.harness === "Codex CLI" ? " On Codex CLI the brief the lead gives a subagent is also not readable in the session." : "") + "</span></div>" : "") + "</div>" +

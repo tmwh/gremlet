@@ -115,6 +115,10 @@ function IssueOther(i) {
       (member ? '<p class="faint demo-note">For the demo: this is what a member who cannot clear it sees. An owner or admin gets a Sign in button here.</p>' : "");
     bar = '<div class="runbar">' + status("paused", "Paused by Tomás") + '<span class="what grow">Held until someone resumes it</span><button class="btn btn-outline btn-sm"' + act("toast", "Resumed. Web team has it in its queue.") + ">" + icon("play", "sm") + "Resume</button></div>";
     hint = "Sent now. Read when the issue is resumed.";
+  } else if (i.unrouted) {
+    h += '<div class="ask" style="box-shadow:inset 0 0 0 1px var(--border)"><div class="ask-b"><h3>' + i.key + ' will not start</h3><p>No routing rule of ' + esc(DATA.projects[i.project].name) + ' matches it, and ' + esc(DATA.projects[i.project].name) + ' has no intake team.</p><p class="muted" style="font-size:12.5px">An owner or admin can give ' + esc(DATA.projects[i.project].name) + ' an intake team, so the next issue like it finds one.</p><div class="ask-f">' + projectTeams(i.project).map(function (id) { return '<button class="btn btn-outline"' + act("toast", "Assigned to " + team(id).name) + ">" + teamAv(id, 16) + team(id).name + "</button>"; }).join("") + "</div></div></div>";
+    bar = '<div class="runbar">' + status("todo", "Not assigned") + '<span class="what grow trunc">Nothing will start: no rule matches and there is no intake team</span><button class="btn btn-outline btn-sm"' + act("toast", "Assign the team in the header") + ">Assign</button></div>";
+    ph = "Comment on " + i.key; hint = "A comment. Nobody is woken until a team is assigned."; send = "Comment";
   } else {
     h += '<div class="ask" style="box-shadow:inset 0 0 0 1px var(--border)"><div class="ask-b"><h3>Nobody is working on this yet</h3><p class="muted" style="font-size:12.5px">Give it to a team of ' + esc(DATA.projects[i.project].name) + ' and its lead picks it up. Only this project\'s teams can take it.</p><div class="ask-f">' + projectTeams(i.project).map(function (id) { return '<button class="btn btn-outline"' + act("toast", "Assigned to " + team(id).name) + ">" + teamAv(id, 16) + team(id).name + "</button>"; }).join("") + "</div></div></div>";
     ph = "Comment on " + i.key; hint = "A comment. Nobody is woken until a team is assigned."; send = "Comment";
@@ -178,7 +182,7 @@ Actions["ctx-agent"] = function (n) { state.ctxAgent = n; };
 var NEW_SAY = { core: ["Core team is working on GRM-142.", "This will be 2nd in its queue, after GRM-143."], web: ["Web team cannot start this yet.", "tomas-mbp’s ChatGPT Pro, the only credential it can use for Codex CLI, is limited until 14:20. It starts by itself then."], mgmt: ["Management is free.", "Sprocket starts on it right away."], core2: ["Core team 2 is working on GRM-144.", "This will be next in its queue."], launch: ["Launch team is waiting for your review of LCH-12.", "That does not hold it: Quill starts on this right away."] };
 function newIssuePick() {
   var pk = state.newProject || "GRM", ids = projectTeams(pk);
-  var pick = state.newTeam === "intake" && DATA.projects[pk].intake ? "intake" : state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : pk === "GRM" ? "core" : ids[0];
+  var pick = state.newTeam === "intake" && DATA.projects[pk].intake ? "intake" : state.newTeam && ids.indexOf(state.newTeam) >= 0 ? state.newTeam : state.q.intake === "none" && DATA.projects[pk].intake ? "intake" : pk === "GRM" ? "core" : ids[0];
   return [pk, pick, ids];
 }
 Dialogs["new-issue"] = function (arg) {
@@ -192,7 +196,7 @@ Dialogs["new-issue"] = function (arg) {
     '<div class="row" style="flex-wrap:wrap">' + (DATA.projects[pk].intake ? '<button class="chip' + (routed ? "" : " line") + '" aria-pressed="' + routed + '"' + act("new-team", "intake") + ">" + icon("inbox", "sm") + "Intake decides</button>" : "") + ids.map(function (id) {
       return '<button class="chip' + (pick === id ? "" : " line") + '" aria-pressed="' + (pick === id) + '"' + act("new-team", id) + ">" + teamAv(id, 16) + team(id).name + "</button>";
     }).join("") + '<span class="grow"></span><button class="chip line">' + icon("chart", "sm") + "Medium</button></div>" +
-    (routed ? '<div class="callout">' + icon("inbox") + "<span><b>" + say[0] + "</b> " + say[1] + "</span></div>" : NewIssueSay(pk, pick, say)) +
+    (routed ? '<div class="callout">' + icon("inbox") + "<span><b>" + say[0] + "</b> " + say[1] + (state.q.intake === "none" ? ' <span class="muted">If no rule matches, nothing starts until someone assigns it. Gremlet has no intake team.</span>' : "") + "</span></div>" : NewIssueSay(pk, pick, say)) +
     (state.newErr ? '<div class="err" role="alert">' + icon("alert", "sm") + "Write what needs doing first.</div>" : "") +
     '</div><div class="dlg-f"><span class="faint grow" style="font-size:12px">Becomes ' + pk + "-" + (pk === "GRM" ? 146 : 13) + '. The title comes from your first line.</span><button class="btn btn-primary"' + act("create-issue") + ">" + (routed ? "Create and route" : "Give to " + esc(t.name)) + ' <span class="only-desk" style="opacity:.6;font-weight:400">⌘⏎</span></button></div></div>';
 };

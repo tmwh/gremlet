@@ -92,9 +92,11 @@ Screens.reset = {
     return AuthPage("Set a new password", "The link works once. Afterwards you sign in with the new password.",
       authField("rs-pass", "New password", "password", st ? (st === "short" ? "horse" : "correct horse") : null, st === "short" ? { bad: "Use at least 10 characters." } : "At least 10 characters.", ' autocomplete="new-password"' + (st === "short" ? ' aria-invalid="true"' : "")) +
       (st === "many" ? authErr("Too many attempts. Wait before trying again.") : st === "fail" ? authErr("Could not set the password. Try again.") : "") +
-      '<button class="btn btn-primary auth-go"' + act("go", "reset?st=done") + ">Set password</button>");
+      '<button class="btn btn-primary auth-go"' + act("go", "password-reset?st=done") + ">Set password</button>");
   },
 };
+
+Screens["password-reset"] = Screens.reset;
 
 // ---- Settings → Members ----
 var EMAILS = { mira: "mira@example.org", tomas: "tomas@example.org", wen: "wen@example.org", noor: "noor@example.org" };

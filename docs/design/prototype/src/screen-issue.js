@@ -148,6 +148,10 @@ var RUNSTATE = {
     notice: "Run 3 ended at 14:06 because mira-mbp's Claude Max limit was reached. It resumes by itself at 16:40. Until then Core team starts nothing that needs this login, and nobody is asked.", hint: "Sent now. Rivet reads it when the run resumes at 16:40." },
   budget: { st: "paused", label: "Paused by budget", what: "Core team used 20 of 20 hours of run time this week.", btn: ["Raise the limit", "raise"],
     notice: "Run 3 was stopped at 14:06: Core team reached its weekly run-time budget (20 h). The session and the workspace are saved. Raising the limit resumes it.", hint: "Sent now. Rivet reads it when the budget allows a run." },
+  "team-paused": { st: "paused", label: "Cannot start", what: "Core team is paused. You paused it at 14:06, and nothing starts until someone resumes it.", act: "resume-team", arg: "core", btn: ["Resume Core team"],
+    notice: "Core team was paused at 14:06. Nothing new starts on GRM-142 until someone resumes the team.", hint: "Sent now. Rivet reads it when the team resumes." },
+  model: { st: "paused", label: "Cannot start", what: "Claude Max on mira-mbp does not offer Opus 5.5. Nothing starts until the model changes.", act: "toast", arg: "Opening the roster", btn: ["Change the model"],
+    notice: "Run 3 would have used Opus 5.5, and mira-mbp's Claude Max does not offer it. Nothing falls back to another model.", hint: "Sent now. Rivet reads it when the model changes." },
   reseeded: { st: "working", label: "Working", what: "Fizz is running cargo nextest", btn: null,
     notice: "This issue moved to atlas at 13:58. oh-my-pi could not resume the session there, so Rivet continues in a new session that starts from a summary of this conversation, not from its earlier memory.", hint: "Rivet reads this after the current step." },
 };
@@ -155,7 +159,7 @@ function Dock() {
   var t = team("core");
   var bar = "";
   var rs = RUNSTATE[state.run];
-  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn && (!coreCause() || mayClear(coreCause())) ? '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + (rs.btn[2] ? ' data-arg2="' + rs.btn[2] + '"' : "") + ">" + rs.btn[0] + "</button>" : "") + "</div>";
+  if (rs) bar = '<div class="runbar">' + status(rs.st, rs.label) + '<span class="what trunc grow">' + rs.what + "</span>" + (rs.btn && (!coreCause() || mayClear(coreCause())) ? (rs.act ? '<button class="btn btn-outline btn-sm"' + act(rs.act, rs.arg || "") + ">" + rs.btn[0] + "</button>" : '<button class="btn btn-outline btn-sm"' + act("dialog", rs.btn[1]) + (rs.btn[2] ? ' data-arg2="' + rs.btn[2] + '"' : "") + ">" + rs.btn[0] + "</button>") : "") + "</div>";
   if (state.run === "live") {
     bar = '<div class="runbar">' + status("working", "Working") + '<span class="num muted">4m 12s</span><span class="sep"></span><span class="what trunc grow">Fizz is running <span class="mono">cargo nextest</span></span>' +
       '<button class="btn btn-ghost btn-sm"' + act("stop-run") + ">" + icon("stop", "sm") + "Stop</button></div>";

@@ -5,6 +5,19 @@ function OrgHead(view) {
   return ScenarioBanner() + '<header class="vh"><h1>Organization</h1><span class="seg"><button aria-pressed="' + (view === "org") + '"' + act("go", "org") + ">" + icon("teams", "sm") + 'Chart</button><button aria-pressed="' + (view === "projects") + '"' + act("go", "projects") + ">" + icon("folder", "sm") + 'By project</button></span><span class="grow"></span><button class="btn btn-outline only-desk"' + act("dialog", "hire") + ">" + icon("plus", "sm") + 'Hire</button><button class="btn btn-primary" aria-label="Add a project"' + act("dialog", "project") + ">" + icon("plus", "sm") + '<span class="only-desk">Add a project</span></button></header>';
 }
 function subtree(id) { return kids(id).reduce(function (a, k) { return a.concat([k], subtree(k)); }, []); }
+function branchOpen(id) { var all = subtree(id); return DATA.issues.filter(function (i) { return all.indexOf(i.team) >= 0 && i.status !== "done" && i.status !== "backlog"; }).length; }
+// What a managing team may hire and how much of each limit is in use (the staffing policy's counts).
+function HireLine(id) {
+  var c = team(id).staffing.counts;
+  if (state.q.hire === "people") return '<span class="faint" style="font-size:11.5px">People hire · no ranges of its own</span>';
+  if (state.q.hire === "top") c = { onDemand: 3, onDemandMax: 3, hires: 2, hiresMax: 5, level: 1, levelMax: 3 };
+  if (!c) return "";
+  var part = function (used, max, words) {
+    var t = used + " of " + max + " " + words;
+    return used >= max ? '<span class="badge warn">' + t + '</span>' : "<span>" + t + "</span>";
+  };
+  return '<span class="faint" style="font-size:11.5px">' + part(c.onDemand, c.onDemandMax, "on demand") + " · " + part(c.hires, c.hiresMax, "hires this week") + " · " + part(c.level, c.levelMax, "levels deep") + "</span>";
+}
 function OrgNode(id) {
   var t = team(id), st = teamState(id), p = DATA.projects[t.project], ks = kids(id), own = !t.parent || t.ownProject;
   var open = DATA.issues.filter(function (i) { return i.team === id && i.status !== "done" && i.status !== "backlog"; }), cur = open[0];
@@ -16,9 +29,9 @@ function OrgNode(id) {
     roll += (needs ? " · " + needs + (needs === 1 ? " needs you" : " need you") : "") + " · " + n + " open issues" + RollBudget(id);
   }
   return '<div class="oc-kid"><a class="oc-node' + (t.onDemand ? " od-node" : "") + '" href="' + href("team/" + id) + '"><span class="row" style="gap:10px">' + teamAv(id, 36, st[0] === "paused" ? "asleep" : null) + '<span class="col"><b class="trunc" style="font-weight:600">' + esc(t.name) + '</b><span class="t2">' + statusIcon(st[0]) + '<span class="trunc">' + esc(st[1]) + "</span></span></span></span>" +
-    (cur ? '<span class="oc-iss"><span class="key">' + cur.key + '</span><span class="trunc">' + esc(cur.title) + "</span>" + (open.length > 1 ? '<span class="faint">+' + (open.length - 1) + "</span>" : "") + "</span>" : '<span class="oc-iss"><span class="faint">No open issue</span></span>') +
+    (cur ? '<span class="oc-iss"><span class="key">' + cur.key + '</span><span class="trunc">' + esc(cur.title) + "</span>" + '<span class="faint">' + open.length + " open issue" + (open.length === 1 ? "" : "s") + (ks.length ? " · " + branchOpen(id) + " in its branch" : "") + "</span>" + "</span>" : '<span class="oc-iss"><span class="faint">No open issue</span></span>') +
     '<span class="row" style="gap:3px">' + t.roster.map(function (a) { return gremlinAv(a.name, 18); }).join("") + '<span class="faint" style="font-size:11.5px;margin-left:4px">' + esc(t.harness) + "</span></span>" +
-    '<span class="row" style="gap:6px;flex-wrap:wrap">' + (own ? '<span class="chip">' + projIcon(p, "sm") + esc(p.name) + "</span>" : '<span class="faint" style="font-size:11.5px">in ' + esc(p.name) + "</span>") + (t.staffing ? '<span class="chip line">' + icon("bolt", "sm") + "Hires</span>" : "") + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + AccessChip(id) + "</span>" + BudgetLine(id) + "</a>" +
+    '<span class="row" style="gap:6px;flex-wrap:wrap">' + (own ? '<span class="chip">' + projIcon(p, "sm") + esc(p.name) + "</span>" : '<span class="faint" style="font-size:11.5px">in ' + esc(p.name) + "</span>") + (t.staffing ? '<span class="chip line">' + icon("bolt", "sm") + "Hires</span>" : "") + (t.onDemand ? '<span class="chip line">' + icon("bolt", "sm") + "On demand</span>" : "") + AccessChip(id) + "</span>" + (t.staffing ? HireLine(id) : "") + BudgetLine(id) + "</a>" +
     (ks.length ? '<button class="oc-fold" aria-expanded="' + !shut + '"' + act("org-fold", id) + ' title="' + (shut ? "Show" : "Hide") + " the teams under " + esc(t.name) + '">' + icon(shut ? "right" : "down", "sm") + roll + "</button>" + (shut ? "" : '<div class="oc-kids">' + ks.map(OrgNode).join("") + "</div>") : "") + "</div>";
 }
 Actions["org-fold"] = function (id) { state.orgShut = state.orgShut || {}; state.orgShut[id] = !state.orgShut[id]; };

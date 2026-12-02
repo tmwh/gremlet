@@ -101,6 +101,12 @@ Screens.settings = {
 };
 
 // ---- an empty instance: from nothing to the first working team ----
+// The worker's install command, on the step that is next (US-02.3).
+function InstallBlock() {
+  return '<div class="pre" style="display:grid;gap:6px;overflow-x:auto;white-space:pre"><span>curl -fsSL https://raw.githubusercontent.com/tmwh/gremlet/v0.0.1/deploy/install.sh | sh -s -- cli</span><span>gremlet worker pair --server \'https://gremlet.example.org\'</span></div>' +
+    '<div class="row" style="margin:8px 0"><button class="btn btn-outline btn-sm">' + icon("copy", "sm") + 'Copy</button><span class="faint" style="font-size:12px">It prints a code. Confirm it in Workers.</span></div>' +
+    '<p class="help">On a Mac you can install the desktop app instead: it is a worker too.</p>';
+}
 Screens.welcome = {
   title: "Welcome",
   render: function () {
@@ -116,9 +122,9 @@ Screens.welcome = {
     ];
     if (member) return '<div class="page"><div class="welcome"><p class="muted">Owners and admins set this instance up.</p></div></div>';
     return '<div class="page"><div class="welcome">' + '<div class="row" style="gap:16px">' + gremlinAv("Gremlet", 64, { mood: done >= 3 ? null : "asleep" }) + '<div class="col grow"><h1 style="font-size:22px">' + (done >= 5 ? "That is everything" : "Nobody home yet") + '</h1><p class="lead">' + (done >= 5 ? "Your team is working. You will hear from it when it needs a decision." : "Five steps from an empty instance to teams that work while you do something else. About ten minutes.") + "</p></div></div>" +
-      (loading ? '<p class="muted" role="status">Checking what is set up…</p>' : '<div class="block">' + steps.map(function (s, n) {
+      (loading ? '<p class="muted" role="status">Checking what is set up…</p>' : '<p class="faint" style="font-size:12px">Gremlet HQ is set up.</p><div class="block">' + steps.map(function (s, n) {
         var isDone = n < done, cur = n === done;
-        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (isDone ? "<span></span>" : '<span class="row"><button class="btn ' + (cur ? "btn-primary" : "btn-outline") + ' btn-sm"' + act("wstep") + ">" + s[2] + "</button></span>") + "<p>" + s[1] + '</p><small class="todo-w">' + (isDone ? "Done" : cur ? "Next" : "Later") + "</small></div>";
+        return '<div class="todo' + (isDone ? " done" : cur ? "" : " locked") + '"><span class="n">' + (isDone ? icon("check", "sm") : n + 1) + "</span><h3>" + s[0] + "</h3>" + (isDone ? "<span></span>" : '<span class="row"><button class="btn ' + (cur ? "btn-primary" : "btn-outline") + ' btn-sm"' + act("wstep") + ">" + s[2] + "</button></span>") + "<p>" + s[1] + "</p>" + (n === 0 && cur ? InstallBlock() : "") + '<small class="todo-w">' + (isDone ? "Done" : cur ? "Next" : "Later") + "</small></div>";
       }).join("") + "</div>") +
       (done >= 5 ? '<a class="btn btn-primary" style="align-self:flex-start" href="' + href("inbox") + '">Go to the inbox</a>' : "") + '<p class="faint" style="font-size:12px">You can also set all of this up by asking: connect any MCP client to this instance and say what you want.</p></div></div>';
   },
