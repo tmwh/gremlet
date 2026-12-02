@@ -78,7 +78,94 @@ Screens.invite = {
   },
 };
 
+// ---- the page a reset-password link opens: /reset?token=… ----
+// The link is made by an owner or admin in Members and handed over by them. A link that is unknown, used or run out gets
+// one answer, so the page has one state for the three and says nothing about the account.
+Screens.reset = {
+  title: "Set a new password",
+  bare: true,
+  render: function () {
+    var st = state.q.st || "";
+    if (st === "checking") return AuthPage("Gremlet", "", authWait("Checking the link"));
+    if (st === "gone") return AuthPage("This link does not work", "It was used already, ran out after its hour, or is not a link Gremlet made. Ask an owner or admin of your organization for a new one.", authLink("sign-in", "Sign in"));
+    if (st === "done") return AuthPage("Your password is changed", "Sign in with the new one. The link is used up.", authLink("sign-in", "Sign in"));
+    return AuthPage("Set a new password", "The link works once. Afterwards you sign in with the new password.",
+      authField("rs-pass", "New password", "password", st ? (st === "short" ? "horse" : "correct horse") : null, st === "short" ? { bad: "Use at least 10 characters." } : "At least 10 characters.", ' autocomplete="new-password"' + (st === "short" ? ' aria-invalid="true"' : "")) +
+      (st === "many" ? authErr("Too many attempts. Wait before trying again.") : st === "fail" ? authErr("Could not set the password. Try again.") : "") +
+      '<button class="btn btn-primary auth-go"' + act("go", "reset?st=done") + ">Set password</button>");
+  },
+};
+
 // ---- Settings → Members ----
+var EMAILS = { mira: "mira@example.org", tomas: "tomas@example.org", wen: "wen@example.org", noor: "noor@example.org" };
+// A deactivated member, as member.list answers one to an owner or admin who asks for them.
+var GONE_PEOPLE = { noor: { name: "Noor Haddad", initials: "NH", role: "Member", since: "28 Nov" } };
+// What a person is responsible for, as member.responsibilities answers it: each line is a kind, what it is, and where it is
+// handed over.
+var DUTIES = {
+  tomas: [["Responsible for a team", "Web team", "team/web/settings", "Team settings"], ["A team reports to", "Launch team", "team/launch/settings", "Team settings"], ["Responsible for 3 open issues", "GRM-131, GRM-139 and GRM-150", "issues", "Show them"], ["Assigned 1 open issue", "GRM-147", "issues", "Show it"], ["A run is going", "GRM-131, run 2", "issue/GRM-131", "Open the issue"], ["Owns a personal worker", "tomas-mbp", "worker/tomas-mbp", "Open the worker"], ["Approves hires", "the hiring policy of Gremlet", "settings/hiring", "Hiring policy"]],
+  wen: [["Assigned 2 open issues", "GRM-144 and GRM-152", "issues", "Show them"]],
+  noor: [["Responsible for 2 open issues", "GRM-118 and GRM-126, both held", "issues", "Show them"]],
+};
+function mName(id) { return esc((pp(id) || GONE_PEOPLE[id]).name); }
+function isGone(id) { var d = (state.deact || {})[id]; return d != null ? d : !!GONE_PEOPLE[id] && state.q.dm !== "0"; }
+function dutyList(id) {
+  var d = state.q.dx === "none" ? [] : DUTIES[id] || [];
+  return d.length ? '<div class="duty">' + d.map(function (x) { return '<div class="duty-r"><span class="col"><span class="muted">' + x[0] + "</span><b>" + x[1] + '</b></span><a class="link" href="' + href(x[2]) + '">' + x[3] + "</a></div>"; }).join("") + "</div>" : "";
+}
+function MemberActs(id) {
+  var p = pp(id), mine = pp(viewer()).role === "Owner";
+  if (p.role === "Owner" && !mine) return "";
+  return (typeof EndAccessBtn === "function" ? EndAccessBtn(id) : "") + '<button class="btn btn-ghost btn-sm"' + act("open-dlg", "reset-link|" + id) + '>Make a reset-password link</button><button class="btn btn-ghost btn-sm"' + act("open-dlg", "member-deactivate|" + id) + ">Deactivate…</button>";
+}
+function GoneBlock() {
+  var ids = Object.keys(GONE_PEOPLE).concat(Object.keys(DATA.people)).filter(isGone);
+  if (!ids.length) return "";
+  return '<div class="block"><div class="block-h"><h3>Deactivated</h3></div><p class="sx-note muted mem-lead">They cannot sign in to ' + esc(DATA.org.name) + " or act in it. Nothing of theirs is deleted.</p>" + ids.map(function (id) {
+    var p = pp(id) || GONE_PEOPLE[id], left = (DUTIES[id] || []).length;
+    return '<div class="mrow mem-gone"><span class="person" style="--s:32px" aria-hidden="true">' + esc(p.initials) + '</span><span class="col"><b style="font-weight:600">' + esc(p.name) + '</b><span class="muted" style="font-size:12.5px">' + EMAILS[id] + " · " + p.role + " · deactivated " + (p.since || "today") + "</span>" +
+      (left ? '<span class="mem-acts"><button class="btn btn-ghost btn-sm"' + act("open-dlg", "member-duties|" + id) + ">Left to hand over: " + left + "</button></span>" : "") + "</span>" +
+      '<button class="btn btn-outline btn-sm"' + act("open-dlg", "member-reactivate|" + id) + ">Reactivate</button></div>";
+  }).join("") + "</div>";
+}
+function memErr(k, text) { return state.q.dx === k ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>" + text + "</span></p>" : ""; }
+Dialogs["member-deactivate"] = function (arg) {
+  var id = pp(arg) ? arg : viewer() === "tomas" ? "wen" : "tomas", n = mName(id), org = esc(DATA.org.name), dx = state.q.dx || "";
+  if (isGone(id) || dx === "done") return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="md-h"><div class="dlg-h"><h2 id="md-h">' + n + ' is deactivated</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can no longer use " + org + ", and the tokens, connected apps and CLI sign-ins of " + n + " are revoked.</p>" +
+    (dutyList(id) ? '<div class="sec-h" style="margin:0">Left to hand over</div>' + dutyList(id) + '<p class="faint" style="font-size:12px">An issue ' + n + " is responsible for is held until someone else is. This list stays on the row under Deactivated.</p>" : "<p>" + n + " was responsible for nothing, so there is nothing to hand over.</p>") +
+    '</div><div class="dlg-f"><span class="grow"></span><button class="btn btn-primary"' + act("close-dialog", "force") + ">Done</button></div></div>";
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="md-h"><div class="dlg-h"><h2 id="md-h">Deactivate ' + n + '?</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can no longer sign in to " + org + " or act in it, from the next request. The personal access tokens, connected apps and CLI sign-ins of " + n + " are revoked, and reactivating does not bring them back. Nothing is deleted.</p>" +
+    '<div class="sec-h" style="margin:0">What ' + n + " is responsible for</div>" +
+    (dx === "loading" ? '<p class="muted" role="status">Reading what ' + n + " is responsible for…</p>" : dx === "readfail" ? '<p class="muted" role="alert">Could not read it. You get the list after deactivating.</p>' : dutyList(id) ? dutyList(id) + "<p>Deactivating hands none of it over. An issue " + n + " is responsible for is held, and says why, until someone else is responsible for it. You get this list again afterwards.</p>" : "<p>Nothing: no team, no open issue, no run, no worker and no approvals.</p>") +
+    memErr("fail", "Could not deactivate " + n + ". Try again.") + memErr("last", org + " would be left without an owner. Make someone else an owner first.") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-solid"' + act("mem-deact", id) + ">Deactivate " + n + "</button></div></div>";
+};
+Actions["mem-deact"] = function (id) { state.deact = state.deact || {}; state.deact[id] = true; };
+Dialogs["member-duties"] = function (arg) {
+  var id = GONE_PEOPLE[arg] || pp(arg) ? arg : "noor", n = mName(id);
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mu-h"><div class="dlg-h"><h2 id="mu-h">What ' + n + ' still holds</h2></div><div class="dlg-b col" style="gap:10px">' + (dutyList(id) || "<p>Nothing is left to hand over.</p>") +
+    '<p class="faint" style="font-size:12px">Each is handed over where it lives. A line leaves this list when it is.</p></div><div class="dlg-f"><span class="grow"></span><button class="btn btn-primary"' + act("close-dialog", "force") + ">Done</button></div></div>";
+};
+Dialogs["member-reactivate"] = function (arg) {
+  var id = GONE_PEOPLE[arg] || pp(arg) ? arg : "noor", p = pp(id) || GONE_PEOPLE[id], n = esc(p.name), org = esc(DATA.org.name);
+  return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="mr-h"><div class="dlg-h"><h2 id="mr-h">Reactivate ' + n + '?</h2></div><div class="dlg-b col" style="gap:10px"><p>' + n + " can sign in to " + org + " again, as " + (p.role === "Member" ? "a member" : p.role === "Admin" ? "an admin" : "an owner") + ". The tokens, connected apps and CLI sign-ins that were revoked stay revoked: " + n + " signs in again and makes new ones.</p>" +
+    memErr("fail", "Could not reactivate " + n + ". Try again.") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("close-dialog", "force") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("mem-react", id) + ">Reactivate</button></div></div>";
+};
+Actions["mem-react"] = function (id) { state.deact = state.deact || {}; state.deact[id] = false; state.dialog = null; toast((pp(id) || GONE_PEOPLE[id]).name + " can sign in again."); };
+// The link is shown once, in the dialog that made it. It is refused, with no name, when the person is also active in an
+// organization the reader does not manage: a password is the account's, for every organization the person is in.
+Dialogs["reset-link"] = function (arg) {
+  var id = pp(arg) ? arg : "wen", n = mName(id), rl = state.rlMade ? "made" : state.q.rl || "";
+  if (rl === "made") return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rl-h"><div class="dlg-h"><h2 id="rl-h">Reset-password link for ' + n + '</h2></div><div class="dlg-b col" style="gap:10px"><div class="inv-link" style="padding:0"><div class="cmd"><code aria-label="Reset-password link">https://' + HOST + '/reset/r7Jm2QpX9LwZ4tVb</code><button class="btn btn-ghost btn-sm"' + act("toast", "Link copied") + ">" + icon("copy", "sm") + "Copy</button></div></div>" +
+    "<p>Shown only now. It works once, until 15:12. Give it to " + n + " yourself, over a channel you trust: whoever opens it sets the password. If it is lost, make another; that ends this one.</p>" +
+    '</div><div class="dlg-f"><span class="grow"></span><button class="btn btn-primary"' + act("rl-close") + ">Done</button></div></div>";
+  return '<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rl-h"><div class="dlg-h"><h2 id="rl-h">Make a reset-password link for ' + n + '?</h2></div><div class="dlg-b col" style="gap:10px"><p>Whoever opens the link sets a new password for the account of ' + n + ". It works once and for one hour. Nothing is sent: you give " + n + " the link. Making another ends the one before.</p>" +
+    (rl === "other" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>A link cannot be made here. " + n + " also belongs to another organization on this instance, and you are not an owner or admin of it. The password is the account’s, in every organization.</span></p>" : rl === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not make the link. Try again.</span></p>" : "") +
+    '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("rl-close") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary' + (rl === "other" ? " disabled" : "") + '"' + (rl === "other" ? ' aria-disabled="true"' : act("rl-make")) + ">Make a link</button></div></div>";
+};
+Actions["rl-make"] = function () { state.rlMade = true; };
+Actions["rl-close"] = function () { state.rlMade = false; state.dialog = null; };
 var RESP = { mira: "Management, Core team, Core team 2 and Launch team", tomas: "Web team" };
 var INVITES = [
   { id: "i1", role: "Member", email: "ilse@example.org", by: "mira", until: "8 Dec" },
@@ -88,11 +175,11 @@ function invites() { return state.q.pend === "0" ? [] : INVITES.filter(function 
 function MembersSettings() {
   var me = viewer(), can = manages(), owner = pp(me).role === "Owner";
   var roles = ["Member", "Admin"].concat(owner ? ["Owner"] : []);
-  var rows = Object.keys(DATA.people).map(function (id) {
+  var rows = Object.keys(DATA.people).filter(function (id) { return !isGone(id); }).map(function (id) {
     var p = pp(id), role = (state.roles || {})[id] || p.role;
-    var why = !can ? "" : id === me ? "Nobody changes their own role" : role === "Owner" && !owner ? "Only an owner changes an owner's role" : "";
+    var why = !can ? "" : id === me ? "Nobody changes their own role or deactivates themselves" : role === "Owner" && !owner ? "Only an owner changes an owner's role, deactivates an owner or resets an owner's password" : "";
     var edit = can && !why;
-    return '<div class="mrow">' + ppAv(id, 32) + '<span class="col"><span class="row" style="gap:6px"><b style="font-weight:600">' + esc(p.name) + "</b>" + (id === me ? '<span class="chip line">You</span>' : "") + '</span><span class="muted" style="font-size:12.5px">' + (RESP[id] ? "Responsible for " + RESP[id] : "Responsible for no team") + "</span>" + (can && id !== me && typeof EndAccessBtn === "function" ? EndAccessBtn(id) : "") + "</span>" +
+    return '<div class="mrow">' + ppAv(id, 32) + '<span class="col"><span class="row" style="gap:6px"><b style="font-weight:600">' + esc(p.name) + "</b>" + (id === me ? '<span class="chip line">You</span>' : "") + '</span><span class="muted" style="font-size:12.5px">' + (can ? '<span class="mem-mail">' + EMAILS[id] + "</span> · " : "") + (RESP[id] ? "Responsible for " + RESP[id] : "Responsible for no team") + "</span>" + (can && id !== me && MemberActs(id) ? '<span class="mem-acts">' + MemberActs(id) + "</span>" : "") + "</span>" +
       (edit ? '<select class="select" style="width:118px" aria-label="Role of ' + esc(p.name) + '" data-change="role-set" data-arg="' + id + '">' + roles.map(function (r) { return "<option" + (r === role ? " selected" : "") + ">" + r + "</option>"; }).join("") + "</select>"
         : '<span class="muted"' + (why ? ' title="' + why + '"' : "") + ">" + role + "</span>") + "</div>";
   }).join("");
@@ -108,8 +195,8 @@ function MembersSettings() {
   var pending = !can || !pend.length ? "" : '<div class="block"><div class="block-h"><h3>Pending invitations</h3></div>' + pend.map(function (i) {
     return '<div class="mrow">' + '<span class="person ghost" style="--s:32px" aria-hidden="true">' + icon("user", "sm") + '</span><span class="col"><b style="font-weight:600">' + i.role + " · " + (i.email ? esc(i.email) : "anyone with the link") + '</b><span class="muted" style="font-size:12.5px">' + first(i.by) + " made it · works until " + i.until + '</span></span><button class="btn btn-outline btn-sm"' + act("inv-revoke", i.id) + ">Revoke</button></div>";
   }).join("") + "</div>";
-  return '<h2 class="h2">Members</h2><p class="lead">Owners and admins invite people and change roles. Only an owner makes an owner, and nobody changes their own role.</p>' +
-    '<div class="block">' + rows + (state.q.role === "fail" ? '<p class="inv-err" role="alert">' + icon("alert", "sm") + "<span>Could not change the role.</span></p>" : "") + "</div>" + inviteBlock + pending;
+  return '<h2 class="h2">Members</h2><p class="lead">Owners and admins invite people, change roles, deactivate a person and make a reset-password link. Only an owner does any of it to an owner, and nobody does it to themselves.</p>' +
+    '<div class="block">' + rows + (state.q.role === "fail" ? '<p class="inv-err" role="alert">' + icon("alert", "sm") + "<span>Could not change the role.</span></p>" : "") + "</div>" + (can ? GoneBlock() : "") + inviteBlock + pending;
 }
 Actions["inv-make"] = function () { state.invMade = true; };
 Actions["inv-revoke"] = function (id) { state.revoked = state.revoked || {}; state.revoked[id] = true; toast("Revoked. The link no longer works."); };
