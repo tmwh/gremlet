@@ -193,7 +193,17 @@
       "gremlet-harness-codex launch::tests::a_role_file_carries_the_roster_entry_and_the_limits_codex_can_enforce"
     ]
   },
-  { "id": "US-10.2", "tag": "stub", "waitsFor": ["WP-37"] },
+  {
+    "id": "US-10.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-ops::structure us_10_2_a_model_names_its_provider_and_the_catalogue_says_what_is_checked",
+      "gremlet-ops::structure us_10_2_an_issue_runs_on_a_model_of_its_own_and_no_other_issue_does",
+      "gremlet-gateway::runs us_10_2_a_run_whose_harness_reports_another_model_ends_instead_of_falling_back",
+      "gremlet-gateway::runs us_10_2_an_issue_runs_on_the_model_it_sets"
+    ]
+  },
   { "id": "US-10.3", "tag": "real", "waitsFor": [] },
   {
     "id": "US-11.1",
