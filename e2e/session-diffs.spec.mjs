@@ -81,10 +81,13 @@ test("smoke/session diffs shows each harness's file edits, writes and patches as
   await page.goto(platform.origin + "/issues?issue=" + issue.key);
   const log = page.getByRole("log", { name: "Conversation" });
   await expect(log.getByText("diff-done-mark", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await log.getByRole("button", { name: /^Worked for/ }).click();
+  const work = log.getByRole("button", { name: /^Worked for/ });
+  await work.click();
+  await expect(work, "the click opens the work group").toHaveAttribute("aria-expanded", "true");
 
   const file = (path) => log.locator("figure[data-file-change]").filter({ hasText: path });
   const retry = file("/repo/src/retry.ts");
+  await expect(work, "the work group is still open").toHaveAttribute("aria-expanded", "true");
   await expect(retry).toHaveAttribute("data-file-change", "edit");
   await expect(retry.locator("[data-diff-line=del] [data-diff-text]")).toHaveText([
     "const max = 3;",
@@ -128,7 +131,9 @@ test("smoke/session diffs shows each harness's file edits, writes and patches as
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 800 });
       await page.reload();
-      await log.getByRole("button", { name: /^Worked for/ }).click();
+      await work.click();
+      await expect(work, "the click opens the work group").toHaveAttribute("aria-expanded", "true");
+      await expect(work, "the work group is still open").toHaveAttribute("aria-expanded", "true");
       await expect(file("/repo/src/retry.ts")).toBeVisible();
       const overflow = await page.evaluate(() => {
         const wide = document.documentElement.scrollWidth - window.innerWidth;
