@@ -4203,6 +4203,80 @@ acceptance(
 );
 
 acceptance(
+  "US-03.1",
+  "an admin invites by link with a role and no email, and the invited person joins from it as that role and lands on the issues list",
+  async ({ page, platform, browser }) => {
+    const api = await platform.setup();
+    const project = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Fieldwork", key: "FLD" },
+    });
+    await createIssue(api, { title: "The work the new person joins", project_id: project.id });
+    await signIn(page, platform);
+
+    await page.goto(platform.origin + "/settings/members");
+    const members = page.getByRole("main");
+    await expect(members.getByText(/Nothing is sent/)).toBeVisible();
+    await members.getByLabel("Role", { exact: true }).selectOption("member");
+    await expect(members.getByLabel("Email (optional)")).toHaveValue("");
+    await members.getByRole("button", { name: "Make a link" }).click();
+    const link = await members.getByLabel("Invitation link").inputValue();
+    expect(new URL(link).pathname).toMatch(/^\/invite\/[A-Za-z0-9_-]{43}$/);
+    const { items: pending } = await api("/v1/invitations");
+    expect(pending).toEqual([expect.objectContaining({ role: "member", email: null })]);
+
+    const invited = await browser.newContext();
+    try {
+      const guest = await invited.newPage();
+      await guest.goto(link);
+      await expect(guest.getByRole("heading", { name: /^Join / })).toBeVisible();
+      await expect(guest.getByLabel("Email")).toHaveValue("");
+      await expect(guest.getByText(/invited you to join as a member/)).toBeVisible();
+      await guest.getByLabel("Email").fill("eve@example.test");
+      await guest.getByLabel("Name").fill("Eve");
+      await guest.getByLabel("Password").fill("a long enough password");
+      await guest.getByRole("button", { name: "Join" }).click();
+      await expect(guest).toHaveURL(platform.origin + "/issues");
+      const issues = guest.getByRole("main");
+      await expect(issues.getByRole("heading", { name: "Issues" })).toBeVisible();
+      await expect(issues.getByText("The work the new person joins")).toBeVisible();
+      await expect(guest.getByRole("heading", { name: "Set up Gremlet" })).toHaveCount(0);
+
+      await guest.goto(platform.origin + "/settings/members");
+      const roster = guest.getByRole("main");
+      const own = roster.locator("li", { hasText: "Eve" });
+      await expect(own.getByText("Member", { exact: true })).toBeVisible();
+    } finally {
+      await invited.close();
+    }
+
+    const signedIn = await browser.newContext();
+    try {
+      const returning = await signedIn.newPage();
+      await signIn(returning, platform, {
+        email: "eve@example.test",
+        password: "a long enough password",
+      });
+      await returning.goto(platform.origin + "/settings/members");
+      const roster = returning.getByRole("main");
+      const own = roster.locator("li", { hasText: "Eve" });
+      await expect(own.getByText("Member", { exact: true })).toBeVisible();
+      await expect(roster.getByRole("button", { name: "Make a link" })).toHaveCount(0);
+    } finally {
+      await signedIn.close();
+    }
+
+    const { items } = await api("/v1/members");
+    expect(items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "Eve", role: "member" })]),
+    );
+    await page.reload();
+    await expect(members.locator("li", { hasText: "Eve" })).toBeVisible();
+  },
+);
+
+acceptance(
   "US-16.2",
   "a file written to the project Drive from a workspace becomes a version with the run that wrote it, the Drive is browsable, and an earlier version restores as a new one",
   async ({ page, platform, stub, scratch }) => {

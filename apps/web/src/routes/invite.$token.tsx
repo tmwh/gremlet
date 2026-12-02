@@ -107,7 +107,9 @@ function Invite() {
             name: name || null,
             password: String(fields.get("password") ?? ""),
           });
-          await navigate({ to: "/inbox", replace: true });
+          // The person lands where a sign-in lands, on the organization's issues, not on a
+          // first setup: setup is finished, and the invitation is the only thing they came for.
+          await navigate({ to: "/issues", replace: true });
         }}
       >
         <div className="space-y-2">

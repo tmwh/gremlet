@@ -22,7 +22,7 @@
   { "id": "US-02.1", "tag": "stub", "waitsFor": [] },
   { "id": "US-02.2", "tag": "stub", "waitsFor": [] },
   { "id": "US-02.3", "tag": "stub", "waitsFor": [] },
-  { "id": "US-03.1", "tag": "stub", "waitsFor": ["WP-41"] },
+  { "id": "US-03.1", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-03.2",
     "tag": "stub",
