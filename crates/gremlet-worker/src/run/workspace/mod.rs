@@ -19,6 +19,7 @@
 //! The `shared` and `existing` modes, where an issue's workspace is its branch and its parked
 //! state in one checkout per project, are in [`shared`].
 
+mod mirror_reads;
 mod readers;
 mod shared;
 
@@ -261,6 +262,20 @@ pub trait WorkspacePreparer: Send + Sync {
         let _ = spec;
         Err(PrepareError::Invalid(
             "this worker cannot fetch repositories ahead of a move".to_owned(),
+        ))
+    }
+
+    /// The bare mirror of `repository` that the repository tools of a team without a checkout
+    /// read (section 20.8): cloned blobless when this worker has none, and fetched when its
+    /// last fetch is older than `fresh`. A read fetches the blobs it needs.
+    async fn read_mirror(
+        &self,
+        repository: &v1::RepositorySpec,
+        fresh: Duration,
+    ) -> Result<PathBuf, PrepareError> {
+        let _ = (repository, fresh);
+        Err(PrepareError::Invalid(
+            "this worker keeps no mirrors to read repositories from".to_owned(),
         ))
     }
 
@@ -1123,6 +1138,14 @@ fn check_mode(
 
 #[async_trait]
 impl WorkspacePreparer for PlainWorktrees {
+    async fn read_mirror(
+        &self,
+        repository: &v1::RepositorySpec,
+        fresh: Duration,
+    ) -> Result<PathBuf, PrepareError> {
+        self.mirror_to_read(repository, fresh).await
+    }
+
     async fn directory(
         &self,
         runtime: &dyn WorkspaceRuntime,

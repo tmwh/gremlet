@@ -58,6 +58,9 @@ enum Command {
     GitCredential {
         /// The workspace's toolset socket.
         socket: PathBuf,
+        /// Ask for a credential that may only fetch.
+        #[arg(long)]
+        read_only: bool,
         /// What git asks: `get`, `store`, or `erase`.
         operation: String,
     },
@@ -298,12 +301,14 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
         },
-        Command::GitCredential { socket, operation } => {
-            match git_credential_helper(&socket, &operation) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
-            }
-        }
+        Command::GitCredential {
+            socket,
+            read_only,
+            operation,
+        } => match git_credential_helper(&socket, &operation, read_only) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => fail(&format!("the toolset socket {}: {error}", socket.display())),
+        },
     }
 }
 

@@ -11,7 +11,7 @@ use gremlet_core::id::RunId;
 use gremlet_core::model::{RunBlockedReason, Via};
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::RunReport;
-use gremlet_ops::runs::{GitCredentialAnswer, GitCredentialRequest};
+use gremlet_ops::runs::{AssignCommand, Command, GitCredentialAnswer, GitCredentialRequest};
 use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
 
@@ -81,11 +81,16 @@ impl World {
 
     /// A team with this repository access, an issue for it, and the run that starts on it.
     async fn run(&self, name: &str, access: &str) -> RunId {
+        self.run_in(name, access, json!([])).await
+    }
+
+    /// The same, for a team of these disciplines.
+    async fn run_in(&self, name: &str, access: &str, disciplines: Value) -> RunId {
         let team = self
             .ok(
                 "team.create",
                 json!({ "project_id": self.project, "name": name, "harness": "codex",
-                    "repo_access": access, "lead": { "name": "Pip" } }),
+                    "repo_access": access, "disciplines": disciplines, "lead": { "name": "Pip" } }),
             )
             .await;
         let issue = self
@@ -107,6 +112,17 @@ impl World {
         attempt: u32,
         url: &str,
     ) -> GitCredentialAnswer {
+        self.ask_with(worker, run, attempt, url, false).await
+    }
+
+    async fn ask_with(
+        &self,
+        worker: &WorkerCredential,
+        run: RunId,
+        attempt: u32,
+        url: &str,
+        read_only: bool,
+    ) -> GitCredentialAnswer {
         self.test
             .platform
             .runs()
@@ -116,10 +132,27 @@ impl World {
                     run_id: run.to_string(),
                     attempt,
                     url: url.to_owned(),
+                    read_only,
                 },
             )
             .await
             .unwrap()
+    }
+
+    /// The assignment the worker was sent for `run`.
+    async fn assignment(&self, run: RunId) -> AssignCommand {
+        self.test
+            .platform
+            .runs()
+            .outbox(&self.worker)
+            .await
+            .unwrap()
+            .into_iter()
+            .find_map(|outgoing| match outgoing.command {
+                Command::Assign(assign) if assign.run_id == run.to_string() => Some(*assign),
+                _ => None,
+            })
+            .expect("the run's assignment")
     }
 
     async fn end(&self, run: RunId, attempt: u32) {
@@ -428,5 +461,71 @@ async fn no_token_is_stored() {
         .unwrap();
         assert!(!found, "{table} holds the token");
     }
+    w.test.drop().await;
+}
+
+/// WP-19, platform side (section 20.8): a team without a checkout is sent no checkout and the
+/// list of the repositories it may read, its project's repositories under its access and nothing
+/// of another project; a team without access is sent none, and a team with a checkout reads
+/// through its checkout instead. The worker's fetch for the repository tools asks for a
+/// credential that may only fetch and gets a read token even for a team that may write, and a
+/// repository outside the project gets none.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_19_a_team_without_a_checkout_is_sent_only_its_project_s_repositories_to_read() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    fake.create_repository("acme", "secret");
+    let secret = fake.clone_url("acme", "secret");
+    w.ok(
+        "project.create",
+        json!({ "name": "Secret", "key": "SEC", "repository": {
+            "provider": "github", "remote_url": secret, "default_branch": "main" } }),
+    )
+    .await;
+
+    let managers = w.run_in("Managers", "write", json!(["management"])).await;
+    let sent = w.assignment(managers).await;
+    assert!(sent.workspace.repositories.is_empty(), "no checkout");
+    let readable: Vec<(&str, &str, &str, bool)> = sent
+        .readable_repositories
+        .iter()
+        .map(|r| {
+            (
+                r.name.as_str(),
+                r.url.as_str(),
+                r.base_ref.as_str(),
+                r.brokered,
+            )
+        })
+        .collect();
+    assert_eq!(readable, [("acme/app", w.url.as_str(), "main", true)]);
+
+    granted(w.ask_with(&w.worker, managers, 1, &w.url, true).await);
+    assert_eq!(
+        fake.minted().last().unwrap().contents.as_deref(),
+        Some("read")
+    );
+    assert!(
+        refused(w.ask_with(&w.worker, managers, 1, &secret, true).await)
+            .contains("is not a GitHub repository of this run's project")
+    );
+    assert_eq!(w.grants(&w.org).await, [(1, "read".to_owned())]);
+    w.end(managers, 1).await;
+
+    let outsiders = w.run_in("Watchers", "none", json!(["management"])).await;
+    assert!(
+        w.assignment(outsiders)
+            .await
+            .readable_repositories
+            .is_empty()
+    );
+    w.end(outsiders, 1).await;
+
+    let builders = w.run_in("Builders", "write", json!(["engineering"])).await;
+    let sent = w.assignment(builders).await;
+    assert!(sent.readable_repositories.is_empty());
+    assert_eq!(sent.workspace.repositories.len(), 1, "a checkout instead");
     w.test.drop().await;
 }

@@ -129,6 +129,10 @@ pub struct AssignCommand {
     /// The Drives the worker synchronizes into the workspace (section 8.8, Appendix A).
     #[serde(default)]
     pub drives: Vec<DriveSnapshot>,
+    /// The repositories a team without a checkout reads through the worker's repository tools
+    /// (section 20.8); empty for a team with a checkout.
+    #[serde(default)]
+    pub readable_repositories: Vec<RepositorySpec>,
 }
 
 /// One Drive of a run as the workspace starts with it.
@@ -244,6 +248,9 @@ pub struct RepositorySpec {
     /// (section 14.2).
     #[serde(default)]
     pub brokered: bool,
+    /// How the repository tools name it: owner/name, from its URL.
+    #[serde(default)]
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -537,6 +544,8 @@ pub struct GitCredentialRequest {
     pub attempt: u32,
     /// The remote's URL, as git names it.
     pub url: String,
+    /// A credential that may only fetch, whatever the team's access.
+    pub read_only: bool,
 }
 
 /// The git broker's answer.
@@ -968,8 +977,8 @@ impl RunService {
             ));
         };
         let permission = match team.repo_access.as_str() {
-            "write" => ContentsPermission::Write,
-            "read" => ContentsPermission::Read,
+            "write" if !request.read_only => ContentsPermission::Write,
+            "write" | "read" => ContentsPermission::Read,
             _ => return refused("this team has no access to the project's repositories".into()),
         };
         let Some(installation) = tenant
@@ -1274,6 +1283,12 @@ impl RunService {
                 Vec::new()
             },
         };
+        let readable_repositories =
+            if compiled.without_checkout.is_some() && team.repo_access != "none" {
+                repository_specs(&project, &policy, brokered)
+            } else {
+                Vec::new()
+            };
         let input = input_items(&mut tenant, &run, &assignment.triggers).await?;
         let lead_agent = tenant
             .session_agent(session.id, "lead", Some(lead.id), run.id)
@@ -1367,6 +1382,7 @@ impl RunService {
             allowance,
             git_identity: Some(git_identity),
             drives,
+            readable_repositories,
         }));
         queue(
             &mut tenant,
@@ -2733,8 +2749,20 @@ pub(crate) fn repository_specs(
                     repository.id == resolved.repository_id
                         && repository.provider == GitProvider::Github
                 }),
+            name: repository_name(&resolved.remote_url),
         })
         .collect()
+}
+
+/// owner/name of a remote URL: its last two path segments, without `.git`.
+fn repository_name(url: &str) -> String {
+    let path = url.trim_end_matches('/').trim_end_matches(".git");
+    let mut segments = path.rsplit(['/', ':']).filter(|s| !s.is_empty());
+    let name = segments.next().unwrap_or_default();
+    match segments.next() {
+        Some(owner) => format!("{owner}/{name}"),
+        None => name.to_owned(),
+    }
 }
 
 pub(crate) async fn queue(

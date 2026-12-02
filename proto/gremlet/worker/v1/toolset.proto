@@ -41,6 +41,9 @@ message GitCredentialRequest {
   uint32 attempt = 3;
   // The remote's URL, as git names it.
   string url = 4;
+  // A credential that may only fetch, whatever the team's access: the
+  // worker's own fetches for the repository tools ask for one.
+  bool read_only = 5;
 }
 
 // Platform to worker: a short-lived credential for that one repository, or

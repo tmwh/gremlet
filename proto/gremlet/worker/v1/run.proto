@@ -53,6 +53,11 @@ message Assign {
   // organization's, the team's project's, and the team's; never a member's.
   // Empty from an older platform: nothing is synchronized.
   repeated DriveSnapshot drives = 17;
+  // The repositories a team without a checkout reads through the worker's
+  // repository tools (section 20.8): the project's repositories its access
+  // allows, each with its default branch as base_ref and its name. The tools
+  // read these and nothing else. Empty for a team with a checkout.
+  repeated RepositorySpec readable_repositories = 18;
 }
 
 // One Drive as the run starts with it: the current version of each file

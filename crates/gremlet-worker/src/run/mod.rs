@@ -22,6 +22,7 @@ mod convert;
 mod drive;
 mod git;
 mod permissions;
+mod repo_read;
 mod spool;
 pub mod sync;
 mod toolset;
@@ -346,6 +347,8 @@ struct Attempt {
     secrets: Mutex<Vec<(String, String)>>,
     /// The worker answers `web_fetch`: the attempt's harness has no fetch of its own.
     web_fetch: bool,
+    /// The repositories the repository tools read for a team without a checkout (section 20.8).
+    readable: Vec<v1::RepositorySpec>,
 }
 
 /// The shortest secret value scrubbed from events.
@@ -616,6 +619,7 @@ impl Supervisor {
                 process_env: Mutex::new(BTreeMap::new()),
                 secrets: Mutex::new(Vec::new()),
                 web_fetch: false,
+                readable: Vec::new(),
             });
             attempt.set_phase(
                 v1::RunPhase::Ended,
@@ -1156,6 +1160,7 @@ impl Inner {
                 .adapters
                 .get(&harness)
                 .is_some_and(|adapter| !adapter.descriptor().capabilities.native_fetch),
+            readable: assign.readable_repositories.clone(),
         });
         for (name, value) in &assign.environment {
             attempt.keep_secret(name, value);

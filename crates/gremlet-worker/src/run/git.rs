@@ -55,12 +55,14 @@ tokio::task_local! {
 }
 
 /// The command git runs as its credential helper for a brokered repository: the worker's own
-/// binary, through the workspace's socket.
-fn helper(shim: &Path, socket: &Path) -> String {
+/// binary, through the workspace's socket. With `read_only` it asks for a credential that may
+/// only fetch.
+fn helper(shim: &Path, socket: &Path, read_only: bool) -> String {
     format!(
-        "!{} git-credential {}",
+        "!{} git-credential {}{}",
         shell_quote(&shim.to_string_lossy()),
-        shell_quote(&socket.to_string_lossy())
+        shell_quote(&socket.to_string_lossy()),
+        if read_only { " --read-only" } else { "" }
     )
 }
 
@@ -107,11 +109,15 @@ fn credential_entries(
     spec: Option<&v1::WorkspaceSpec>,
     shim: &Path,
     socket: &Path,
+    read_only: bool,
 ) -> Vec<(String, String)> {
     let mut entries = Vec::new();
     for origin in brokered_origins(spec) {
         entries.push((format!("credential.{origin}.helper"), String::new()));
-        entries.push((format!("credential.{origin}.helper"), helper(shim, socket)));
+        entries.push((
+            format!("credential.{origin}.helper"),
+            helper(shim, socket, read_only),
+        ));
         entries.push((
             format!("credential.{origin}.useHttpPath"),
             "true".to_owned(),
@@ -127,7 +133,22 @@ pub(crate) fn prepare_env(
     shim: &Path,
     socket: &Path,
 ) -> BTreeMap<String, String> {
-    config_env(&credential_entries(spec, shim, socket))
+    config_env(&credential_entries(spec, shim, socket, false))
+}
+
+/// The environment of the worker's own git commands that read the mirror of `repository` for
+/// the repository tools (section 20.8): for a brokered repository, the credential helper asking
+/// for a credential that may only fetch.
+pub(crate) fn read_env(
+    repository: &v1::RepositorySpec,
+    shim: &Path,
+    socket: &Path,
+) -> BTreeMap<String, String> {
+    let spec = v1::WorkspaceSpec {
+        repositories: vec![repository.clone()],
+        ..v1::WorkspaceSpec::default()
+    };
+    config_env(&credential_entries(Some(&spec), shim, socket, true))
 }
 
 /// The environment an attempt's processes get for git: the credential helper, the commit
@@ -139,7 +160,7 @@ pub(crate) fn attempt_env(
     socket: &Path,
     hooks: &Path,
 ) -> std::io::Result<BTreeMap<String, String>> {
-    let mut entries = credential_entries(assign.workspace.as_ref(), shim, socket);
+    let mut entries = credential_entries(assign.workspace.as_ref(), shim, socket, false);
     let identity = assign
         .git_identity
         .as_ref()

@@ -705,3 +705,171 @@ async fn clones_and_pushes(
     task.abort();
     test.drop().await;
 }
+
+/// WP-19 end to end (sections 9.8 and 20.8): a management team, outside the addressee of the
+/// repository's instruction files, works without a checkout and reads its project's repository
+/// through the worker's repository tools. The worker fills a blobless mirror from the fake
+/// GitHub through the git broker with a token that may only fetch, though the team may write,
+/// and a repository of another project is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn wp_19_a_team_without_a_checkout_reads_its_repository_through_a_read_token() {
+    let Some(test) = TestPlatform::with_fake_github().await else {
+        return;
+    };
+    let org = test.organization("alpha", "ALP").await;
+    test.github_fixtures(&org, None).await;
+    let fake = test.fake_github();
+    let bare = fake.create_repository("acme", "app");
+    for (key, value) in [
+        ("uploadpack.allowFilter", "true"),
+        ("uploadpack.allowAnySHA1InWant", "true"),
+    ] {
+        let status = std::process::Command::new("git")
+            .args(["config", key, value])
+            .current_dir(&bare)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    fake.create_repository("acme", "secret");
+    let url = fake.clone_url("acme", "app");
+    let platform = test.platform.clone();
+    let project = call(
+        &platform,
+        &org,
+        "project.create",
+        json!({ "name": "App", "key": "APP", "repository": {
+            "provider": "github", "remote_url": url, "default_branch": "main" } }),
+    )
+    .await;
+    call(
+        &platform,
+        &org,
+        "project.create",
+        json!({ "name": "Secret", "key": "SEC", "repository": {
+            "provider": "github", "remote_url": fake.clone_url("acme", "secret"), "default_branch": "main" } }),
+    )
+    .await;
+    call(
+        &platform,
+        &org,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let team = call(
+        &platform,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Management", "harness": "codex",
+            "repo_access": "write", "disciplines": ["management"],
+            "lead": { "name": "Boss", "model": "stub-lead" } }),
+    )
+    .await;
+    let issue = call(
+        &platform,
+        &org,
+        "issue.create",
+        json!({ "title": "Plan the work", "project_id": project["id"] }),
+    )
+    .await;
+    let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    let gremlet = |name: &str, input: Value| json!({ "do": "tool", "server": "gremlet", "name": name, "input": input });
+    let script = json!({
+        "lead": [{ "when": "Plan the work", "steps": [
+            gremlet("repo_read", json!({ "path": "README.md" })),
+            gremlet("repo_search", json!({ "query": "app" })),
+            gremlet("repo_read", json!({ "repository": "acme/secret", "path": "README.md" })),
+            { "do": "say", "text": "done" },
+        ] }],
+        "subagents": [],
+    })
+    .to_string();
+
+    let (addr, gateway, task) = serve(&platform).await;
+    let worker = real_worker(&platform, &org, &format!("http://{addr}"), &script, None).await;
+    online(&test, &org, worker.id).await;
+    call(
+        &platform,
+        &org,
+        "issue.assign",
+        json!({ "issue": issue_id.to_string(), "team_id": team["id"] }),
+    )
+    .await;
+    platform
+        .orchestrate(org.id, &AnyOnlineWorker, platform.runs())
+        .await
+        .unwrap();
+    let run = eventually("the run to end", || async {
+        let runs = runs(&platform, &org, issue_id).await;
+        runs.first().filter(|run| run["state"] == "ended").cloned()
+    })
+    .await;
+    let transcript = call(
+        &platform,
+        &org,
+        "issue.transcript",
+        json!({ "issue": issue_id.to_string(), "limit": 1000 }),
+    )
+    .await;
+    let outputs: Vec<String> = transcript["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "tool.result")
+        .map(|item| {
+            item["payload"]["output"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(run["outcome"], "finished", "{run} {transcript}");
+    assert_eq!(outputs.len(), 3, "{transcript}");
+    let read: Value =
+        serde_json::from_str(&outputs[0]).unwrap_or_else(|_| panic!("{}", outputs[0]));
+    assert_eq!(read["text"], "# app\n");
+    assert_eq!(read["repository"], "acme/app");
+    assert_eq!(read["provenance"], "repository");
+    let search: Value =
+        serde_json::from_str(&outputs[1]).unwrap_or_else(|_| panic!("{}", outputs[1]));
+    assert_eq!(
+        search["matches"],
+        json!([{ "path": "README.md", "line": 1, "text": "# app" }])
+    );
+    assert!(
+        outputs[2].contains("acme/secret is not a repository this team may read"),
+        "{}",
+        outputs[2]
+    );
+    assert!(
+        !worker
+            .dir
+            .path()
+            .join("runs/ws")
+            .read_dir()
+            .unwrap()
+            .any(|entry| { entry.unwrap().path().join("app").exists() }),
+        "no checkout"
+    );
+    let minted = fake.minted();
+    assert!(
+        !minted.is_empty(),
+        "the mirror was fetched through the broker"
+    );
+    assert!(
+        minted
+            .iter()
+            .all(|m| m.contents.as_deref() == Some("read") && m.repositories == ["app"]),
+        "only read tokens for the project's repository: {:?}",
+        minted
+            .iter()
+            .map(|m| (m.contents.clone(), m.repositories.clone()))
+            .collect::<Vec<_>>()
+    );
+
+    drop(worker);
+    drop(gateway);
+    task.abort();
+    test.drop().await;
+}

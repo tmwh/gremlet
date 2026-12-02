@@ -212,6 +212,7 @@ pub(crate) fn git_credential(
                     run_id: request.run_id,
                     attempt: request.attempt,
                     url: request.url,
+                    read_only: request.read_only,
                 };
                 match platform.runs().git_credential(&worker, &asked).await {
                     Ok(answer) => answer,
@@ -551,6 +552,11 @@ fn encode(
                             .collect(),
                     })
                     .collect(),
+                readable_repositories: assign
+                    .readable_repositories
+                    .into_iter()
+                    .map(repository_spec)
+                    .collect(),
             })
         }
         Command::Deliver(deliver) => platform_frame::Frame::Deliver(v1::Deliver {
@@ -643,6 +649,7 @@ fn repository_spec(repository: RepositorySpec) -> v1::RepositorySpec {
         depth: repository.depth.unwrap_or_default(),
         sparse_paths: repository.sparse_paths,
         brokered: repository.brokered,
+        name: repository.name,
     }
 }
 
