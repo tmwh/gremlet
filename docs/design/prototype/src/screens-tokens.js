@@ -1,6 +1,7 @@
 // Personal access tokens, consent for a connected app and the device sign-in page (MCP-3, CMD-4, IAM-7).
-// The operations behind them are proposed and not built: api_token.*, oauth_authorization.*, oauth_request.* and
-// device_request.*. A token or a connected app acts as its member and never does more than that member may.
+// Personal access tokens and the CLI's sign-in are built (api_token.*, device_request.*, oauth_authorization.*); connecting an
+// app (oauth_request.*) is proposed and not built. A token or a connected app acts as its member and never does more than
+// that member may.
 
 function tkq(k) { return state.tkS && state.tkS[k] !== undefined ? state.tkS[k] : state.q[k] || ""; }
 Actions.tk = function (a) { state.tkS = state.tkS || {}; a.split("&").forEach(function (kv) { var p = kv.split("="); state.tkS[p[0]] = p[1] || ""; }); };
@@ -9,31 +10,33 @@ Actions["tk-made"] = function () { state.tkS = { tok: "" }; state.dialog = { nam
 Actions["tk-revoked"] = function (a) { state.dialog = null; toast(a + " revoked. It is refused at its next request."); };
 Actions["tk-revoked-all"] = function (a) { state.dialog = null; toast("Tokens and connected apps of " + a + " revoked. Each is refused at its next request."); };
 
-// The scopes as the platform names and describes them; the last column is whether a plain member's role holds one.
+// The scopes as the platform names and describes them, from its one table: the name, its sentence, whether only owners and
+// admins hold it, and whether it is elevated, which is a scope that changes what teams may do or where they run.
 var TK_SCOPES = [
-  ["read", "Read", "See everything you can see: issues, teams, workers, usage.", true],
-  ["issues", "Issues", "Create and change issues, comment, and answer what teams ask.", true],
-  ["pull_requests", "Pull requests", "Open, edit and comment on pull requests.", true],
-  ["usage.read", "Usage", "Read usage and prices.", true],
-  ["projects.manage", "Projects", "Add and change projects.", false],
-  ["teams.manage", "Teams", "Hire teams, edit rosters, pause and move teams.", false],
-  ["staffing", "Staffing", "Change staffing ranges and answer hire requests.", false],
-  ["workers", "Workers", "Add, pause and remove workers.", false],
-  ["accounts.manage", "Logins and keys", "Sign workers in and set the organization’s API keys.", false],
-  ["secrets.manage", "Secrets", "Set and delete secrets. Their values are never read back.", false],
-  ["budgets.manage", "Budgets", "Set and raise budgets.", false],
+  ["read", "Every read, within what you may see.", false, false],
+  ["issues", "Issues, comments, attachments, deliverables, rules, memory, Drives, holds, stopping runs, notifications, and your own tokens.", false, false],
+  ["workers", "Changes where teams run: end a run without its worker, start and cancel a move of a team’s or an issue’s work to another worker (any team’s as an owner or admin, otherwise a team you are responsible for), remove your own workers, and as an owner or admin set pools and fetch a project’s repositories onto a worker.", false, true],
+  ["projects.manage", "Create, change, and archive projects, their repositories, and their intake.", true, false],
+  ["teams.manage", "Changes what teams may do: create, move, and change teams and agents, their grants, tools, repository access, and responsible member, and make teams from templates.", false, true],
+  ["accounts.manage", "Read workers’ harness logins and the organization’s harness keys, never their values.", false, false],
+  ["budgets.manage", "Set budgets and model prices.", true, false],
+  ["usage.read", "Read budgets, model prices, and what runs used.", false, false],
+  ["staffing", "Changes what teams may do: draft and submit hires, which make teams, and dismiss hired teams.", false, true],
 ];
 function tkMember() { return state.q.as === "member"; }
 function tkRole() { var r = person(viewer()).role.toLowerCase(); return (r === "member" ? "a " : "an ") + r; }
-function tkHolds(s) { return !tkMember() || s[3]; }
-// Checkboxes for a set of scopes. A scope the role lacks is listed, cannot be ticked, and says why.
-function tkScopes(ids, idp, none) {
+function tkHolds(s, member) { return !(member === undefined ? tkMember() : member) || !s[2]; }
+// Checkboxes for a set of scopes. A scope the role lacks is listed, cannot be ticked, and says why. An elevated one says so.
+// o.none: nothing ticked. o.on: the ticked ones by name. o.member: the role, where it is not the viewer's. o.elev: the words
+// after "Elevated:". o.act: the action a tick calls.
+function tkScopes(ids, idp, o) {
+  o = o || {};
   return '<div class="tk-scopes">' + TK_SCOPES.filter(function (s) { return !ids || ids.indexOf(s[0]) >= 0; }).map(function (s) {
-    var ok = tkHolds(s);
-    return '<label class="check' + (ok ? "" : " off") + '"><input type="checkbox" id="' + idp + "-" + s[0].replace(".", "-") + '"' + (ok && !none ? " checked" : "") + (ok ? "" : " disabled") + '><span class="col"><b>' + s[1] + '</b><small class="muted">' + (ok ? s[2] : "Your role does not allow this.") + "</small></span></label>";
+    var ok = tkHolds(s, o.member), on = ok && (o.on ? o.on.indexOf(s[0]) >= 0 : !o.none);
+    return '<label class="check' + (ok ? "" : " off") + '"><input type="checkbox" id="' + idp + "-" + s[0].replace(".", "-") + '"' + (on ? " checked" : "") + (ok ? "" : " disabled") + (ok && o.act ? act(o.act, s[0]) : "") + '><span class="col"><code class="mono">' + s[0] + '</code><small class="muted">' + (ok ? s[1] : "Your role does not allow this.") + "</small>" + (ok && s[3] && o.elev ? '<small class="tk-elev">Elevated: ' + o.elev + "</small>" : "") + "</span></label>";
   }).join("") + "</div>";
 }
-// Where the app or the CLI will act: a line with one organization, a choice with several, the one the person is in chosen beforehand.
+// Where a connected app will act: a line with one organization, a choice with several, the one the person is in chosen beforehand.
 function tkOrgs(idp) {
   var org = esc(DATA.org.name);
   if (state.q.orgs !== "2") return '<p>In <b>' + org + "</b>, where you are " + tkRole() + ".</p>";
@@ -52,12 +55,12 @@ function ConsentPage() {
   var who = kind === "verified" ? '<div class="tk-who">' + statusIcon("done") + '<span class="col"><span><b>' + C + '</b> <span class="muted">· quill.example.com</span></span><small class="muted">Verified: the app is published at quill.example.com.</small></span></div>' :
     '<div class="callout warn">' + icon("alert") + "<span><b>" + C + " · not verified.</b> This app chose its own name, and nothing proves who made it. Allow it only if you started this yourself, just now.</span></div>";
   var back = '<p class="muted">After you answer, you go back to ' + (kind === "local" ? "a program on this computer (127.0.0.1:33418)." : kind === "verified" ? "quill.example.com." : "app.quill.example.net.") + "</p>";
-  var asked = st === "none" || state.q.req === "wide" ? ["read", "issues", "teams.manage", "budgets.manage"] : ["read", "issues", "pull_requests"];
-  if (st === "none") asked = ["teams.manage", "budgets.manage"];
+  var asked = st === "none" || state.q.req === "wide" ? ["read", "issues", "teams.manage", "budgets.manage"] : ["read", "issues", "usage.read"];
+  if (st === "none") asked = ["projects.manage", "budgets.manage"];
   var nothing = st === "none" && tkMember();
   return AuthPage("Connect " + C + " to Gremlet?", C + " asks to use Gremlet’s tools as you.",
     who + back + tkOrgs("oc") +
-    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", st === "empty") +
+    '<fieldset><legend>What it may do</legend>' + tkScopes(asked, "oc", { none: st === "empty", elev: "only for an app you would trust with this." }) +
     (nothing ? authErr("Your role in " + org + " allows nothing of what " + C + " asks for.") : st === "empty" ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
     '<div class="callout">' + icon("shield") + "<span><b>" + C + " will act as you in " + org + ", within the scopes you choose.</b> It reaches Gremlet’s tools for MCP clients and nothing else. It cannot sign in as you, make tokens or change your password. It keeps this until you revoke it in Settings → Tokens, and asks you to sign in again after 90 days.</span></div>" +
     (st === "fail" ? authErr("Could not allow it. Try again.") : "") +
@@ -66,39 +69,66 @@ function ConsentPage() {
 Screens.oauth = { title: "Connect an app", bare: true, render: function () { return ConsentPage(); } };
 
 // ---- signing the CLI in with a code: /device, or /device?code=K7Q4-MXAB from the link the CLI prints ----
+// The platform reads a code for one organization at a time, the one the call is made in. Its answer has who asks, when and from
+// which address, when the code stops working, that organization with the person's role in it, and every scope marked as asked
+// for, allowed by that role, and elevated. The organizations to choose from are the session's, and choosing another reads the
+// code again there. Approving names the organization on the page and the ticked scopes, and nothing else is granted.
+function dvOrgs() { return [[DATA.org.name, person(viewer()).role.toLowerCase()], ["Side Yard", "member"]]; }
+function dvAt() { return state.q.orgs === "2" ? +tkq("org") || 0 : 0; }
+function dvAsked() { return state.q.req === "two" ? ["read", "issues"] : state.q.req === "admin" ? ["projects.manage", "budgets.manage"] : TK_SCOPES.map(function (s) { return s[0]; }); }
+// Ticked from the start: what the CLI asked for and the role holds, except an elevated scope, which waits for the person.
+function dvTicks() {
+  var t = tkq("ticks"), asked = dvAsked(), member = dvOrgs()[dvAt()][1] === "member", st = state.q.st;
+  if (t) return t === "-" ? [] : t.split(",");
+  if (st === "empty") return [];
+  return TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member) && (!s[3] || (st === "elev" && s[0] !== "staffing")); }).map(function (s) { return s[0]; });
+}
+Actions["dv-tick"] = function (name) { var t = dvTicks(), i = t.indexOf(name); if (i < 0) t.push(name); else t.splice(i, 1); state.tkS = state.tkS || {}; state.tkS.ticks = t.join(",") || "-"; };
+Actions["dv-org"] = function (n) { state.tkS = { org: n }; };
 function DevicePage() {
-  var st = state.q.st || "", code = state.q.code, org = esc(DATA.org.name);
-  var end = { approved: ["Signed in", "Go back to your terminal. You can close this page."], denied: ["Denied", "Nothing was signed in. You can close this page."], expired: ["This code expired", "Run the command again for a new one. A code lasts 10 minutes."], used: ["This code was already answered", "Run the command again if the terminal is still waiting."] }[st];
+  var st = state.q.st || "", code = state.q.code, orgs = dvOrgs(), at = dvAt(), many = state.q.orgs === "2", org = esc(orgs[at][0]);
+  var end = { approved: ["Signed in", "The Gremlet CLI now acts as you in " + org + ". Go back to your terminal. You can close this page."], denied: ["Denied", "Nothing was signed in. You can close this page."], expired: ["This code expired", "Run the command again for a new one. A code lasts 10 minutes."], used: ["This code was already answered", "Run the command again if the terminal is still waiting."] }[st];
   if (end) return AuthPage(end[0], end[1]);
   if (!code || st === "wrong" || st === "many") return AuthPage("Sign in the Gremlet CLI", "Type the code your terminal shows.",
-    authField("dv-code", "Code from your terminal", "text", st ? "K7Q4-MXAC" : null, st === "wrong" ? { bad: "No sign-in is waiting with this code. Check it in your terminal. A code lasts 10 minutes." } : null, ' placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"' + (st === "wrong" ? ' aria-invalid="true"' : "")) +
+    authField("dv-code", "Code from your terminal", "text", st ? "K7Q4-MXAC" : null, st === "wrong" ? { bad: "No sign-in is waiting with this code. Check it in your terminal. A code lasts 10 minutes and works once." } : null, ' placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"' + (st === "wrong" ? ' aria-invalid="true"' : "")) +
     (st === "many" ? authErr("Too many wrong codes. Wait 10 minutes and try again.") : "") +
     '<a class="btn btn-primary auth-go' + (st === "many" ? " disabled" : "") + '"' + (st === "many" ? ' aria-disabled="true"' : ' href="' + href("device", { code: "K7Q4-MXAB" }) + '"') + ">Continue</a>");
-  var narrow = tkq("narrow") === "1" || st === "narrow";
+  var role = orgs[at][1], member = role === "member", asked = dvAsked(), ticks = dvTicks(), reading = st === "reading";
+  var held = TK_SCOPES.filter(function (s) { return asked.indexOf(s[0]) >= 0 && tkHolds(s, member); }).length;
+  var elev = TK_SCOPES.filter(function (s) { return s[3] && ticks.indexOf(s[0]) >= 0; }).map(function (s) { return s[0]; });
+  var off = reading || !held || !ticks.length, keep = many ? { orgs: "2", org: String(at) } : {};
+  var where = !many ? '<p>In <b>' + org + "</b>, where you are " + (member ? "a " : "an ") + role + ".</p>" :
+    '<fieldset class="tk-orgs"><legend>Organization</legend>' + orgs.map(function (o, n) {
+      return '<label class="check"><input type="radio" name="dv-org" id="dv-org-' + n + '"' + (n === at ? " checked" : "") + act("dv-org", n) + "><span>" + esc(o[0]) + ' <span class="muted">· ' + o[1] + "</span></span></label>";
+    }).join("") + '<small class="muted">The CLI will work in the one you choose and in no other. What it may do is listed for that one.</small>' +
+    (st === "readfail" ? authErr("Could not check the code in " + esc(orgs[1][0]) + ", so this is still for " + org + ". Choose it again to try once more.") : "") + "</fieldset>";
   return AuthPage("Is this your terminal?", "The Gremlet CLI asks to sign in as you.",
-    '<dl class="facts tk-facts"><dt>Code</dt><dd><b class="mono">' + esc(code) + '</b><br><span class="muted">Your terminal shows the same code.</span></dd><dt>App</dt><dd>Gremlet CLI <span class="muted">· part of Gremlet</span></dd><dt>Asked</dt><dd>2 minutes ago, at 14:04</dd><dt>From</dt><dd><span class="mono">203.0.113.24</span><br><span class="muted">The address the request came from.</span></dd></dl>' +
-    '<div class="callout warn">' + icon("alert") + "<span><b>Approve only a sign-in you started yourself, just now.</b> Someone who sends you a code or a link is trying to sign in as you.</span></div>" +
-    tkOrgs("dv") +
-    '<fieldset><legend>What it may do</legend>' + (narrow ? tkScopes(TK_SCOPES.filter(tkHolds).map(function (s) { return s[0]; }), "dv") : '<div class="row tk-all"><span class="grow">Everything you can do in ' + org + '</span><button class="btn btn-outline btn-sm"' + act("tk", "narrow=1") + ">Narrow it</button></div>") + "</fieldset>" +
-    '<p class="muted">The CLI will act as you in ' + org + " until you revoke it in Settings → Tokens. It signs in again after 90 days.</p>" +
+    '<div class="callout warn">' + icon("alert") + '<span><b>Started 2 minutes ago, at 14:04, from <span class="mono">203.0.113.24</span>.</b> Approve only a sign-in you started yourself, just now, on a machine in front of you. Anyone can start one and send you a link with its code, and approving that signs them in as you.</span></div>' +
+    '<dl class="facts tk-facts"><dt>Code</dt><dd><b class="mono">' + esc(code) + '</b><br><span class="muted">Your terminal must show this code. It works until 14:14.</span></dd><dt>App</dt><dd>Gremlet CLI <span class="muted">· part of Gremlet</span></dd></dl>' +
+    where +
+    (reading ? authWait("Checking the code in " + org + "…") :
+      '<fieldset><legend>What it may do</legend><small class="muted tk-ask">What the CLI asked for. Only what is ticked is granted.</small>' + tkScopes(asked, "dv", { member: member, on: ticks, act: "dv-tick", elev: "only for a terminal you would trust with this." }) +
+      (!held ? authErr("Your role in " + org + " allows nothing of what the Gremlet CLI asks for.") : !ticks.length ? '<small class="bad">Tick at least one.</small>' : "") + "</fieldset>" +
+      (elev.length ? '<div class="callout warn">' + icon("alert") + "<span><b>It will hold these elevated scopes, which change what teams may do or where they run: " + elev.join(", ") + ".</b> Anything that holds the sign-in can use them as you.</span></div>" : "")) +
+    (held ? '<p class="muted">The CLI will act as you in <b>' + org + "</b>, within what is ticked and never beyond your role there, until you revoke it in Settings → Tokens. It signs in again after 90 days.</p>" : "") +
     (st === "fail" ? authErr("Could not approve it. Try again.") : "") +
-    '<div class="row tk-go"><a class="btn btn-outline" href="' + href("device", { st: "denied" }) + '">Deny</a><a class="btn btn-primary" href="' + href("device", { st: "approved" }) + '">Approve</a></div>');
+    '<div class="row tk-go"><a class="btn btn-outline" href="' + href("device", { st: "denied" }) + '">Deny</a><a class="btn btn-primary' + (off ? " disabled" : "") + '"' + (off ? ' aria-disabled="true"' : ' href="' + href("device", Object.assign({ st: "approved" }, keep)) + '"') + ">Approve</a></div>");
 }
 Screens.device = { title: "Sign in the Gremlet CLI", bare: true, render: function () { return DevicePage(); } };
 
 // ---- Settings → Tokens ----
 var TK_VALUE = "gremlet_pat_ExampleOnly0000000000000000000000000000k3Qd";
 function tkTokens() {
-  return [["build server", "k3Qd", "CLI and REST", tkMember() ? "Read, Issues" : "Read, Issues, Pull requests", "Created 12 Nov · expires in 12 days · last used today 14:02"],
-    ["notebook on the tablet", "9fTx", "MCP clients", "Read", "Created 30 Nov · expires in 29 days · never used"],
-    ["old laptop", "Zp41", "MCP clients · CLI and REST", "Read, Issues", "Created 2 Sep · expired 3 days ago", "Expired"],
-    ["CI on the old runner", "Ty7w", "CLI and REST", "Read", "Created 20 Oct · revoked 2 days ago by you", "Revoked"]];
+  return [["build server", "k3Qd", "CLI and REST", tkMember() ? "read, issues" : "read, issues, usage.read", "Created 12 Nov · expires in 12 days · last used today 14:02"],
+    ["notebook on the tablet", "9fTx", "MCP clients", "read", "Created 30 Nov · expires in 29 days · never used"],
+    ["old laptop", "Zp41", "MCP clients · CLI and REST", "read, issues", "Created 2 Sep · expired 3 days ago", "Expired"],
+    ["CI on the old runner", "Ty7w", "CLI and REST", "read", "Created 20 Oct · revoked 2 days ago by you", "Revoked"]];
 }
 function tkApps() {
   var org = esc(DATA.org.name);
-  return [["Quill", "", org, "Read, Issues, Pull requests", "Signed in 28 Nov · last used today 13:40"],
-    ["Gremlet CLI", "", org, tkMember() ? "Read, Issues, Pull requests, Usage" : "Read, Issues, Pull requests and 8 more", "Signed in 1 Dec · last used 2 minutes ago"],
-    ["Tidepool", "Not verified", org, "Read", "Signed in 19 Nov · last used 20 Nov"]];
+  return [["Quill", "", org, "read, issues, usage.read", "Signed in 28 Nov · last used today 13:40"],
+    ["Gremlet CLI", "", org, tkMember() ? "read, issues, accounts.manage, usage.read" : "read, issues, projects.manage, accounts.manage, budgets.manage, usage.read", "Signed in 1 Dec · last used 2 minutes ago"],
+    ["Tidepool", "Not verified", org, "read", "Signed in 19 Nov · last used 20 Nov"]];
 }
 function TokensSettings() {
   var st = state.q.tok || "";
@@ -122,7 +152,7 @@ Dialogs["token-new"] = function () {
     '<p class="muted" style="font-size:12.5px">A token is for a machine without a browser, or for an MCP client that cannot sign in through one. It acts as you.</p>' +
     '<div class="auth-f"><label for="tn-name">Name</label><input id="tn-name" class="input" maxlength="100"' + (bad && bad !== "name" ? ' value="build server"' : ' placeholder="build server"') + (bad === "name" ? ' aria-invalid="true"' : "") + ">" + (bad === "name" ? '<small class="bad">Give it a name.</small>' : "<small>So you know later what uses it.</small>") + "</div>" +
     '<fieldset class="tk-set"><legend>Where it is used</legend><label class="check"><input type="checkbox" id="tn-mcp"><span class="col"><b>MCP clients</b><small class="muted">The Gremlet tools at /mcp.</small></span></label><label class="check"><input type="checkbox" id="tn-api"' + (bad && bad !== "where" && bad !== "name" ? " checked" : "") + '><span class="col"><b>The CLI and REST</b><small class="muted">The gremlet command and the API.</small></span></label>' + (bad === "where" ? '<small class="bad">Choose where it is used.</small>' : "") + "</fieldset>" +
-    '<fieldset class="tk-set"><legend>What it may do</legend>' + tkScopes(tkMember() ? TK_SCOPES.filter(function (s) { return s[3]; }).map(function (s) { return s[0]; }) : null, "tn", true) + (bad === "scope" ? '<small class="bad">Tick at least one thing it may do.</small>' : "") + "</fieldset>" +
+    '<fieldset class="tk-set"><legend>What it may do</legend>' + tkScopes(TK_SCOPES.filter(function (s) { return tkHolds(s); }).map(function (s) { return s[0]; }), "tn", { none: true, elev: "only for a token you would trust with this." }) + (bad === "scope" ? '<small class="bad">Tick at least one thing it may do.</small>' : "") + "</fieldset>" +
     '<div class="auth-f"><label for="tn-exp">Expires in</label><select id="tn-exp" class="select"><option>7 days</option><option selected>30 days</option><option>90 days</option><option>365 days</option></select><small>A token always expires. Make a new one then.</small></div>' +
     (bad === "fail" ? '<p class="auth-err" role="alert">' + icon("alert", "sm") + "<span>Could not create the token. Try again.</span></p>" : "") +
     '</div><div class="dlg-f"><button class="btn btn-ghost"' + act("tk-close") + '>Cancel</button><span class="grow"></span><button class="btn btn-primary"' + act("tk-made") + ">Create token</button></div></div>";
