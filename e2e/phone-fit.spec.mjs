@@ -299,10 +299,13 @@ test("smoke/US-21.2 the first screens of Issues, an issue and the inbox, and the
     await page.goto(`${platform.origin}/issues?issue=${asked.key}`);
     const tabs = main.getByRole("tablist", { name: "Show" }).getByRole("tab");
     await expect(tabs.first()).toBeVisible();
-    const tops = [];
-    for (const tab of await tabs.all()) tops.push((await tab.boundingBox()).y);
-    if (Math.max(...tops) - Math.min(...tops) > 4)
-      problems.push(`${width} px issue: the tabs wrap onto more than one row`);
+    await expect(
+      main.locator("header").getByRole("link", { name: team.name, exact: true }),
+    ).toBeVisible();
+    const tops = new Set(
+      await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top)),
+    );
+    if (tops.size > 1) problems.push(`${width} px issue: the tabs wrap onto ${tops.size} rows`);
     const log = main.getByRole("log", { name: "Conversation" });
     if (await log.evaluate((el) => el.scrollHeight > el.clientHeight + 1))
       problems.push(`${width} px issue: the conversation scrolls inside the page`);
