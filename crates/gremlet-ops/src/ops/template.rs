@@ -1430,7 +1430,15 @@ fn preview_agents(node: &TemplateNode) -> Vec<PreviewAgent> {
 }
 
 fn effective_grants(node: &TemplateNode) -> Vec<TeamGrant> {
-    node.grants.clone().unwrap_or_default()
+    node.grants
+        .clone()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|grant| TeamGrant {
+            scope: String::new(),
+            ..grant
+        })
+        .collect()
 }
 
 /// Where and how a template is instantiated.

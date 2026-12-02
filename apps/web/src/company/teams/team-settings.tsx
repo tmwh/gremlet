@@ -42,9 +42,7 @@ function settingsFields(team: Team) {
     responsible: team.responsible_member_id,
     visibility: team.visibility,
     settings: JSON.stringify(team.settings ?? {}, null, 2),
-    grants: team.grants
-      .map(({ capability, scope }) => (scope ? `${capability}: ${scope}` : capability))
-      .join("\n"),
+    grants: team.grants.map(({ capability }) => capability).join("\n"),
   };
 }
 
@@ -136,14 +134,17 @@ export function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps)
       input.disciplines = disciplines;
     }
     if (draft.grants !== undefined) {
-      input.grants = form.grants
+      const lines = form.grants
         .split("\n")
         .map((line) => line.trim())
-        .filter(Boolean)
-        .map((line) => {
-          const [capability = "", ...scope] = line.split(":");
-          return { capability: capability.trim(), scope: scope.join(":").trim() };
-        });
+        .filter(Boolean);
+      if (lines.some((line) => line.includes(":"))) {
+        setError(
+          t`A grant is limited by its capability group alone, so it takes no scope. Enter one capability per line.`,
+        );
+        return;
+      }
+      input.grants = lines.map((capability) => ({ capability, scope: "" }));
     }
     if (draft.settings !== undefined) {
       try {
@@ -383,19 +384,10 @@ export function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps)
                 <Trans>Advanced settings</Trans>
               </summary>
               <div className="grid gap-4 border-t p-3">
-                <Field
-                  id="team-grants"
-                  label={<Trans>Capability grants</Trans>}
-                  hint={
-                    <Trans>
-                      One capability per line. To limit its scope, use a colon followed by the
-                      scope.
-                    </Trans>
-                  }
-                >
+                <ScopedGrants team={team} disabled={readOnly || update.isPending} />
+                <Field id="team-grants" label={<Trans>Capability grants</Trans>}>
                   <textarea
                     id="team-grants"
-                    aria-describedby="team-grants-hint"
                     rows={3}
                     className={`${controlClass} font-mono`}
                     value={form.grants}
@@ -518,6 +510,44 @@ function ArchiveBlock({ team }: { team: Team }) {
         {open && <ArchiveTeamDialog team={team} open onOpenChange={setOpen} />}
       </CardContent>
     </Card>
+  );
+}
+
+/// Grants an earlier version stored with a scope, shown as they are: a scope
+/// limits nothing, so the panel says so and clears them in one action.
+function ScopedGrants({ team, disabled }: { team: Team; disabled: boolean }) {
+  const update = useUpdateTeam(team.id);
+  const scoped = team.grants.filter((grant) => grant.scope);
+  if (scoped.length === 0) return null;
+  return (
+    <div className="grid gap-2 rounded-lg border border-dashed p-3 text-sm">
+      <p>
+        <Trans>
+          These grants were saved with a scope. A grant is limited by its capability group alone, so
+          each of them applies in full.
+        </Trans>
+      </p>
+      <ul className="grid gap-1 font-mono text-xs">
+        {scoped.map((grant) => (
+          <li key={grant.capability}>
+            {grant.capability} — {grant.scope}
+          </li>
+        ))}
+      </ul>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-fit"
+        disabled={disabled || update.isPending}
+        onClick={() =>
+          update.mutate({
+            grants: team.grants.map(({ capability }) => ({ capability, scope: "" })),
+          })
+        }
+      >
+        <Trans>Save them without their scopes</Trans>
+      </Button>
+    </div>
   );
 }
 

@@ -55,7 +55,9 @@ const GRANTABLE: &[&str] = &[
 pub struct TeamGrant {
     /// The capability group, such as `staffing` or `pull_requests`.
     pub capability: String,
-    /// Narrows the grant, for example to a subtree. Empty for the whole of it.
+    /// Always empty: a grant is limited by its capability group alone, so a
+    /// scope narrows nothing and is refused on write. A scope stored before
+    /// that rule is shown back so an admin can clear it.
     #[serde(default)]
     pub scope: String,
 }
@@ -326,8 +328,14 @@ pub(super) fn grants(values: Vec<TeamGrant>) -> Result<Vec<(String, String)>> {
                 GRANTABLE.join(", ")
             )));
         }
-        let scope = optional("grant scope", Some(&grant.scope), 200)?.to_owned();
-        let entry = (grant.capability, scope);
+        if !grant.scope.trim().is_empty() {
+            return Err(Error::invalid_input(format!(
+                "grants: {} was given the scope '{}', which limits nothing: a grant is limited by its capability group alone. Send the capability without a scope.",
+                grant.capability,
+                grant.scope.trim()
+            )));
+        }
+        let entry = (grant.capability, String::new());
         if !checked.contains(&entry) {
             checked.push(entry);
         }

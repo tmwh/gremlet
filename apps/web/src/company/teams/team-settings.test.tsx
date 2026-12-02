@@ -102,6 +102,41 @@ const texts = (label: string) =>
     (option) => option.text,
   );
 
+test("a stored scope is shown as limiting nothing and one action saves the grant without it", async () => {
+  const writes = await show({
+    grants: [
+      { capability: "repository", scope: "work" },
+      { capability: "staffing", scope: "" },
+    ],
+  });
+  await waitFor(() => expect(screen.getByText(/saved with a scope/)).toBeTruthy());
+  expect(screen.getByText("repository — work")).toBeTruthy();
+  expect(screen.queryByText("staffing —")).toBeNull();
+  expect((screen.getByLabelText("Capability grants") as HTMLTextAreaElement).value).toBe(
+    "repository\nstaffing",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save them without their scopes" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]?.body).toEqual({
+    grants: [
+      { capability: "repository", scope: "" },
+      { capability: "staffing", scope: "" },
+    ],
+  });
+});
+
+test("a scope typed into the grants is refused with the reason", async () => {
+  const writes = await show();
+  fireEvent.change(screen.getByLabelText("Capability grants"), {
+    target: { value: "repository:work" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+  await waitFor(() =>
+    expect(screen.getByText(/limited by its capability group alone/)).toBeTruthy(),
+  );
+  expect(writes).toHaveLength(0);
+});
+
 test("a team runs on a worker picked by name, with its host when that differs, and never a revoked one", async () => {
   await show({ target_worker_id: "wkr_build" });
   await waitFor(() =>

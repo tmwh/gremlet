@@ -9234,7 +9234,9 @@ export interface components {
             /** @description The capability group, such as `staffing` or `pull_requests`. */
             capability: string;
             /**
-             * @description Narrows the grant, for example to a subtree. Empty for the whole of it.
+             * @description Always empty: a grant is limited by its capability group alone, so a
+             *     scope narrows nothing and is refused on write. A scope stored before
+             *     that rule is shown back so an admin can clear it.
              * @default
              */
             scope: string;

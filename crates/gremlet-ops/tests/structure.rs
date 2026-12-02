@@ -882,3 +882,72 @@ fn the_routes_of_the_structure_operations_carry_their_identifiers() {
         json!({ "team_id": "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30" })
     );
 }
+
+/// A grant is limited by its capability group alone. The team settings used to
+/// offer a colon and a scope, which the write path stored without ever reading
+/// it, so a grant written as limited was not limited.
+#[tokio::test]
+async fn a_grant_takes_no_scope_and_a_stored_one_is_shown_back_so_it_can_be_cleared() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM" }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
+            "grants": [{ "capability": "pull_requests" }], "lead": lead("Pip") }),
+    )
+    .await;
+    let team_id = team["id"].clone();
+
+    let message = refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team_id, "grants": [{ "capability": "pull_requests", "scope": "work" }] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(
+        message.contains("limited by its capability group alone"),
+        "{message}"
+    );
+    assert_eq!(
+        ok(&test, &org, "team.get", json!({ "team_id": team_id })).await["grants"],
+        json!([{ "capability": "pull_requests", "scope": "" }]),
+        "the refused write changed nothing"
+    );
+
+    // A row an earlier version wrote with a scope reads back with it, so an
+    // admin can see what is stored, and a write of the capability alone clears it.
+    let bare = team_id.as_str().unwrap().trim_start_matches("team_");
+    sqlx::query("UPDATE team_grant SET scope = 'work' WHERE team_id = $1::uuid")
+        .bind(bare)
+        .execute(test.database().pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        ok(&test, &org, "team.get", json!({ "team_id": team_id })).await["grants"],
+        json!([{ "capability": "pull_requests", "scope": "work" }])
+    );
+    let cleared = ok(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team_id, "grants": [{ "capability": "pull_requests" }] }),
+    )
+    .await;
+    assert_eq!(
+        cleared["grants"],
+        json!([{ "capability": "pull_requests", "scope": "" }])
+    );
+}

@@ -6818,7 +6818,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -7380,7 +7380,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -7716,7 +7716,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -8379,7 +8379,7 @@
                                     },
                                     "scope": {
                                       "default": "",
-                                      "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                                      "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                                       "type": "string"
                                     }
                                   },
@@ -9010,7 +9010,7 @@
                                     },
                                     "scope": {
                                       "default": "",
-                                      "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                                      "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                                       "type": "string"
                                     }
                                   },
@@ -9829,7 +9829,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -47588,7 +47588,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -47868,7 +47868,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -48371,7 +48371,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -48914,7 +48914,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -49424,7 +49424,7 @@
                       },
                       "scope": {
                         "default": "",
-                        "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                        "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                         "type": "string"
                       }
                     },
@@ -49931,7 +49931,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -51322,7 +51322,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -51687,7 +51687,7 @@
                 },
                 "scope": {
                   "default": "",
-                  "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                  "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                   "type": "string"
                 }
               },
@@ -52330,7 +52330,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -52974,7 +52974,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -53582,7 +53582,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -54287,7 +54287,7 @@
                                     },
                                     "scope": {
                                       "default": "",
-                                      "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                                      "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                                       "type": "string"
                                     }
                                   },
@@ -54968,7 +54968,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -55649,7 +55649,7 @@
                                     },
                                     "scope": {
                                       "default": "",
-                                      "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                                      "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                                       "type": "string"
                                     }
                                   },
@@ -56302,7 +56302,7 @@
                           },
                           "scope": {
                             "default": "",
-                            "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                            "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                             "type": "string"
                           }
                         },
@@ -56819,7 +56819,7 @@
                                     },
                                     "scope": {
                                       "default": "",
-                                      "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                                      "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                                       "type": "string"
                                     }
                                   },
@@ -57464,7 +57464,7 @@
                       },
                       "scope": {
                         "default": "",
-                        "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                        "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                         "type": "string"
                       }
                     },
@@ -58011,7 +58011,7 @@
                           },
                           "scope": {
                             "default": "",
-                            "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                            "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                             "type": "string"
                           }
                         },
@@ -58590,7 +58590,7 @@
                       },
                       "scope": {
                         "default": "",
-                        "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                        "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                         "type": "string"
                       }
                     },
@@ -59163,7 +59163,7 @@
                       },
                       "scope": {
                         "default": "",
-                        "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                        "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                         "type": "string"
                       }
                     },
@@ -59672,7 +59672,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -60279,7 +60279,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -60989,7 +60989,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
@@ -61729,7 +61729,7 @@
                         },
                         "scope": {
                           "default": "",
-                          "description": "Narrows the grant, for example to a subtree. Empty for the whole of it.",
+                          "description": "Always empty: a grant is limited by its capability group alone, so a\nscope narrows nothing and is refused on write. A scope stored before\nthat rule is shown back so an admin can clear it.",
                           "type": "string"
                         }
                       },
