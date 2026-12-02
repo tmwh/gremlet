@@ -411,7 +411,7 @@ test("smoke/US-10.1 saves a subagent's role, model and tools to the team roster"
   await main.getByRole("button", { name: "Add subagent", exact: true }).click();
   await main.getByLabel("Name", { exact: true }).fill("Code Reviewer");
   await main.getByLabel("Role", { exact: true }).fill("Reviews diffs.");
-  await main.getByLabel("Model", { exact: true }).fill("claude-opus-5-5");
+  await main.getByLabel("Model", { exact: true }).fill("anthropic/claude-opus-5-5");
   await main.getByLabel("Tools", { exact: true }).fill("read, grep");
   await main.getByRole("button", { name: "Save agent", exact: true }).click();
 
@@ -424,7 +424,7 @@ test("smoke/US-10.1 saves a subagent's role, model and tools to the team roster"
       name: "Code Reviewer",
       kind: "subagent",
       role_description: "Reviews diffs.",
-      model: "claude-opus-5-5",
+      model: "anthropic/claude-opus-5-5",
       tools: ["read", "grep"],
     },
   ]);
@@ -605,7 +605,7 @@ test("smoke/TMW-124 shows a project's teams as a tree under the member they repo
   await api(`/v1/teams/${development.id}/agents`, {
     method: "POST",
     status: 201,
-    data: { name: "Bolt", role_description: "Writes the tests.", model: "haiku", effort: "low" },
+    data: { name: "Bolt", role_description: "Writes the tests.", model: "anthropic/haiku", effort: "low" },
   });
   const issue = await api("/v1/issues", {
     method: "POST",
@@ -635,7 +635,7 @@ test("smoke/TMW-124 shows a project's teams as a tree under the member they repo
   const roster = node("Development").locator("[data-roster]");
   await expect(roster.locator('[data-agent="Pip"]')).toContainText("Pip · Leads the team.");
   await expect(roster.locator('[data-agent="Bolt"]')).toHaveText(
-    "Bolt · Writes the tests. · haiku · low",
+    "Bolt · Writes the tests. · anthropic/haiku · low",
   );
 
   const branch = tree
