@@ -290,10 +290,25 @@ impl GitHubService {
     }
 
     /// GitHub sent the browser back from installing the App: connects the installation to the
-    /// organization that started the flow, after the person proves through their own
-    /// authorization that they can see it. Returns where the browser goes next.
-    pub async fn installed(&self, state: &str, installation_id: i64, code: &str) -> Result<String> {
+    /// organization that started the flow. The browser must be signed in to Gremlet as the
+    /// person who started it (`signed_in`, the user of its session), so a link carrying one
+    /// organization's state does nothing in anyone else's browser; and the person's own GitHub
+    /// authorization must show them as the installation's account or one of its owners, so seeing
+    /// one of its repositories is not enough. Returns where the browser goes next.
+    pub async fn installed(
+        &self,
+        state: &str,
+        installation_id: i64,
+        code: &str,
+        signed_in: Option<Uuid>,
+    ) -> Result<String> {
         let state = self.take_state(Flow::Install, state).await?;
+        if signed_in != Some(state.user_id) {
+            return Err(Error::forbidden(
+                "finish connecting the installation in the browser you started it from, signed \
+                 in to Gremlet as the person who started it",
+            ));
+        }
         let app = self
             .app()
             .await?
@@ -316,6 +331,24 @@ impl GitHubService {
             .installation(&app.key, installation_id)
             .await
             .map_err(github_error)?;
+        let account = &installation.account_login;
+        let administers = client
+            .administers(&user, &installation)
+            .await
+            .map_err(|error| match error {
+                GitHubError::Status { status: 403, .. } => Error::forbidden(format!(
+                    "the GitHub App cannot read who owns {account}: give the App the Members \
+                     (read) organization permission on GitHub, approve it on the installation, \
+                     and connect again"
+                )),
+                other => github_error(other),
+            })?;
+        if !administers {
+            return Err(Error::forbidden(format!(
+                "only {account} itself, or an owner of the {account} organization, can connect \
+                 its installation of the GitHub App"
+            )));
+        }
         let mut tenant = self
             .inner
             .db

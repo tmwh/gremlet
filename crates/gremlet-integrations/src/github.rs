@@ -245,6 +245,7 @@ pub fn manifest(name: &str, public_url: &Url) -> Value {
             "issues": "read",
             "actions": "read",
             "metadata": "read",
+            "members": "read",
         },
         "default_events": [
             "pull_request", "pull_request_review", "pull_request_review_comment",
@@ -371,6 +372,40 @@ impl GitHub {
             }
         }
         Ok(ids)
+    }
+
+    /// Whether the person behind `user` administers the account `installation` is on: is that
+    /// account, for a User, or one of its owners, for an Organization. Reading a person's role in
+    /// an organization needs the App's `members: read` permission; without it GitHub answers 403.
+    pub async fn administers(
+        &self,
+        user: &Secret,
+        installation: &Installation,
+    ) -> Result<bool, GitHubError> {
+        let account = &installation.account_login;
+        if account.is_empty()
+            || !account
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(GitHubError::Malformed("the installation's account"));
+        }
+        if installation.account_type != "Organization" {
+            let request = self.api(Method::GET, "user")?.bearer_auth(user.expose());
+            let body: Value = self.send(request).await?;
+            let login = body["login"]
+                .as_str()
+                .ok_or(GitHubError::Malformed("the person's login"))?;
+            return Ok(login.eq_ignore_ascii_case(account));
+        }
+        let request = self
+            .api(Method::GET, &format!("user/memberships/orgs/{account}"))?
+            .bearer_auth(user.expose());
+        match self.send::<Value>(request).await {
+            Ok(membership) => Ok(membership["state"] == "active" && membership["role"] == "admin"),
+            Err(GitHubError::Status { status: 404, .. }) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 
     /// One installation of the App.

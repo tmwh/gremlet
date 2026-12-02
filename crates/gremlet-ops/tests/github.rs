@@ -10,6 +10,7 @@
 
 use gremlet_core::id::RunId;
 use gremlet_core::model::{RunBlockedReason, Via};
+use gremlet_core::principal::Principal;
 use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::RunReport;
 use gremlet_ops::runs::{AssignCommand, Command, GitCredentialAnswer, GitCredentialRequest};
@@ -189,6 +190,53 @@ impl World {
         tenant.commit().await.unwrap();
         rows
     }
+}
+
+fn user_of(org: &TestOrganization) -> uuid::Uuid {
+    match &org.principal {
+        Principal::Member { user_id, .. } => user_id.uuid(),
+        Principal::Team(_) => unreachable!("an organization's owner is a member"),
+    }
+}
+
+/// The state in the link to GitHub that `org`'s owner gets from `github_installation.connect`.
+async fn connect_state(test: &TestPlatform, org: &TestOrganization) -> String {
+    let link = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "github_installation.connect",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    url::Url::parse(link["install_url"].as_str().unwrap())
+        .unwrap()
+        .query_pairs()
+        .find(|(key, _)| key == "state")
+        .unwrap()
+        .1
+        .into_owned()
+}
+
+async fn accounts(test: &TestPlatform, org: &TestOrganization) -> Vec<String> {
+    let listed = test
+        .platform
+        .call(
+            org.principal.clone(),
+            Via::Api,
+            "github_installation.list",
+            json!({}),
+        )
+        .await
+        .unwrap();
+    listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["account_login"].as_str().unwrap().to_owned())
+        .collect()
 }
 
 fn granted(answer: GitCredentialAnswer) -> (String, String) {
@@ -410,11 +458,18 @@ async fn another_organization_s_installation_is_neither_used_nor_claimed() {
         .unwrap()
         .1
         .into_owned();
+    let started_by = Some(user_of(&w.other));
     fake.user_code("sees", "octo");
-    let claimed = github.installed(&state, 7, "sees").await.unwrap_err();
+    let claimed = github
+        .installed(&state, 7, "sees", started_by)
+        .await
+        .unwrap_err();
     assert_eq!(claimed.code, gremlet_core::ErrorCode::Conflict, "{claimed}");
     fake.user_code("again", "octo");
-    let reused = github.installed(&state, 7, "again").await.unwrap_err();
+    let reused = github
+        .installed(&state, 7, "again", started_by)
+        .await
+        .unwrap_err();
     assert_eq!(reused.code, gremlet_core::ErrorCode::Forbidden, "{reused}");
     let listed = w
         .test
@@ -529,5 +584,89 @@ async fn wp_19_a_team_without_a_checkout_is_sent_only_its_project_s_repositories
     let sent = w.assignment(builders).await;
     assert!(sent.readable_repositories.is_empty());
     assert_eq!(sent.workspace.repositories.len(), 1, "a checkout instead");
+    w.test.drop().await;
+}
+
+/// An installation nobody connected yet goes to the organization whose owner started the flow
+/// only when that browser comes back signed in as them and their GitHub authorization shows
+/// them as the account or one of its owners. Another organization's owner who can see one of
+/// its repositories cannot claim it first, and neither can a link carrying their state that
+/// someone else follows.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_owner_of_the_account_in_the_browser_that_started_it_connects_an_installation() {
+    use gremlet_core::ErrorCode;
+    use gremlet_integrations::testing::FakeInstallation;
+
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    let github = w.test.platform.github().unwrap();
+    for (id, account, account_type, users) in [
+        (70, "charlie-gh", "Organization", vec!["octo", "carol"]),
+        (71, "dana", "User", vec!["octo", "dana"]),
+    ] {
+        fake.add_installation(FakeInstallation {
+            id,
+            account: account.to_owned(),
+            account_type: account_type.to_owned(),
+            repositories: vec!["app".to_owned()],
+            users: users.into_iter().map(str::to_owned).collect(),
+            suspended: false,
+        });
+    }
+    fake.add_org_admin("charlie-gh", "carol");
+    let (ours, theirs) = (Some(user_of(&w.org)), Some(user_of(&w.other)));
+
+    let state = connect_state(&w.test, &w.other).await;
+    fake.user_code("collaborator", "octo");
+    let first = github
+        .installed(&state, 70, "collaborator", theirs)
+        .await
+        .unwrap_err();
+    assert_eq!(first.code, ErrorCode::Forbidden, "{first}");
+    assert!(first.message.contains("owner of the charlie-gh"), "{first}");
+
+    for browser in [ours, None] {
+        let state = connect_state(&w.test, &w.other).await;
+        fake.user_code("handed", "carol");
+        let handed = github
+            .installed(&state, 70, "handed", browser)
+            .await
+            .unwrap_err();
+        assert_eq!(handed.code, ErrorCode::Forbidden, "{handed}");
+        assert!(
+            handed.message.contains("browser you started it from"),
+            "{handed}"
+        );
+    }
+
+    let state = connect_state(&w.test, &w.other).await;
+    fake.user_code("not-dana", "octo");
+    let user_account = github
+        .installed(&state, 71, "not-dana", theirs)
+        .await
+        .unwrap_err();
+    assert_eq!(user_account.code, ErrorCode::Forbidden, "{user_account}");
+    assert_eq!(accounts(&w.test, &w.other).await, ["bravo-gh"]);
+
+    let state = connect_state(&w.test, &w.org).await;
+    fake.user_code("owner", "carol");
+    github
+        .installed(&state, 70, "owner", ours)
+        .await
+        .expect("the account's owner connects it from the browser that started the flow");
+    let state = connect_state(&w.test, &w.other).await;
+    fake.user_code("dana", "dana");
+    github
+        .installed(&state, 71, "dana", theirs)
+        .await
+        .expect("a person's own account is theirs to connect");
+    let mut acme = accounts(&w.test, &w.org).await;
+    acme.sort();
+    assert_eq!(acme, ["acme", "charlie-gh"]);
+    let mut bravo = accounts(&w.test, &w.other).await;
+    bravo.sort();
+    assert_eq!(bravo, ["bravo-gh", "dana"]);
     w.test.drop().await;
 }

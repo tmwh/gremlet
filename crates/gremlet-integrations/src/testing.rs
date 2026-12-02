@@ -178,6 +178,8 @@ struct Fake {
     manifest_codes: HashSet<String>,
     user_codes: HashMap<String, String>,
     user_tokens: HashMap<String, String>,
+    /// By organization account: the people who own it.
+    org_admins: HashMap<String, Vec<String>>,
     installations: Vec<FakeInstallation>,
     minted: Vec<Minted>,
     requests: Vec<String>,
@@ -316,7 +318,9 @@ impl FakeGitHub {
         let app = Router::new()
             .route("/app-manifests/{code}/conversions", post(convert))
             .route("/login/oauth/access_token", post(user_token))
+            .route("/user", get(user))
             .route("/user/installations", get(user_installations))
+            .route("/user/memberships/orgs/{org}", get(user_membership))
             .route("/app/installations/{id}", get(installation))
             .route("/app/installations/{id}/access_tokens", post(access_token))
             .route("/installation/repositories", get(repositories))
@@ -380,6 +384,15 @@ impl FakeGitHub {
 
     pub fn add_installation(&self, installation: FakeInstallation) {
         lock(&self.fake).installations.push(installation);
+    }
+
+    /// Makes `login` an owner of the organization account `org`.
+    pub fn add_org_admin(&self, org: &str, login: &str) {
+        lock(&self.fake)
+            .org_admins
+            .entry(org.to_owned())
+            .or_default()
+            .push(login.to_owned());
     }
 
     /// Creates a bare repository `owner/name` with one commit on `main`, served over git.
@@ -894,6 +907,10 @@ async fn install_app(
     let code = format!("browseruser{}", fake.browser_flows);
     fake.user_codes
         .insert(code.clone(), "octo-browser".to_owned());
+    fake.org_admins
+        .entry("acme".to_owned())
+        .or_default()
+        .push("octo-browser".to_owned());
     let mut repositories = vec!["app".to_owned()];
     repositories.extend(
         fake.repositories
@@ -943,6 +960,53 @@ async fn user_token(
     let token = format!("ghu_{}", random_hex());
     fake.user_tokens.insert(token.clone(), login);
     axum::Json(json!({"access_token": token, "token_type": "bearer"})).into_response()
+}
+
+async fn user(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    record(&fake, &method, &uri);
+    let fake = lock(&fake);
+    match bearer(&headers).and_then(|t| fake.user_tokens.get(&t).cloned()) {
+        Some(login) => axum::Json(json!({"login": login, "type": "User"})).into_response(),
+        None => status(StatusCode::UNAUTHORIZED, "Bad credentials"),
+    }
+}
+
+/// The person's membership of an organization: an owner is `admin`, someone who can see one
+/// of its installations is a `member`, and anyone else is not found.
+async fn user_membership(
+    State(fake): State<Arc<Mutex<Fake>>>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    UrlPath(org): UrlPath<String>,
+) -> Response {
+    record(&fake, &method, &uri);
+    let fake = lock(&fake);
+    let Some(login) = bearer(&headers).and_then(|t| fake.user_tokens.get(&t).cloned()) else {
+        return status(StatusCode::UNAUTHORIZED, "Bad credentials");
+    };
+    let role = if fake
+        .org_admins
+        .get(&org)
+        .is_some_and(|admins| admins.contains(&login))
+    {
+        "admin"
+    } else if fake
+        .installations
+        .iter()
+        .any(|i| i.account == org && i.users.contains(&login))
+    {
+        "member"
+    } else {
+        return status(StatusCode::NOT_FOUND, "Not Found");
+    };
+    axum::Json(json!({"state": "active", "role": role, "organization": {"login": org}}))
+        .into_response()
 }
 
 async fn user_installations(

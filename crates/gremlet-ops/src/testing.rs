@@ -161,6 +161,7 @@ impl TestPlatform {
                 users: vec!["octo".to_owned()],
                 suspended: false,
             });
+            fake.add_org_admin(account, "octo");
             let mut tenant = self
                 .database
                 .db
