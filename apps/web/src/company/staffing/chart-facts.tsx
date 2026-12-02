@@ -135,7 +135,7 @@ function Maximums({
       : t`on demand ${i18n.number(effective.counts.on_demand_teams)} of ${i18n.number(onDemand)}`,
     hires &&
       t`hires ${i18n.number(effective.counts.hires_in_period ?? 0)} of ${i18n.number(hires.count)} ${i18n._(hiresPeriodWords[hires.period])}`,
-    depth != null && t`up to ${i18n.number(depth)} levels`,
+    depth != null && t`depth ${i18n.number(effective.counts.depth)} of ${i18n.number(depth)}`,
   ].filter(Boolean);
   return (
     <p data-team-maximums>

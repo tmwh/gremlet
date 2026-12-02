@@ -3413,6 +3413,7 @@ acceptance(
         max_on_demand_teams: 2,
         max_hires_per_period: 4,
         hires_period: "week",
+        max_depth: 3,
       },
     });
     const runsBudget = (scope, limit) => ({ ...scope, metric: "runs", period: "week", limit });
@@ -3462,7 +3463,7 @@ acceptance(
     expect(ceiling).toMatchObject({ limit: 20, used: 1, carved: { count: 2, sum_of_limits: 11 } });
     expect(issuesOf(management).map((issue) => issue.key)).toEqual([planning.key]);
     expect(issuesOf(development)).toHaveLength(2);
-    expect(effective.counts).toMatchObject({ on_demand_teams: 1, hires_in_period: 1 });
+    expect(effective.counts).toMatchObject({ on_demand_teams: 1, hires_in_period: 1, depth: 0 });
 
     await signIn(page, platform);
     await page.goto(`${platform.origin}/projects/${project.id}`);
@@ -3475,7 +3476,8 @@ acceptance(
     const maximums =
       `Maximums: development ${children.length} of ${range.max_total}` +
       ` · on demand ${effective.counts.on_demand_teams} of ${effective.max_on_demand_teams.value}` +
-      ` · hires ${effective.counts.hires_in_period} of ${effective.max_hires_per_period.value.count} a week`;
+      ` · hires ${effective.counts.hires_in_period} of ${effective.max_hires_per_period.value.count} a week` +
+      ` · depth ${effective.counts.depth} of ${effective.max_depth.value}`;
     const ceilingText =
       `Ceiling: its own, ${ceiling.used} used of ${ceiling.limit} runs a week` +
       ` · ${ceiling.carved.sum_of_limits} runs carved` +

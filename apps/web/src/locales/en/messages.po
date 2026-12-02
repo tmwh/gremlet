@@ -3686,6 +3686,12 @@ msgstr "Denied"
 msgid "Deny"
 msgstr "Deny"
 
+#. placeholder {0}: i18n.number(effective.counts.depth)
+#. placeholder {1}: i18n.number(depth)
+#: src/company/staffing/chart-facts.tsx:138
+msgid "depth {0} of {1}"
+msgstr "depth {0} of {1}"
+
 #: src/company/teams/context-editors.tsx:159
 #: src/company/teams/context-editors.tsx:524
 msgid "Description"
@@ -10561,11 +10567,6 @@ msgstr "Up next"
 #: src/company/templates/child-entries.tsx:118
 msgid "Up to"
 msgstr "Up to"
-
-#. placeholder {0}: i18n.number(depth)
-#: src/company/staffing/chart-facts.tsx:138
-msgid "up to {0} levels"
-msgstr "up to {0} levels"
 
 #. placeholder {0}: i18n.date(new Date(updated_at))
 #: src/secrets/secret-settings.tsx:230
