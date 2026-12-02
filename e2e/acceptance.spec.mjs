@@ -3020,6 +3020,170 @@ acceptance(
 );
 
 acceptance(
+  "US-18.7",
+  "the read-only org chart shows on-demand teams, each managing team's maximums and ceiling in use, and each branch's budget and open issues",
+  async ({ page, platform, stub, scratch }) => {
+    test.setTimeout(180_000);
+    const api = await platform.setup();
+    const create = (path, data) => api(path, { method: "POST", status: 201, data });
+    const { project, workerId } = await startRunWorker({ platform, api, stub, scratch }, [
+      {
+        when: "Plan the release",
+        steps: [
+          gremlet("hire_draft", {
+            child_key: "development",
+            budgets: [{ metric: "runs", period: "week", limit: 3 }],
+          }),
+          gremlet("hire_submit", { hire_request_id: "{{last_id}}" }),
+          { do: "say", text: "hired a second development team" },
+        ],
+      },
+    ]);
+    await api("/v1/organization/keys", {
+      method: "POST",
+      data: { harness: "claude_code", api_key: "e2e-not-a-real-key" },
+    });
+    await acknowledge(api, workerId, "oh_my_pi", "openai-codex");
+    const { end } = await signInOnWorker(platform, api, workerId, "oh_my_pi", "openai-codex");
+    expect(end).toEqual({ closed: true, exit_code: 0 });
+    const preview = await api("/v1/templates/gremlet/instantiate-preview", {
+      method: "POST",
+      data: { project_id: project.id },
+    });
+    await api("/v1/templates/gremlet/instantiate", {
+      method: "POST",
+      data: { project_id: project.id, preview_hash: preview.hash },
+    });
+    const teams = async () => (await api(`/v1/teams?project_id=${project.id}`)).items;
+    const management = (await teams()).find((team) => team.name === "Management");
+    const development = (await teams()).find((team) => team.name === "Development");
+    await create("/v1/holds", { team_id: development.id });
+    await api("/v1/hiring-policies", {
+      method: "POST",
+      data: {
+        mode: "automatic",
+        max_on_demand_teams: 2,
+        max_hires_per_period: 4,
+        hires_period: "week",
+      },
+    });
+    const runsBudget = (scope, limit) => ({ ...scope, metric: "runs", period: "week", limit });
+    await api("/v1/budgets", { method: "POST", data: runsBudget({ project_id: project.id }, 40) });
+    await api("/v1/budgets", {
+      method: "POST",
+      data: runsBudget({ subtree_team_id: management.id }, 20),
+    });
+    await api("/v1/budgets", {
+      method: "POST",
+      data: runsBudget({ team_id: management.id, carve: true }, 6),
+    });
+    await api("/v1/budgets", {
+      method: "POST",
+      data: runsBudget({ team_id: development.id, carve: true }, 8),
+    });
+    await createIssue(api, { title: "Wire the chart", assignee_team_id: development.id });
+    await createIssue(api, { title: "Check the numbers", assignee_team_id: development.id });
+    const planning = await createIssue(api, {
+      title: "Plan the release",
+      assignee_team_id: management.id,
+    });
+    await expect
+      .poll(async () => (await runs(api, planning))[0]?.state, { timeout: 60_000 })
+      .toBe("ended");
+    const [hire] = (await api(`/v1/hires?team_id=${management.id}`)).items;
+    expect(hire).toMatchObject({ child_key: "development", requested_by_agent: "lead" });
+    const hired = (await teams()).find((team) => team.id === hire.created_team_id);
+    expect(hired).toMatchObject({ origin: "on_demand", parent_team_id: management.id });
+
+    const budgets = (await api("/v1/budgets")).items;
+    const open = (await api(`/v1/issues?project_id=${project.id}&status_type=open&limit=200`))
+      .items;
+    const effective = await api(`/v1/teams/${management.id}/hiring-policy`);
+    const template = await api("/v1/templates/gremlet?version=1");
+    const children = (await teams()).filter((team) => team.parent_team_id === management.id);
+    const held = (team) =>
+      budgets.find((budget) => budget.scope === "team" && budget.scope_id === team.id);
+    const issuesOf = (team) => open.filter((issue) => issue.assignee_team_id === team.id);
+    const ceiling = budgets.find(
+      (budget) => budget.scope === "subtree" && budget.scope_id === management.id,
+    );
+    expect((await runs(api, planning)).length).toBe(1);
+    expect(held(management)).toMatchObject({ limit: 6, used: 1 });
+    expect(held(development)).toMatchObject({ limit: 8, used: 0 });
+    expect(held(hired)).toMatchObject({ limit: 3, used: 0 });
+    expect(ceiling).toMatchObject({ limit: 20, used: 1, carved: { count: 2, sum_of_limits: 11 } });
+    expect(issuesOf(management).map((issue) => issue.key)).toEqual([planning.key]);
+    expect(issuesOf(development)).toHaveLength(2);
+    expect(effective.counts).toMatchObject({ on_demand_teams: 1, hires_in_period: 1 });
+
+    await signIn(page, platform);
+    await page.goto(`${platform.origin}/projects/${project.id}`);
+    const tree = page.getByRole("main").locator("[data-team-tree]");
+    // Two teams of one kind share a name here, so a node is found by the team it opens.
+    const node = (team) =>
+      tree.locator("[data-team-node]").filter({ has: page.locator(`a[href="/teams/${team.id}"]`) });
+    const carved = (budget) => `${budget.used} used of ${budget.limit} runs carved a week`;
+    const [range] = template.version.children;
+    const maximums =
+      `Maximums: development ${children.length} of ${range.max_total}` +
+      ` · on demand ${effective.counts.on_demand_teams} of ${effective.max_on_demand_teams.value}` +
+      ` · hires ${effective.counts.hires_in_period} of ${effective.max_hires_per_period.value.count} a week`;
+    const ceilingText =
+      `Ceiling: its own, ${ceiling.used} used of ${ceiling.limit} runs a week` +
+      ` · ${ceiling.carved.sum_of_limits} runs carved` +
+      ` · ${ceiling.limit - ceiling.carved.sum_of_limits} runs left to carve`;
+
+    await expect(node(hired).getByText("On demand", { exact: true })).toBeVisible();
+    await expect(node(development).getByText("On demand", { exact: true })).toHaveCount(0);
+    await expect(node(management).locator("[data-team-budget]")).toHaveText(
+      carved(held(management)),
+    );
+    await expect(node(development).locator("[data-team-budget]")).toHaveText(
+      carved(held(development)),
+    );
+    await expect(node(hired).locator("[data-team-budget]")).toHaveText(carved(held(hired)));
+    await expect(node(management).locator("[data-team-maximums]")).toHaveText(maximums);
+    await expect(node(management).locator("[data-team-ceiling]")).toHaveText(ceilingText);
+    await expect(
+      node(development).locator("[data-team-maximums], [data-team-ceiling]"),
+    ).toHaveCount(0);
+    await expect(node(management).locator("[data-current-issue]")).toHaveText(
+      `${planning.key}${planning.title}`,
+    );
+    await expect(node(development).locator("[data-current-issue]")).toContainText(
+      `+${issuesOf(development).length - 1}`,
+    );
+
+    const below = children.map(held);
+    const needs = children.filter((team) =>
+      issuesOf(team).some((issue) => issue.status === "needs_you"),
+    ).length;
+    const branch = tree
+      .locator("li")
+      .filter({ has: page.locator('[data-team-node="Management"]') })
+      .last();
+    const fold = branch.getByRole("button", { name: /^2 teams/ });
+    await fold.click();
+    await expect(fold).toHaveText(
+      [
+        `${children.length} teams`,
+        ...(needs ? [`${needs} need${needs === 1 ? "s" : ""} you`] : []),
+        `${children.reduce((sum, team) => sum + issuesOf(team).length, 0)} open issues`,
+        carved({
+          used: below.reduce((sum, budget) => sum + budget.used, 0),
+          limit: below.reduce((sum, budget) => sum + budget.limit, 0),
+        }),
+      ].join(" · "),
+    );
+
+    await page.goto(`${platform.origin}/projects`);
+    const chart = page.getByRole("main");
+    await expect(chart.locator("[data-team-ceiling]")).toHaveText(ceilingText);
+    await expect(chart.locator("[data-team-maximums]")).toHaveText(maximums);
+  },
+);
+
+acceptance(
   "US-27.2",
   "signs in from the browser and follows and steers a live run from the CLI",
   checkMemberCli,

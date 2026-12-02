@@ -13,6 +13,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, Ellipsis } from "lucide-react";
 import { useState } from "react";
 import { useMembers } from "../../issue-view/queries";
+import { useBudgets } from "../../usage/usage-queries";
 import {
   type Agent,
   type Team,
@@ -22,6 +23,7 @@ import {
   useTeam,
   useTeams,
 } from "../queries";
+import { TeamChartFacts, useBudgetFigures } from "../staffing/chart-facts";
 import { DismissTeamDialog, HireOneDialog, KeepTeamDialog } from "../staffing/staffing-dialogs";
 import { accessLabels, harnessLabels } from "../teams/fields";
 import { Gremlin } from "../teams/gremlin";
@@ -50,6 +52,8 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
   const archived = useArchivedTeams(projectId);
   const members = useMembers().data ?? [];
   const issues = useOpenIssues(projectId).data ?? [];
+  const budgets = useBudgets().data ?? [];
+  const figures = useBudgetFigures();
   const [folded, setFolded] = useState<Record<string, boolean>>({});
   const [action, setAction] = useState<Action>();
 
@@ -103,6 +107,10 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
       open(entry.id).some((issue) => issue.status === "needs_you"),
     ).length;
     const hiddenIssues = hidden.reduce((sum, entry) => sum + open(entry.id).length, 0);
+    const hiddenBudgets = figures.rollup(
+      budgets,
+      hidden.map((entry) => entry.id),
+    );
     return (
       <li key={team.id} className="flex flex-col">
         <TeamRow team={team} issues={open(team.id)} onAction={canManage ? act : undefined} />
@@ -133,6 +141,7 @@ export function ProjectTeams({ projectId }: { projectId: string }) {
                     <Plural value={hiddenIssues} one="# open issue" other="# open issues" />
                   </>
                 )}
+                {shut && hiddenBudgets.map((sum) => ` · ${figures.carved(sum)}`).join("")}
               </span>
             </button>
             {!shut && <ul className={nested}>{children.map(branch)}</ul>}
@@ -482,6 +491,7 @@ function TeamRow({
           </Badge>
         )}
       </div>
+      <TeamChartFacts team={team} />
       {shown && (
         <div className="space-y-1.5 border-t pt-2" data-roster>
           {team.agents.length === 1 && (

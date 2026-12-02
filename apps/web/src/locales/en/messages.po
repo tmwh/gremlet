@@ -27,12 +27,12 @@ msgid "(changes nothing: the organization's is {0})"
 msgstr "(changes nothing: the organization's is {0})"
 
 #. placeholder {0}: team.agents.length
-#: src/company/projects/team-tree.tsx:464
+#: src/company/projects/team-tree.tsx:473
 msgid "{0, plural, one {# agent} other {# agents}}"
 msgstr "{0, plural, one {# agent} other {# agents}}"
 
 #. placeholder {0}: archivedOnly.length
-#: src/company/projects/team-tree.tsx:242
+#: src/company/projects/team-tree.tsx:251
 msgid "{0, plural, one {# archived team} other {# archived teams}}"
 msgstr "{0, plural, one {# archived team} other {# archived teams}}"
 
@@ -67,7 +67,7 @@ msgid "{0, plural, one {# team hired from it} other {# teams hired from it}}"
 msgstr "{0, plural, one {# team hired from it} other {# teams hired from it}}"
 
 #. placeholder {0}: hidden.length
-#: src/company/projects/team-tree.tsx:123
+#: src/company/projects/team-tree.tsx:131
 msgid "{0, plural, one {# team} other {# teams}}"
 msgstr "{0, plural, one {# team} other {# teams}}"
 
@@ -87,7 +87,7 @@ msgid "{0, plural, one {Not applied · # rule} other {Not applied · # rules}}"
 msgstr "{0, plural, one {Not applied · # rule} other {Not applied · # rules}}"
 
 #. placeholder {0}: responsible.length
-#: src/company/projects/team-tree.tsx:172
+#: src/company/projects/team-tree.tsx:181
 msgid "{0, plural, one {responsible for # team} other {responsible for # teams}}"
 msgstr "{0, plural, one {responsible for # team} other {responsible for # teams}}"
 
@@ -120,6 +120,13 @@ msgstr "{0} (this team)"
 #: src/company/teams/team-line-dialogs.tsx:133
 msgid "{0} (under {1}: that would make a loop)"
 msgstr "{0} (under {1}: that would make a loop)"
+
+#. placeholder {0}: range.key
+#. placeholder {1}: i18n.number(now)
+#. placeholder {2}: i18n.number(range.max_total)
+#: src/company/staffing/chart-facts.tsx:131
+msgid "{0} {1} of {2}"
+msgstr "{0} {1} of {2}"
 
 #. placeholder {0}: i18n.number(tokensBefore)
 #. placeholder {1}: i18n.number(tokensAfter)
@@ -421,6 +428,20 @@ msgstr "{0} tokens"
 msgid "{0} under {1}: {2} at the start, up to {3}"
 msgstr "{0} under {1}: {2} at the start, up to {3}"
 
+#. placeholder {0}: bare(metric, used)
+#. placeholder {1}: full(metric, limit)
+#. placeholder {2}: period(per)
+#: src/company/staffing/chart-facts.tsx:50
+msgid "{0} used of {1} {2}"
+msgstr "{0} used of {1} {2}"
+
+#. placeholder {0}: bare(metric, used)
+#. placeholder {1}: full(metric, limit)
+#. placeholder {2}: period(per)
+#: src/company/staffing/chart-facts.tsx:48
+msgid "{0} used of {1} carved {2}"
+msgstr "{0} used of {1} carved {2}"
+
 #. placeholder {0}: login.workerName
 #. placeholder {1}: login.provider
 #: src/company/teams/hire-dialog.tsx:464
@@ -489,6 +510,16 @@ msgstr "{0}: {1} at {2}"
 msgid "{0}: enter a whole number from {min} to {max}, or leave it empty."
 msgstr "{0}: enter a whole number from {min} to {max}, or leave it empty."
 
+#. placeholder {0}: name ?? "?"
+#: src/company/staffing/chart-facts.tsx:195
+msgid "{0}'s"
+msgstr "{0}'s"
+
+#. placeholder {0}: name ?? "?"
+#: src/company/staffing/chart-facts.tsx:192
+msgid "{0}'s budget"
+msgstr "{0}'s budget"
+
 #. placeholder {0}: state.percent
 #: src/usage/budgets-block.tsx:32
 msgid "{0}% reached"
@@ -543,7 +574,7 @@ msgstr "{count, plural, one {Working · # step so far} other {Working · # steps
 msgid "{harness} receives always rules as system text; index rules and memory come through the Gremlet toolset when the agent asks for them."
 msgstr "{harness} receives always rules as system text; index rules and memory come through the Gremlet toolset when the agent asks for them."
 
-#: src/company/projects/team-tree.tsx:133
+#: src/company/projects/team-tree.tsx:141
 msgid "{hiddenIssues, plural, one {# open issue} other {# open issues}}"
 msgstr "{hiddenIssues, plural, one {# open issue} other {# open issues}}"
 
@@ -665,7 +696,7 @@ msgstr "{name} was signed in on {0} and no longer is."
 msgid "{name}: {0}"
 msgstr "{name}: {0}"
 
-#: src/company/projects/team-tree.tsx:127
+#: src/company/projects/team-tree.tsx:135
 msgid "{needs, plural, one {# needs you} other {# need you}}"
 msgstr "{needs, plural, one {# needs you} other {# need you}}"
 
@@ -913,6 +944,8 @@ msgstr "a comment"
 msgid "A credential on {target}"
 msgstr "A credential on {target}"
 
+#: src/company/staffing/chart-facts.tsx:13
+#: src/company/staffing/chart-facts.tsx:19
 #: src/company/staffing/hire-card.tsx:27
 #: src/company/staffing/hiring-policy.tsx:85
 #: src/company/templates/template-preview.tsx:65
@@ -985,7 +1018,7 @@ msgid "a member"
 msgstr "a member"
 
 #: src/company/approvals/approvals-page.tsx:61
-#: src/company/projects/team-tree.tsx:168
+#: src/company/projects/team-tree.tsx:177
 #: src/company/rules/organization-rules.tsx:41
 #: src/company/staffing/hire-card.tsx:224
 #: src/company/staffing/hiring-policy.tsx:158
@@ -1016,6 +1049,8 @@ msgstr "A model’s provider is not the worker’s oh-my-pi login"
 msgid "A money budget counts only usage that has a price. No prices are set yet, so it would count nothing until they are."
 msgstr "A money budget counts only usage that has a price. No prices are set yet, so it would count nothing until they are."
 
+#: src/company/staffing/chart-facts.tsx:15
+#: src/company/staffing/chart-facts.tsx:21
 #: src/company/staffing/hire-card.tsx:29
 #: src/company/staffing/hiring-policy.tsx:87
 #: src/company/templates/template-preview.tsx:65
@@ -1155,7 +1190,7 @@ msgstr "A team cannot change any of this. A managing team can ask for one hire b
 msgid "A team may keep to smaller values than the organization's. The smaller one holds, so a larger value changes nothing."
 msgstr "A team may keep to smaller values than the organization's. The smaller one holds, so a larger value changes nothing."
 
-#: src/company/projects/team-tree.tsx:342
+#: src/company/projects/team-tree.tsx:351
 msgid "A team of another project"
 msgstr "A team of another project"
 
@@ -1210,6 +1245,8 @@ msgstr "A waiting team needs <0>{needed}</0>, and {0} has no login for it yet."
 msgid "A waiting team needs it"
 msgstr "A waiting team needs it"
 
+#: src/company/staffing/chart-facts.tsx:14
+#: src/company/staffing/chart-facts.tsx:20
 #: src/company/staffing/hire-card.tsx:28
 #: src/company/staffing/hiring-policy.tsx:86
 #: src/company/templates/template-preview.tsx:65
@@ -1280,7 +1317,7 @@ msgid "Actions"
 msgstr "Actions"
 
 #. placeholder {0}: team.name
-#: src/company/projects/team-tree.tsx:398
+#: src/company/projects/team-tree.tsx:407
 msgid "Actions for {0}"
 msgstr "Actions for {0}"
 
@@ -1415,7 +1452,7 @@ msgstr "Addressed to the labels {wantedLabels}, which this issue does not have."
 msgid "Addressed to the labels {wantedLabels}. Choose a label to see it apply."
 msgstr "Addressed to the labels {wantedLabels}. Choose a label to see it apply."
 
-#: src/company/projects/team-tree.tsx:37
+#: src/company/projects/team-tree.tsx:39
 msgid "Admin"
 msgstr "Admin"
 
@@ -1823,7 +1860,7 @@ msgstr "Archive <0>{key}</0>: it reaches no agent from the next run."
 msgid "Archive subagent"
 msgstr "Archive subagent"
 
-#: src/company/projects/team-tree.tsx:421
+#: src/company/projects/team-tree.tsx:430
 msgid "Archive team"
 msgstr "Archive team"
 
@@ -1837,7 +1874,7 @@ msgid "Archived"
 msgstr "Archived"
 
 #. placeholder {0}: i18n.date(team.archived_at, { dateStyle: "medium" })
-#: src/company/projects/team-tree.tsx:258
+#: src/company/projects/team-tree.tsx:267
 msgid "Archived {0}. It takes no work."
 msgstr "Archived {0}. It takes no work."
 
@@ -1859,7 +1896,7 @@ msgstr "as above"
 msgid "As of the report at {0}"
 msgstr "As of the report at {0}"
 
-#: src/company/projects/team-tree.tsx:153
+#: src/company/projects/team-tree.tsx:162
 msgid "Ask an owner or admin to hire one."
 msgstr "Ask an owner or admin to hire one."
 
@@ -2269,6 +2306,17 @@ msgstr "Carved from {0}'s budget. Empty: no budget of its own."
 msgid "carved from {managingName}"
 msgstr "carved from {managingName}"
 
+#. placeholder {0}: figures.held(budget)
+#. placeholder {1}: figures.full(budget.metric, budget.carved.sum_of_limits)
+#. placeholder {2}: figures.full(budget.metric, left)
+#: src/company/staffing/chart-facts.tsx:197
+msgid "Ceiling: {owner}, {0} · {1} carved · {2} left to carve"
+msgstr "Ceiling: {owner}, {0} · {1} carved · {2} left to carve"
+
+#: src/company/staffing/chart-facts.tsx:178
+msgid "Ceiling: none. No budget above it to carve hires from."
+msgstr "Ceiling: none. No budget above it to carve hires from."
+
 #: src/company/teams/team-settings.tsx:470
 msgid "Change"
 msgstr "Change"
@@ -2295,7 +2343,7 @@ msgstr "Change the theme"
 msgid "Change who {0} reports to"
 msgstr "Change who {0} reports to"
 
-#: src/company/projects/team-tree.tsx:408
+#: src/company/projects/team-tree.tsx:417
 msgid "Change who it reports to"
 msgstr "Change who it reports to"
 
@@ -2477,7 +2525,7 @@ msgstr "chosen teams"
 msgid "CI result"
 msgstr "CI result"
 
-#: src/company/projects/project-team-tree.tsx:11
+#: src/company/projects/project-team-tree.tsx:12
 #: src/company/teams/fields.tsx:6
 msgid "Claude Code"
 msgstr "Claude Code"
@@ -2549,7 +2597,7 @@ msgstr "Code"
 msgid "Code from your terminal"
 msgstr "Code from your terminal"
 
-#: src/company/projects/project-team-tree.tsx:12
+#: src/company/projects/project-team-tree.tsx:13
 msgid "Codex"
 msgstr "Codex"
 
@@ -2988,7 +3036,7 @@ msgid "Could not load some project or team names."
 msgstr "Could not load some project or team names."
 
 #: src/company/projects/projects-page.tsx:76
-#: src/company/projects/team-tree.tsx:60
+#: src/company/projects/team-tree.tsx:64
 #: src/company/workspace/project-workspace.tsx:225
 #: src/issues/new-issue-dialog.tsx:249
 msgid "Could not load teams."
@@ -3680,11 +3728,11 @@ msgstr "Dismiss {0}"
 msgid "Dismiss {0}?"
 msgstr "Dismiss {0}?"
 
-#: src/company/projects/team-tree.tsx:416
+#: src/company/projects/team-tree.tsx:425
 msgid "Dismiss team"
 msgstr "Dismiss team"
 
-#: src/company/projects/team-tree.tsx:205
+#: src/company/projects/team-tree.tsx:214
 #: src/company/teams/teams-page.tsx:160
 msgid "Dismissed"
 msgstr "Dismissed"
@@ -4165,7 +4213,7 @@ msgstr "Forbidden"
 msgid "Forbidding unofficial clients stops workers from signing in to oh-my-pi with a subscription and stops new runs from using such logins. Runs already underway and API keys are unaffected."
 msgstr "Forbidding unofficial clients stops workers from signing in to oh-my-pi with a subscription and stops new runs from using such logins. Runs already underway and API keys are unaffected."
 
-#: src/company/projects/team-tree.tsx:374
+#: src/company/projects/team-tree.tsx:383
 msgid "Free"
 msgstr "Free"
 
@@ -4363,7 +4411,7 @@ msgstr "Harnesses and their logins"
 msgid "Has a label"
 msgstr "Has a label"
 
-#: src/company/projects/team-tree.tsx:373
+#: src/company/projects/team-tree.tsx:382
 msgid "Has work waiting"
 msgstr "Has work waiting"
 
@@ -4433,11 +4481,11 @@ msgstr "Hire a {childKey} team under {0}"
 msgid "Hire a team"
 msgstr "Hire a team"
 
-#: src/company/projects/team-tree.tsx:405
+#: src/company/projects/team-tree.tsx:414
 msgid "Hire a team under it"
 msgstr "Hire a team under it"
 
-#: src/company/projects/team-tree.tsx:231
+#: src/company/projects/team-tree.tsx:240
 msgid "Hire again"
 msgstr "Hire again"
 
@@ -4475,7 +4523,7 @@ msgid "Hired on demand"
 msgstr "Hired on demand"
 
 #. placeholder {0}: i18n.date(team.dismissed_at, { dateStyle: "medium" })
-#: src/company/projects/team-tree.tsx:221
+#: src/company/projects/team-tree.tsx:230
 msgid "Hired on demand, dismissed {0}. Its issues, conversations and sessions are kept."
 msgstr "Hired on demand, dismissed {0}. Its issues, conversations and sessions are kept."
 
@@ -4486,6 +4534,13 @@ msgstr "Hired on demand."
 #: src/company/staffing/team-staffing.tsx:47
 msgid "Hired on demand. A managing team or a person can dismiss it; hiring this kind of team again brings it back with its memory."
 msgstr "Hired on demand. A managing team or a person can dismiss it; hiring this kind of team again brings it back with its memory."
+
+#. placeholder {0}: i18n.number(effective.counts.hires_in_period ?? 0)
+#. placeholder {1}: i18n.number(hires.count)
+#. placeholder {2}: i18n._(hiresPeriodWords[hires.period])
+#: src/company/staffing/chart-facts.tsx:137
+msgid "hires {0} of {1} {2}"
+msgstr "hires {0} of {1} {2}"
 
 #: src/company/staffing/hiring-policy.tsx:69
 msgid "Hires in a period"
@@ -4602,7 +4657,7 @@ msgstr "Imported"
 
 #. placeholder {0}: project.name
 #. placeholder {0}: team.project.name
-#: src/company/projects/team-tree.tsx:347
+#: src/company/projects/team-tree.tsx:356
 #: src/company/templates/template-hire.tsx:189
 msgid "in {0}"
 msgstr "in {0}"
@@ -4673,6 +4728,7 @@ msgstr "in the project it is hired into"
 msgid "in the system text of every run"
 msgstr "in the system text of every run"
 
+#: src/company/staffing/chart-facts.tsx:16
 #: src/company/staffing/hire-card.tsx:30
 #: src/company/templates/template-preview.tsx:65
 #: src/usage/budgets-block.tsx:252
@@ -4997,6 +5053,10 @@ msgstr "its issue"
 msgid "Its key or title"
 msgstr "Its key or title"
 
+#: src/company/staffing/chart-facts.tsx:194
+msgid "its own"
+msgstr "its own"
+
 #: src/company/templates/child-entries.tsx:138
 msgid "Its own"
 msgstr "Its own"
@@ -5070,7 +5130,7 @@ msgstr "Keep the first line to 500 characters or fewer."
 msgid "Keep the last workspaces warm"
 msgstr "Keep the last workspaces warm"
 
-#: src/company/projects/team-tree.tsx:413
+#: src/company/projects/team-tree.tsx:422
 #: src/company/staffing/on-demand-banner.tsx:114
 #: src/company/staffing/team-staffing.tsx:55
 msgid "Keep this team"
@@ -5342,7 +5402,7 @@ msgid "Loading secret names…"
 msgstr "Loading secret names…"
 
 #: src/company/projects/projects-page.tsx:84
-#: src/company/projects/team-tree.tsx:68
+#: src/company/projects/team-tree.tsx:72
 #: src/issues/new-issue-dialog.tsx:256
 msgid "Loading teams…"
 msgstr "Loading teams…"
@@ -5540,6 +5600,11 @@ msgstr "Mark read (E)"
 msgid "Marked {0} as read."
 msgstr "Marked {0} as read."
 
+#. placeholder {0}: parts.join(" · ")
+#: src/company/staffing/chart-facts.tsx:142
+msgid "Maximums: {0}"
+msgstr "Maximums: {0}"
+
 #. placeholder {0}: others.map((grant) => grant.capability).join(", ")
 #: src/company/templates/template-preview.tsx:172
 msgid "may: {0}"
@@ -5561,7 +5626,7 @@ msgstr "Measure"
 msgid "Medium"
 msgstr "Medium"
 
-#: src/company/projects/team-tree.tsx:37
+#: src/company/projects/team-tree.tsx:39
 #: src/design-reference.tsx:523
 msgid "Member"
 msgstr "Member"
@@ -5793,7 +5858,7 @@ msgstr "Narrower values for {0}"
 msgid "Navigation"
 msgstr "Navigation"
 
-#: src/company/projects/team-tree.tsx:369
+#: src/company/projects/team-tree.tsx:378
 #: src/company/teams/team-queue.tsx:43
 #: src/inbox/inbox-page.tsx:60
 #: src/inbox/inbox-page.tsx:110
@@ -5920,12 +5985,16 @@ msgstr "No agents in this roster."
 msgid "No budget"
 msgstr "No budget"
 
+#: src/company/staffing/chart-facts.tsx:98
+msgid "No budget of its own"
+msgstr "No budget of its own"
+
 #: src/usage/budgets-block.tsx:274
 msgid "No budgets are set. Nothing limits what your teams use."
 msgstr "No budgets are set. Nothing limits what your teams use."
 
-#: src/company/projects/project-team-tree.tsx:93
-#: src/company/projects/team-tree.tsx:481
+#: src/company/projects/project-team-tree.tsx:94
+#: src/company/projects/team-tree.tsx:490
 #: src/company/teams/fields.tsx:14
 msgid "No checkout"
 msgstr "No checkout"
@@ -6010,7 +6079,7 @@ msgstr "No limit seen yet."
 msgid "No matches in recent issues, projects, or teams."
 msgstr "No matches in recent issues, projects, or teams."
 
-#: src/company/projects/team-tree.tsx:444
+#: src/company/projects/team-tree.tsx:453
 msgid "No open issue"
 msgstr "No open issue"
 
@@ -6147,8 +6216,8 @@ msgstr "No teams are available to add."
 msgid "No teams yet"
 msgstr "No teams yet"
 
-#: src/company/projects/project-team-tree.tsx:22
-#: src/company/projects/team-tree.tsx:149
+#: src/company/projects/project-team-tree.tsx:23
+#: src/company/projects/team-tree.tsx:158
 msgid "No teams yet. Issues in this project wait until a team is hired into it."
 msgstr "No teams yet. Issues in this project wait until a team is hired into it."
 
@@ -6573,7 +6642,7 @@ msgstr "offline"
 msgid "Offline"
 msgstr "Offline"
 
-#: src/company/projects/project-team-tree.tsx:13
+#: src/company/projects/project-team-tree.tsx:14
 #: src/company/teams/fields.tsx:8
 msgid "oh-my-pi"
 msgstr "oh-my-pi"
@@ -6603,11 +6672,22 @@ msgstr "On an iPhone, add Gremlet to the Home Screen first: Share, then Add to H
 msgid "On an issue labelled"
 msgstr "On an issue labelled"
 
-#: src/company/projects/project-team-tree.tsx:83
-#: src/company/projects/team-tree.tsx:471
+#: src/company/projects/project-team-tree.tsx:84
+#: src/company/projects/team-tree.tsx:480
 #: src/company/teams/teams-page.tsx:165
 msgid "On demand"
 msgstr "On demand"
+
+#. placeholder {0}: i18n.number(effective.counts.on_demand_teams)
+#. placeholder {1}: i18n.number(onDemand)
+#: src/company/staffing/chart-facts.tsx:135
+msgid "on demand {0} of {1}"
+msgstr "on demand {0} of {1}"
+
+#. placeholder {0}: i18n.number(effective.counts.on_demand_teams)
+#: src/company/staffing/chart-facts.tsx:134
+msgid "on demand {0}, no limit"
+msgstr "on demand {0}, no limit"
 
 #: src/inbox/push-settings.tsx:33
 msgid "On since {since}."
@@ -6669,7 +6749,7 @@ msgstr "Only {name} can decide: they are responsible for this issue."
 msgid "Only a person can switch this on. An entry an agent wrote stays index-only."
 msgstr "Only a person can switch this on. An entry an agent wrote stays index-only."
 
-#: src/company/projects/team-tree.tsx:489
+#: src/company/projects/team-tree.tsx:499
 msgid "Only its lead."
 msgstr "Only its lead."
 
@@ -6782,7 +6862,7 @@ msgstr "Open the issue"
 msgid "Open the newer one"
 msgstr "Open the newer one"
 
-#: src/company/projects/team-tree.tsx:503
+#: src/company/projects/team-tree.tsx:513
 msgid "Open the roster"
 msgstr "Open the roster"
 
@@ -6945,7 +7025,7 @@ msgstr "Owned by the organization."
 msgid "Owned by this project."
 msgstr "Owned by this project."
 
-#: src/company/projects/team-tree.tsx:37
+#: src/company/projects/team-tree.tsx:39
 msgid "Owner"
 msgstr "Owner"
 
@@ -7426,8 +7506,8 @@ msgstr "Read when this run ends"
 msgid "Reading the file…"
 msgstr "Reading the file…"
 
-#: src/company/projects/project-team-tree.tsx:88
-#: src/company/projects/team-tree.tsx:476
+#: src/company/projects/project-team-tree.tsx:89
+#: src/company/projects/team-tree.tsx:485
 msgid "Reads only"
 msgstr "Reads only"
 
@@ -8006,6 +8086,7 @@ msgstr "Running elsewhere"
 msgid "Running. Its run stops at the next step and continues on {targetName}."
 msgstr "Running. Its run stops at the next step and continues on {targetName}."
 
+#: src/company/staffing/chart-facts.tsx:10
 #: src/company/staffing/hire-card.tsx:23
 #: src/company/templates/template-preview.tsx:64
 #: src/inbox/notification-title.ts:12
@@ -8867,7 +8948,7 @@ msgstr "Stuck"
 msgid "Sub-issue update"
 msgstr "Sub-issue update"
 
-#: src/company/projects/team-tree.tsx:514
+#: src/company/projects/team-tree.tsx:524
 #: src/company/templates/template-preview.tsx:128
 #: src/company/templates/templates-page.tsx:436
 #: src/issue-view/issue-view.tsx:154
@@ -8965,7 +9046,7 @@ msgstr "Team"
 msgid "Team instructions"
 msgstr "Team instructions"
 
-#: src/company/projects/team-tree.tsx:514
+#: src/company/projects/team-tree.tsx:524
 #: src/company/teams/team-context.tsx:80
 #: src/company/templates/template-preview.tsx:128
 #: src/company/templates/templates-page.tsx:436
@@ -9298,7 +9379,7 @@ msgstr "The Gremlet tools at /mcp"
 msgid "The harness reported that this file changed, not what changed."
 msgstr "The harness reported that this file changed, not what changed."
 
-#: src/company/projects/team-tree.tsx:515
+#: src/company/projects/team-tree.tsx:525
 msgid "the harness's model"
 msgstr "the harness's model"
 
@@ -10103,6 +10184,7 @@ msgstr "Token made"
 msgid "Token used. Waiting for the worker to appear…"
 msgstr "Token used. Waiting for the worker to appear…"
 
+#: src/company/staffing/chart-facts.tsx:9
 #: src/company/staffing/hire-card.tsx:21
 #: src/company/templates/template-preview.tsx:64
 #: src/inbox/notification-title.ts:10
@@ -10193,7 +10275,7 @@ msgstr "Trigger"
 #: src/company/projects/project-page.tsx:148
 #: src/company/projects/projects-page.tsx:79
 #: src/company/projects/projects-page.tsx:97
-#: src/company/projects/team-tree.tsx:63
+#: src/company/projects/team-tree.tsx:67
 #: src/company/staffing/hiring-policy.tsx:573
 #: src/company/teams/team-chat.tsx:54
 #: src/company/teams/team-context.tsx:145
@@ -10324,6 +10406,11 @@ msgstr "Up next"
 #: src/company/templates/child-entries.tsx:118
 msgid "Up to"
 msgstr "Up to"
+
+#. placeholder {0}: i18n.number(depth)
+#: src/company/staffing/chart-facts.tsx:138
+msgid "up to {0} levels"
+msgstr "up to {0} levels"
 
 #. placeholder {0}: i18n.date(new Date(updated_at))
 #: src/secrets/secret-settings.tsx:230
@@ -10940,7 +11027,7 @@ msgstr "Workers"
 msgid "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
 msgstr "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
 
-#: src/company/projects/team-tree.tsx:371
+#: src/company/projects/team-tree.tsx:380
 #: src/issue-view/composer.tsx:131
 msgid "Working"
 msgstr "Working"

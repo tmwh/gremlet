@@ -4,6 +4,7 @@ import { msg } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import type { Team } from "../queries";
+import { TeamChartFacts } from "../staffing/chart-facts";
 import { Gremlin } from "../teams/gremlin";
 import { reportingOrder } from "../tree";
 
@@ -97,6 +98,7 @@ function TeamCard({ team }: { team: Team }) {
         {team.purpose && (
           <p className="text-sm wrap-anywhere text-muted-foreground">{team.purpose}</p>
         )}
+        <TeamChartFacts team={team} />
         {!!roster.length && (
           <div className="flex flex-wrap gap-1">
             {roster.map((agent) => (
