@@ -10,14 +10,14 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{post, put};
 
 use gremlet_core::ErrorCode;
-use gremlet_core::blob::BlobHash;
+use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_ops::{ReportedDriveChange, ReportedDriveChanges};
 use gremlet_proto::paths;
 use gremlet_proto::v1;
 
 use crate::Gateway;
-use crate::blobs::Worker;
-use crate::http::{Failure, Proto, TOO_MANY_UPLOADS, busy, decode};
+use crate::blobs::{Worker, take_upload};
+use crate::http::{Failure, Proto, busy, decode};
 
 /// A report lists at most 10,000 changes of a few hundred bytes each.
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
@@ -40,7 +40,8 @@ async fn put_drive_content(
     State(gateway): State<Gateway>,
     Worker(worker): Worker,
     Path((run, attempt, hash)): Path<(String, u32, String)>,
-    body: Bytes,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Body,
 ) -> Response {
     let Some(platform) = gateway.runs() else {
         return Failure(StatusCode::SERVICE_UNAVAILABLE, "runs are not served here")
@@ -49,9 +50,11 @@ async fn put_drive_content(
     let (Ok(run), Ok(hash)) = (run.parse(), hash.parse::<BlobHash>()) else {
         return Failure(StatusCode::NOT_FOUND, "not found").into_response();
     };
-    let Some(_slot) = gateway.upload_slot(worker.worker_id) else {
-        return busy(TOO_MANY_UPLOADS);
-    };
+    let (_slot, body) =
+        match take_upload(&gateway, &worker, &headers, body, MAX_WORKER_BLOB_BYTES).await {
+            Ok(taken) => taken,
+            Err(failure) => return failure.into_response(),
+        };
     match platform
         .accept_drive_content(&worker, run, attempt, hash, body)
         .await

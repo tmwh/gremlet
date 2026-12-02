@@ -107,7 +107,9 @@ async fn run(config: Config, keys: Keyring, objects: BlobStore) -> anyhow::Resul
             }
             Role::Gateway => {
                 let instance_id = platform.instance_id().await?;
-                let config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
+                let uploads = (config.database_max_connections as usize / 2).max(1);
+                let mut config = gremlet_gateway::GatewayConfig::new(instance_id.to_string(), None);
+                config.max_uploads = uploads;
                 let sessions = platform
                     .sessions()
                     .context("blob storage is not configured")?;

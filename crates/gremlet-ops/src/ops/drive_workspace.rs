@@ -451,7 +451,6 @@ impl Platform {
     }
 }
 
-/// Fences the report: the attempt must be the run's current one, held by this worker.
 /// Whether the run's current attempt, held by `worker`, may record an upload of `hash` of `size`
 /// bytes, under the run's lock: the fence, no write-back yet, and the write-back's limits.
 /// Returns the run.
@@ -499,6 +498,7 @@ async fn admit_upload(
     Ok(writer.run_id)
 }
 
+/// Fences the report: the attempt must be the run's current one, held by this worker.
 async fn writer(
     tenant: &mut Tenant,
     worker: &WorkerCredential,

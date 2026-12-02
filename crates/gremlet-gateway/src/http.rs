@@ -69,6 +69,9 @@ pub(crate) struct Failure(pub(crate) StatusCode, pub(crate) &'static str);
 
 impl IntoResponse for Failure {
     fn into_response(self) -> Response {
+        if self.0 == StatusCode::TOO_MANY_REQUESTS {
+            return busy(self.1);
+        }
         (self.0, self.1).into_response()
     }
 }

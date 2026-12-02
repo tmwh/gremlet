@@ -16,6 +16,7 @@ async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
 ed25519-dalek.workspace = true
+futures-util.workspace = true
 getrandom.workspace = true
 gremlet-core.workspace = true
 gremlet-ops.workspace = true
@@ -34,7 +35,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 ed25519-dalek.workspace = true
-futures-util.workspace = true
 gremlet-desktop-host.workspace = true
 gremlet-harness.workspace = true
 gremlet-ops = { workspace = true, features = ["testing"] }

@@ -784,7 +784,8 @@ pub(crate) async fn write_back(
 }
 
 /// Uploads the bytes the scan read for each change, for this attempt, and reports the changes,
-/// or that the write-back was abandoned and why.
+/// or that the write-back was abandoned and why. A file whose upload failed is reported all the
+/// same, so the platform refuses it as `content_missing` and the run's write-back says so.
 async fn report(
     remote: &dyn SessionRemote,
     scanned: Result<Vec<Found>, Abandoned>,
@@ -820,8 +821,7 @@ async fn report(
                                 .put_drive_content(run_id, attempt, sha256, &bytes)
                                 .await
                         {
-                            tracing::warn!(%error, path = %reported.path, "could not upload a Drive file");
-                            continue;
+                            tracing::warn!(%error, path = %reported.path, "could not upload a Drive file; it is reported without its content, so the platform refuses it");
                         }
                         reported.sha256 = sha256.as_bytes().to_vec();
                         reported.size = bytes.len() as u64;
@@ -866,6 +866,7 @@ mod tests {
         Mutex<BTreeMap<BlobHash, Vec<u8>>>,
         Mutex<Vec<v1::DriveChanges>>,
         Mutex<Vec<(u32, BlobHash)>>,
+        std::sync::atomic::AtomicBool,
     );
 
     #[async_trait]
@@ -914,6 +915,12 @@ mod tests {
             hash: BlobHash,
             bytes: &[u8],
         ) -> Result<(), ApiError> {
+            if self.3.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(ApiError::Status {
+                    status: 429,
+                    message: "busy".into(),
+                });
+            }
             self.0.lock().unwrap().insert(hash, bytes.to_vec());
             self.2.lock().unwrap().push((attempt, hash));
             Ok(())
@@ -1430,6 +1437,28 @@ mod tests {
 
         assert_eq!(*remote.2.lock().unwrap(), [(3, hash)]);
         assert_eq!(remote.1.lock().unwrap()[0].changes.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_file_whose_upload_failed_is_reported_so_the_platform_refuses_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let prepared = claimed(root, Prepared::default());
+        put(root, "team/notes.md", b"never uploaded");
+        let remote = Chunks::default();
+        remote.3.store(true, std::sync::atomic::Ordering::SeqCst);
+
+        report(&remote, scan(root, &prepared), "run_1", 1).await;
+
+        assert!(remote.2.lock().unwrap().is_empty());
+        let reports = remote.1.lock().unwrap();
+        let change = &reports[0].changes[0];
+        assert_eq!(change.path, "notes.md");
+        assert_eq!(
+            change.sha256,
+            BlobHash::digest(b"never uploaded").as_bytes().to_vec()
+        );
+        assert_eq!(change.size, 14);
     }
 
     #[test]

@@ -323,8 +323,10 @@ async fn world() -> Option<World> {
         .with_blob_store(gremlet_ops::BlobStore::local(objects.path()).unwrap()),
     );
     let instance = platform.instance_id().await.unwrap().to_string();
+    let mut config = gremlet_gateway::GatewayConfig::new(instance.clone(), None);
+    config.max_uploads = 2;
     let gateway = gremlet_gateway::Gateway::with_sessions(
-        gremlet_gateway::GatewayConfig::new(instance.clone(), None),
+        config,
         platform.worker_store(),
         platform.sessions().unwrap().clone(),
     );
@@ -2351,5 +2353,132 @@ async fn no_worker_gets_the_member_s_drive() {
         remote.get_chunk(prefs, 14).await.unwrap_or(None).is_none(),
         "the member's own worker cannot download it either"
     );
+    w.finish().await;
+}
+
+/// More than four runs of one worker that end at once write back every file: the worker's
+/// uploads past its slots are answered busy, and it tries them again until they are taken, here
+/// while four of its uploads wait for content held past the bound on a lock wait.
+#[tokio::test]
+async fn more_than_four_runs_of_one_worker_ending_at_once_write_back_every_file() {
+    const RUNS: usize = 6;
+    const FILES: usize = 3;
+    let Some(w) = world().await else {
+        return;
+    };
+    let project = w
+        .ok(
+            &w.alpha,
+            "project.create",
+            json!({ "name": "Core", "key": "CORE" }),
+        )
+        .await;
+    w.ok(
+        &w.alpha,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    for n in 0..RUNS {
+        let team = w
+            .ok(
+                &w.alpha,
+                "team.create",
+                json!({ "project_id": project["id"], "name": format!("Builders {n}"),
+                    "harness": "codex", "lead": { "name": "Lead" } }),
+            )
+            .await;
+        w.ok(
+            &w.alpha,
+            "issue.create",
+            json!({ "title": format!("Write back {n}"), "assignee_team_id": team["id"],
+                "project_id": project["id"] }),
+        )
+        .await;
+    }
+    let worker = w.worker(&w.alpha, 1).await;
+    sqlx::query("UPDATE worker SET max_attempts = $2 WHERE id = $1")
+        .bind(worker.id.uuid())
+        .bind(RUNS as i32)
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    *w.pick.0.lock().unwrap() = worker.id;
+    w.platform
+        .orchestrate(w.alpha.id, &w.pick, w.platform.runs())
+        .await
+        .unwrap();
+    let runs: Vec<(String, u32)> = w
+        .platform
+        .runs()
+        .outbox(&worker.credential)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter_map(|outgoing| match outgoing.command {
+            Command::Assign(assign) => Some((assign.run_id, assign.attempt)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(runs.len(), RUNS, "every run is on the one worker");
+    let content = |run: usize, file: usize| format!("run {run}, file {file}").into_bytes();
+
+    let mut held = w
+        .test
+        .database()
+        .begin_tenant(w.alpha.id.uuid())
+        .await
+        .unwrap();
+    for run in 0..4 {
+        held.lock_blob_hash(BlobHash::digest(&content(run, 0)))
+            .await
+            .unwrap();
+    }
+    let ends: Vec<_> = runs
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(n, (run_id, attempt))| {
+            let remote = worker.remote(&w.origin);
+            tokio::spawn(async move {
+                let mut report = v1::DriveChanges {
+                    run_id: run_id.clone(),
+                    attempt,
+                    ..Default::default()
+                };
+                for file in 0..FILES {
+                    let bytes = content(n, file);
+                    let hash = BlobHash::digest(&bytes);
+                    remote
+                        .put_drive_content(&run_id, attempt, hash, &bytes)
+                        .await
+                        .unwrap();
+                    report.changes.push(v1::DriveChange {
+                        scope: "team".into(),
+                        path: format!("file-{file}.md"),
+                        sha256: hash.as_bytes().to_vec(),
+                        size: bytes.len() as u64,
+                        ..Default::default()
+                    });
+                }
+                remote.put_drive_changes(&report).await.unwrap()
+            })
+        })
+        .collect();
+    tokio::time::sleep(gremlet_ops::UPLOAD_LOCK_WAIT + Duration::from_secs(1)).await;
+    held.commit().await.unwrap();
+    for end in ends {
+        let result = end.await.unwrap();
+        assert_eq!(result.outcomes.len(), FILES);
+        for outcome in result.outcomes {
+            assert!(
+                outcome.refused.is_empty(),
+                "{}: {}",
+                outcome.path,
+                outcome.refused
+            );
+            assert_eq!(outcome.version, 1, "{}", outcome.path);
+        }
+    }
     w.finish().await;
 }

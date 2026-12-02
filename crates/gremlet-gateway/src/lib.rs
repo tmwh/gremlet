@@ -80,6 +80,10 @@ pub struct GatewayConfig {
     /// How many uploads one worker may have in progress on this replica at once; past it an
     /// upload is answered as busy, to try again.
     pub max_uploads_per_worker: usize,
+    /// How many uploads this replica takes at once, across workers; past it an upload is
+    /// answered as busy. An upload holds one database connection while it stores its content, so
+    /// keep this below the size of the database pool.
+    pub max_uploads: usize,
 }
 
 impl GatewayConfig {
@@ -105,6 +109,7 @@ impl GatewayConfig {
             recommended_worker_version: version,
             upgrade_url: "https://github.com/tmwh/gremlet/releases".to_owned(),
             max_uploads_per_worker: 4,
+            max_uploads: 5,
         }
     }
 }
@@ -274,9 +279,13 @@ impl Gateway {
     }
 
     /// A slot for one more of `worker`'s uploads, or None while it has as many in progress as
-    /// [`GatewayConfig::max_uploads_per_worker`].
+    /// [`GatewayConfig::max_uploads_per_worker`] or this replica as many as
+    /// [`GatewayConfig::max_uploads`].
     pub(crate) fn upload_slot(&self, worker: WorkerId) -> Option<UploadSlot> {
         let mut uploads = self.uploads();
+        if uploads.values().sum::<usize>() >= self.inner.config.max_uploads {
+            return None;
+        }
         let count = uploads.entry(worker).or_default();
         if *count >= self.inner.config.max_uploads_per_worker {
             return None;

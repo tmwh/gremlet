@@ -186,16 +186,32 @@ fn unauthorized<T>(result: &Result<T, ApiError>) -> bool {
     matches!(result, Err(ApiError::Status { status: 401, .. }))
 }
 
-/// How long an upload the platform answered as busy waits before each new try.
-const BUSY_BACKOFF: [Duration; 4] = [
-    Duration::from_millis(500),
-    Duration::from_secs(1),
-    Duration::from_secs(2),
-    Duration::from_secs(4),
-];
+/// How long an upload the platform keeps answering as busy is tried again: long enough for every
+/// run of a worker that end at once to upload their files a few at a time. It stops sooner once
+/// the platform answers anything else, as it does when the attempt no longer holds its run.
+const BUSY_RETRY_FOR: Duration = Duration::from_secs(10 * 60);
 
-fn busy<T>(result: &Result<T, ApiError>) -> bool {
-    matches!(result, Err(ApiError::Status { status: 429, .. }))
+/// The longest wait between two tries of a busy upload.
+const BUSY_WAIT_MAX: Duration = Duration::from_secs(5);
+
+/// Calls `call` again while the platform answers it as busy, waiting longer each time, until
+/// `retry_for` has passed.
+async fn while_busy<T, F, Fut>(retry_for: Duration, mut call: F) -> Result<T, ApiError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, ApiError>>,
+{
+    let deadline = tokio::time::Instant::now() + retry_for;
+    let mut wait = Duration::from_millis(250);
+    loop {
+        let result = call().await;
+        let busy = matches!(result, Err(ApiError::Status { status: 429, .. }));
+        if !busy || tokio::time::Instant::now() + wait > deadline {
+            return result;
+        }
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(BUSY_WAIT_MAX);
+    }
 }
 
 /// Calls the API with the current token, and once more with a fresh one when it was refused.
@@ -219,14 +235,10 @@ impl SessionRemote for ApiRemote {
     }
 
     async fn put_chunk(&self, hash: BlobHash, bytes: &[u8]) -> Result<(), ApiError> {
-        for wait in BUSY_BACKOFF {
-            let result = authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await);
-            if !busy(&result) {
-                return result;
-            }
-            tokio::time::sleep(wait).await;
-        }
-        authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await)
+        while_busy(BUSY_RETRY_FOR, || async {
+            authorized!(self, |token| self.api.put_blob(&token, hash, bytes).await)
+        })
+        .await
     }
 
     async fn get_chunk(&self, hash: BlobHash, size: usize) -> Result<Option<Vec<u8>>, ApiError> {
@@ -292,20 +304,13 @@ impl SessionRemote for ApiRemote {
         hash: BlobHash,
         bytes: &[u8],
     ) -> Result<(), ApiError> {
-        for wait in BUSY_BACKOFF {
-            let result = authorized!(self, |token| self
+        while_busy(BUSY_RETRY_FOR, || async {
+            authorized!(self, |token| self
                 .api
                 .put_drive_content(&token, run_id, attempt, hash, bytes)
-                .await);
-            if !busy(&result) {
-                return result;
-            }
-            tokio::time::sleep(wait).await;
-        }
-        authorized!(self, |token| self
-            .api
-            .put_drive_content(&token, run_id, attempt, hash, bytes)
-            .await)
+                .await)
+        })
+        .await
     }
 
     async fn put_drive_changes(
@@ -886,5 +891,55 @@ impl LiveSync {
     pub(crate) async fn stop(self) {
         self.stop.cancel();
         let _ = self.task.await;
+    }
+}
+
+#[cfg(test)]
+mod busy_tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    fn busy_answer() -> ApiError {
+        ApiError::Status {
+            status: 429,
+            message: "busy".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_busy_upload_is_tried_again_until_it_is_taken() {
+        let tries = AtomicU32::new(0);
+        let result = while_busy(Duration::from_secs(60), || async {
+            if tries.fetch_add(1, Ordering::SeqCst) < 3 {
+                Err(busy_answer())
+            } else {
+                Ok("taken")
+            }
+        })
+        .await;
+        assert_eq!(result.unwrap(), "taken");
+        assert_eq!(tries.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn a_busy_upload_gives_up_at_its_deadline_and_any_other_answer_ends_it() {
+        let started = tokio::time::Instant::now();
+        let result: Result<(), _> =
+            while_busy(Duration::from_secs(1), || async { Err(busy_answer()) }).await;
+        assert!(matches!(result, Err(ApiError::Status { status: 429, .. })));
+        assert!(started.elapsed() < Duration::from_secs(3));
+
+        let tries = AtomicU32::new(0);
+        let result: Result<(), _> = while_busy(Duration::from_secs(60), || async {
+            tries.fetch_add(1, Ordering::SeqCst);
+            Err(ApiError::Status {
+                status: 412,
+                message: "this worker does not hold the run's current attempt".into(),
+            })
+        })
+        .await;
+        assert!(matches!(result, Err(ApiError::Status { status: 412, .. })));
+        assert_eq!(tries.load(Ordering::SeqCst), 1);
     }
 }

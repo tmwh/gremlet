@@ -1,5 +1,5 @@
 use axum::Router;
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
 use axum::http::{StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
@@ -9,8 +9,10 @@ use gremlet_core::worker::WorkerCredential;
 use gremlet_ops::{BlobService, BlobServiceError};
 use gremlet_proto::paths;
 
-use crate::Gateway;
+use futures_util::StreamExt as _;
+
 use crate::http::{Failure, TOO_MANY_UPLOADS, authenticated_worker, busy};
+use crate::{Gateway, UploadSlot};
 
 pub(crate) fn router() -> Router<Gateway> {
     Router::new()
@@ -81,16 +83,50 @@ impl From<BlobServiceError> for Failure {
     }
 }
 
+/// The body of one of `worker`'s uploads of at most `limit` bytes, read only once it has an
+/// upload slot. A busy answer reads what was sent without keeping it, so a waiting upload holds
+/// no memory.
+pub(crate) async fn take_upload(
+    gateway: &Gateway,
+    worker: &WorkerCredential,
+    headers: &header::HeaderMap,
+    body: Body,
+    limit: usize,
+) -> Result<(UploadSlot, Bytes), Failure> {
+    let too_large = || Failure(StatusCode::PAYLOAD_TOO_LARGE, "the upload is too large");
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok()?.parse::<usize>().ok());
+    if declared.is_some_and(|length| length > limit) {
+        return Err(too_large());
+    }
+    let Some(slot) = gateway.upload_slot(worker.worker_id) else {
+        let mut stream = body.into_data_stream();
+        let mut read = 0;
+        while let Some(Ok(chunk)) = stream.next().await {
+            read += chunk.len();
+            if read > limit {
+                break;
+            }
+        }
+        return Err(Failure(StatusCode::TOO_MANY_REQUESTS, TOO_MANY_UPLOADS));
+    };
+    let bytes = axum::body::to_bytes(body, limit)
+        .await
+        .map_err(|_| too_large())?;
+    Ok((slot, bytes))
+}
+
 async fn upload(
     State(gateway): State<Gateway>,
     Worker(worker): Worker,
     Hash(hash): Hash,
-    body: Bytes,
+    headers: header::HeaderMap,
+    body: Body,
 ) -> Result<Response, Failure> {
     let service = service(&gateway)?;
-    let Some(_slot) = gateway.upload_slot(worker.worker_id) else {
-        return Ok(busy(TOO_MANY_UPLOADS));
-    };
+    let (_slot, body) =
+        take_upload(&gateway, &worker, &headers, body, MAX_WORKER_BLOB_BYTES).await?;
     match service.upload(&worker, hash, body).await {
         Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),
         Err(error @ BlobServiceError::Busy) => Ok(busy(error.to_string())),
