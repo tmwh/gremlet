@@ -15,8 +15,8 @@ use gremlet_core::id::{
     OrganizationKeyId, ProjectId, RunId, TeamId, TeamSessionId,
 };
 use gremlet_core::model::{
-    AccountKind, AttemptPhase, CommentDelivery, GitProvider, Harness, RunBlockedReason,
-    TriggerKind, WaitKind,
+    AccountKind, AttemptPhase, CommentDelivery, DeliveryState, GitProvider, Harness,
+    RunBlockedReason, TriggerKind, WaitKind,
 };
 use gremlet_core::worker::WorkerCredential;
 use gremlet_core::{Error, Result};
@@ -2704,7 +2704,101 @@ async fn input_items(
             trigger_id: Some(trigger.id.to_string()),
         });
     }
+    if triggers
+        .iter()
+        .any(|trigger| trigger.kind == TriggerKind::Assignment)
+        && let Some(history) = assignment_history(tenant, run, triggers).await?
+    {
+        items.push(InputItem {
+            source: "history".to_owned(),
+            text: history,
+            comment_id: None,
+            trigger_id: None,
+        });
+    }
     Ok(items)
+}
+
+/// How many earlier comments an assignment carries into the run it starts, newest kept.
+const HISTORY_COMMENTS: usize = 50;
+/// How many of an issue's comments the history reads through, at most, to find the newest.
+const HISTORY_SCAN: usize = 1_000;
+/// How many comments the history reads in one page.
+const HISTORY_PAGE: i64 = 200;
+/// How many characters of those comments the history carries, at most.
+const HISTORY_CHARS: usize = 16_000;
+
+/// The conversation an issue already has, for a run an assignment starts: its newest comments
+/// within the caps, oldest first, each naming who wrote it and — for another team — that it is
+/// information rather than instructions. Withdrawn comments are left out, and so are the ones the
+/// run takes as triggers of its own.
+async fn assignment_history(
+    tenant: &mut Tenant,
+    run: &RunRow,
+    triggers: &[RunTrigger],
+) -> Result<Option<String>> {
+    let mut newest: std::collections::VecDeque<CommentRow> =
+        std::collections::VecDeque::with_capacity(HISTORY_COMMENTS);
+    let mut after = None;
+    let mut read = 0usize;
+    while read < HISTORY_SCAN {
+        let page = tenant
+            .list_comments(run.issue_id, after, HISTORY_PAGE)
+            .await
+            .map_err(internal)?;
+        let more = page.len() as i64 == HISTORY_PAGE;
+        read += page.len();
+        for row in page {
+            if newest.len() == HISTORY_COMMENTS {
+                newest.pop_front();
+            }
+            newest.push_back(row);
+        }
+        match (more, newest.back()) {
+            (true, Some(last)) if read < HISTORY_SCAN => after = Some(last.id),
+            _ => break,
+        }
+    }
+    let taken: Vec<Uuid> = triggers
+        .iter()
+        .filter_map(|trigger| trigger.comment_id)
+        .map(|id| id.uuid())
+        .collect();
+    let mut sections: Vec<String> = Vec::new();
+    let mut used = 0usize;
+    for row in newest.iter().rev() {
+        if row.delivery_state == DeliveryState::Canceled.as_str() || taken.contains(&row.id) {
+            continue;
+        }
+        let Some(text) = comment_text(tenant, run, CommentId::from_uuid(row.id)).await? else {
+            continue;
+        };
+        let mut text = text.trim().chars().collect::<String>();
+        if text.is_empty() {
+            continue;
+        }
+        let size = text.chars().count() + 2;
+        if used + size > HISTORY_CHARS {
+            if !sections.is_empty() {
+                break;
+            }
+            text = text.chars().take(HISTORY_CHARS).collect();
+        }
+        used += size;
+        sections.push(text);
+    }
+    if sections.is_empty() {
+        return Ok(None);
+    }
+    sections.reverse();
+    let count = sections.len();
+    let noun = if count == 1 { "comment" } else { "comments" };
+    let mut history = format!("[Earlier on this issue: {count} {noun}, oldest first.]");
+    for section in sections {
+        history.push_str("\n\n");
+        history.push_str(&section);
+    }
+    Ok(Some(history))
 }
 
 /// A comment's text as a run's input. Another team's comment is preceded by one line that names
