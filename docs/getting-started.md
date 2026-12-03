@@ -97,4 +97,5 @@ Nothing in Gremlet is unbounded, and every bound is visible before it is reached
 - [Limits guide](limits.md): budgets, guards, quotas and rate limits.
 - [The API and the toolset](api.md): the conventions every operation shares and the capability map of what a person, an agent and a script each do.
 - [Rules, context and team memory](context.md), [deliverables and their reviews](deliverables.md), [moving a team between workers](moving-teams.md), and [the inbox and notification rules](inbox.md).
+- [Harnesses](harnesses.md) and [the desktop app and the phone](apps.md): what each harness does and how a run is paid for, and the two surfaces M1 proves only by hand.
 - [Architecture](architecture.md) and the [ADRs](adr/README.md): how all of the above is built.
