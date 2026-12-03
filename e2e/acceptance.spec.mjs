@@ -2599,6 +2599,96 @@ async function contextTeam(platform, scratch, stub, page, lead = []) {
 
 const ruleRow = (scope, key) => scope.locator(`li[data-rule="${key}"]`);
 
+test("smoke/WP-38-version-history a team's rule and its memory entry keep every version with who wrote each, and an earlier version comes back as a new one", async ({
+  page,
+  platform,
+  scratch,
+  stub,
+}) => {
+  const { api, team, issue, runs, rule, toolResults, open } = await contextTeam(
+    platform,
+    scratch,
+    stub,
+    page,
+    [
+      {
+        when: "Recall how CI behaves",
+        steps: [gremlet("memory_get", { key: "ci-notes" }), { do: "say", text: "recalled" }],
+      },
+    ],
+  );
+  await rule({
+    owner_type: "team",
+    team_id: team.id,
+    key: "style",
+    description: "How the team writes",
+    body: "Write plainly.",
+  });
+
+  await open("Rules");
+  const own = page.getByRole("region", { name: "Rules Development owns" });
+  await expect(ruleRow(own, "style")).toContainText("v1 · You");
+  await ruleRow(own, "style").getByRole("button").click();
+  const editor = page.getByRole("dialog", { name: "Edit rule" });
+  await editor.getByRole("textbox", { name: "Text" }).fill("Write plainly.\nShort sentences.");
+  await editor.getByRole("button", { name: "Save rule" }).click();
+  await expect(editor).toBeHidden();
+  await expect(ruleRow(own, "style")).toContainText("v2 · You");
+
+  await ruleRow(own, "style").getByRole("button").click();
+  const versions = editor.getByRole("region", { name: "Versions" });
+  await expect(versions.locator("[data-version]")).toHaveCount(2);
+  await versions.locator('[data-version="1"] summary').click();
+  await expect(versions.locator('[data-version="1"]')).toContainText("Write plainly.");
+  await expect(versions.locator('[data-version="1"]')).toContainText("You");
+  await versions
+    .locator('[data-version="1"]')
+    .getByRole("button", { name: "Roll back to v1" })
+    .click();
+  await expect(versions.locator('[data-version="2"]')).not.toContainText("Current");
+  await expect(versions.locator('[data-version="3"]')).toContainText("Restored from v1");
+  await expect(versions.locator('[data-version="3"]')).toContainText("Current");
+  await editor.getByRole("button", { name: "Cancel" }).click();
+  await expect(ruleRow(own, "style")).toContainText("v3 · You");
+
+  const [stored] = (await api(`/v1/rules?team_id=${team.id}&kind=rule`)).items;
+  expect(stored).toMatchObject({ key: "style", current_version: 3 });
+  expect(stored.version).toMatchObject({ body: "Write plainly.", restored_from_version: 1 });
+
+  await api("/v1/memory/ci-notes", {
+    method: "POST",
+    data: { team_id: team.id, description: "How CI behaves", body: "Rerun once." },
+  });
+  await open("Memory");
+  const entries = page.getByRole("list", { name: "Memory entries" });
+  const entry = entries.locator('li[data-memory="ci-notes"]');
+  await entry.getByRole("button").click();
+  const memory = page.getByRole("dialog", { name: "Memory entry" });
+  await memory.getByLabel("Body").fill("Rerun once, then investigate.");
+  await memory.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(memory).toBeHidden();
+  await expect(entry).toContainText("v2");
+
+  await entry.getByRole("button").click();
+  const kept = memory.getByRole("region", { name: "Versions" });
+  await expect(kept.locator("[data-version]")).toHaveCount(2);
+  await kept.locator('[data-version="1"] summary').click();
+  await expect(kept.locator('[data-version="1"]')).toContainText("Rerun once.");
+  await kept.locator('[data-version="1"]').getByRole("button", { name: "Restore v1" }).click();
+  await expect(kept.locator('[data-version="3"]')).toContainText("Restored from v1");
+  await memory.getByRole("button", { name: "Cancel" }).click();
+  await expect(entry).toContainText("v3");
+
+  const back = await api(`/v1/memory/ci-notes?team_id=${team.id}`);
+  expect(back.version).toMatchObject({ body: "Rerun once.", restored_from_version: 1 });
+
+  const recalled = await issue("Recall how CI behaves");
+  await expect
+    .poll(async () => (await runs(recalled))[0]?.state, { timeout: 30_000 })
+    .toBe("ended");
+  expect((await toolResults(recalled)).join("\n")).toContain("Rerun once.");
+});
+
 acceptance(
   "US-11.6",
   "the effective context of the lead and a subagent explains every rule that applies and every one that does not, and is a toolset operation",
