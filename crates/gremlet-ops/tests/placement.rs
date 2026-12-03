@@ -1797,11 +1797,15 @@ async fn agt_10_a_rate_limited_organization_key_waits_notifies_and_recovers() {
         text.starts_with("The organization's codex key reached its limit"),
         "{text}"
     );
+    // The timer's lift is stored to the microsecond and the notice's copy keeps the
+    // nanoseconds it was written with, so the two agree within a second rather than exactly.
     let lifts = at(&notices[0]["limited_until"]);
-    assert_eq!(
-        w.timers(&issue).await,
-        vec![lifts],
-        "the issue waits for the lift"
+    let timers = w.timers(&issue).await;
+    assert_eq!(timers.len(), 1, "the issue waits for the lift: {timers:?}");
+    assert!(
+        (timers[0] - lifts).abs() < time::Duration::seconds(1),
+        "the timer is the lift the notice names: {} against {lifts}",
+        timers[0]
     );
 
     w.dispatch().await;
