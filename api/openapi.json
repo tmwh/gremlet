@@ -6382,6 +6382,7 @@
       },
       "HarnessListInput": {
         "additionalProperties": false,
+        "description": "The read takes no input: every harness the platform drives is listed.",
         "type": "object"
       },
       "HarnessOffering": {

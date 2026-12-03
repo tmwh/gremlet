@@ -29,6 +29,7 @@ pub struct HarnessOfferings {
     pub items: Vec<HarnessOffering>,
 }
 
+/// The read takes no input: every harness the platform drives is listed.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HarnessListInput {}

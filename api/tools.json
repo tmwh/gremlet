@@ -2566,6 +2566,7 @@
       "description": "Reports, for every harness the platform drives, whether a team may set the size at which it compacts its conversation: the fact the platform decides per harness and a settings screen has to branch on. Where it is false the harness keeps its own threshold and no control is offered. It reads no organization's data.",
       "inputSchema": {
         "additionalProperties": false,
+        "description": "The read takes no input: every harness the platform drives is listed.",
         "type": "object"
       },
       "method": "get",
@@ -22747,6 +22748,7 @@
       "description": "Reports, for every harness the platform drives, whether a team may set the size at which it compacts its conversation: the fact the platform decides per harness and a settings screen has to branch on. Where it is false the harness keeps its own threshold and no control is offered. It reads no organization's data.",
       "inputSchema": {
         "additionalProperties": false,
+        "description": "The read takes no input: every harness the platform drives is listed.",
         "type": "object"
       },
       "name": "harness_list",

@@ -489,6 +489,7 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "budget.set",
     "model_price.set",
     "budget.list",
+    "harness.list",
     "model.catalogue",
     "model_price.list",
     "usage.summary",

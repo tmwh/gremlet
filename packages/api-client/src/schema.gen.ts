@@ -6057,6 +6057,7 @@ export interface components {
         };
         /** @description The harness a team runs on: one per team (D17). */
         Harness: "claude_code" | "codex" | "oh_my_pi";
+        /** @description The read takes no input: every harness the platform drives is listed. */
         HarnessListInput: Record<string, never>;
         /** @description One harness the platform drives, and what it offers. */
         HarnessOffering: {
