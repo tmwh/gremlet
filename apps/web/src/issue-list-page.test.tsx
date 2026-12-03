@@ -46,7 +46,11 @@ const issue = {
 async function showIssues(fetcher: typeof fetch) {
   vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input));
-    if (pathname === "/v1/projects" || pathname === "/v1/teams") {
+    if (
+      pathname === "/v1/projects" ||
+      pathname === "/v1/teams" ||
+      pathname === "/v1/leftovers"
+    ) {
       return Promise.resolve(Response.json({ items: [], next_cursor: null }));
     }
     return fetcher(input, init);
