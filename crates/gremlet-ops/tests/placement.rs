@@ -1641,3 +1641,70 @@ async fn team_credential_reads_only_the_callers_own_teams() {
     assert_eq!(refused.code, gremlet_core::ErrorCode::NotFound);
     w.test.drop().await;
 }
+
+/// AGT-17 with D29: a shared worker's login serves the runs of every member whose teams run
+/// there, and a run's responsible member moves only by an explicit handover — another member
+/// commenting on the issue moves nothing.
+#[tokio::test]
+async fn agt_17_a_shared_login_serves_every_members_runs_and_responsibility_moves_explicitly() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    let a_team = w.team(json!({ "name": "A's team" })).await;
+    let b_team = w.team(json!({ "name": "B's team" })).await;
+    let a = w.admin();
+    let b = w.member("b@acme.example").await;
+    let shared = w.worker("shared", None).await;
+    w.offer(&shared, &["0.9.0"], Some(8)).await;
+    let login = w.login(&w.admin(), &shared).await;
+    w.signed_in(&shared, &[&login]).await;
+
+    let a_issue = w.issue(&a, &a_team).await;
+    w.pass().await;
+    assert_eq!(w.placed_on(&a_issue), Some(shared.id));
+    assert_eq!(
+        w.run(&a_issue).await["responsible_member_id"],
+        a.member_id().to_string(),
+        "A's run is charged to A"
+    );
+
+    let b_issue = w.issue(&b, &b_team).await;
+    w.pass().await;
+    assert_eq!(
+        w.placed_on(&b_issue),
+        Some(shared.id),
+        "the one shared login pays for B's run as well as A's: {}",
+        w.run(&b_issue).await
+    );
+    assert_eq!(
+        w.run(&b_issue).await["responsible_member_id"],
+        b.member_id().to_string(),
+        "though the usage is still B's"
+    );
+
+    w.call(
+        &b,
+        "comment.add",
+        json!({ "issue": a_issue, "body": "B has an opinion" }),
+    )
+    .await;
+    assert_eq!(
+        w.call(&a, "issue.get", json!({ "issue": a_issue })).await["responsible_member_id"],
+        a.member_id().to_string(),
+        "a comment by another member moves no responsibility"
+    );
+
+    let handed = w
+        .call(
+            &a,
+            "issue.update",
+            json!({ "issue": a_issue, "responsible_member_id": b.member_id() }),
+        )
+        .await;
+    assert_eq!(
+        handed["responsible_member_id"],
+        b.member_id().to_string(),
+        "an explicit handover moves it"
+    );
+    w.test.drop().await;
+}
