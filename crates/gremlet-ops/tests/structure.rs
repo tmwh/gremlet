@@ -4,9 +4,9 @@
 
 use gremlet_core::ErrorCode;
 use gremlet_core::model::{Role, Via};
-use gremlet_core::principal::Principal;
+use gremlet_core::principal::{Principal, TeamCaller};
 use gremlet_ops::Registry;
-use gremlet_ops::testing::{TestOrganization, TestPlatform};
+use gremlet_ops::testing::{OneWorker, TestOrganization, TestPlatform};
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -39,6 +39,10 @@ async fn refused(
         .expect_err(name);
     assert_eq!(error.code, code, "{name}: {error}");
     error.message
+}
+
+fn member_of(principal: &Principal) -> gremlet_core::id::MemberId {
+    principal.member_id()
 }
 
 fn lead(name: &str) -> Value {
@@ -1298,5 +1302,574 @@ async fn agt_6_an_organization_allows_and_denies_the_models_a_team_runs_on() {
         json!({ "issue": issue["id"], "model": "anthropic/claude-haiku-5-5" }),
     )
     .await;
+    test.drop().await;
+}
+
+/// TEAM-20 test 1: a team's access is set per repository, and only a person changes it.
+#[tokio::test]
+async fn team_20_a_teams_access_is_set_per_repository_and_only_a_person_changes_it() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM",
+            "repository": { "provider": "github", "remote_url": "https://github.com/acme/app",
+                "github_repository_id": 42, "default_branch": "master" } }),
+    )
+    .await;
+    let app = project["repositories"][0]["id"]
+        .as_str()
+        .expect("a repository")
+        .to_owned();
+    let docs = ok(
+        &test,
+        &org,
+        "project_repository.add",
+        json!({ "project_id": project["id"], "provider": "git",
+            "remote_url": "https://git.example.com/acme/docs.git" }),
+    )
+    .await;
+    let docs = docs["id"].as_str().expect("a repository").to_owned();
+    let elsewhere = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Other",
+            "repository": { "provider": "git",
+                "remote_url": "https://git.example.com/acme/elsewhere.git" } }),
+    )
+    .await;
+    let elsewhere = elsewhere["repositories"][0]["id"]
+        .as_str()
+        .expect("a repository")
+        .to_owned();
+
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "claude_code",
+            "repo_access": "read",
+            "repositories": [
+                { "repository_id": app, "repo_access": "write" },
+                { "repository_id": docs, "repo_access": "none" }],
+            "lead": lead("Pip") }),
+    )
+    .await;
+    assert_eq!(
+        team["repo_access"], "read",
+        "the team's default holds where no row names a repository"
+    );
+    assert_eq!(
+        team["repositories"][&app], "write",
+        "a team widens on one repository and narrows on another"
+    );
+    assert_eq!(team["repositories"][&docs], "none");
+    let shown = ok(&test, &org, "team.get", json!({ "team_id": team["id"] })).await;
+    assert_eq!(
+        shown["repositories"][&app], "write",
+        "the team page reads them back"
+    );
+
+    let message = refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"],
+            "repositories": [{ "repository_id": elsewhere, "repo_access": "read" }] }),
+        ErrorCode::NotFound,
+    )
+    .await;
+    assert!(
+        message.contains(&format!(
+            "no repository of the project has the id {elsewhere}"
+        )),
+        "{message}"
+    );
+    let message = refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"], "repositories": [
+            { "repository_id": app, "repo_access": "read" },
+            { "repository_id": app, "repo_access": "none" }] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(message.contains("twice"), "{message}");
+    refused(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"],
+            "repositories": [{ "repository_id": app, "repo_access": "admin" }] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+
+    // A team that holds teams.manage says what its purpose is, and never what its access is.
+    let worker = test.online_worker(&org).await;
+    ok(
+        &test,
+        &org,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let guarded = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Guarded", "harness": "codex",
+            "grants": [{ "capability": "teams.manage" }],
+            "repositories": [{ "repository_id": app, "repo_access": "write" }],
+            "lead": { "name": "Wren" } }),
+    )
+    .await;
+    let issue = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "Set the access", "project_id": project["id"],
+            "assignee_team_id": guarded["id"] }),
+    )
+    .await;
+    test.platform
+        .orchestrate(org.id, &OneWorker(worker.worker_id), test.platform.runs())
+        .await
+        .expect("the run is placed");
+    let runs = ok(&test, &org, "run.list", json!({ "issue": issue["id"] })).await;
+    let caller = Principal::Team(Box::new(TeamCaller {
+        org_id: org.principal.org_id(),
+        team_id: guarded["id"]
+            .as_str()
+            .expect("a team")
+            .parse()
+            .expect("a team id"),
+        agent_id: guarded["agents"][0]["id"]
+            .as_str()
+            .expect("the lead")
+            .parse()
+            .expect("an agent id"),
+        agent: "lead".to_owned(),
+        lead: true,
+        extra_tools: Vec::new(),
+        run_id: runs["items"][0]["id"]
+            .as_str()
+            .expect("a run")
+            .parse()
+            .expect("a run id"),
+        attempt: 1,
+        issue_id: issue["id"]
+            .as_str()
+            .expect("an issue")
+            .parse()
+            .expect("an issue id"),
+        member_id: member_of(&org.principal),
+        groups: vec!["teams.manage".to_owned()],
+        projects: Vec::new(),
+        teams: Vec::new(),
+    }));
+    for (index, input) in [
+        json!({ "team_id": guarded["id"], "repo_access": "read" }),
+        json!({ "team_id": guarded["id"],
+            "repositories": [{ "repository_id": app, "repo_access": "none" }] }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let error = test
+            .platform
+            .call_tool(
+                caller.clone(),
+                "team.update",
+                input,
+                &format!("call-{index}"),
+            )
+            .await
+            .expect_err("a team cannot change access");
+        assert_eq!(error.code, ErrorCode::Forbidden, "{error}");
+        assert!(
+            error.message.contains("repository access")
+                && error.message.contains("a person changes them"),
+            "{error}"
+        );
+    }
+    test.platform
+        .call_tool(
+            caller.clone(),
+            "team.update",
+            json!({ "team_id": guarded["id"], "purpose": "Guards the access." }),
+            "call-purpose",
+        )
+        .await
+        .expect("a team edits what is not access");
+    let kept = ok(&test, &org, "team.get", json!({ "team_id": guarded["id"] })).await;
+    assert_eq!(kept["purpose"], "Guards the access.");
+
+    let cleared = ok(
+        &test,
+        &org,
+        "team.update",
+        json!({ "team_id": team["id"], "repositories": [] }),
+    )
+    .await;
+    assert_eq!(
+        cleared["repositories"],
+        json!({}),
+        "an empty list clears every row and the team falls back to its default"
+    );
+    assert_eq!(cleared["repo_access"], "read");
+    test.drop().await;
+}
+
+/// TEAM-20 test 2: a subagent has its team's access or a narrower one, per repository.
+#[tokio::test]
+async fn team_20_a_subagent_has_its_teams_access_or_a_narrower_one_per_repository() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM",
+            "repository": { "provider": "github", "remote_url": "https://github.com/acme/app",
+                "github_repository_id": 42, "default_branch": "master" } }),
+    )
+    .await;
+    let app = project["repositories"][0]["id"]
+        .as_str()
+        .expect("a repository")
+        .to_owned();
+    let docs = ok(
+        &test,
+        &org,
+        "project_repository.add",
+        json!({ "project_id": project["id"], "provider": "git",
+            "remote_url": "https://git.example.com/acme/docs.git" }),
+    )
+    .await;
+    let docs = docs["id"].as_str().expect("a repository").to_owned();
+
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "claude_code",
+            "repo_access": "read",
+            "repositories": [{ "repository_id": app, "repo_access": "write" }],
+            "lead": lead("Pip") }),
+    )
+    .await;
+    let agent = ok(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Qa", "role_description": "Tests the change.",
+            "repositories": [{ "repository_id": app, "repo_access": "write" }] }),
+    )
+    .await;
+    assert_eq!(
+        agent["repositories"][&app], "write",
+        "a subagent may hold the team's level on a repository"
+    );
+
+    let message = refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Writer", "role_description": "Writes the docs.",
+            "repositories": [{ "repository_id": docs, "repo_access": "write" }] }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(
+        message.contains(&format!(
+            "an agent's access to {docs} cannot be above its team's read"
+        )),
+        "{message}"
+    );
+
+    let narrowed = ok(
+        &test,
+        &org,
+        "agent.update",
+        json!({ "agent_id": agent["id"],
+            "repositories": [{ "repository_id": app, "repo_access": "read" }] }),
+    )
+    .await;
+    assert_eq!(
+        narrowed["repositories"][&app], "read",
+        "a subagent narrows below its team's level on a repository"
+    );
+    assert_eq!(
+        agent["repo_access"],
+        Value::Null,
+        "the agent keeps no level of its own until it sets one"
+    );
+    test.drop().await;
+}
+
+/// TEAM-20 test 5: a repository of another organization is not confirmed to exist.
+#[tokio::test]
+async fn team_20_a_repository_of_another_organization_is_refused_as_not_found() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let acme = test.organization("acme", "ACM").await;
+    let other = test.organization("other", "OTH").await;
+    let theirs = ok(
+        &test,
+        &other,
+        "project.create",
+        json!({ "name": "Theirs", "key": "THR",
+            "repository": { "provider": "git",
+                "remote_url": "https://git.example.com/other/theirs.git" } }),
+    )
+    .await;
+    let theirs = theirs["repositories"][0]["id"]
+        .as_str()
+        .expect("a repository")
+        .to_owned();
+    let project = ok(
+        &test,
+        &acme,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM",
+            "repository": { "provider": "git",
+                "remote_url": "https://git.example.com/acme/gremlet.git" } }),
+    )
+    .await;
+    let team = ok(
+        &test,
+        &acme,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "claude_code",
+            "lead": lead("Pip") }),
+    )
+    .await;
+
+    let message = refused(
+        &test,
+        &acme,
+        "team.update",
+        json!({ "team_id": team["id"],
+            "repositories": [{ "repository_id": theirs, "repo_access": "read" }] }),
+        ErrorCode::NotFound,
+    )
+    .await;
+    assert!(
+        message.contains(&format!("no repository of the project has the id {theirs}")),
+        "an id from elsewhere is not confirmed to exist: {message}"
+    );
+    let teams = ok(
+        &test,
+        &acme,
+        "team.list",
+        json!({ "project_id": project["id"] }),
+    )
+    .await;
+    assert_eq!(
+        teams["items"].as_array().map(Vec::len),
+        Some(1),
+        "a listing of one organization's teams carries only its own"
+    );
+    test.drop().await;
+}
+
+/// The assignment `worker` holds for `issue`, as the queue carries it.
+async fn assignment(
+    test: &TestPlatform,
+    org: &TestOrganization,
+    worker: gremlet_core::id::WorkerId,
+    issue: &Value,
+) -> Value {
+    let platform = &*test.platform;
+    platform
+        .orchestrate(org.id, &OneWorker(worker), platform.runs())
+        .await
+        .expect("the run is placed");
+    let mut tenant = test
+        .database()
+        .begin_tenant(org.id.uuid())
+        .await
+        .expect("tenant");
+    let runs = ok(test, org, "run.list", json!({ "issue": issue["id"] })).await;
+    let run = runs["items"][0]["id"]
+        .as_str()
+        .expect("a run")
+        .parse::<gremlet_core::id::RunId>()
+        .expect("a run id");
+    let outbox = tenant
+        .worker_outbox(worker.uuid(), 50)
+        .await
+        .expect("the outbox");
+    let assign = outbox
+        .iter()
+        .find(|row| row.kind == "assign" && row.run_id == Some(run.uuid()))
+        .unwrap_or_else(|| panic!("no assignment for {}: {outbox:?}", issue["id"]));
+    assign.payload.clone()
+}
+
+/// TEAM-20 test 3: a run is told each checkout's own level, and reads only when everything it
+/// checks out is read.
+#[tokio::test]
+async fn team_20_a_run_is_told_each_checkouts_own_level_and_reads_only_when_everything_is_read() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let worker = test.online_worker(&org).await;
+    ok(
+        &test,
+        &org,
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "sk-test-not-a-real-key" }),
+    )
+    .await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM",
+            "repository": { "provider": "github", "remote_url": "https://github.com/acme/app",
+                "github_repository_id": 42, "default_branch": "master" } }),
+    )
+    .await;
+    let app = project["repositories"][0]["id"]
+        .as_str()
+        .expect("a repository")
+        .to_owned();
+    let docs = ok(
+        &test,
+        &org,
+        "project_repository.add",
+        json!({ "project_id": project["id"], "provider": "git",
+            "remote_url": "https://git.example.com/acme/docs.git" }),
+    )
+    .await;
+    let docs = docs["id"].as_str().expect("a repository").to_owned();
+    let app_url = project["repositories"][0]["remote_url"]
+        .as_str()
+        .expect("a url")
+        .to_owned();
+    let docs_url = ok(
+        &test,
+        &org,
+        "project_repository.list",
+        json!({ "project_id": project["id"] }),
+    )
+    .await["items"]
+        .as_array()
+        .expect("repositories")
+        .iter()
+        .find(|repository| repository["id"] == json!(docs))
+        .and_then(|repository| repository["remote_url"].as_str())
+        .expect("a url")
+        .to_owned();
+
+    let mixed = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "codex",
+            "repo_access": "read",
+            "repositories": [{ "repository_id": app, "repo_access": "write" }],
+            "lead": { "name": "Pip" } }),
+    )
+    .await;
+    let issue = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "Write the code", "project_id": project["id"],
+            "assignee_team_id": mixed["id"] }),
+    )
+    .await;
+    let assigned = assignment(&test, &org, worker.worker_id, &issue).await;
+    let team = &assigned["team"];
+    assert_eq!(
+        team["repo_access"], "write",
+        "a run that may commit to one repository is a writer run"
+    );
+    assert_eq!(
+        team["repositories"][&app_url], "write",
+        "the map names the repository it may commit to, by its remote URL"
+    );
+    assert_eq!(
+        team["repositories"][&docs_url],
+        Value::Null,
+        "a repository it does not name takes the team's level"
+    );
+    let checked: Vec<&str> = assigned["workspace"]["repositories"]
+        .as_array()
+        .expect("checkouts")
+        .iter()
+        .map(|repository| repository["url"].as_str().expect("a url"))
+        .collect();
+    assert_eq!(
+        checked,
+        [app_url.as_str(), docs_url.as_str()],
+        "both repositories are checked out: neither is at none"
+    );
+
+    let reading = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Research", "harness": "codex",
+            "repo_access": "read", "lead": { "name": "Wren" } }),
+    )
+    .await;
+    let read_issue = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "Read the code", "project_id": project["id"],
+            "assignee_team_id": reading["id"] }),
+    )
+    .await;
+    let assigned = assignment(&test, &org, worker.worker_id, &read_issue).await;
+    assert_eq!(
+        assigned["team"]["repo_access"], "read",
+        "a run whose checkouts are all read is a reader run"
+    );
+
+    let closing = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Docs", "harness": "codex",
+            "repo_access": "read",
+            "repositories": [{ "repository_id": docs, "repo_access": "none" }],
+            "lead": { "name": "Quill" } }),
+    )
+    .await;
+    let closing_issue = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "Write the notes", "project_id": project["id"],
+            "assignee_team_id": closing["id"] }),
+    )
+    .await;
+    let assigned = assignment(&test, &org, worker.worker_id, &closing_issue).await;
+    let checked: Vec<&str> = assigned["workspace"]["repositories"]
+        .as_array()
+        .expect("checkouts")
+        .iter()
+        .map(|repository| repository["url"].as_str().expect("a url"))
+        .collect();
+    assert_eq!(
+        checked,
+        [app_url.as_str()],
+        "a repository at none is absent from the checkouts"
+    );
     test.drop().await;
 }

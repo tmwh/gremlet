@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, team_id, kind, name, handle, avatar_seed, role_description, instructions,\n                model, effort, tools, repo_access, position, created_at, updated_at, archived_at\n            FROM agent WHERE id = $1\n            ",
+  "query": "\n            SELECT id, team_id, kind, name, handle, avatar_seed, role_description, instructions,\n                model, effort, tools, repo_access, position, created_at, updated_at, archived_at,\n                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)\n                    FROM agent_repository_access ra\n                    WHERE ra.org_id = agent.org_id AND ra.agent_id = agent.id), '{}'::jsonb)\n                    AS \"repositories!\"\n            FROM agent WHERE id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -178,6 +178,12 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 16,
+        "name": "repositories!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -201,8 +207,9 @@
       false,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "5fde2a93acbe9a030d663c5bbba9123b1be7c264b2dcdf17f338ddc366f221e7"
+  "hash": "763a08de96e6f1462fab890256171658707e77df82f4abd4925b1b562e77d48f"
 }

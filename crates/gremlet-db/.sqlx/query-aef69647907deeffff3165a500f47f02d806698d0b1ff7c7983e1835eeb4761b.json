@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT t.id, t.project_id, p.key AS project_key, t.parent_team_id,\n                t.reports_to_member_id, t.name, t.slug, t.purpose, t.harness,\n                t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,\n                t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,\n                t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,\n                t.archived_at, tt.slug AS \"template_slug?\", tv.version AS \"template_version?\",\n                tc.key AS \"template_child_key?\"\n            FROM team t JOIN project p ON p.id = t.project_id\n                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id\n                LEFT JOIN team_template tt ON tt.id = tv.template_id\n                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id\n            WHERE ($1 OR ((t.visibility = 'organization' OR t.id = ANY($8))\n                AND (p.visibility = 'organization' OR p.id = ANY($7))))\n              AND ($2 OR t.archived_at IS NULL)\n              AND ($3::uuid IS NULL OR t.project_id = $3)\n              AND ($4::uuid IS NULL OR t.parent_team_id = $4)\n              AND ($5::uuid IS NULL OR t.id < $5)\n            ORDER BY t.id DESC\n            LIMIT $6\n            ",
+  "query": "\n            SELECT t.id, t.project_id, p.key AS project_key, t.parent_team_id,\n                t.reports_to_member_id, t.name, t.slug, t.purpose, t.harness,\n                t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,\n                t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,\n                t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,\n                t.archived_at, tt.slug AS \"template_slug?\", tv.version AS \"template_version?\",\n                tc.key AS \"template_child_key?\",\n                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)\n                    FROM team_repository_access ra\n                    WHERE ra.org_id = t.org_id AND ra.team_id = t.id), '{}'::jsonb)\n                    AS \"repositories!\"\n            FROM team t JOIN project p ON p.id = t.project_id\n                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id\n                LEFT JOIN team_template tt ON tt.id = tv.template_id\n                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id\n            WHERE ($1 OR ((t.visibility = 'organization' OR t.id = ANY($8))\n                AND (p.visibility = 'organization' OR p.id = ANY($7))))\n              AND ($2 OR t.archived_at IS NULL)\n              AND ($3::uuid IS NULL OR t.project_id = $3)\n              AND ($4::uuid IS NULL OR t.parent_team_id = $4)\n              AND ($5::uuid IS NULL OR t.id < $5)\n            ORDER BY t.id DESC\n            LIMIT $6\n            ",
   "describe": {
     "columns": [
       {
@@ -299,6 +299,12 @@
             "name": "key"
           }
         }
+      },
+      {
+        "ordinal": 27,
+        "name": "repositories!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -340,8 +346,9 @@
       true,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "84d7efd2070c079f9da7e8ae32b47c5013443e9c4c232ca2de8830bac7ebcbd2"
+  "hash": "aef69647907deeffff3165a500f47f02d806698d0b1ff7c7983e1835eeb4761b"
 }

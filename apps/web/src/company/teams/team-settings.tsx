@@ -10,7 +10,7 @@ import { useState } from "react";
 import { useMembers } from "../../issue-view/queries";
 import { LastMove, MoveBanner, MoveButton } from "../../relocation/move-entry";
 import { AccessBlock } from "../access/access-block";
-import { type Team, useTeam, useUpdateTeam } from "../queries";
+import { type Team, useProject, useTeam, useUpdateTeam } from "../queries";
 import { TeamStaffing } from "../staffing/team-staffing";
 import { SaveTeamAsTemplate } from "../templates/save-team";
 import { type AppliedDefault, useTemplate } from "../templates/template-api";
@@ -25,6 +25,8 @@ import {
   Field,
   harnessLabels,
   listItems,
+  RepositoryAccessFields,
+  repositoryRows,
 } from "./fields";
 import { useCanAddTeam } from "./hire-dialog";
 import { ArchiveTeamDialog, ReportsToDialog } from "./team-line-dialogs";
@@ -41,6 +43,7 @@ function settingsFields(team: Team) {
     disciplines: team.disciplines.join(", "),
     instructions: team.instructions,
     repoAccess: team.repo_access,
+    repositories: JSON.stringify(team.repositories ?? {}),
     target: team.target_worker_id ? "worker" : team.target_pool ? "pool" : "default",
     worker: team.target_worker_id ?? "",
     pool: team.target_pool ?? "",
@@ -233,6 +236,8 @@ export function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps)
   const readOnly = Boolean(team.archived_at || team.dismissed_at);
   const memberList = useMembers();
   const members = memberList.data ?? [];
+  const project = useProject(team.project_id);
+  const repositories = project.data?.repositories ?? [];
   const workers = (useWorkers().data ?? []).filter(
     (worker) => !worker.revoked_at || worker.id === form.worker,
   );
@@ -259,6 +264,7 @@ export function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps)
     if (draft.pin !== undefined) input.harness_version_pin = form.pin.trim() || null;
     if (draft.instructions !== undefined) input.instructions = form.instructions.trim();
     if (draft.repoAccess !== undefined) input.repo_access = form.repoAccess;
+    if (draft.repositories !== undefined) input.repositories = repositoryRows(form.repositories);
     if (draft.visibility !== undefined) input.visibility = form.visibility;
     if (draft.responsible !== undefined) input.responsible_member_id = form.responsible.trim();
     if (draft.target !== undefined || draft.worker !== undefined || draft.pool !== undefined) {
@@ -518,6 +524,13 @@ export function TeamSettingsForm({ team, projectVisibility }: TeamSettingsProps)
                 ))}
               </select>
             </Field>
+            <RepositoryAccessFields
+              id="team-repositories"
+              value={form.repositories}
+              repositories={repositories}
+              disabled={readOnly || update.isPending}
+              onChange={(next) => change("repositories", next)}
+            />
             <div className="grid gap-1">
               <p className="font-medium">
                 <Trans>Reports to</Trans>

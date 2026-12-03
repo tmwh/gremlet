@@ -1069,7 +1069,11 @@ mod tests {
             &spec,
             &paths.outside,
             Path::new("app"),
-            "write",
+            &v1::TeamSnapshot {
+                repo_access: "write".into(),
+                ..Default::default()
+            },
+            &v1::AgentSpec::default(),
         )
         .unwrap();
         assert!(

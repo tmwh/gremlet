@@ -1923,7 +1923,8 @@ async fn run(
     };
     workspace.attach(attempt.clone());
     let prepare_env = git::prepare_env(Some(&spec), &inner.config.shim_program, workspace.socket());
-    let reader = team.repo_access == "read";
+    let lead_spec = team.lead.clone().unwrap_or_default();
+    let reader = workspace::readers_only(&spec, &team, &lead_spec);
     let sandbox =
         reader && runtime.isolation() != IsolationLevel::Container && Seatbelt::available();
     let prepared = tokio::select! {
@@ -2201,7 +2202,8 @@ async fn run(
             &spec,
             &runtime.paths(&handle).outside,
             &start,
-            &team.repo_access,
+            &team,
+            &lead_spec,
         ),
     };
     let text = match (text, drives.as_ref().map(|drives| drives.text(&start))) {

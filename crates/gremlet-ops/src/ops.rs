@@ -130,8 +130,8 @@ pub use staffing::{
     HiringPolicySet, TeamDismiss, TeamDismissal, TeamKeep,
 };
 pub(crate) use structure::{sees_every_private, sight_of};
-pub(crate) use team::compaction_threshold_tokens;
 pub use team::{Team, TeamArchive, TeamCreate, TeamGet, TeamGrant, TeamList, TeamMove, TeamUpdate};
+pub(crate) use team::{compaction_threshold_tokens, repositories_of};
 pub use team_credential::TeamCredentialGet;
 pub use template::{
     TemplateArchive, TemplateCreate, TemplateExport, TemplateGet, TemplateImportApply,

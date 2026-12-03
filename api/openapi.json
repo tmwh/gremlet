@@ -395,6 +395,16 @@
             ],
             "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "$ref": "#/components/schemas/RepoAccess"
+              }
+            },
+            "type": "object"
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
             "type": "string"
@@ -428,6 +438,7 @@
           "avatar_seed",
           "role_description",
           "instructions",
+          "repositories",
           "position",
           "created_at",
           "updated_at"
@@ -487,6 +498,16 @@
               }
             ],
             "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+          },
+          "repositories": {
+            "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryAccess"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "role_description": {
             "description": "What the agent is for, in a sentence or two.",
@@ -658,6 +679,16 @@
             ],
             "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
           },
+          "repositories": {
+            "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryAccess"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two.",
             "type": [
@@ -736,6 +767,16 @@
               }
             ],
             "description": "The agent's repository access. Null: the team's. It can only narrow it."
+          },
+          "repositories": {
+            "description": "The agent's own level for each repository of its team's project, over its effective access\n(TEAM-20): never above its team's for that repository. Replaces the rows it has; empty\nclears them.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryAccess"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "role_description": {
             "description": "What the agent is for.",
@@ -14142,6 +14183,25 @@
           }
         ]
       },
+      "RepositoryAccess": {
+        "additionalProperties": false,
+        "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+        "properties": {
+          "repo_access": {
+            "$ref": "#/components/schemas/RepoAccess",
+            "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout)."
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/ProjectRepositoryId",
+            "description": "The repository, one of the team's project's."
+          }
+        },
+        "required": [
+          "repository_id",
+          "repo_access"
+        ],
+        "type": "object"
+      },
       "RepositoryChanges": {
         "description": "One checkout of the workspace.",
         "properties": {
@@ -17024,6 +17084,16 @@
             ],
             "description": "The member a team at the top reports to. Null for a team that reports to a team."
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "$ref": "#/components/schemas/RepoAccess"
+              }
+            },
+            "type": "object"
+          },
           "responsible_member_id": {
             "$ref": "#/components/schemas/MemberId",
             "description": "The member whose accounts pay for the team's runs."
@@ -17085,6 +17155,7 @@
           "disciplines",
           "instructions",
           "repo_access",
+          "repositories",
           "origin",
           "responsible_member_id",
           "visibility",
@@ -17215,6 +17286,16 @@
               }
             ],
             "description": "The member a team at the top reports to. Defaults to the caller. Not with a parent team."
+          },
+          "repositories": {
+            "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20): a\nrepository it does not name takes the team's level.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryAccess"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "responsible_member_id": {
             "anyOf": [
@@ -17853,6 +17934,16 @@
               }
             ],
             "description": "What the team may do to the project's repositories."
+          },
+          "repositories": {
+            "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20).\nReplaces the rows it has; an empty list clears them.",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryAccess"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "responsible_member_id": {
             "anyOf": [
@@ -21637,6 +21728,16 @@
                       }
                     ],
                     "description": "The agent's repository access. Null: the team's. It can only narrow it."
+                  },
+                  "repositories": {
+                    "description": "The agent's own level for each repository of its team's project, over its effective access\n(TEAM-20): never above its team's for that repository. Replaces the rows it has; empty\nclears them.",
+                    "items": {
+                      "$ref": "#/components/schemas/RepositoryAccess"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
                   },
                   "role_description": {
                     "description": "What the agent is for.",
@@ -33272,6 +33373,16 @@
                     ],
                     "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                   },
+                  "repositories": {
+                    "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                    "items": {
+                      "$ref": "#/components/schemas/RepositoryAccess"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
                   "role_description": {
                     "description": "What the agent is for, in a sentence or two.",
                     "type": [
@@ -33990,6 +34101,16 @@
                       }
                     ],
                     "description": "What the team may do to the project's repositories."
+                  },
+                  "repositories": {
+                    "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20).\nReplaces the rows it has; an empty list clears them.",
+                    "items": {
+                      "$ref": "#/components/schemas/RepositoryAccess"
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
                   },
                   "responsible_member_id": {
                     "anyOf": [

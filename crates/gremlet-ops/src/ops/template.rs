@@ -29,9 +29,9 @@ use super::project::{Project, ProjectCreate, ProjectCreateInput, load_project, p
 use super::rule::{check_description, create_team_rule, team_rules};
 use super::structure::{check_slug, managers_only, optional, required, slugify};
 use super::team::{
-    INSTRUCTIONS_MAX_CHARS, NAME_MAX_CHARS, PURPOSE_MAX_CHARS, Team, TeamCreateInput, TeamGrant,
-    TemplateLink, create_team, disciplines, grants, load_team, require_member, require_parent,
-    require_worker,
+    INSTRUCTIONS_MAX_CHARS, NAME_MAX_CHARS, PURPOSE_MAX_CHARS, RepositoryAccess, Team,
+    TeamCreateInput, TeamGrant, TemplateLink, create_team, disciplines, grants, load_team,
+    require_member, require_parent, require_worker,
 };
 use super::worker::pool;
 use crate::operation::{
@@ -2128,6 +2128,16 @@ impl Operation for TemplateSaveTeam {
             effort: agent.effort.clone(),
             tools: agent.tools.clone(),
             repo_access: agent.repo_access,
+            repositories: (!agent.repositories.is_empty()).then(|| {
+                agent
+                    .repositories
+                    .iter()
+                    .map(|(repository_id, repo_access)| RepositoryAccess {
+                        repository_id: *repository_id,
+                        repo_access: *repo_access,
+                    })
+                    .collect()
+            }),
             avatar_seed: None,
         };
         let lead = team
@@ -2462,6 +2472,7 @@ pub(crate) async fn apply(
                 disciplines: Some(node.disciplines.clone()),
                 instructions: node.instructions.clone(),
                 repo_access: Some(preview.repo_access),
+                repositories: None,
                 origin: Some(origin),
                 parent_team_id,
                 reports_to_member_id: preview.reports_to_member_id,

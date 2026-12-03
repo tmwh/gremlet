@@ -3837,6 +3837,13 @@ export interface components {
             position: number;
             /** @description The agent's access to the project's repositories. Null: the team's. It can only narrow it. */
             repo_access?: components["schemas"]["RepoAccess"] | null;
+            /**
+             * @description The agent's own level for each repository it narrows, over its effective access (TEAM-20):
+             *     a repository absent here takes the level it already holds.
+             */
+            repositories: {
+                [key: string]: components["schemas"]["RepoAccess"];
+            };
             /** @description What the agent is for, in a sentence or two. The lead reads it to decide whom to call. */
             role_description: string;
             /** @description The team the agent belongs to. */
@@ -3868,6 +3875,11 @@ export interface components {
             name: string;
             /** @description The agent's access to the repositories. Defaults to the team's. It can only narrow it. */
             repo_access?: components["schemas"]["RepoAccess"] | null;
+            /**
+             * @description The agent's own level for each of its team's project's repositories, over `repo_access`
+             *     (TEAM-20): never above its team's for that repository.
+             */
+            repositories?: components["schemas"]["RepositoryAccess"][] | null;
             /** @description What the agent is for, in a sentence or two. */
             role_description?: string | null;
             /** @description The team's identifier. */
@@ -3923,6 +3935,11 @@ export interface components {
             name: string;
             /** @description The agent's access to the repositories. Defaults to the team's. It can only narrow it. */
             repo_access?: components["schemas"]["RepoAccess"] | null;
+            /**
+             * @description The agent's own level for each of its team's project's repositories, over `repo_access`
+             *     (TEAM-20): never above its team's for that repository.
+             */
+            repositories?: components["schemas"]["RepositoryAccess"][] | null;
             /** @description What the agent is for, in a sentence or two. */
             role_description?: string | null;
             /** @description The tools the agent may use. Defaults to those of the team's harness. */
@@ -3947,6 +3964,12 @@ export interface components {
             position?: number | null;
             /** @description The agent's repository access. Null: the team's. It can only narrow it. */
             repo_access?: components["schemas"]["RepoAccess"] | null;
+            /**
+             * @description The agent's own level for each repository of its team's project, over its effective access
+             *     (TEAM-20): never above its team's for that repository. Replaces the rows it has; empty
+             *     clears them.
+             */
+            repositories?: components["schemas"]["RepositoryAccess"][] | null;
             /** @description What the agent is for. */
             role_description?: string | null;
             /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
@@ -8988,6 +9011,16 @@ export interface components {
         RelocationState: "waiting_credential" | "prefetching" | "cutting" | "done" | "failed" | "cancelled";
         /** @description What a team or an agent may do to the project's repositories (TEAM-20). */
         RepoAccess: "write" | "read" | "none";
+        /** @description The level a team or an agent is set to for one repository (TEAM-20). */
+        RepositoryAccess: {
+            /**
+             * @description write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,
+             *     and tests), or none (no checkout).
+             */
+            repo_access: components["schemas"]["RepoAccess"];
+            /** @description The repository, one of the team's project's. */
+            repository_id: components["schemas"]["ProjectRepositoryId"];
+        };
         /** @description One checkout of the workspace. */
         RepositoryChanges: {
             /** @description The branch the workspace was made from; empty for the remote's default. */
@@ -10075,6 +10108,13 @@ export interface components {
             repo_access: components["schemas"]["RepoAccess"];
             /** @description The member a team at the top reports to. Null for a team that reports to a team. */
             reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a
+             *     repository absent here takes the team's level.
+             */
+            repositories: {
+                [key: string]: components["schemas"]["RepoAccess"];
+            };
             /** @description The member whose accounts pay for the team's runs. */
             responsible_member_id: components["schemas"]["MemberId"];
             /** @description Settings, a JSON object. */
@@ -10128,6 +10168,11 @@ export interface components {
             repo_access?: components["schemas"]["RepoAccess"] | null;
             /** @description The member a team at the top reports to. Defaults to the caller. Not with a parent team. */
             reports_to_member_id?: components["schemas"]["MemberId"] | null;
+            /**
+             * @description The team's own level for each repository of its project, over `repo_access` (TEAM-20): a
+             *     repository it does not name takes the team's level.
+             */
+            repositories?: components["schemas"]["RepositoryAccess"][] | null;
             /** @description The member whose accounts pay for the team's runs. Defaults to the caller. */
             responsible_member_id?: components["schemas"]["MemberId"] | null;
             /**
@@ -10359,6 +10404,11 @@ export interface components {
             purpose?: string | null;
             /** @description What the team may do to the project's repositories. */
             repo_access?: components["schemas"]["RepoAccess"] | null;
+            /**
+             * @description The team's own level for each repository of its project, over `repo_access` (TEAM-20).
+             *     Replaces the rows it has; an empty list clears them.
+             */
+            repositories?: components["schemas"]["RepositoryAccess"][] | null;
             /** @description The member whose accounts pay for the team's runs. */
             responsible_member_id?: components["schemas"]["MemberId"] | null;
             /**
@@ -11904,6 +11954,12 @@ export interface operations {
                     position?: number | null;
                     /** @description The agent's repository access. Null: the team's. It can only narrow it. */
                     repo_access?: components["schemas"]["RepoAccess"] | null;
+                    /**
+                     * @description The agent's own level for each repository of its team's project, over its effective access
+                     *     (TEAM-20): never above its team's for that repository. Replaces the rows it has; empty
+                     *     clears them.
+                     */
+                    repositories?: components["schemas"]["RepositoryAccess"][] | null;
                     /** @description What the agent is for. */
                     role_description?: string | null;
                     /** @description The tools the agent may use. Null: the harness's defaults; an empty list: none. */
@@ -17822,6 +17878,11 @@ export interface operations {
                     name: string;
                     /** @description The agent's access to the repositories. Defaults to the team's. It can only narrow it. */
                     repo_access?: components["schemas"]["RepoAccess"] | null;
+                    /**
+                     * @description The agent's own level for each of its team's project's repositories, over `repo_access`
+                     *     (TEAM-20): never above its team's for that repository.
+                     */
+                    repositories?: components["schemas"]["RepositoryAccess"][] | null;
                     /** @description What the agent is for, in a sentence or two. */
                     role_description?: string | null;
                     /** @description The tools the agent may use. Defaults to those of the team's harness. */
@@ -18170,6 +18231,11 @@ export interface operations {
                     purpose?: string | null;
                     /** @description What the team may do to the project's repositories. */
                     repo_access?: components["schemas"]["RepoAccess"] | null;
+                    /**
+                     * @description The team's own level for each repository of its project, over `repo_access` (TEAM-20).
+                     *     Replaces the rows it has; an empty list clears them.
+                     */
+                    repositories?: components["schemas"]["RepositoryAccess"][] | null;
                     /** @description The member whose accounts pay for the team's runs. */
                     responsible_member_id?: components["schemas"]["MemberId"] | null;
                     /**

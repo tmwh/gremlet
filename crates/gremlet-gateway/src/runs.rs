@@ -404,6 +404,8 @@ fn encode(
                 model: agent.model,
                 effort: agent.effort,
                 tools: agent.tools,
+                repositories: agent.repositories.into_iter().collect(),
+                repo_access: agent.repo_access.unwrap_or_default(),
             };
             let workspace = assign.workspace;
             platform_frame::Frame::Assign(v1::Assign {
@@ -424,6 +426,7 @@ fn encode(
                         .map(|(scope, text)| v1::InstructionLayer { scope, text })
                         .collect(),
                     repo_access: assign.team.repo_access,
+                    repositories: assign.team.repositories.into_iter().collect(),
                     compaction_threshold_tokens: assign
                         .team
                         .compaction_threshold_tokens

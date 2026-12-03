@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT a.id, a.team_id, a.kind, a.name, a.handle, a.avatar_seed, a.role_description,\n                a.instructions, a.model, a.effort, a.tools, a.repo_access, a.position,\n                a.created_at, a.updated_at, a.archived_at\n            FROM agent a\n            JOIN team t ON t.id = a.team_id\n            JOIN project p ON p.id = t.project_id\n            WHERE a.id = $1\n              AND ($2 OR ((t.visibility = 'organization' OR t.id = ANY($4))\n                AND (p.visibility = 'organization' OR p.id = ANY($3))))\n            ",
+  "query": "\n            SELECT a.id, a.team_id, a.kind, a.name, a.handle, a.avatar_seed, a.role_description,\n                a.instructions, a.model, a.effort, a.tools, a.repo_access, a.position,\n                a.created_at, a.updated_at, a.archived_at,\n                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)\n                    FROM agent_repository_access ra\n                    WHERE ra.org_id = a.org_id AND ra.agent_id = a.id), '{}'::jsonb)\n                    AS \"repositories!\"\n            FROM agent a\n            JOIN team t ON t.id = a.team_id\n            JOIN project p ON p.id = t.project_id\n            WHERE a.id = $1\n              AND ($2 OR ((t.visibility = 'organization' OR t.id = ANY($4))\n                AND (p.visibility = 'organization' OR p.id = ANY($3))))\n            ",
   "describe": {
     "columns": [
       {
@@ -178,6 +178,12 @@
             "name": "archived_at"
           }
         }
+      },
+      {
+        "ordinal": 16,
+        "name": "repositories!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -204,8 +210,9 @@
       false,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "3e9ad40d337b829642a6ce4e534e4b5b4dcedf4505b03cbb38593c1d2f22569f"
+  "hash": "d41705eee289c0b0f9c08a021096128b104909362427f218db178bed2391e34e"
 }

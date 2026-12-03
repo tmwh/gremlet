@@ -12,10 +12,10 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use gremlet_core::id::{
     AccountId, AgentId, CheckpointId, CommentId, IssueId, MemberId, OrganizationId,
-    OrganizationKeyId, ProjectId, RunId, TeamId, TeamSessionId,
+    OrganizationKeyId, ProjectId, ProjectRepositoryId, RunId, TeamId, TeamSessionId,
 };
 use gremlet_core::model::{
-    AccountKind, AttemptPhase, CommentDelivery, DeliveryState, GitProvider, Harness,
+    AccountKind, AttemptPhase, CommentDelivery, DeliveryState, GitProvider, Harness, RepoAccess,
     RunBlockedReason, TriggerKind, WaitKind,
 };
 use gremlet_core::worker::WorkerCredential;
@@ -38,7 +38,7 @@ use crate::keys::Keyring;
 use crate::operation::Change;
 use crate::ops::{
     AfterIssue, Comment, FetchShape, IgnoredFiles, Project, ResolvedWorkspacePolicy, WorkspaceMode,
-    compaction_threshold_tokens, policy_for_run, run_drives, session_run_change,
+    compaction_threshold_tokens, policy_for_run, repositories_of, run_drives, session_run_change,
 };
 use crate::orchestration::{
     ChannelError, RunAssignment, RunCancel, RunChannel, RunReport, RunTrigger, WaitSpec, publish,
@@ -201,6 +201,10 @@ pub struct TeamSnapshot {
     /// The team's access to the project's repositories: "write", "read", or "none".
     #[serde(default)]
     pub repo_access: String,
+    /// The team's own level for each repository of its project it overrides, by the repository's
+    /// remote URL (TEAM-20). A repository absent here takes `repo_access`.
+    #[serde(default)]
+    pub repositories: BTreeMap<String, String>,
     /// The team's compaction threshold in tokens (D69). None: the harness's own.
     #[serde(default)]
     pub compaction_threshold_tokens: Option<u32>,
@@ -219,6 +223,14 @@ pub struct AgentSnapshot {
     pub model: String,
     pub effort: String,
     pub tools: Vec<String>,
+    /// The agent's own level for each repository it narrows, by the repository's remote URL
+    /// (TEAM-20): never above its team's for that repository. A repository absent here takes the
+    /// agent's `repo_access`, and that the team's level.
+    #[serde(default)]
+    pub repositories: BTreeMap<String, String>,
+    /// What the agent may do to its team's repositories. None: the team's level.
+    #[serde(default)]
+    pub repo_access: Option<String>,
 }
 
 /// The workspace an assignment names: one per issue, its project, and the workspace policy
@@ -1207,27 +1219,10 @@ impl RunService {
             .list_agents(&[team.id], false)
             .await
             .map_err(internal)?;
-        let snapshot = |agent: &gremlet_db::AgentRow| AgentSnapshot {
-            agent_id: AgentId::from_uuid(agent.id).to_string(),
-            handle: agent.handle.clone(),
-            description: agent.role_description.clone(),
-            instructions: agent.instructions.clone(),
-            model: agent.model.clone().unwrap_or_default(),
-            effort: agent.effort.clone().unwrap_or_default(),
-            tools: agent.tools.clone().unwrap_or_default(),
-        };
         let lead = agents
             .iter()
             .find(|agent| agent.kind == "lead")
             .ok_or_else(|| Error::conflict("the team has no lead"))?;
-        let grants = tenant.team_grants(&[team.id]).await.map_err(internal)?;
-        let tools = lead_tools(
-            &self.inner.catalogue,
-            &team_groups(
-                &team.repo_access,
-                grants.into_iter().map(|grant| grant.capability),
-            ),
-        );
         let session = tenant
             .session_for(run.issue_id, team.id, &team.harness)
             .await
@@ -1284,9 +1279,81 @@ impl RunService {
         )
         .await?;
         let brokered = read(&self.inner.github).is_some();
-        // A team with no repository access gets no checkout and no copy to read, whatever the
+        let team_access: RepoAccess = team.repo_access.parse().map_err(internal)?;
+        let team_rows = repositories_of(&team.repositories)?;
+        let lead_rows = repositories_of(&lead.repositories)?;
+        let lead_access: Option<RepoAccess> = match lead.repo_access.as_deref() {
+            Some(value) => Some(value.parse().map_err(internal)?),
+            None => None,
+        };
+        // The level the lead holds on a repository: its own row and its own default under its
+        // team's level for that repository (TEAM-20), each absent one taking the team's.
+        let level = |repository: ProjectRepositoryId| {
+            let team_level = team_rows.get(&repository).copied().unwrap_or(team_access);
+            let own = lead_access.unwrap_or(team_level);
+            let row = lead_rows.get(&repository).copied().unwrap_or(team_level);
+            if row.rank() < own.rank() { row } else { own }
+        };
+        let seen: BTreeSet<String> = project
+            .repositories
+            .iter()
+            .filter(|repository| level(repository.id) != RepoAccess::None)
+            .map(|repository| repository.id.to_string())
+            .collect();
+        // A run that reaches no repository gets no checkout and no copy to read, whatever the
         // project's instruction addressee says.
-        let without_repository = compiled.without_checkout.is_some() || team.repo_access == "none";
+        let without_repository = compiled.without_checkout.is_some() || seen.is_empty();
+        // The widest level among the repositories the run reaches: one it may commit to makes it a
+        // writer run, and one it may commit to nowhere and read somewhere is a reader run.
+        let mut run_access = RepoAccess::None;
+        for repository in &project.repositories {
+            if !seen.contains(&repository.id.to_string()) {
+                continue;
+            }
+            if level(repository.id) == RepoAccess::Write {
+                run_access = RepoAccess::Write;
+                break;
+            }
+            run_access = RepoAccess::Read;
+        }
+        // The team's own level per repository, for the copies a run without a checkout reads
+        // through the repository tools (section 20.8).
+        let seen_team: BTreeSet<String> = project
+            .repositories
+            .iter()
+            .filter(|repository| {
+                team_rows
+                    .get(&repository.id)
+                    .copied()
+                    .unwrap_or(team_access)
+                    != RepoAccess::None
+            })
+            .map(|repository| repository.id.to_string())
+            .collect();
+        let grants: BTreeSet<String> = tenant
+            .team_grants(&[team.id])
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .map(|grant| grant.capability)
+            .collect();
+        let tools = lead_tools(
+            &self.inner.catalogue,
+            &team_groups(run_access.as_str(), grants),
+        );
+        let snapshot = |agent: &gremlet_db::AgentRow| -> Result<AgentSnapshot> {
+            Ok(AgentSnapshot {
+                agent_id: AgentId::from_uuid(agent.id).to_string(),
+                handle: agent.handle.clone(),
+                description: agent.role_description.clone(),
+                instructions: agent.instructions.clone(),
+                model: agent.model.clone().unwrap_or_default(),
+                effort: agent.effort.clone().unwrap_or_default(),
+                tools: agent.tools.clone().unwrap_or_default(),
+                repositories: access_by_url(&project, &repositories_of(&agent.repositories)?),
+                repo_access: agent.repo_access.clone(),
+            })
+        };
         let workspace = WorkspaceSpec {
             checkpoint_id: checkpoint
                 .map(|id| CheckpointId::from_uuid(id).to_string())
@@ -1309,11 +1376,11 @@ impl RunService {
             repositories: if without_repository {
                 Vec::new()
             } else {
-                repository_specs(&project, &policy, brokered)
+                checkouts(&project, &policy, brokered, &seen)
             },
         };
-        let readable_repositories = if without_repository && team.repo_access != "none" {
-            repository_specs(&project, &policy, brokered)
+        let readable_repositories = if compiled.without_checkout.is_some() && !seen.is_empty() {
+            checkouts(&project, &policy, brokered, &seen_team)
         } else {
             Vec::new()
         };
@@ -1375,17 +1442,18 @@ impl RunService {
             team: TeamSnapshot {
                 team_id: TeamId::from_uuid(team.id).to_string(),
                 harness: wire_harness(&team.harness).to_owned(),
-                lead: lead_overridden(snapshot(lead), &override_model, &override_effort),
+                lead: lead_overridden(snapshot(lead)?, &override_model, &override_effort),
                 roster: agents
                     .iter()
                     .filter(|agent| agent.kind != "lead")
-                    .map(snapshot)
-                    .collect(),
+                    .map(&snapshot)
+                    .collect::<Result<_>>()?,
                 instructions: [("team".to_owned(), team.instructions.clone())]
                     .into_iter()
                     .filter(|(_, text)| !text.is_empty())
                     .collect(),
-                repo_access: team.repo_access.clone(),
+                repo_access: run_access.as_str().to_owned(),
+                repositories: access_by_url(&project, &team_rows),
                 compaction_threshold_tokens: compaction_threshold_tokens(&team.settings),
                 disciplines: team.disciplines.clone(),
             },
@@ -2909,6 +2977,35 @@ pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Re
 }
 
 /// The project's repositories as a workspace on the worker the policy was resolved for gets them.
+/// The checkouts a run gets: the repositories of its project it reaches, at their level (TEAM-20).
+fn checkouts(
+    project: &Project,
+    policy: &ResolvedWorkspacePolicy,
+    brokered: bool,
+    seen: &BTreeSet<String>,
+) -> Vec<RepositorySpec> {
+    repository_specs(project, policy, brokered)
+        .into_iter()
+        .filter(|spec| seen.contains(&spec.repository_id))
+        .collect()
+}
+
+/// The level of each repository a team or an agent sets one on, by the repository's remote URL,
+/// which is how the worker addresses a checkout (TEAM-20).
+pub(crate) fn access_by_url(
+    project: &Project,
+    rows: &BTreeMap<ProjectRepositoryId, RepoAccess>,
+) -> BTreeMap<String, String> {
+    project
+        .repositories
+        .iter()
+        .filter_map(|repository| {
+            rows.get(&repository.id)
+                .map(|access| (repository.remote_url.clone(), access.as_str().to_owned()))
+        })
+        .collect()
+}
+
 pub(crate) fn repository_specs(
     project: &Project,
     policy: &ResolvedWorkspacePolicy,

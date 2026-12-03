@@ -228,6 +228,52 @@
             ],
             "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
           },
+          "repositories": {
+            "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two.",
             "type": [
@@ -429,6 +475,52 @@
               }
             ],
             "description": "The agent's repository access. Null: the team's. It can only narrow it."
+          },
+          "repositories": {
+            "description": "The agent's own level for each repository of its team's project, over its effective access\n(TEAM-20): never above its team's for that repository. Replaces the rows it has; empty\nclears them.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "role_description": {
             "description": "What the agent is for.",
@@ -7556,6 +7648,52 @@
                 ],
                 "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
               },
+              "repositories": {
+                "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                  "properties": {
+                    "repo_access": {
+                      "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "repository_id": {
+                      "description": "The repository, one of the team's project's.",
+                      "examples": [
+                        "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^rep_[0-9a-f]{32}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "repository_id",
+                    "repo_access"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
               "role_description": {
                 "description": "What the agent is for, in a sentence or two.",
                 "type": [
@@ -7668,6 +7806,52 @@
             "pattern": "^mem_[0-9a-f]{32}$",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "repositories": {
+            "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20): a\nrepository it does not name takes the team's level.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -8123,6 +8307,52 @@
             ],
             "description": "What the team may do to the project's repositories."
           },
+          "repositories": {
+            "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20).\nReplaces the rows it has; an empty list clears them.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -8480,6 +8710,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -8614,6 +8890,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -9143,6 +9465,52 @@
                                     ],
                                     "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                                   },
+                                  "repositories": {
+                                    "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                      "properties": {
+                                        "repo_access": {
+                                          "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                          "oneOf": [
+                                            {
+                                              "const": "write",
+                                              "description": "Read, branch, commit, and push.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "read",
+                                              "description": "Read only: a reader copy of the repository.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "none",
+                                              "description": "No checkout: a workspace that is not a repository.",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "repository_id": {
+                                          "description": "The repository, one of the team's project's.",
+                                          "examples": [
+                                            "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                          ],
+                                          "pattern": "^rep_[0-9a-f]{32}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "repository_id",
+                                        "repo_access"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ]
+                                  },
                                   "role_description": {
                                     "description": "What the agent is for, in a sentence or two.",
                                     "type": [
@@ -9277,6 +9645,52 @@
                                         }
                                       ],
                                       "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                                    },
+                                    "repositories": {
+                                      "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                        "properties": {
+                                          "repo_access": {
+                                            "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                            "oneOf": [
+                                              {
+                                                "const": "write",
+                                                "description": "Read, branch, commit, and push.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "read",
+                                                "description": "Read only: a reader copy of the repository.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "none",
+                                                "description": "No checkout: a workspace that is not a repository.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "repository_id": {
+                                            "description": "The repository, one of the team's project's.",
+                                            "examples": [
+                                              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                            ],
+                                            "pattern": "^rep_[0-9a-f]{32}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "repository_id",
+                                          "repo_access"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
                                     },
                                     "role_description": {
                                       "description": "What the agent is for, in a sentence or two.",
@@ -9774,6 +10188,52 @@
                                     ],
                                     "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                                   },
+                                  "repositories": {
+                                    "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                      "properties": {
+                                        "repo_access": {
+                                          "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                          "oneOf": [
+                                            {
+                                              "const": "write",
+                                              "description": "Read, branch, commit, and push.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "read",
+                                              "description": "Read only: a reader copy of the repository.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "none",
+                                              "description": "No checkout: a workspace that is not a repository.",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "repository_id": {
+                                          "description": "The repository, one of the team's project's.",
+                                          "examples": [
+                                            "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                          ],
+                                          "pattern": "^rep_[0-9a-f]{32}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "repository_id",
+                                        "repo_access"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ]
+                                  },
                                   "role_description": {
                                     "description": "What the agent is for, in a sentence or two.",
                                     "type": [
@@ -9908,6 +10368,52 @@
                                         }
                                       ],
                                       "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                                    },
+                                    "repositories": {
+                                      "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                        "properties": {
+                                          "repo_access": {
+                                            "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                            "oneOf": [
+                                              {
+                                                "const": "write",
+                                                "description": "Read, branch, commit, and push.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "read",
+                                                "description": "Read only: a reader copy of the repository.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "none",
+                                                "description": "No checkout: a workspace that is not a repository.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "repository_id": {
+                                            "description": "The repository, one of the team's project's.",
+                                            "examples": [
+                                              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                            ],
+                                            "pattern": "^rep_[0-9a-f]{32}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "repository_id",
+                                          "repo_access"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
                                     },
                                     "role_description": {
                                       "description": "What the agent is for, in a sentence or two.",
@@ -10593,6 +11099,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -10727,6 +11279,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -12338,6 +12936,52 @@
             ],
             "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
           },
+          "repositories": {
+            "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two.",
             "type": [
@@ -12473,6 +13117,33 @@
             ],
             "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
             "type": "string"
@@ -12510,6 +13181,7 @@
           "avatar_seed",
           "role_description",
           "instructions",
+          "repositories",
           "position",
           "created_at",
           "updated_at"
@@ -12657,6 +13329,33 @@
             ],
             "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
             "type": "string"
@@ -12694,6 +13393,7 @@
           "avatar_seed",
           "role_description",
           "instructions",
+          "repositories",
           "position",
           "created_at",
           "updated_at"
@@ -12841,6 +13541,33 @@
             ],
             "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
             "type": "string"
@@ -12878,6 +13605,7 @@
           "avatar_seed",
           "role_description",
           "instructions",
+          "repositories",
           "position",
           "created_at",
           "updated_at"
@@ -13037,6 +13765,33 @@
                   ],
                   "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "role_description": {
                   "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                   "type": "string"
@@ -13074,6 +13829,7 @@
                 "avatar_seed",
                 "role_description",
                 "instructions",
+                "repositories",
                 "position",
                 "created_at",
                 "updated_at"
@@ -13184,6 +13940,52 @@
               }
             ],
             "description": "The agent's repository access. Null: the team's. It can only narrow it."
+          },
+          "repositories": {
+            "description": "The agent's own level for each repository of its team's project, over its effective access\n(TEAM-20): never above its team's for that repository. Replaces the rows it has; empty\nclears them.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "role_description": {
             "description": "What the agent is for.",
@@ -13311,6 +14113,33 @@
             ],
             "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "role_description": {
             "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
             "type": "string"
@@ -13348,6 +14177,7 @@
           "avatar_seed",
           "role_description",
           "instructions",
+          "repositories",
           "position",
           "created_at",
           "updated_at"
@@ -49092,6 +49922,33 @@
                   ],
                   "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "role_description": {
                   "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                   "type": "string"
@@ -49129,6 +49986,7 @@
                 "avatar_seed",
                 "role_description",
                 "instructions",
+                "repositories",
                 "position",
                 "created_at",
                 "updated_at"
@@ -49309,6 +50167,33 @@
               "null"
             ]
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -49404,6 +50289,7 @@
           "disciplines",
           "instructions",
           "repo_access",
+          "repositories",
           "origin",
           "responsible_member_id",
           "visibility",
@@ -49581,6 +50467,52 @@
                 ],
                 "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
               },
+              "repositories": {
+                "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                "items": {
+                  "additionalProperties": false,
+                  "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                  "properties": {
+                    "repo_access": {
+                      "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    "repository_id": {
+                      "description": "The repository, one of the team's project's.",
+                      "examples": [
+                        "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                      ],
+                      "pattern": "^rep_[0-9a-f]{32}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "repository_id",
+                    "repo_access"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
               "role_description": {
                 "description": "What the agent is for, in a sentence or two.",
                 "type": [
@@ -49693,6 +50625,52 @@
             "pattern": "^mem_[0-9a-f]{32}$",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "repositories": {
+            "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20): a\nrepository it does not name takes the team's level.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -49875,6 +50853,33 @@
                   ],
                   "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "role_description": {
                   "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                   "type": "string"
@@ -49912,6 +50917,7 @@
                 "avatar_seed",
                 "role_description",
                 "instructions",
+                "repositories",
                 "position",
                 "created_at",
                 "updated_at"
@@ -50092,6 +51098,33 @@
               "null"
             ]
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -50187,6 +51220,7 @@
           "disciplines",
           "instructions",
           "repo_access",
+          "repositories",
           "origin",
           "responsible_member_id",
           "visibility",
@@ -50692,6 +51726,33 @@
                   ],
                   "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "role_description": {
                   "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                   "type": "string"
@@ -50729,6 +51790,7 @@
                 "avatar_seed",
                 "role_description",
                 "instructions",
+                "repositories",
                 "position",
                 "created_at",
                 "updated_at"
@@ -50909,6 +51971,33 @@
               "null"
             ]
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -51004,6 +52093,7 @@
           "disciplines",
           "instructions",
           "repo_access",
+          "repositories",
           "origin",
           "responsible_member_id",
           "visibility",
@@ -51202,6 +52292,33 @@
                         ],
                         "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "additionalProperties": false,
+                        "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                        "patternProperties": {
+                          "^rep_[0-9a-f]{32}$": {
+                            "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                            "oneOf": [
+                              {
+                                "const": "write",
+                                "description": "Read, branch, commit, and push.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "read",
+                                "description": "Read only: a reader copy of the repository.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "none",
+                                "description": "No checkout: a workspace that is not a repository.",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                         "type": "string"
@@ -51239,6 +52356,7 @@
                       "avatar_seed",
                       "role_description",
                       "instructions",
+                      "repositories",
                       "position",
                       "created_at",
                       "updated_at"
@@ -51419,6 +52537,33 @@
                     "null"
                   ]
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "responsible_member_id": {
                   "description": "The member whose accounts pay for the team's runs.",
                   "examples": [
@@ -51514,6 +52659,7 @@
                 "disciplines",
                 "instructions",
                 "repo_access",
+                "repositories",
                 "origin",
                 "responsible_member_id",
                 "visibility",
@@ -51709,6 +52855,33 @@
                   ],
                   "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "role_description": {
                   "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                   "type": "string"
@@ -51746,6 +52919,7 @@
                 "avatar_seed",
                 "role_description",
                 "instructions",
+                "repositories",
                 "position",
                 "created_at",
                 "updated_at"
@@ -51926,6 +53100,33 @@
               "null"
             ]
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -52021,6 +53222,7 @@
           "disciplines",
           "instructions",
           "repo_access",
+          "repositories",
           "origin",
           "responsible_member_id",
           "visibility",
@@ -53313,6 +54515,52 @@
             ],
             "description": "What the team may do to the project's repositories."
           },
+          "repositories": {
+            "description": "The team's own level for each repository of its project, over `repo_access` (TEAM-20).\nReplaces the rows it has; an empty list clears them.",
+            "items": {
+              "additionalProperties": false,
+              "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+              "properties": {
+                "repo_access": {
+                  "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                  "oneOf": [
+                    {
+                      "const": "write",
+                      "description": "Read, branch, commit, and push.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "read",
+                      "description": "Read only: a reader copy of the repository.",
+                      "type": "string"
+                    },
+                    {
+                      "const": "none",
+                      "description": "No checkout: a workspace that is not a repository.",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "repository_id": {
+                  "description": "The repository, one of the team's project's.",
+                  "examples": [
+                    "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^rep_[0-9a-f]{32}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository_id",
+                "repo_access"
+              ],
+              "type": "object"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -53490,6 +54738,33 @@
                   ],
                   "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "role_description": {
                   "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                   "type": "string"
@@ -53527,6 +54802,7 @@
                 "avatar_seed",
                 "role_description",
                 "instructions",
+                "repositories",
                 "position",
                 "created_at",
                 "updated_at"
@@ -53707,6 +54983,33 @@
               "null"
             ]
           },
+          "repositories": {
+            "additionalProperties": false,
+            "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+            "patternProperties": {
+              "^rep_[0-9a-f]{32}$": {
+                "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                "oneOf": [
+                  {
+                    "const": "write",
+                    "description": "Read, branch, commit, and push.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "read",
+                    "description": "Read only: a reader copy of the repository.",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none",
+                    "description": "No checkout: a workspace that is not a repository.",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "type": "object"
+          },
           "responsible_member_id": {
             "description": "The member whose accounts pay for the team's runs.",
             "examples": [
@@ -53802,6 +55105,7 @@
           "disciplines",
           "instructions",
           "repo_access",
+          "repositories",
           "origin",
           "responsible_member_id",
           "visibility",
@@ -54342,6 +55646,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -54476,6 +55826,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -54986,6 +56382,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -55120,6 +56562,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -55594,6 +57082,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -55728,6 +57262,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -56299,6 +57879,52 @@
                                     ],
                                     "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                                   },
+                                  "repositories": {
+                                    "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                      "properties": {
+                                        "repo_access": {
+                                          "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                          "oneOf": [
+                                            {
+                                              "const": "write",
+                                              "description": "Read, branch, commit, and push.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "read",
+                                              "description": "Read only: a reader copy of the repository.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "none",
+                                              "description": "No checkout: a workspace that is not a repository.",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "repository_id": {
+                                          "description": "The repository, one of the team's project's.",
+                                          "examples": [
+                                            "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                          ],
+                                          "pattern": "^rep_[0-9a-f]{32}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "repository_id",
+                                        "repo_access"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ]
+                                  },
                                   "role_description": {
                                     "description": "What the agent is for, in a sentence or two.",
                                     "type": [
@@ -56433,6 +58059,52 @@
                                         }
                                       ],
                                       "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                                    },
+                                    "repositories": {
+                                      "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                        "properties": {
+                                          "repo_access": {
+                                            "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                            "oneOf": [
+                                              {
+                                                "const": "write",
+                                                "description": "Read, branch, commit, and push.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "read",
+                                                "description": "Read only: a reader copy of the repository.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "none",
+                                                "description": "No checkout: a workspace that is not a repository.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "repository_id": {
+                                            "description": "The repository, one of the team's project's.",
+                                            "examples": [
+                                              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                            ],
+                                            "pattern": "^rep_[0-9a-f]{32}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "repository_id",
+                                          "repo_access"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
                                     },
                                     "role_description": {
                                       "description": "What the agent is for, in a sentence or two.",
@@ -56980,6 +58652,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -57114,6 +58832,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -57661,6 +59425,52 @@
                                     ],
                                     "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                                   },
+                                  "repositories": {
+                                    "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                      "properties": {
+                                        "repo_access": {
+                                          "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                          "oneOf": [
+                                            {
+                                              "const": "write",
+                                              "description": "Read, branch, commit, and push.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "read",
+                                              "description": "Read only: a reader copy of the repository.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "none",
+                                              "description": "No checkout: a workspace that is not a repository.",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "repository_id": {
+                                          "description": "The repository, one of the team's project's.",
+                                          "examples": [
+                                            "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                          ],
+                                          "pattern": "^rep_[0-9a-f]{32}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "repository_id",
+                                        "repo_access"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ]
+                                  },
                                   "role_description": {
                                     "description": "What the agent is for, in a sentence or two.",
                                     "type": [
@@ -57795,6 +59605,52 @@
                                         }
                                       ],
                                       "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                                    },
+                                    "repositories": {
+                                      "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                        "properties": {
+                                          "repo_access": {
+                                            "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                            "oneOf": [
+                                              {
+                                                "const": "write",
+                                                "description": "Read, branch, commit, and push.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "read",
+                                                "description": "Read only: a reader copy of the repository.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "none",
+                                                "description": "No checkout: a workspace that is not a repository.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "repository_id": {
+                                            "description": "The repository, one of the team's project's.",
+                                            "examples": [
+                                              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                            ],
+                                            "pattern": "^rep_[0-9a-f]{32}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "repository_id",
+                                          "repo_access"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
                                     },
                                     "role_description": {
                                       "description": "What the agent is for, in a sentence or two.",
@@ -58831,6 +60687,52 @@
                                     ],
                                     "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                                   },
+                                  "repositories": {
+                                    "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                    "items": {
+                                      "additionalProperties": false,
+                                      "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                      "properties": {
+                                        "repo_access": {
+                                          "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                          "oneOf": [
+                                            {
+                                              "const": "write",
+                                              "description": "Read, branch, commit, and push.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "read",
+                                              "description": "Read only: a reader copy of the repository.",
+                                              "type": "string"
+                                            },
+                                            {
+                                              "const": "none",
+                                              "description": "No checkout: a workspace that is not a repository.",
+                                              "type": "string"
+                                            }
+                                          ]
+                                        },
+                                        "repository_id": {
+                                          "description": "The repository, one of the team's project's.",
+                                          "examples": [
+                                            "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                          ],
+                                          "pattern": "^rep_[0-9a-f]{32}$",
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "repository_id",
+                                        "repo_access"
+                                      ],
+                                      "type": "object"
+                                    },
+                                    "type": [
+                                      "array",
+                                      "null"
+                                    ]
+                                  },
                                   "role_description": {
                                     "description": "What the agent is for, in a sentence or two.",
                                     "type": [
@@ -58965,6 +60867,52 @@
                                         }
                                       ],
                                       "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                                    },
+                                    "repositories": {
+                                      "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                                      "items": {
+                                        "additionalProperties": false,
+                                        "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                                        "properties": {
+                                          "repo_access": {
+                                            "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                            "oneOf": [
+                                              {
+                                                "const": "write",
+                                                "description": "Read, branch, commit, and push.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "read",
+                                                "description": "Read only: a reader copy of the repository.",
+                                                "type": "string"
+                                              },
+                                              {
+                                                "const": "none",
+                                                "description": "No checkout: a workspace that is not a repository.",
+                                                "type": "string"
+                                              }
+                                            ]
+                                          },
+                                          "repository_id": {
+                                            "description": "The repository, one of the team's project's.",
+                                            "examples": [
+                                              "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                            ],
+                                            "pattern": "^rep_[0-9a-f]{32}$",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "repository_id",
+                                          "repo_access"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "type": [
+                                        "array",
+                                        "null"
+                                      ]
                                     },
                                     "role_description": {
                                       "description": "What the agent is for, in a sentence or two.",
@@ -60393,6 +62341,33 @@
                         ],
                         "description": "The agent's access to the project's repositories. Null: the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "additionalProperties": false,
+                        "description": "The agent's own level for each repository it narrows, over its effective access (TEAM-20):\na repository absent here takes the level it already holds.",
+                        "patternProperties": {
+                          "^rep_[0-9a-f]{32}$": {
+                            "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                            "oneOf": [
+                              {
+                                "const": "write",
+                                "description": "Read, branch, commit, and push.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "read",
+                                "description": "Read only: a reader copy of the repository.",
+                                "type": "string"
+                              },
+                              {
+                                "const": "none",
+                                "description": "No checkout: a workspace that is not a repository.",
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two. The lead reads it to decide whom to call.",
                         "type": "string"
@@ -60430,6 +62405,7 @@
                       "avatar_seed",
                       "role_description",
                       "instructions",
+                      "repositories",
                       "position",
                       "created_at",
                       "updated_at"
@@ -60610,6 +62586,33 @@
                     "null"
                   ]
                 },
+                "repositories": {
+                  "additionalProperties": false,
+                  "description": "The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a\nrepository absent here takes the team's level.",
+                  "patternProperties": {
+                    "^rep_[0-9a-f]{32}$": {
+                      "description": "What a team or an agent may do to the project's repositories (TEAM-20).",
+                      "oneOf": [
+                        {
+                          "const": "write",
+                          "description": "Read, branch, commit, and push.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "read",
+                          "description": "Read only: a reader copy of the repository.",
+                          "type": "string"
+                        },
+                        {
+                          "const": "none",
+                          "description": "No checkout: a workspace that is not a repository.",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
                 "responsible_member_id": {
                   "description": "The member whose accounts pay for the team's runs.",
                   "examples": [
@@ -60705,6 +62708,7 @@
                 "disciplines",
                 "instructions",
                 "repo_access",
+                "repositories",
                 "origin",
                 "responsible_member_id",
                 "visibility",
@@ -61684,6 +63688,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -61818,6 +63868,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -62291,6 +64387,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -62425,6 +64567,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -63001,6 +65189,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -63135,6 +65369,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",
@@ -63741,6 +66021,52 @@
                         ],
                         "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
                       },
+                      "repositories": {
+                        "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                        "items": {
+                          "additionalProperties": false,
+                          "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                          "properties": {
+                            "repo_access": {
+                              "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                              "oneOf": [
+                                {
+                                  "const": "write",
+                                  "description": "Read, branch, commit, and push.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "read",
+                                  "description": "Read only: a reader copy of the repository.",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No checkout: a workspace that is not a repository.",
+                                  "type": "string"
+                                }
+                              ]
+                            },
+                            "repository_id": {
+                              "description": "The repository, one of the team's project's.",
+                              "examples": [
+                                "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                              ],
+                              "pattern": "^rep_[0-9a-f]{32}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "repository_id",
+                            "repo_access"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
                       "role_description": {
                         "description": "What the agent is for, in a sentence or two.",
                         "type": [
@@ -63875,6 +66201,52 @@
                             }
                           ],
                           "description": "The agent's access to the repositories. Defaults to the team's. It can only narrow it."
+                        },
+                        "repositories": {
+                          "description": "The agent's own level for each of its team's project's repositories, over `repo_access`\n(TEAM-20): never above its team's for that repository.",
+                          "items": {
+                            "additionalProperties": false,
+                            "description": "The level a team or an agent is set to for one repository (TEAM-20).",
+                            "properties": {
+                              "repo_access": {
+                                "description": "write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,\nand tests), or none (no checkout).",
+                                "oneOf": [
+                                  {
+                                    "const": "write",
+                                    "description": "Read, branch, commit, and push.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "read",
+                                    "description": "Read only: a reader copy of the repository.",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "const": "none",
+                                    "description": "No checkout: a workspace that is not a repository.",
+                                    "type": "string"
+                                  }
+                                ]
+                              },
+                              "repository_id": {
+                                "description": "The repository, one of the team's project's.",
+                                "examples": [
+                                  "rep_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                                ],
+                                "pattern": "^rep_[0-9a-f]{32}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "repository_id",
+                              "repo_access"
+                            ],
+                            "type": "object"
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
                         },
                         "role_description": {
                           "description": "What the agent is for, in a sentence or two.",

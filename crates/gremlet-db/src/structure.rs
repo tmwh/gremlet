@@ -116,6 +116,8 @@ pub struct TeamRow {
     pub disciplines: Vec<String>,
     pub instructions: String,
     pub repo_access: String,
+    /// The team's level for each repository of its project it overrides, by repository id.
+    pub repositories: Value,
     pub origin: String,
     pub target_worker_id: Option<Uuid>,
     pub target_pool: Option<String>,
@@ -227,6 +229,8 @@ pub struct AgentRow {
     pub effort: Option<String>,
     pub tools: Option<Vec<String>>,
     pub repo_access: Option<String>,
+    /// The agent's level for each repository of its team's project it narrows, by repository id.
+    pub repositories: Value,
     pub position: i32,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
@@ -617,7 +621,11 @@ impl Tenant {
                 t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,
                 t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,
                 t.archived_at, tt.slug AS "template_slug?", tv.version AS "template_version?",
-                tc.key AS "template_child_key?"
+                tc.key AS "template_child_key?",
+                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)
+                    FROM team_repository_access ra
+                    WHERE ra.org_id = t.org_id AND ra.team_id = t.id), '{}'::jsonb)
+                    AS "repositories!"
             FROM team t JOIN project p ON p.id = t.project_id
                 LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
                 LEFT JOIN team_template tt ON tt.id = tv.template_id
@@ -688,7 +696,11 @@ impl Tenant {
                 t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,
                 t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,
                 t.archived_at, tt.slug AS "template_slug?", tv.version AS "template_version?",
-                tc.key AS "template_child_key?"
+                tc.key AS "template_child_key?",
+                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)
+                    FROM team_repository_access ra
+                    WHERE ra.org_id = t.org_id AND ra.team_id = t.id), '{}'::jsonb)
+                    AS "repositories!"
             FROM team t JOIN project p ON p.id = t.project_id
                 LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
                 LEFT JOIN team_template tt ON tt.id = tv.template_id
@@ -722,7 +734,11 @@ impl Tenant {
                 t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,
                 t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,
                 t.archived_at, tt.slug AS "template_slug?", tv.version AS "template_version?",
-                tc.key AS "template_child_key?"
+                tc.key AS "template_child_key?",
+                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)
+                    FROM team_repository_access ra
+                    WHERE ra.org_id = t.org_id AND ra.team_id = t.id), '{}'::jsonb)
+                    AS "repositories!"
             FROM team t JOIN project p ON p.id = t.project_id
                 LEFT JOIN team_template_version tv ON tv.id = t.template_version_id
                 LEFT JOIN team_template tt ON tt.id = tv.template_id
@@ -999,13 +1015,87 @@ impl Tenant {
             AgentRow,
             r#"
             SELECT id, team_id, kind, name, handle, avatar_seed, role_description, instructions,
-                model, effort, tools, repo_access, position, created_at, updated_at, archived_at
+                model, effort, tools, repo_access, position, created_at, updated_at, archived_at,
+                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)
+                    FROM agent_repository_access ra
+                    WHERE ra.org_id = agent.org_id AND ra.agent_id = agent.id), '{}'::jsonb)
+                    AS "repositories!"
             FROM agent WHERE id = $1
             "#,
             id,
         )
         .fetch_one(self.conn())
         .await
+    }
+
+    /// Replaces a team's per-repository access (TEAM-20): the rows given become its only ones.
+    pub async fn set_team_repository_access(
+        &mut self,
+        team_id: Uuid,
+        project_id: Uuid,
+        access: &[(Uuid, &str)],
+    ) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            "DELETE FROM team_repository_access WHERE team_id = $1",
+            team_id,
+        )
+        .execute(self.conn())
+        .await?;
+        for (repository_id, repo_access) in access {
+            sqlx::query!(
+                r#"
+                INSERT INTO team_repository_access (id, org_id, project_id, team_id, repository_id,
+                    repo_access)
+                VALUES ($1, $2, $3, $4, $5, $6)
+                "#,
+                Uuid::now_v7(),
+                org_id,
+                project_id,
+                team_id,
+                repository_id,
+                repo_access,
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// Replaces an agent's per-repository access (TEAM-20): the rows given become its only ones.
+    pub async fn set_agent_repository_access(
+        &mut self,
+        agent_id: Uuid,
+        team_id: Uuid,
+        project_id: Uuid,
+        access: &[(Uuid, &str)],
+    ) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            "DELETE FROM agent_repository_access WHERE agent_id = $1",
+            agent_id,
+        )
+        .execute(self.conn())
+        .await?;
+        for (repository_id, repo_access) in access {
+            sqlx::query!(
+                r#"
+                INSERT INTO agent_repository_access (id, org_id, project_id, team_id, agent_id,
+                    repository_id, repo_access)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                "#,
+                Uuid::now_v7(),
+                org_id,
+                project_id,
+                team_id,
+                agent_id,
+                repository_id,
+                repo_access,
+            )
+            .execute(self.conn())
+            .await?;
+        }
+        Ok(())
     }
 
     /// An agent whose team the caller may see.
@@ -1015,7 +1105,11 @@ impl Tenant {
             r#"
             SELECT a.id, a.team_id, a.kind, a.name, a.handle, a.avatar_seed, a.role_description,
                 a.instructions, a.model, a.effort, a.tools, a.repo_access, a.position,
-                a.created_at, a.updated_at, a.archived_at
+                a.created_at, a.updated_at, a.archived_at,
+                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)
+                    FROM agent_repository_access ra
+                    WHERE ra.org_id = a.org_id AND ra.agent_id = a.id), '{}'::jsonb)
+                    AS "repositories!"
             FROM agent a
             JOIN team t ON t.id = a.team_id
             JOIN project p ON p.id = t.project_id
@@ -1042,7 +1136,11 @@ impl Tenant {
             AgentRow,
             r#"
             SELECT id, team_id, kind, name, handle, avatar_seed, role_description, instructions,
-                model, effort, tools, repo_access, position, created_at, updated_at, archived_at
+                model, effort, tools, repo_access, position, created_at, updated_at, archived_at,
+                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)
+                    FROM agent_repository_access ra
+                    WHERE ra.org_id = agent.org_id AND ra.agent_id = agent.id), '{}'::jsonb)
+                    AS "repositories!"
             FROM agent
             WHERE team_id = ANY($1) AND ($2 OR archived_at IS NULL)
             ORDER BY team_id, (kind <> 'lead'), position, id

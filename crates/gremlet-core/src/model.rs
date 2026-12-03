@@ -288,6 +288,19 @@ vocabulary!(
     }
 );
 
+impl RepoAccess {
+    /// The width of a level: write outranks read, and read outranks none (TEAM-20). An agent's
+    /// level for a repository may only narrow its team's, and a run reaches a repository at the
+    /// narrower of what its team and it hold.
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Write => 2,
+            Self::Read => 1,
+            Self::None => 0,
+        }
+    }
+}
+
 vocabulary!(
     /// Where a team template comes from (section 9.11).
     TemplateSource, "template source" {

@@ -178,6 +178,10 @@ message TeamSnapshot {
   // The team's disciplines. Every agent of the team has them, and each harness writes
   // them into the agent definition it starts the lead with.
   repeated string disciplines = 8;
+  // The team's own level for each repository of its project it overrides, by the
+  // repository's remote URL: "write", "read", or "none" (TEAM-20). A repository
+  // absent here takes repo_access.
+  map<string, string> repositories = 9;
 }
 
 message AgentSpec {
@@ -188,6 +192,13 @@ message AgentSpec {
   string model = 5;
   string effort = 6;
   repeated string tools = 7;
+  // The agent's own level for each repository it narrows, by the repository's remote
+  // URL (TEAM-20): never above its team's for that repository. A repository absent
+  // here takes the agent's repo_access, and that the team's level.
+  map<string, string> repositories = 8;
+  // What the agent may do to its team's repositories: "write", "read", or "none".
+  // Empty: the team's.
+  string repo_access = 9;
 }
 
 message InstructionLayer {

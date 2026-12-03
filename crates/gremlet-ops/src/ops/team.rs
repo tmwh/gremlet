@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use gremlet_core::id::{MemberId, ProjectId, TeamId, WorkerId};
+use gremlet_core::id::{MemberId, ProjectId, ProjectRepositoryId, TeamId, WorkerId};
 use gremlet_core::model::{AgentKind, Harness, RepoAccess, TeamOrigin, Visibility};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -103,6 +103,9 @@ pub struct Team {
     pub instructions: String,
     /// What the team may do to the project's repositories.
     pub repo_access: RepoAccess,
+    /// The team's own level for each repository it sets one on, over `repo_access` (TEAM-20): a
+    /// repository absent here takes the team's level.
+    pub repositories: BTreeMap<ProjectRepositoryId, RepoAccess>,
     /// Whether the team is a standing part of the company or was hired on demand.
     pub origin: TeamOrigin,
     /// The worker the team runs on. Null: the pool decides.
@@ -202,6 +205,7 @@ impl Team {
             disciplines: row.disciplines,
             instructions: row.instructions,
             repo_access: row.repo_access.parse().map_err(internal)?,
+            repositories: repositories_of(&row.repositories)?,
             origin: row.origin.parse().map_err(internal)?,
             target_worker_id: row.target_worker_id.map(WorkerId::from_uuid),
             target_pool: row.target_pool,
@@ -398,6 +402,86 @@ pub(super) async fn require_parent(cx: &mut Cx, id: TeamId) -> Result<()> {
     Ok(())
 }
 
+/// The level a team or an agent is set to for one repository (TEAM-20).
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RepositoryAccess {
+    /// The repository, one of the team's project's.
+    pub repository_id: ProjectRepositoryId,
+    /// write (it reads, branches, commits, pushes, and opens pull requests), read (it reads, builds,
+    /// and tests), or none (no checkout).
+    pub repo_access: RepoAccess,
+}
+
+/// Reads the per-repository access a row carries, by repository id.
+pub(crate) fn repositories_of(value: &Value) -> Result<BTreeMap<ProjectRepositoryId, RepoAccess>> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| Error::internal("a stored repository access is not an object"))?;
+    object
+        .iter()
+        .map(|(id, level)| {
+            let id = ProjectRepositoryId::from_uuid(uuid::Uuid::parse_str(id).map_err(|_| {
+                Error::internal("a stored repository access has an id that is not a uuid")
+            })?);
+            let level = level
+                .as_str()
+                .and_then(|level| level.parse().ok())
+                .ok_or_else(|| Error::internal("a stored repository access has no level"))?;
+            Ok((id, level))
+        })
+        .collect()
+}
+
+/// Checks a per-repository access list someone is setting and returns the rows to store: each
+/// repository of the project, named at most once, and an agent's never above its team's for that
+/// repository. A repository the list does not name takes the level of the team or the agent above
+/// it.
+pub(super) async fn repository_access(
+    cx: &mut Cx,
+    project_id: ProjectId,
+    access: &[RepositoryAccess],
+    team: Option<&Team>,
+) -> Result<Vec<(uuid::Uuid, String)>> {
+    let repositories = cx
+        .tenant()
+        .list_project_repositories(&[project_id.uuid()])
+        .await
+        .map_err(internal)?;
+    let mut rows: Vec<(uuid::Uuid, String)> = Vec::with_capacity(access.len());
+    for entry in access {
+        let id = entry.repository_id.uuid();
+        if !repositories.iter().any(|repository| repository.id == id) {
+            return Err(Error::not_found(format!(
+                "no repository of the project has the id {}",
+                entry.repository_id
+            )));
+        }
+        if rows.iter().any(|(named, _)| *named == id) {
+            return Err(Error::invalid_input(format!(
+                "repositories names {} twice",
+                entry.repository_id
+            )));
+        }
+        if let Some(team) = team {
+            let ceiling = team
+                .repositories
+                .get(&entry.repository_id)
+                .copied()
+                .unwrap_or(team.repo_access);
+            if entry.repo_access.rank() > ceiling.rank() {
+                return Err(Error::invalid_input(format!(
+                    "an agent's access to {} cannot be above its team's {}, only at or below it",
+                    entry.repository_id,
+                    ceiling.as_str()
+                )));
+            }
+        }
+        rows.push((id, entry.repo_access.as_str().to_owned()));
+    }
+    Ok(rows)
+}
+
 /// A new team.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -421,6 +505,9 @@ pub struct TeamCreateInput {
     pub instructions: Option<String>,
     /// What the team may do to the project's repositories. Defaults to none.
     pub repo_access: Option<RepoAccess>,
+    /// The team's own level for each repository of its project, over `repo_access` (TEAM-20): a
+    /// repository it does not name takes the team's level.
+    pub repositories: Option<Vec<RepositoryAccess>>,
     /// Standing (the default) or on demand.
     pub origin: Option<TeamOrigin>,
     /// The team this one reports to, in any project. Without it the team reports to a member.
@@ -550,6 +637,17 @@ pub(super) async fn create_team(
             require_worker(cx, worker).await?;
         }
         let repo_access = input.repo_access.unwrap_or(RepoAccess::None);
+        let access = repository_access(
+            cx,
+            input.project_id,
+            input.repositories.as_deref().unwrap_or_default(),
+            None,
+        )
+        .await?;
+        let pairs: Vec<(uuid::Uuid, &str)> = access
+            .iter()
+            .map(|(repository_id, level)| (*repository_id, level.as_str()))
+            .collect();
         let id = TeamId::new();
         cx.tenant()
             .lock_team_chain(id.uuid(), input.parent_team_id.map(TeamId::uuid))
@@ -593,25 +691,16 @@ pub(super) async fn create_team(
                 .await
                 .map_err(internal)?;
         }
-        insert_agent(
-            cx,
-            id,
-            input.harness,
-            repo_access,
-            AgentKind::Lead,
-            &input.lead,
-        )
-        .await?;
+        if !pairs.is_empty() {
+            cx.tenant()
+                .set_team_repository_access(id.uuid(), input.project_id.uuid(), &pairs)
+                .await
+                .map_err(internal)?;
+        }
+        let team = load_team(cx, id).await?;
+        insert_agent(cx, &team, AgentKind::Lead, &input.lead).await?;
         for agent in roster {
-            insert_agent(
-                cx,
-                id,
-                input.harness,
-                repo_access,
-                AgentKind::Subagent,
-                agent,
-            )
-            .await?;
+            insert_agent(cx, &team, AgentKind::Subagent, agent).await?;
         }
         let team = load_team(cx, id).await?;
         store_revision(cx, &team, revision, ChangeKind::Created).await?;
@@ -759,6 +848,9 @@ pub struct TeamUpdateInput {
     pub instructions: Option<String>,
     /// What the team may do to the project's repositories.
     pub repo_access: Option<RepoAccess>,
+    /// The team's own level for each repository of its project, over `repo_access` (TEAM-20).
+    /// Replaces the rows it has; an empty list clears them.
+    pub repositories: Option<Vec<RepositoryAccess>>,
     /// Runs the team on one worker. Null clears it; naming a worker clears the pool.
     #[serde(
         default,
@@ -813,6 +905,10 @@ impl Operation for TeamUpdate {
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
         let current = load_team(cx, input.team_id).await?;
+        let access = match input.repositories.as_deref() {
+            Some(list) => Some(repository_access(cx, current.project_id, list, None).await?),
+            None => None,
+        };
         team_sets_visibility(cx, input.visibility, false)?;
         let name = input
             .name
@@ -893,6 +989,16 @@ impl Operation for TeamUpdate {
         if let Some(grants) = grants {
             cx.tenant()
                 .replace_team_grants(input.team_id.uuid(), &grants)
+                .await
+                .map_err(internal)?;
+        }
+        if let Some(access) = access {
+            let rows: Vec<(uuid::Uuid, &str)> = access
+                .iter()
+                .map(|(repository_id, level)| (*repository_id, level.as_str()))
+                .collect();
+            cx.tenant()
+                .set_team_repository_access(input.team_id.uuid(), current.project_id.uuid(), &rows)
                 .await
                 .map_err(internal)?;
         }

@@ -1,4 +1,6 @@
-use gremlet_core::id::{AgentId, TeamId};
+use std::collections::BTreeMap;
+
+use gremlet_core::id::{AgentId, ProjectRepositoryId, TeamId};
 use gremlet_core::model::{AgentKind, Harness, RepoAccess};
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -7,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::structure::{check_slug, managers_only, optional, patch, required, sight, slugify};
-use super::team::{load_team, record_revision};
+use super::team::{RepositoryAccess, Team, load_team, record_revision, repository_access};
 use crate::operation::{
     Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
     Operation, OperationDef,
@@ -46,6 +48,9 @@ pub struct Agent {
     pub tools: Option<Vec<String>>,
     /// The agent's access to the project's repositories. Null: the team's. It can only narrow it.
     pub repo_access: Option<RepoAccess>,
+    /// The agent's own level for each repository it narrows, over its effective access (TEAM-20):
+    /// a repository absent here takes the level it already holds.
+    pub repositories: BTreeMap<ProjectRepositoryId, RepoAccess>,
     /// The agent's place in the roster: the lead first, then by position.
     pub position: i32,
     /// When the agent was added.
@@ -75,6 +80,7 @@ impl Agent {
                 .map(|access| access.parse())
                 .transpose()
                 .map_err(internal)?,
+            repositories: super::team::repositories_of(&row.repositories)?,
             position: row.position,
             created_at: row.created_at.into(),
             updated_at: row.updated_at.into(),
@@ -151,6 +157,9 @@ pub struct AgentSpec {
     pub tools: Option<Vec<String>>,
     /// The agent's access to the repositories. Defaults to the team's. It can only narrow it.
     pub repo_access: Option<RepoAccess>,
+    /// The agent's own level for each of its team's project's repositories, over `repo_access`
+    /// (TEAM-20): never above its team's for that repository.
+    pub repositories: Option<Vec<RepositoryAccess>>,
     /// Seeds the gremlin avatar. Defaults to a random one.
     pub avatar_seed: Option<String>,
 }
@@ -225,9 +234,7 @@ pub(super) fn check_spec(
 /// Inserts an agent of a team and reports it. The caller records the team's revision.
 pub(super) async fn insert_agent(
     cx: &mut Cx,
-    team_id: TeamId,
-    harness: Harness,
-    team_access: RepoAccess,
+    team: &Team,
     kind: AgentKind,
     spec: &AgentSpec,
 ) -> Result<Agent> {
@@ -238,20 +245,30 @@ pub(super) async fn insert_agent(
         instructions,
         model,
         effort,
-    } = check_spec(spec, harness, team_access, kind)?;
+    } = check_spec(spec, team.harness, team.repo_access, kind)?;
+    let access = repository_access(
+        cx,
+        team.project_id,
+        spec.repositories.as_deref().unwrap_or_default(),
+        Some(team),
+    )
+    .await?;
     if let Some(model) = model {
-        crate::models::checked(cx.tenant(), harness, model).await?;
+        crate::models::checked(cx.tenant(), team.harness, model).await?;
     }
+    let pairs: Vec<(uuid::Uuid, &str)> = access
+        .iter()
+        .map(|(repository_id, level)| (*repository_id, level.as_str()))
+        .collect();
     let id = AgentId::new();
     let avatar_seed = match spec.avatar_seed.as_deref() {
         Some(seed) => required("avatar_seed", seed, 64)?.to_owned(),
         None => id.uuid().simple().to_string()[20..].to_owned(),
     };
-    let row = cx
-        .tenant()
+    cx.tenant()
         .insert_agent(&NewAgent {
             id: id.uuid(),
-            team_id: team_id.uuid(),
+            team_id: team.id.uuid(),
             kind: kind.as_str(),
             name,
             handle: &handle,
@@ -265,7 +282,13 @@ pub(super) async fn insert_agent(
         })
         .await
         .map_err(handle_conflict)?;
-    let agent = Agent::from_row(row)?;
+    if !access.is_empty() {
+        cx.tenant()
+            .set_agent_repository_access(id.uuid(), team.id.uuid(), team.project_id.uuid(), &pairs)
+            .await
+            .map_err(internal)?;
+    }
+    let agent = load_agent(cx, id).await?;
     agent.changed(cx, ChangeKind::Created)?;
     Ok(agent)
 }
@@ -304,6 +327,9 @@ pub struct AgentAddInput {
     pub tools: Option<Vec<String>>,
     /// The agent's access to the repositories. Defaults to the team's. It can only narrow it.
     pub repo_access: Option<RepoAccess>,
+    /// The agent's own level for each of its team's project's repositories, over `repo_access`
+    /// (TEAM-20): never above its team's for that repository.
+    pub repositories: Option<Vec<RepositoryAccess>>,
     /// Seeds the gremlin avatar. Defaults to a random one.
     pub avatar_seed: Option<String>,
 }
@@ -345,17 +371,10 @@ impl Operation for AgentAdd {
             effort: input.effort,
             tools: input.tools,
             repo_access: input.repo_access,
+            repositories: input.repositories,
             avatar_seed: input.avatar_seed,
         };
-        let agent = insert_agent(
-            cx,
-            input.team_id,
-            team.harness,
-            team.repo_access,
-            AgentKind::Subagent,
-            &spec,
-        )
-        .await?;
+        let agent = insert_agent(cx, &team, AgentKind::Subagent, &spec).await?;
         record_revision(cx, input.team_id).await?;
         Ok(agent)
     }
@@ -496,6 +515,10 @@ pub struct AgentUpdateInput {
     )]
     #[schemars(with = "Option<RepoAccess>")]
     pub repo_access: Option<Option<RepoAccess>>,
+    /// The agent's own level for each repository of its team's project, over its effective access
+    /// (TEAM-20): never above its team's for that repository. Replaces the rows it has; empty
+    /// clears them.
+    pub repositories: Option<Vec<RepositoryAccess>>,
     /// The place in the roster, 0 or more.
     #[schemars(range(min = 0))]
     pub position: Option<i32>,
@@ -574,8 +597,11 @@ impl Operation for AgentUpdate {
                 "repo_access can only narrow the team's access",
             ));
         }
-        let row = cx
-            .tenant()
+        let access = match input.repositories.as_deref() {
+            Some(list) => Some(repository_access(cx, team.project_id, list, Some(&team)).await?),
+            None => None,
+        };
+        cx.tenant()
             .update_agent(
                 input.agent_id.uuid(),
                 &AgentChanges {
@@ -594,7 +620,22 @@ impl Operation for AgentUpdate {
             .await
             .map_err(internal)?
             .ok_or_else(|| Error::not_found("no agent has this id"))?;
-        let agent = Agent::from_row(row)?;
+        if let Some(access) = access {
+            let pairs: Vec<(uuid::Uuid, &str)> = access
+                .iter()
+                .map(|(repository_id, level)| (*repository_id, level.as_str()))
+                .collect();
+            cx.tenant()
+                .set_agent_repository_access(
+                    input.agent_id.uuid(),
+                    current.team_id.uuid(),
+                    team.project_id.uuid(),
+                    &pairs,
+                )
+                .await
+                .map_err(internal)?;
+        }
+        let agent = load_agent(cx, input.agent_id).await?;
         agent.changed(cx, ChangeKind::Updated)?;
         record_revision(cx, current.team_id).await?;
         Ok(agent)

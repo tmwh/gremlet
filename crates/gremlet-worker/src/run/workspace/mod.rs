@@ -1019,21 +1019,75 @@ pub(crate) fn single_checkout(spec: &v1::WorkspaceSpec, root: &Path) -> Option<P
     only_checkout(root, checkouts.iter().map(|c| c.path.as_path()))
 }
 
+/// How wide a level is: write 2, read 1, none 0 (TEAM-20). None for a level this worker does not
+/// know, which is no access at all.
+fn width(level: &str) -> Option<u8> {
+    match level {
+        "write" => Some(2),
+        "read" => Some(1),
+        "none" => Some(0),
+        _ => None,
+    }
+}
+
+/// The level a run holds on one repository: the agent's own row under its team's, and a
+/// repository neither names taking the defaults above it (TEAM-20). None when either level is one
+/// this worker does not know.
+pub(crate) fn level(
+    team: &v1::TeamSnapshot,
+    agent: &v1::AgentSpec,
+    url: &str,
+) -> Option<&'static str> {
+    let team_access = team
+        .repositories
+        .get(url)
+        .map(String::as_str)
+        .unwrap_or(&team.repo_access);
+    let own = if agent.repo_access.is_empty() {
+        team_access
+    } else {
+        agent.repo_access.as_str()
+    };
+    let row = agent
+        .repositories
+        .get(url)
+        .map(String::as_str)
+        .unwrap_or(team_access);
+    match width(team_access)?.min(width(own)?.min(width(row)?)) {
+        2 => Some("write"),
+        1 => Some("read"),
+        _ => Some("none"),
+    }
+}
+
+/// Whether a run is a reader run: it reaches at least one repository and may commit to none of
+/// them, so everything it checks out is read (TEAM-20).
+pub(crate) fn readers_only(
+    spec: &v1::WorkspaceSpec,
+    team: &v1::TeamSnapshot,
+    agent: &v1::AgentSpec,
+) -> bool {
+    let mut any = false;
+    for checkout in &spec.repositories {
+        match level(team, agent, &checkout.url) {
+            Some("read") => any = true,
+            _ => return false,
+        }
+    }
+    any
+}
+
 /// What every agent of a run is told about its workspace: where it starts (`start`, relative to
 /// `root`), and one line per checkout present under `root`, with its directory relative to where
-/// it starts, its repository, its branch, and whether the team may change it. `None` when no
-/// checkout is there.
+/// it starts, its repository, its branch, and what the run may do to that repository. `None` when
+/// no checkout is there.
 pub(crate) fn checkouts_text(
     spec: &v1::WorkspaceSpec,
     root: &Path,
     start: &Path,
-    repo_access: &str,
+    team: &v1::TeamSnapshot,
+    agent: &v1::AgentSpec,
 ) -> Option<String> {
-    let access = match repo_access {
-        "write" => "this team may commit to it",
-        "read" | "none" => "this team may read it but must not change it",
-        _ => "",
-    };
     let lines: Vec<String> = checkouts_of(spec)
         .ok()?
         .iter()
@@ -1045,10 +1099,10 @@ pub(crate) fn checkouts_text(
                 repository_name(&checkout.url),
                 checkout.branch
             );
-            if access.is_empty() {
-                format!("{line}.")
-            } else {
-                format!("{line}; {access}.")
+            match level(team, agent, &checkout.url) {
+                Some("write") => format!("{line}; this team may commit to it."),
+                Some(_) => format!("{line}; this team may read it but must not change it."),
+                None => format!("{line}."),
             }
         })
         .collect();
@@ -1898,6 +1952,13 @@ async fn git(dir: &Path, args: &[&str]) -> Result<(), PrepareError> {
 mod tests {
     use super::*;
 
+    fn team(repo_access: &str) -> v1::TeamSnapshot {
+        v1::TeamSnapshot {
+            repo_access: repo_access.into(),
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn a_path_is_in_the_cone_where_a_cone_mode_sparse_checkout_writes_it() {
         let cone = ["apps/web".to_owned()];
@@ -1932,25 +1993,128 @@ mod tests {
             ],
             ..Default::default()
         };
-        let text = checkouts_text(&spec, dir.path(), Path::new(""), "write").unwrap();
+        let text = checkouts_text(
+            &spec,
+            dir.path(),
+            Path::new(""),
+            &team("write"),
+            &v1::AgentSpec::default(),
+        )
+        .unwrap();
         assert!(text.starts_with("# Workspace\n"));
         assert!(text.ends_with(
             "- `app/`: the repository app, on the branch `gremlet/ws-1`; this team may commit to it."
         ));
         assert!(!text.contains("absent"));
         assert!(
-            checkouts_text(&spec, dir.path(), Path::new(""), "read")
-                .unwrap()
-                .ends_with("; this team may read it but must not change it.")
+            checkouts_text(
+                &spec,
+                dir.path(),
+                Path::new(""),
+                &team("read"),
+                &v1::AgentSpec::default()
+            )
+            .unwrap()
+            .ends_with("; this team may read it but must not change it.")
         );
         assert!(
-            checkouts_text(&spec, dir.path(), Path::new(""), "")
-                .unwrap()
-                .ends_with("on the branch `gremlet/ws-1`.")
+            checkouts_text(
+                &spec,
+                dir.path(),
+                Path::new(""),
+                &team(""),
+                &v1::AgentSpec::default()
+            )
+            .unwrap()
+            .ends_with("on the branch `gremlet/ws-1`.")
         );
         assert_eq!(
-            checkouts_text(&spec, &dir.path().join("none"), Path::new(""), "write"),
+            checkouts_text(
+                &spec,
+                &dir.path().join("none"),
+                Path::new(""),
+                &team("write"),
+                &v1::AgentSpec::default()
+            ),
             None
+        );
+    }
+
+    /// TEAM-20 test 4: the checkout text words each repository by the level the run holds on it,
+    /// and a run is a reader run only when everything it checks out is read.
+    #[test]
+    fn team_20_the_checkout_text_carries_each_repositorys_level_and_all_read_is_a_reader_run() {
+        let dir = tempfile::tempdir().unwrap();
+        for path in ["app", "docs"] {
+            std::fs::create_dir_all(dir.path().join(path).join(".git")).unwrap();
+        }
+        let repository = |url: &str, path: &str| v1::RepositorySpec {
+            url: url.into(),
+            path: path.into(),
+            ..Default::default()
+        };
+        let spec = v1::WorkspaceSpec {
+            workspace_id: "ws-1".into(),
+            repositories: vec![
+                repository("https://github.com/acme/app", "app"),
+                repository("https://git.example.com/acme/docs", "docs"),
+            ],
+            ..Default::default()
+        };
+        let team = v1::TeamSnapshot {
+            repo_access: "read".into(),
+            repositories: [("https://github.com/acme/app".to_owned(), "write".to_owned())]
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        let lead = v1::AgentSpec::default();
+        let text = checkouts_text(&spec, dir.path(), Path::new(""), &team, &lead).unwrap();
+        assert!(
+            text.contains(
+                "- `app/`: the repository app, on the branch `gremlet/ws-1`; this team may commit \
+                 to it."
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "- `docs/`: the repository docs, on the branch `gremlet/ws-1`; this team may read \
+                 it but must not change it."
+            ),
+            "{text}"
+        );
+        assert!(
+            !readers_only(&spec, &team, &lead),
+            "a run that may commit to one repository is a writer run"
+        );
+
+        let reading = v1::TeamSnapshot {
+            repo_access: "read".into(),
+            ..Default::default()
+        };
+        assert!(
+            readers_only(&spec, &reading, &lead),
+            "a run whose checkouts are all read is a reader run"
+        );
+        let narrowed = v1::AgentSpec {
+            repositories: [("https://github.com/acme/app".to_owned(), "read".to_owned())]
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        assert!(
+            readers_only(&spec, &team, &narrowed),
+            "an agent that narrows the write repository to read makes the run a reader run"
+        );
+        assert_eq!(
+            level(&team, &lead, "https://github.com/acme/app"),
+            Some("write")
+        );
+        assert_eq!(
+            level(&team, &narrowed, "https://github.com/acme/app"),
+            Some("read"),
+            "the agent's row narrows its team's level for that repository"
         );
     }
 
@@ -1983,7 +2147,14 @@ mod tests {
             Some(PathBuf::from("app")),
             "a repository that is not checked out does not count"
         );
-        let text = checkouts_text(&spec, dir.path(), Path::new("app"), "write").unwrap();
+        let text = checkouts_text(
+            &spec,
+            dir.path(),
+            Path::new("app"),
+            &team("write"),
+            &v1::AgentSpec::default(),
+        )
+        .unwrap();
         assert!(
             text.starts_with(
                 "# Workspace\n\nYou start in the workspace's one checkout, `app/` under the \

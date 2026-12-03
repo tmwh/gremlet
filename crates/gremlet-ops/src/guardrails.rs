@@ -60,6 +60,7 @@ const PERMISSION_FIELDS: &[&str] = &["grants", "repo_access", "responsible_membe
 const OWN_FIELDS: &[&str] = &[
     "grants",
     "repo_access",
+    "repositories",
     "responsible_member_id",
     "harness",
     "harness_version_pin",

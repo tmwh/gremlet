@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT t.id, t.project_id, p.key AS project_key, t.parent_team_id,\n                t.reports_to_member_id, t.name, t.slug, t.purpose, t.harness,\n                t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,\n                t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,\n                t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,\n                t.archived_at, tt.slug AS \"template_slug?\", tv.version AS \"template_version?\",\n                tc.key AS \"template_child_key?\"\n            FROM team t JOIN project p ON p.id = t.project_id\n                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id\n                LEFT JOIN team_template tt ON tt.id = tv.template_id\n                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id\n            WHERE t.id = $1\n              AND ($2 OR ((t.visibility = 'organization' OR t.id = ANY($4))\n                AND (p.visibility = 'organization' OR p.id = ANY($3))))\n            ",
+  "query": "\n            SELECT t.id, t.project_id, p.key AS project_key, t.parent_team_id,\n                t.reports_to_member_id, t.name, t.slug, t.purpose, t.harness,\n                t.harness_version_pin, t.disciplines, t.instructions, t.repo_access, t.origin,\n                t.target_worker_id, t.target_pool, t.responsible_member_id, t.visibility,\n                t.settings, t.config_revision, t.created_at, t.updated_at, t.dismissed_at,\n                t.archived_at, tt.slug AS \"template_slug?\", tv.version AS \"template_version?\",\n                tc.key AS \"template_child_key?\",\n                COALESCE((SELECT jsonb_object_agg(ra.repository_id::text, ra.repo_access)\n                    FROM team_repository_access ra\n                    WHERE ra.org_id = t.org_id AND ra.team_id = t.id), '{}'::jsonb)\n                    AS \"repositories!\"\n            FROM team t JOIN project p ON p.id = t.project_id\n                LEFT JOIN team_template_version tv ON tv.id = t.template_version_id\n                LEFT JOIN team_template tt ON tt.id = tv.template_id\n                LEFT JOIN team_template_child tc ON tc.id = t.template_child_id\n            WHERE t.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -299,14 +299,17 @@
             "name": "key"
           }
         }
+      },
+      {
+        "ordinal": 27,
+        "name": "repositories!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Bool",
-        "UuidArray",
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -336,8 +339,9 @@
       true,
       false,
       false,
-      true
+      true,
+      null
     ]
   },
-  "hash": "16b63a5653d2d3dd4a7fada6121428a8e2442ccbf2444a6f6c6272310eb96f08"
+  "hash": "70496fd15794f9de0209bf76cec22460f5c159a321bdb0eda6a9d039dcb04d7f"
 }

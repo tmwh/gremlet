@@ -350,6 +350,7 @@ export function useUpdateTeam(teamId: string) {
         disciplines: body.disciplines ?? team.disciplines,
         instructions: body.instructions ?? team.instructions,
         repo_access: body.repo_access ?? team.repo_access,
+        repositories: body.repositories ? toRepositoryLevels(body.repositories) : team.repositories,
         visibility: body.visibility ?? team.visibility,
         responsible_member_id: body.responsible_member_id ?? team.responsible_member_id,
         grants: body.grants ?? team.grants,
@@ -395,6 +396,13 @@ export function useUpdateTeam(teamId: string) {
       void cache.invalidateQueries({ queryKey: lists });
     },
   });
+}
+
+/// The per-repository levels a page just sent, as the team reports them: by repository id.
+function toRepositoryLevels(
+  rows: { repository_id: string; repo_access: Team["repo_access"] }[] | null,
+): Team["repositories"] {
+  return Object.fromEntries((rows ?? []).map((row) => [row.repository_id, row.repo_access]));
 }
 
 function useRosterMutation<Input>(
@@ -461,7 +469,10 @@ export function useUpdateAgent(teamId: string) {
           body,
         }),
       ),
-    (roster, { agentId, name, role_description, instructions, position, ...options }) =>
+    (
+      roster,
+      { agentId, name, role_description, instructions, position, repositories, ...options },
+    ) =>
       roster.map((agent) =>
         agent.id === agentId
           ? {
@@ -470,6 +481,7 @@ export function useUpdateAgent(teamId: string) {
               name: name ?? agent.name,
               role_description: role_description ?? agent.role_description,
               instructions: instructions ?? agent.instructions,
+              repositories: repositories ? toRepositoryLevels(repositories) : agent.repositories,
               position: position ?? agent.position,
             }
           : agent,

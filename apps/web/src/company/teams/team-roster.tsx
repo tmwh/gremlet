@@ -22,10 +22,20 @@ import {
   useAddAgent,
   useArchiveAgent,
   useModelCatalogue,
+  useProject,
   useRoster,
   useUpdateAgent,
 } from "../queries";
-import { accessLabels, accessOptions, accessRank, controlClass, Field, listItems } from "./fields";
+import {
+  accessLabels,
+  accessOptions,
+  accessRank,
+  controlClass,
+  Field,
+  listItems,
+  RepositoryAccessFields,
+  repositoryRows,
+} from "./fields";
 import { Gremlin } from "./gremlin";
 
 export function TeamRoster({ team }: { team: Team }) {
@@ -138,6 +148,7 @@ function agentFields(agent?: Agent) {
     tools: agent?.tools?.join(", ") ?? "",
     noTools: agent?.tools?.length === 0,
     access,
+    repositories: JSON.stringify(agent?.repositories ?? {}),
   };
 }
 
@@ -161,6 +172,12 @@ function AgentEditor({
   const [saved, setSaved] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const models = useModelCatalogue(team.harness);
+  const project = useProject(team.project_id);
+  const repositories = project.data?.repositories ?? [];
+  const ceiling: Record<string, string> = {};
+  for (const repository of repositories) {
+    ceiling[repository.id] = team.repositories?.[repository.id] ?? team.repo_access;
+  }
   const add = useAddAgent(team.id);
   const update = useUpdateAgent(team.id);
   const archive = useArchiveAgent(team.id);
@@ -207,6 +224,9 @@ function AgentEditor({
           ...(draft.effort !== undefined && { effort: form.effort.trim() || null }),
           ...((draft.tools !== undefined || draft.noTools !== undefined) && { tools: toolList }),
           ...(draft.access !== undefined && { repo_access: form.access || null }),
+          ...(draft.repositories !== undefined && {
+            repositories: repositoryRows(form.repositories),
+          }),
         });
         discard();
         setSaved(true);
@@ -221,6 +241,7 @@ function AgentEditor({
           effort: form.effort.trim() || null,
           tools: toolList,
           repo_access: form.access || null,
+          repositories: repositoryRows(form.repositories),
         });
         onDirtyChange(false);
         onSelect(created.id);
@@ -428,6 +449,14 @@ function AgentEditor({
                   ))}
               </select>
             </Field>
+            <RepositoryAccessFields
+              id="agent-repositories"
+              value={form.repositories}
+              repositories={repositories}
+              ceiling={ceiling}
+              disabled={readOnly || busy}
+              onChange={(next) => change("repositories", next)}
+            />
           </fieldset>
           {!readOnly && (
             <div className="mt-5 grid gap-3 border-t pt-4">
