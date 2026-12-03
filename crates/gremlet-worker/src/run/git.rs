@@ -70,17 +70,20 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// The scheme, host, and port of each brokered repository's URL, each once.
+/// The scheme, host, and port of a remote URL, which is where git asks for its credential: None
+/// for a URL git does not reach over http or https.
+pub(crate) fn origin_of(url: &str) -> Option<String> {
+    let url = url::Url::parse(url).ok()?;
+    matches!(url.scheme(), "https" | "http").then(|| url.origin().ascii_serialization())
+}
+
+/// The origin of each brokered repository of the run, each once.
 fn brokered_origins(spec: Option<&v1::WorkspaceSpec>) -> Vec<String> {
     let mut origins: Vec<String> = spec
         .into_iter()
         .flat_map(|spec| &spec.repositories)
         .filter(|repository| repository.brokered)
-        .filter_map(|repository| {
-            let url = url::Url::parse(&repository.url).ok()?;
-            matches!(url.scheme(), "https" | "http").then_some(())?;
-            Some(url.origin().ascii_serialization())
-        })
+        .filter_map(|repository| origin_of(&repository.url))
         .collect();
     origins.sort();
     origins.dedup();
@@ -104,19 +107,31 @@ fn config_env(entries: &[(String, String)]) -> BTreeMap<String, String> {
 
 /// The credential helper's entries: for each brokered origin, an empty helper first, which drops
 /// the helpers of the user's own configuration (a personal worker's keychain), then the worker's,
-/// asked with the repository's path.
+/// asked with the repository's path. A helper is told `read_only` per origin: only an origin with
+/// a repository the run may commit to asks for a credential that may push, and the platform
+/// refuses a push to any other repository at that origin when the credential is minted (TEAM-20).
 fn credential_entries(
     spec: Option<&v1::WorkspaceSpec>,
+    team: &v1::TeamSnapshot,
+    agent: &v1::AgentSpec,
     shim: &Path,
     socket: &Path,
     read_only: bool,
 ) -> Vec<(String, String)> {
     let mut entries = Vec::new();
     for origin in brokered_origins(spec) {
+        let push = !read_only
+            && spec.is_some_and(|spec| {
+                spec.repositories.iter().any(|repository| {
+                    repository.brokered
+                        && origin_of(&repository.url).as_deref() == Some(origin.as_str())
+                        && super::workspace::level(team, agent, &repository.url) == Some("write")
+                })
+            });
         entries.push((format!("credential.{origin}.helper"), String::new()));
         entries.push((
             format!("credential.{origin}.helper"),
-            helper(shim, socket, read_only),
+            helper(shim, socket, !push),
         ));
         entries.push((
             format!("credential.{origin}.useHttpPath"),
@@ -127,13 +142,15 @@ fn credential_entries(
 }
 
 /// The environment of the worker's own git commands that prepare a workspace: the credential
-/// helper only.
+/// helper only, which may push at an origin where the run commits and only fetches elsewhere.
 pub(crate) fn prepare_env(
     spec: Option<&v1::WorkspaceSpec>,
+    team: &v1::TeamSnapshot,
+    agent: &v1::AgentSpec,
     shim: &Path,
     socket: &Path,
 ) -> BTreeMap<String, String> {
-    config_env(&credential_entries(spec, shim, socket, false))
+    config_env(&credential_entries(spec, team, agent, shim, socket, false))
 }
 
 /// The environment of the worker's own git commands that read the mirror of `repository` for
@@ -148,7 +165,14 @@ pub(crate) fn read_env(
         repositories: vec![repository.clone()],
         ..v1::WorkspaceSpec::default()
     };
-    config_env(&credential_entries(Some(&spec), shim, socket, true))
+    config_env(&credential_entries(
+        Some(&spec),
+        &v1::TeamSnapshot::default(),
+        &v1::AgentSpec::default(),
+        shim,
+        socket,
+        true,
+    ))
 }
 
 /// The environment an attempt's processes get for git: the credential helper, the commit
@@ -156,11 +180,14 @@ pub(crate) fn read_env(
 /// identity from the platform, git's own configuration names the author.
 pub(crate) fn attempt_env(
     assign: &v1::Assign,
+    team: &v1::TeamSnapshot,
+    agent: &v1::AgentSpec,
     shim: &Path,
     socket: &Path,
     hooks: &Path,
 ) -> std::io::Result<BTreeMap<String, String>> {
-    let mut entries = credential_entries(assign.workspace.as_ref(), shim, socket, false);
+    let mut entries =
+        credential_entries(assign.workspace.as_ref(), team, agent, shim, socket, false);
     let identity = assign
         .git_identity
         .as_ref()
@@ -327,6 +354,95 @@ mod tests {
         }
     }
 
+    /// TEAM-20: the helper at an origin where the run may commit asks for a push credential, and
+    /// the helper at an origin where it only reads asks for one that may only fetch; the platform
+    /// refuses a push to any repository the run may not commit to when the credential is minted.
+    #[test]
+    fn team_20_the_credential_helper_asks_for_a_push_only_where_the_run_may_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let repository = |url: &str| v1::RepositorySpec {
+            url: url.into(),
+            brokered: true,
+            ..Default::default()
+        };
+        let assign = v1::Assign {
+            workspace: Some(v1::WorkspaceSpec {
+                workspace_id: "ws-1".into(),
+                repositories: vec![
+                    repository("https://github.com/acme/app.git"),
+                    repository("https://git.example.test/acme/site.git"),
+                ],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let team = v1::TeamSnapshot {
+            repo_access: "read".into(),
+            repositories: [(
+                "https://github.com/acme/app.git".to_owned(),
+                "write".to_owned(),
+            )]
+            .into_iter()
+            .collect(),
+            ..Default::default()
+        };
+        let env = attempt_env(
+            &assign,
+            &team,
+            &v1::AgentSpec::default(),
+            Path::new("/gremlet"),
+            Path::new("/w/t/abc.sock"),
+            &dir.path().join("git-hooks"),
+        )
+        .unwrap();
+        let helper_of = |env: &std::collections::BTreeMap<String, String>, origin: &str| {
+            let name = format!("credential.{origin}.helper");
+            let mut found = None;
+            for (key, value) in env {
+                let Some(index) = key.strip_prefix("GIT_CONFIG_KEY_") else {
+                    continue;
+                };
+                if value != &name {
+                    continue;
+                }
+                let helper = env
+                    .get(&format!("GIT_CONFIG_VALUE_{index}"))
+                    .cloned()
+                    .unwrap_or_default();
+                if !helper.is_empty() {
+                    found = Some(helper);
+                }
+            }
+            found.unwrap_or_else(|| panic!("{origin} has a helper: {env:?}"))
+        };
+        assert!(
+            !helper_of(&env, "https://github.com").contains("--read-only"),
+            "the origin of the repository the run may commit to asks for a push credential"
+        );
+        assert!(
+            helper_of(&env, "https://git.example.test").contains("--read-only"),
+            "the origin of a repository the run only reads asks for a fetch credential"
+        );
+
+        let reading = v1::TeamSnapshot {
+            repo_access: "read".into(),
+            ..Default::default()
+        };
+        let env = attempt_env(
+            &assign,
+            &reading,
+            &v1::AgentSpec::default(),
+            Path::new("/gremlet"),
+            Path::new("/w/t/abc.sock"),
+            &dir.path().join("git-hooks"),
+        )
+        .unwrap();
+        for origin in ["https://github.com", "https://git.example.test"] {
+            let helper = helper_of(&env, origin);
+            assert!(helper.contains("--read-only"), "{origin}: {helper}");
+        }
+    }
+
     #[test]
     fn us_04_2_git_gets_the_broker_for_brokered_hosts_and_the_identity_only_through_its_environment()
      {
@@ -334,6 +450,8 @@ mod tests {
         let hooks = dir.path().join("hooks");
         let env = attempt_env(
             &assign(false),
+            &writing(),
+            &v1::AgentSpec::default(),
             Path::new("/opt/gremlet bin/gremlet"),
             Path::new("/w/t/abc.sock"),
             &hooks,
@@ -365,12 +483,22 @@ mod tests {
 
         let none = attempt_env(
             &v1::Assign::default(),
+            &v1::TeamSnapshot::default(),
+            &v1::AgentSpec::default(),
             Path::new("/g"),
             Path::new("/s"),
             &hooks,
         )
         .unwrap();
         assert!(none.is_empty(), "{none:?}");
+    }
+
+    /// A team at its default level, write: the level these tests' agent and team rows leave to.
+    fn writing() -> v1::TeamSnapshot {
+        v1::TeamSnapshot {
+            repo_access: "write".to_owned(),
+            ..v1::TeamSnapshot::default()
+        }
     }
 
     fn git(dir: &Path, home: &Path, env: &[(String, String)], args: &[&str]) -> Output {
@@ -478,6 +606,8 @@ mod tests {
 
         let env: Vec<(String, String)> = attempt_env(
             &assign(true),
+            &writing(),
+            &v1::AgentSpec::default(),
             Path::new("/unused/gremlet"),
             Path::new("/unused.sock"),
             &dir.path().join("run/git-hooks"),
@@ -612,6 +742,8 @@ mod tests {
         );
         let env: Vec<(String, String)> = attempt_env(
             &assign(true),
+            &writing(),
+            &v1::AgentSpec::default(),
             Path::new("/unused/gremlet"),
             Path::new("/unused.sock"),
             &dir.path().join("run/git-hooks"),

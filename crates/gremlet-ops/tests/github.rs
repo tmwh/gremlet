@@ -87,6 +87,28 @@ impl World {
         self.run_in(name, access, json!([])).await
     }
 
+    /// A team with this access and these repository levels, an issue for it, and its run.
+    async fn run_with(&self, name: &str, access: &str, repositories: Value) -> RunId {
+        let team = self
+            .ok(
+                "team.create",
+                json!({ "project_id": self.project, "name": name, "harness": "codex",
+                    "repo_access": access, "repositories": repositories,
+                    "lead": { "name": "Pip" } }),
+            )
+            .await;
+        let issue = self
+            .ok(
+                "issue.create",
+                json!({ "title": format!("Work for {name}"), "project_id": self.project,
+                    "assignee_team_id": team["id"] }),
+            )
+            .await;
+        self.orchestrate().await;
+        let runs = self.ok("run.list", json!({ "issue": issue["id"] })).await;
+        runs["items"][0]["id"].as_str().unwrap().parse().unwrap()
+    }
+
     /// The same, for a team of these disciplines.
     async fn run_in(&self, name: &str, access: &str, disciplines: Value) -> RunId {
         let team = self
@@ -384,7 +406,13 @@ async fn a_reading_team_cannot_push_and_a_team_without_access_gets_nothing() {
     };
     let fake = w.test.fake_github();
     let readers = w.run("Readers", "read").await;
-    let token = granted(w.ask(&w.worker, readers, 1, &w.url).await).1;
+    let message = refused(w.ask(&w.worker, readers, 1, &w.url).await);
+    assert!(
+        message.contains("may not push") && message.contains("read"),
+        "a writing request is refused where the credential is minted: {message}"
+    );
+    assert!(fake.minted().is_empty());
+    let token = granted(w.ask_with(&w.worker, readers, 1, &w.url, true).await).1;
     assert_eq!(fake.minted()[0].contents.as_deref(), Some("read"));
     let scratch = tempfile::tempdir().unwrap();
     let cloned = git(scratch.path(), &token, &["clone", "--quiet", &w.url, "app"]).await;
@@ -411,8 +439,77 @@ async fn a_reading_team_cannot_push_and_a_team_without_access_gets_nothing() {
     w.end(readers, 1).await;
 
     let outsiders = w.run("Outsiders", "none").await;
-    assert!(refused(w.ask(&w.worker, outsiders, 1, &w.url).await).contains("no access"));
+    let message = refused(w.ask(&w.worker, outsiders, 1, &w.url).await);
+    assert!(message.contains("reaches no repository"), "{message}");
     assert_eq!(fake.minted().len(), 1);
+    w.test.drop().await;
+}
+
+/// TEAM-20's broker: a run gets a push credential only where it may commit. A repository its team
+/// writes everywhere but its own level holds at read gets a fetch credential and no push, and the
+/// push is refused where the credential is minted, naming the level; a repository at none gets
+/// nothing at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn team_20_a_run_gets_a_push_credential_only_where_it_may_commit() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let fake = w.test.fake_github();
+    let repositories = w
+        .ok(
+            "project_repository.list",
+            json!({ "project_id": w.project }),
+        )
+        .await;
+    let app = repositories["items"]
+        .as_array()
+        .expect("repositories")
+        .iter()
+        .find(|repository| repository["remote_url"] == json!(w.url))
+        .expect("the app repository")["id"]
+        .as_str()
+        .expect("an id")
+        .to_owned();
+
+    let reading = w
+        .run_with(
+            "Reading",
+            "write",
+            json!([{ "repository_id": app, "repo_access": "read" }]),
+        )
+        .await;
+    let message = refused(w.ask(&w.worker, reading, 1, &w.url).await);
+    assert!(
+        message.contains("may not push") && message.contains("read"),
+        "a push to the repository the run only reads is refused, naming its level: {message}"
+    );
+    assert!(fake.minted().is_empty(), "no push credential is minted");
+    granted(w.ask_with(&w.worker, reading, 1, &w.url, true).await);
+    assert_eq!(
+        fake.minted()[0].contents.as_deref(),
+        Some("read"),
+        "the repository it only reads is still fetched"
+    );
+
+    let closing = w
+        .run_with(
+            "Closing",
+            "write",
+            json!([{ "repository_id": app, "repo_access": "none" }]),
+        )
+        .await;
+    w.end(reading, 1).await;
+    let message = refused(w.ask(&w.worker, closing, 1, &w.url).await);
+    assert!(
+        message.contains("reaches no repository") && message.contains("none"),
+        "a repository at none is not reached at all: {message}"
+    );
+    let message = refused(w.ask_with(&w.worker, closing, 1, &w.url, true).await);
+    assert!(
+        message.contains("reaches no repository"),
+        "not even a fetch is granted at none: {message}"
+    );
+    assert_eq!(fake.minted().len(), 1, "the read repository's fetch only");
     w.test.drop().await;
 }
 

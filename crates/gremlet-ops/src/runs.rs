@@ -1004,10 +1004,30 @@ impl RunService {
                 "{owner}/{name} is not a GitHub repository of this run's project"
             ));
         };
-        let permission = match team.repo_access.as_str() {
-            "write" if !request.read_only => ContentsPermission::Write,
-            "write" | "read" => ContentsPermission::Read,
-            _ => return refused("this team has no access to the project's repositories".into()),
+        let agents = tenant
+            .list_agents(&[team.id], false)
+            .await
+            .map_err(internal)?;
+        let lead = agents.iter().find(|agent| agent.kind == "lead");
+        // The level the run holds on this repository: the narrower of its lead agent's and its
+        // team's (TEAM-20). A push is refused here, where the credential is minted, rather than
+        // left to a token that cannot write.
+        let level = level_of(&team, lead, repository.id)?;
+        let permission = match level {
+            RepoAccess::None => {
+                return refused(format!(
+                    "this run reaches no repository {owner}/{name}: its access there is none"
+                ));
+            }
+            RepoAccess::Write if !request.read_only => ContentsPermission::Write,
+            RepoAccess::Write => ContentsPermission::Read,
+            RepoAccess::Read if request.read_only => ContentsPermission::Read,
+            RepoAccess::Read => {
+                return refused(format!(
+                    "this run may not push to {owner}/{name}: its access there is read, so it \
+                     only fetches"
+                ));
+            }
         };
         let Some(installation) = tenant
             .github_installation_for_account(&owner)
@@ -2977,6 +2997,34 @@ pub(crate) async fn release_workspace(tenant: &mut Tenant, issue_id: Uuid) -> Re
 }
 
 /// The project's repositories as a workspace on the worker the policy was resolved for gets them.
+/// The level a run holds on a repository of its project (TEAM-20): the narrower of its agent's
+/// and its team's, each a row for that repository or the default above it. A run without its
+/// agent, or an agent without a level, takes the team's.
+pub(crate) fn level_of(
+    team: &gremlet_db::TeamRow,
+    agent: Option<&gremlet_db::AgentRow>,
+    repository: Uuid,
+) -> Result<RepoAccess> {
+    let id = ProjectRepositoryId::from_uuid(repository);
+    let team_access: RepoAccess = team.repo_access.parse().map_err(internal)?;
+    let team_level = repositories_of(&team.repositories)?
+        .get(&id)
+        .copied()
+        .unwrap_or(team_access);
+    let Some(agent) = agent else {
+        return Ok(team_level);
+    };
+    let own: RepoAccess = match agent.repo_access.as_deref() {
+        Some(value) => value.parse().map_err(internal)?,
+        None => team_level,
+    };
+    let row = repositories_of(&agent.repositories)?
+        .get(&id)
+        .copied()
+        .unwrap_or(team_level);
+    Ok(if row.rank() < own.rank() { row } else { own })
+}
+
 /// The checkouts a run gets: the repositories of its project it reaches, at their level (TEAM-20).
 fn checkouts(
     project: &Project,

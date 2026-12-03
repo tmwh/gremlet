@@ -100,6 +100,46 @@ impl World {
             .unwrap();
     }
 
+    /// A team with this access and these repository levels, an issue, and its run.
+    async fn run_with(&self, name: &str, access: &str, repositories: Value) -> Run {
+        let team = self
+            .ok(
+                "team.create",
+                json!({ "project_id": self.project, "name": name, "harness": "codex",
+                    "repo_access": access, "repositories": repositories,
+                    "lead": { "name": "Pip" } }),
+            )
+            .await;
+        let issue = self
+            .ok(
+                "issue.create",
+                json!({ "title": format!("Work for {name}"), "project_id": self.project,
+                    "assignee_team_id": team["id"] }),
+            )
+            .await;
+        self.orchestrate().await;
+        let runs = self.ok("run.list", json!({ "issue": issue["id"] })).await;
+        Run {
+            issue: issue["id"].as_str().unwrap().parse().unwrap(),
+            run: runs["items"][0]["id"].as_str().unwrap().parse().unwrap(),
+            member: self.org.principal.member_id(),
+        }
+    }
+
+    /// The project's one repository, as the team page names it.
+    async fn repository(&self) -> String {
+        let repositories = self
+            .ok(
+                "project_repository.list",
+                json!({ "project_id": self.project }),
+            )
+            .await;
+        repositories["items"][0]["id"]
+            .as_str()
+            .expect("a repository")
+            .to_owned()
+    }
+
     /// A team with this repository access, an issue for it, and the run that starts on it.
     async fn run(&self, name: &str, access: &str) -> Run {
         let team = self
@@ -698,6 +738,63 @@ async fn us_15_3_a_reading_team_reads_pull_requests_and_cannot_open_or_change_on
     );
     assert_eq!(code, ErrorCode::Forbidden, "{message}");
     assert!(message.contains("pull_requests"), "{message}");
+}
+
+/// TEAM-20: a pull request on a repository the run may not push to is refused, naming the level,
+/// even where the team writes elsewhere; the repository it may commit to is submitted as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn team_20_a_pull_request_on_a_repository_the_run_may_not_push_to_is_refused() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let repository = w.repository().await;
+
+    let reading = w
+        .run_with(
+            "Reading",
+            "write",
+            json!([{ "repository_id": repository, "repo_access": "read" }]),
+        )
+        .await;
+    let (code, message) = refused(
+        w.tool(
+            &reading,
+            "open-1",
+            "pull_request_create",
+            json!({ "head": "fix-login", "title": "Fix the login redirect" }),
+        )
+        .await,
+    );
+    assert_eq!(code, ErrorCode::Forbidden, "{message}");
+    assert!(
+        message.contains("may not open, change, comment on, or merge a pull request")
+            && message.contains("read"),
+        "the refusal names the repository and its level: {message}"
+    );
+    assert!(
+        w.test.fake_github().pulls().is_empty(),
+        "nothing was opened"
+    );
+
+    let writing = w
+        .run_with(
+            "Writing",
+            "read",
+            json!([{ "repository_id": repository, "repo_access": "write" }]),
+        )
+        .await;
+    let opened = w
+        .tool(
+            &writing,
+            "open-1",
+            "pull_request_create",
+            json!({ "head": "fix-login", "title": "Fix the login redirect" }),
+        )
+        .await
+        .expect("the pull request opens");
+    assert_eq!(opened["title"], "Fix the login redirect");
+    assert_eq!(w.test.fake_github().pulls().len(), 1);
+    w.test.drop().await;
 }
 
 /// US-15.6: merging is guarded: the lead's merge waits for a person's approval and merges once

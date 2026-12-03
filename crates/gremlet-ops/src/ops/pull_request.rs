@@ -7,7 +7,7 @@
 //! requests' state and checks.
 
 use gremlet_core::id::{IssueId, ProjectRepositoryId, PullRequestId};
-use gremlet_core::model::{IssueStatus, Provenance, StatusType};
+use gremlet_core::model::{IssueStatus, Provenance, RepoAccess, StatusType};
 use gremlet_core::principal::TeamCaller;
 use gremlet_core::timestamp::Timestamp;
 use gremlet_core::{Error, Result};
@@ -199,13 +199,45 @@ async fn writer(cx: &mut Cx, caller: &TeamCaller) -> Result<gremlet_db::TeamRow>
         .await
         .map_err(internal)?
         .ok_or_else(|| Error::forbidden("this team does not exist"))?;
-    if team.repo_access != "write" {
+    let writes = team.repo_access == "write"
+        || super::team::repositories_of(&team.repositories)?
+            .values()
+            .any(|level| *level == RepoAccess::Write);
+    if !writes {
         return Err(Error::forbidden(
             "this team has read access to its project's repositories: it cannot open, change, \
              comment on, or merge a pull request; say in the run's report what should change",
         ));
     }
     Ok(team)
+}
+
+/// Refuses a pull request on a repository the run may not push to (TEAM-20): opening, changing,
+/// commenting on, or merging one needs write there, which is the narrower of the calling agent's
+/// and its team's level. The refusal names the repository and the level, and a person's call is
+/// not bound by it.
+async fn push(cx: &mut Cx, caller: &TeamCaller, repository: Uuid) -> Result<()> {
+    let team = cx
+        .tenant()
+        .get_team(caller.team_id.uuid(), &Sight::all())
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::forbidden("this team does not exist"))?;
+    let agent = cx
+        .tenant()
+        .get_agent(caller.agent_id.uuid(), &Sight::all())
+        .await
+        .map_err(internal)?;
+    let level = crate::runs::level_of(&team, agent.as_ref(), repository)?;
+    if level != RepoAccess::Write {
+        return Err(Error::forbidden(format!(
+            "this run may not open, change, comment on, or merge a pull request on {}: its \
+             access there is {}, so it reads and reports instead",
+            ProjectRepositoryId::from_uuid(repository),
+            level.as_str()
+        )));
+    }
+    Ok(())
 }
 
 /// The pull request of `issue` that `selector` names.
@@ -477,6 +509,7 @@ impl Operation for PullRequestCreate {
         let github = cx.github()?.clone();
         let repo =
             project_repository(cx.tenant(), &github, team.project_id, input.repository_id).await?;
+        push(cx, &caller, repo.row.id).await?;
         let base = input
             .base
             .as_deref()
@@ -696,6 +729,7 @@ impl Operation for PullRequestUpdate {
             repository_id: input.repository_id,
         };
         let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
+        push(cx, &caller, row.repository_id).await?;
         if let Some(state) = input.state.as_deref()
             && !matches!(state, "open" | "closed")
         {
@@ -918,6 +952,7 @@ impl Operation for PullRequestCheckLog {
             repository_id: input.repository_id,
         };
         let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
+        push(cx, &caller, row.repository_id).await?;
         let tail = input.tail_bytes.unwrap_or(LOG_TAIL_BYTES);
         if !(1..=LOG_TAIL_MAX_BYTES).contains(&tail) {
             return Err(Error::invalid_input("tail_bytes is 1 to 1048576"));
@@ -1123,6 +1158,7 @@ impl Operation for PullRequestCommentCreate {
             repository_id: input.repository_id,
         };
         let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
+        push(cx, &caller, row.repository_id).await?;
         let body = text("body", input.body.trim(), COMMENT_MAX_CHARS)?;
         if body.is_empty() {
             return Err(Error::invalid_input("body is not empty"));
@@ -1188,6 +1224,7 @@ impl Operation for PullRequestThreadResolve {
             repository_id: input.repository_id,
         };
         let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
+        push(cx, &caller, row.repository_id).await?;
         let github = cx.github()?.clone();
         let token = token_for(cx.tenant(), &github, &row, PullAccess::Write).await?;
         let client = github.client();
@@ -1285,6 +1322,7 @@ impl Operation for PullRequestMerge {
             repository_id: input.repository_id,
         };
         let row = owned(cx, caller.issue_id.uuid(), &selector).await?;
+        push(cx, &caller, row.repository_id).await?;
         if row.state != "open" {
             return Err(Error::conflict(format!(
                 "the pull request is {}, not open",

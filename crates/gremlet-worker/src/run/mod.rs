@@ -1922,8 +1922,14 @@ async fn run(
         }
     };
     workspace.attach(attempt.clone());
-    let prepare_env = git::prepare_env(Some(&spec), &inner.config.shim_program, workspace.socket());
     let lead_spec = team.lead.clone().unwrap_or_default();
+    let prepare_env = git::prepare_env(
+        Some(&spec),
+        &team,
+        &lead_spec,
+        &inner.config.shim_program,
+        workspace.socket(),
+    );
     let reader = workspace::readers_only(&spec, &team, &lead_spec);
     let sandbox =
         reader && runtime.isolation() != IsolationLevel::Container && Seatbelt::available();
@@ -2060,6 +2066,8 @@ async fn run(
         .join(format!("{}.{}", assign.run_id, assign.attempt));
     let git_env = match git::attempt_env(
         assign,
+        &team,
+        &lead_spec,
         &inner.config.shim_program,
         workspace.socket(),
         &run_dir.join("git-hooks"),
