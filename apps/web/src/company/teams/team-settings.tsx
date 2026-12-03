@@ -13,7 +13,8 @@ import { AccessBlock } from "../access/access-block";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
 import { TeamStaffing } from "../staffing/team-staffing";
 import { SaveTeamAsTemplate } from "../templates/save-team";
-import { useTemplate } from "../templates/template-api";
+import { type AppliedDefault, useTemplate } from "../templates/template-api";
+import { DefaultLine } from "../templates/template-preview";
 import { useWorkers } from "../workspace/queries";
 import { TeamPolicy } from "../workspace/team-policy";
 import { CompactionBlock } from "./compaction-block";
@@ -62,6 +63,8 @@ function TemplateOrigin({ team }: { team: Team }) {
   const pinned = useTemplate(origin?.template ?? "", origin?.version);
   if (!origin) return null;
   const node = pinned.data?.version.node;
+  const applied =
+    (team.settings as { defaults_applied?: AppliedDefault[] } | null)?.defaults_applied ?? [];
   const capabilities = (grants: NonNullable<typeof node>["grants"]) =>
     (grants ?? [])
       .map(({ capability }) => capability)
@@ -161,6 +164,26 @@ function TemplateOrigin({ team }: { team: Team }) {
               </li>
             ))}
           </ul>
+        )}
+        {applied.length > 0 && (
+          <>
+            <h3 className="text-sm font-medium">
+              <Trans>Gremlet filled in</Trans>
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              <Trans>
+                The template did not state these, so the platform set them for this team.
+              </Trans>
+            </p>
+            <ul
+              className="grid gap-1 text-sm text-muted-foreground"
+              aria-label={t`Defaults applied`}
+            >
+              {applied.map((entry) => (
+                <DefaultLine key={entry.field} entry={entry} team={team.name} />
+              ))}
+            </ul>
+          </>
         )}
       </CardContent>
     </Card>

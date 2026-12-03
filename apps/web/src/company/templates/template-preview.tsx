@@ -265,7 +265,7 @@ function List({ title, kind, children }: { title: ReactNode; kind: string; child
 
 // One default the platform fills in, as a line a person reads: the team by name, what the
 // setting is, its value in words, and why.
-function DefaultLine({ entry, team }: { entry: AppliedDefault; team: string }) {
+export function DefaultLine({ entry, team }: { entry: AppliedDefault; team: string }) {
   const { t, i18n } = useLingui();
   const members = useMembers().data ?? [];
   const value = entry.value;

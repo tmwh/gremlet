@@ -104,7 +104,7 @@ msgstr "{0} · {1} on {2}"
 
 #. placeholder {0}: worker.name
 #. placeholder {1}: worker.hostname
-#: src/company/teams/team-settings.tsx:440
+#: src/company/teams/team-settings.tsx:463
 msgid "{0} ({1})"
 msgstr "{0} ({1})"
 
@@ -999,16 +999,16 @@ msgstr "A file is already at that path. Open it and edit it instead."
 msgid "a finished command"
 msgstr "a finished command"
 
-#: src/company/teams/team-settings.tsx:488
+#: src/company/teams/team-settings.tsx:511
 #: src/issues/list-filters.tsx:339
 msgid "A former member"
 msgstr "A former member"
 
-#: src/company/teams/team-settings.tsx:265
+#: src/company/teams/team-settings.tsx:288
 msgid "A grant is limited by its capability group alone, so it takes no scope. Enter one capability per line."
 msgstr "A grant is limited by its capability group alone, so it takes no scope. Enter one capability per line."
 
-#: src/company/teams/team-settings.tsx:522
+#: src/company/teams/team-settings.tsx:545
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
 
@@ -1044,7 +1044,7 @@ msgstr "a member"
 #: src/company/staffing/hiring-policy.tsx:158
 #: src/company/staffing/on-demand-banner.tsx:63
 #: src/company/teams/team-context.tsx:491
-#: src/company/teams/team-settings.tsx:587
+#: src/company/teams/team-settings.tsx:610
 #: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:568
 #: src/issue-view/issue-view.tsx:176
@@ -1457,7 +1457,7 @@ msgstr "Added {0}"
 msgid "Added {0}."
 msgstr "Added {0}."
 
-#: src/company/teams/team-settings.tsx:521
+#: src/company/teams/team-settings.tsx:544
 msgid "Additional settings"
 msgstr "Additional settings"
 
@@ -1494,7 +1494,7 @@ msgstr "Administrator"
 msgid "Advanced filters"
 msgstr "Advanced filters"
 
-#: src/company/teams/team-settings.tsx:506
+#: src/company/teams/team-settings.tsx:529
 msgid "Advanced settings"
 msgstr "Advanced settings"
 
@@ -1650,7 +1650,7 @@ msgstr "an approval"
 msgid "An approval"
 msgstr "An approval"
 
-#: src/company/teams/team-settings.tsx:624
+#: src/company/teams/team-settings.tsx:647
 msgid "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 msgstr "An archived team takes no new work and leaves the sidebar and the tree. Its issues, conversations and sessions stay readable."
 
@@ -1872,7 +1872,7 @@ msgstr "Approving"
 
 #: src/company/teams/context-editors.tsx:288
 #: src/company/teams/team-roster.tsx:509
-#: src/company/teams/team-settings.tsx:621
+#: src/company/teams/team-settings.tsx:644
 #: src/company/templates/templates-page.tsx:461
 msgid "Archive"
 msgstr "Archive"
@@ -1880,7 +1880,7 @@ msgstr "Archive"
 #. placeholder {0}: team.name
 #. placeholder {0}: template.name
 #: src/company/teams/team-line-dialogs.tsx:255
-#: src/company/teams/team-settings.tsx:630
+#: src/company/teams/team-settings.tsx:653
 #: src/company/templates/templates-page.tsx:531
 msgid "Archive {0}"
 msgstr "Archive {0}"
@@ -2337,8 +2337,8 @@ msgstr "Canceled"
 msgid "Cannot hire yet · {teamName}"
 msgstr "Cannot hire yet · {teamName}"
 
-#: src/company/teams/team-settings.tsx:122
-#: src/company/teams/team-settings.tsx:510
+#: src/company/teams/team-settings.tsx:125
+#: src/company/teams/team-settings.tsx:533
 msgid "Capability grants"
 msgstr "Capability grants"
 
@@ -2366,7 +2366,7 @@ msgstr "Ceiling: {owner}, {0} · {1} carved · {2} left to carve"
 msgid "Ceiling: none. No budget above it to carve hires from."
 msgstr "Ceiling: none. No budget above it to carve hires from."
 
-#: src/company/teams/team-settings.tsx:592
+#: src/company/teams/team-settings.tsx:615
 #: src/issue-view/run-model.tsx:63
 msgid "Change"
 msgstr "Change"
@@ -2406,7 +2406,7 @@ msgstr "Change who they report to, or archive them first."
 msgid "changed"
 msgstr "changed"
 
-#: src/company/teams/team-settings.tsx:159
+#: src/company/teams/team-settings.tsx:162
 msgid "Changed since"
 msgstr "Changed since"
 
@@ -2415,7 +2415,7 @@ msgid "Changes"
 msgstr "Changes"
 
 #: src/company/teams/team-roster.tsx:435
-#: src/company/teams/team-settings.tsx:539
+#: src/company/teams/team-settings.tsx:562
 msgid "Changes apply from the team’s next run."
 msgstr "Changes apply from the team’s next run."
 
@@ -2521,7 +2521,7 @@ msgstr "Checkouts: {0}"
 msgid "Choose a Drive to open."
 msgstr "Choose a Drive to open."
 
-#: src/company/teams/team-settings.tsx:456
+#: src/company/teams/team-settings.tsx:479
 msgid "Choose a pool"
 msgstr "Choose a pool"
 
@@ -2546,7 +2546,7 @@ msgstr "Choose a team"
 msgid "Choose a template"
 msgstr "Choose a template"
 
-#: src/company/teams/team-settings.tsx:434
+#: src/company/teams/team-settings.tsx:457
 #: src/company/workspace/project-workspace.tsx:419
 msgid "Choose a worker"
 msgstr "Choose a worker"
@@ -3486,7 +3486,7 @@ msgstr "Couldn’t load where the team runs and what it used."
 msgid "Couldn’t load who has access."
 msgstr "Couldn’t load who has access."
 
-#: src/company/teams/team-settings.tsx:146
+#: src/company/teams/team-settings.tsx:149
 msgid "Couldn’t read the template version this team came from."
 msgstr "Couldn’t read the template version this team came from."
 
@@ -3498,7 +3498,7 @@ msgstr "Couldn’t refresh the roster."
 msgid "Couldn’t save the threshold. Try again."
 msgstr "Couldn’t save the threshold. Try again."
 
-#: src/company/teams/team-settings.tsx:293
+#: src/company/teams/team-settings.tsx:316
 msgid "Couldn’t save these settings. Check the fields and try again."
 msgstr "Couldn’t save these settings. Check the fields and try again."
 
@@ -3646,6 +3646,10 @@ msgstr "Default branch"
 msgid "Default worker pool"
 msgstr "Default worker pool"
 
+#: src/company/teams/team-settings.tsx:180
+msgid "Defaults applied"
+msgstr "Defaults applied"
+
 #: src/company/templates/template-preview.tsx:225
 msgid "Defaults Gremlet applies"
 msgstr "Defaults Gremlet applies"
@@ -3780,7 +3784,7 @@ msgid "Did not move: {0}"
 msgstr "Did not move: {0}"
 
 #: src/company/teams/team-roster.tsx:465
-#: src/company/teams/team-settings.tsx:565
+#: src/company/teams/team-settings.tsx:588
 #: src/company/templates/child-entries.tsx:217
 #: src/issue-view/leftover-offer.tsx:97
 msgid "Discard"
@@ -3795,8 +3799,8 @@ msgid "Discard this work?"
 msgstr "Discard this work?"
 
 #: src/company/teams/context-editors.tsx:198
-#: src/company/teams/team-settings.tsx:112
-#: src/company/teams/team-settings.tsx:331
+#: src/company/teams/team-settings.tsx:115
+#: src/company/teams/team-settings.tsx:354
 msgid "Disciplines"
 msgstr "Disciplines"
 
@@ -4065,7 +4069,7 @@ msgstr "ends {0}"
 msgid "Engineering"
 msgstr "Engineering"
 
-#: src/company/teams/team-settings.tsx:284
+#: src/company/teams/team-settings.tsx:307
 msgid "Enter a JSON object of at most 16 KiB for additional settings."
 msgstr "Enter a JSON object of at most 16 KiB for additional settings."
 
@@ -4101,7 +4105,7 @@ msgstr "Enter the address of the Gremlet instance your organization runs. You ca
 msgid "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 msgstr "Enter tool names separated by commas or new lines. Leave blank for the harness defaults."
 
-#: src/company/teams/team-settings.tsx:252
+#: src/company/teams/team-settings.tsx:275
 msgid "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 msgstr "Enter up to 20 disciplines using lowercase letters, digits, and single hyphens."
 
@@ -4387,8 +4391,8 @@ msgstr "From outside the organization"
 msgid "From the repository"
 msgstr "From the repository"
 
-#: src/company/teams/team-settings.tsx:134
-#: src/company/teams/team-settings.tsx:159
+#: src/company/teams/team-settings.tsx:137
+#: src/company/teams/team-settings.tsx:162
 msgid "From the template"
 msgstr "From the template"
 
@@ -4525,6 +4529,10 @@ msgstr "Gremlet design system"
 msgid "Gremlet does not know this app. Nothing was allowed, and you are not sent back to it. The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app's maker has to fix it."
 msgstr "Gremlet does not know this app. Nothing was allowed, and you are not sent back to it. The app is not registered here, or Gremlet could not read what it publishes about itself. Start again from the app. If this page comes back, the app's maker has to fix it."
 
+#: src/company/teams/team-settings.tsx:171
+msgid "Gremlet filled in"
+msgstr "Gremlet filled in"
+
 #: src/workers/worker-logins.tsx:738
 msgid "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
 msgstr "Gremlet never sees, stores, or moves this login. It lives where {name} always keeps it on this computer, and it also works outside Gremlet."
@@ -4554,8 +4562,8 @@ msgid "Hardware capacity, utilization, and running issues aren’t reported here
 msgstr "Hardware capacity, utilization, and running issues aren’t reported here."
 
 #: src/company/teams/hire-dialog.tsx:298
-#: src/company/teams/team-settings.tsx:74
-#: src/company/teams/team-settings.tsx:357
+#: src/company/teams/team-settings.tsx:77
+#: src/company/teams/team-settings.tsx:380
 #: src/company/templates/templates-page.tsx:289
 msgid "Harness"
 msgstr "Harness"
@@ -4569,8 +4577,8 @@ msgstr "Harness"
 msgid "Harness default"
 msgstr "Harness default"
 
-#: src/company/teams/team-settings.tsx:82
-#: src/company/teams/team-settings.tsx:371
+#: src/company/teams/team-settings.tsx:85
+#: src/company/teams/team-settings.tsx:394
 msgid "Harness version pin"
 msgstr "Harness version pin"
 
@@ -4695,7 +4703,7 @@ msgstr "Hire…"
 
 #. placeholder {0}: origin.template
 #. placeholder {1}: origin.version
-#: src/company/teams/team-settings.tsx:137
+#: src/company/teams/team-settings.tsx:140
 msgid "Hired from {0} v{1}. A later version of the template does not change this team."
 msgstr "Hired from {0} v{1}. A later version of the template does not change this team."
 
@@ -5694,7 +5702,7 @@ msgid "Loading your tokens…"
 msgstr "Loading your tokens…"
 
 #: src/auth-page.tsx:64
-#: src/company/teams/team-settings.tsx:488
+#: src/company/teams/team-settings.tsx:511
 #: src/desktop/this-computer.tsx:172
 #: src/relocation/move-dialog.tsx:563
 #: src/tokens/sign-ins.tsx:71
@@ -6507,7 +6515,7 @@ msgstr "No worker has {name} yet, so only workers created on demand use this key
 msgid "No worker has chosen an oh-my-pi login yet."
 msgstr "No worker has chosen an oh-my-pi login yet."
 
-#: src/company/teams/team-settings.tsx:456
+#: src/company/teams/team-settings.tsx:479
 msgid "No worker is in a pool yet"
 msgstr "No worker is in a pool yet"
 
@@ -7214,7 +7222,7 @@ msgstr "Or upload a file"
 #: src/company/staffing/hiring-policy.tsx:801
 #: src/company/teams/team-context.tsx:104
 #: src/company/teams/team-queue.tsx:71
-#: src/company/teams/team-settings.tsx:408
+#: src/company/teams/team-settings.tsx:431
 #: src/device/grant-parts.tsx:49
 #: src/drive/drive-page.tsx:22
 #: src/drive/drive-page.tsx:23
@@ -7369,7 +7377,7 @@ msgstr "Pairing id"
 msgid "Parent issue"
 msgstr "Parent issue"
 
-#: src/company/teams/team-settings.tsx:685
+#: src/company/teams/team-settings.tsx:708
 msgid "Parent team"
 msgstr "Parent team"
 
@@ -7548,7 +7556,7 @@ msgstr "Preview on a worker"
 msgid "Priority"
 msgstr "Priority"
 
-#: src/company/teams/team-settings.tsx:409
+#: src/company/teams/team-settings.tsx:432
 msgid "Private"
 msgstr "Private"
 
@@ -7568,7 +7576,7 @@ msgstr "Private"
 msgid "Project"
 msgstr "Project"
 
-#: src/company/teams/team-settings.tsx:419
+#: src/company/teams/team-settings.tsx:442
 #: src/company/teams/teams-page.tsx:172
 msgid "Project default pool"
 msgstr "Project default pool"
@@ -7670,7 +7678,7 @@ msgstr "Pull request"
 msgid "Pull request #{0}"
 msgstr "Pull request #{0}"
 
-#: src/company/teams/team-settings.tsx:319
+#: src/company/teams/team-settings.tsx:342
 msgid "Purpose"
 msgstr "Purpose"
 
@@ -8008,7 +8016,7 @@ msgstr "Report to {targetName}"
 
 #: src/company/staffing/hire-card.tsx:207
 #: src/company/teams/hire-dialog.tsx:215
-#: src/company/teams/team-settings.tsx:500
+#: src/company/teams/team-settings.tsx:523
 msgid "Reports to"
 msgstr "Reports to"
 
@@ -8034,8 +8042,8 @@ msgid "Repository"
 msgstr "Repository"
 
 #: src/company/teams/hire-dialog.tsx:312
-#: src/company/teams/team-settings.tsx:92
-#: src/company/teams/team-settings.tsx:380
+#: src/company/teams/team-settings.tsx:95
+#: src/company/teams/team-settings.tsx:403
 #: src/company/templates/template-preview.tsx:309
 msgid "Repository access"
 msgstr "Repository access"
@@ -8094,7 +8102,7 @@ msgid "Resolving workspace policy…"
 msgstr "Resolving workspace policy…"
 
 #: src/company/teams/team-context.tsx:109
-#: src/company/teams/team-settings.tsx:469
+#: src/company/teams/team-settings.tsx:492
 #: src/issues/list-filters.tsx:242
 msgid "Responsible member"
 msgstr "Responsible member"
@@ -8366,7 +8374,7 @@ msgstr "Run starting"
 msgid "Run stopped"
 msgstr "Run stopped"
 
-#: src/company/teams/team-settings.tsx:412
+#: src/company/teams/team-settings.tsx:435
 msgid "Run target"
 msgstr "Run target"
 
@@ -8482,7 +8490,7 @@ msgstr "Runs that need this login wait and start again by themselves at {at}. Th
 msgid "runs this call once, exactly as shown, as the team."
 msgstr "runs this call once, exactly as shown, as the team."
 
-#: src/company/teams/team-settings.tsx:471
+#: src/company/teams/team-settings.tsx:494
 msgid "Runs use their worker’s credentials. This member’s budget and permissions apply to the team’s runs unless an issue has another responsible member, and they answer the team’s asks and approvals by default."
 msgstr "Runs use their worker’s credentials. This member’s budget and permissions apply to the team’s runs unless an issue has another responsible member, and they answer the team’s asks and approvals by default."
 
@@ -8535,7 +8543,7 @@ msgstr "Save rule"
 msgid "Save secret"
 msgstr "Save secret"
 
-#: src/company/teams/team-settings.tsx:553
+#: src/company/teams/team-settings.tsx:576
 msgid "Save settings"
 msgstr "Save settings"
 
@@ -8551,7 +8559,7 @@ msgstr "Save the rule"
 msgid "Save the template"
 msgstr "Save the template"
 
-#: src/company/teams/team-settings.tsx:670
+#: src/company/teams/team-settings.tsx:693
 msgid "Save them without their scopes"
 msgstr "Save them without their scopes"
 
@@ -8659,7 +8667,7 @@ msgstr "Sections"
 msgid "Security"
 msgstr "Security"
 
-#: src/company/teams/team-settings.tsx:600
+#: src/company/teams/team-settings.tsx:623
 msgid "See it in the tree"
 msgstr "See it in the tree"
 
@@ -8740,7 +8748,7 @@ msgstr "Sent back to intake by {0}: “{1}”"
 msgid "Separate labels with commas. Any one of them is enough."
 msgstr "Separate labels with commas. Any one of them is enough."
 
-#: src/company/teams/team-settings.tsx:333
+#: src/company/teams/team-settings.tsx:356
 msgid "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 msgstr "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 
@@ -8811,7 +8819,7 @@ msgstr "Set values"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/company/teams/team-settings.tsx:548
+#: src/company/teams/team-settings.tsx:571
 msgid "Settings saved."
 msgstr "Settings saved."
 
@@ -9124,7 +9132,7 @@ msgstr "Sonner"
 msgid "Source"
 msgstr "Source"
 
-#: src/company/teams/team-settings.tsx:421
+#: src/company/teams/team-settings.tsx:444
 msgid "Specific worker"
 msgstr "Specific worker"
 
@@ -9378,7 +9386,7 @@ msgstr "Target"
 msgid "Team"
 msgstr "Team"
 
-#: src/company/teams/team-settings.tsx:346
+#: src/company/teams/team-settings.tsx:369
 msgid "Team instructions"
 msgstr "Team instructions"
 
@@ -9396,7 +9404,7 @@ msgid "Team memory"
 msgstr "Team memory"
 
 #: src/company/teams/hire-dialog.tsx:282
-#: src/company/teams/team-settings.tsx:310
+#: src/company/teams/team-settings.tsx:333
 #: src/company/templates/template-hire.tsx:87
 msgid "Team name"
 msgstr "Team name"
@@ -9405,7 +9413,7 @@ msgstr "Team name"
 msgid "Team sections"
 msgstr "Team sections"
 
-#: src/company/teams/team-settings.tsx:307
+#: src/company/teams/team-settings.tsx:330
 msgid "Team settings"
 msgstr "Team settings"
 
@@ -10137,6 +10145,10 @@ msgstr "The team’s worker is shared, and a shared worker runs attempts only in
 msgid "The team's, until this issue sets one."
 msgstr "The team's, until this issue sets one."
 
+#: src/company/teams/team-settings.tsx:174
+msgid "The template did not state these, so the platform set them for this team."
+msgstr "The template did not state these, so the platform set them for this team."
+
 #: src/company/templates/template-preview.tsx:230
 msgid "The template did not state these. Nothing else is filled in, and each stays marked as a default on the team."
 msgstr "The template did not state these. Nothing else is filled in, and each stays marked as a default on the team."
@@ -10245,7 +10257,7 @@ msgstr "There is no text to show."
 msgid "These come with Gremlet. Save one of your teams as a template to make your own."
 msgstr "These come with Gremlet. Save one of your teams as a template to make your own."
 
-#: src/company/teams/team-settings.tsx:647
+#: src/company/teams/team-settings.tsx:670
 msgid "These grants were saved with a scope. A grant is limited by its capability group alone, so each of them applies in full."
 msgstr "These grants were saved with a scope. A grant is limited by its capability group alone, so each of them applies in full."
 
@@ -10984,7 +10996,7 @@ msgstr "Viewing issues"
 msgid "Viewing teams"
 msgstr "Viewing teams"
 
-#: src/company/teams/team-settings.tsx:396
+#: src/company/teams/team-settings.tsx:419
 msgid "Visibility"
 msgstr "Visibility"
 
@@ -11192,7 +11204,7 @@ msgstr "What the team is for"
 msgid "What the teams may do"
 msgstr "What the teams may do"
 
-#: src/company/teams/team-settings.tsx:149
+#: src/company/teams/team-settings.tsx:152
 msgid "What the template set"
 msgstr "What the template set"
 
@@ -11243,7 +11255,7 @@ msgstr "Where it differs"
 msgid "Where it is used"
 msgstr "Where it is used"
 
-#: src/company/teams/team-settings.tsx:102
+#: src/company/teams/team-settings.tsx:105
 #: src/company/templates/template-preview.tsx:294
 msgid "Where it runs"
 msgstr "Where it runs"
@@ -11351,8 +11363,8 @@ msgstr "Work assigned to a team will appear here with its conversation, runs, an
 msgid "Work comes down to a team from the one it reports to, and what blocks it goes up there. Its project, issues, worker, rules and who pays stay as they are."
 msgstr "Work comes down to a team from the one it reports to, and what blocks it goes up there. Its project, issues, worker, rules and who pays stay as they are."
 
-#: src/company/teams/team-settings.tsx:179
-#: src/company/teams/team-settings.tsx:425
+#: src/company/teams/team-settings.tsx:202
+#: src/company/teams/team-settings.tsx:448
 #: src/company/teams/team-status.tsx:53
 #: src/company/workspace/policy-values.tsx:31
 #: src/company/workspace/project-workspace.tsx:151
@@ -11395,8 +11407,8 @@ msgstr "Worker name"
 msgid "Worker offline"
 msgstr "Worker offline"
 
-#: src/company/teams/team-settings.tsx:420
-#: src/company/teams/team-settings.tsx:447
+#: src/company/teams/team-settings.tsx:443
+#: src/company/teams/team-settings.tsx:470
 msgid "Worker pool"
 msgstr "Worker pool"
 
@@ -11408,7 +11420,7 @@ msgstr "Worker pool (optional)"
 msgid "Worker version"
 msgstr "Worker version"
 
-#: src/company/teams/team-settings.tsx:376
+#: src/company/teams/team-settings.tsx:399
 msgid "Worker’s installed version"
 msgstr "Worker’s installed version"
 

@@ -562,6 +562,12 @@ acceptance(
       "From the template",
     );
     await expect(origin.locator('[data-from-template="repo_access"]')).toContainText("No checkout");
+    const managementDefaults = (await api(`/v1/teams/${management.id}`)).settings?.defaults_applied;
+    expect(Array.isArray(managementDefaults) && managementDefaults.length > 0).toBe(true);
+    await expect(origin).toContainText("The template did not state these");
+    for (const entry of managementDefaults) {
+      await expect(origin.locator(`[data-default="${entry.field}"]`)).toHaveCount(1);
+    }
     const development = teams.find((team) => team.name === "Development");
     await page.goto(`${platform.origin}/teams/${development.id}?tab=settings`);
     const child = page.locator('[data-template-origin="development-oh-my-pi"]');
