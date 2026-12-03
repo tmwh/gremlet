@@ -552,6 +552,7 @@ async fn placement(
     else {
         return Ok(None);
     };
+    let run_issue = run.issue_id;
     let harness: Harness = run.harness.parse().map_err(internal)?;
     let (Placement::Blocked(reason), earliest_reset) = place_candidate(tenant, run, now).await?
     else {
@@ -573,6 +574,24 @@ async fn placement(
             CannotRunCause::WorkerOffline,
             "The worker the team is pinned to is away; the run starts when it is back.".to_owned(),
         ),
+        RunBlockedReason::ModelDenied => {
+            let model = crate::models::run_model(tenant, run_issue, team_id).await?;
+            CannotRun::new(
+                CannotRunCause::ModelDenied,
+                match model {
+                    Some(model) => format!(
+                        "The model the run would use, {model}, is one the organization denies; \
+                         the run starts once an owner or admin allows it, or the team or the \
+                         issue names another."
+                    ),
+                    None => "The model the run would use is one the organization denies; the run \
+                             starts once an owner or admin allows it, or the team or the issue \
+                             names another."
+                        .to_owned(),
+                },
+            )
+            .acted("organization_settings.update", "owners and admins", managers(viewer))
+        }
         RunBlockedReason::ProviderLoginOnly => CannotRun::new(
             CannotRunCause::AccountMissing,
             format!("The provider of the team's model takes only a worker's login, and no worker the run may use has one for {harness}."),
@@ -628,6 +647,9 @@ pub(crate) async fn place_candidate(
         .issue_run_model(run.issue_id)
         .await
         .map_err(internal)?;
+    if crate::models::denies_run(tenant, run.issue_id, team_id).await? {
+        return Ok((Placement::Blocked(RunBlockedReason::ModelDenied), None));
+    }
     let credentials =
         crate::accounts::credentials(tenant, harness, team_id, &ids, override_model.as_deref())
             .await?;

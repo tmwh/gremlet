@@ -10,6 +10,7 @@ use super::invitation::may_give;
 use super::worker::MEMBERS_ONLY;
 use crate::accounts;
 use crate::guards::{GuardSettings, GuardSettingsInput, merge_guards};
+use crate::models::{ModelPolicy, ModelPolicyChanges, merge_policy, policy};
 use crate::operation::{
     Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
     Operation, OperationDef,
@@ -35,6 +36,9 @@ pub struct Organization {
     /// The run guards that hold for every team, defaults included (RUN-16). A team may narrow
     /// them in its settings.
     pub guards: GuardSettings,
+    /// The models the organization allows and denies (AGT-6). A team may be set only to what
+    /// this allows, and a model it denies stops a run instead of falling back to another.
+    pub models: ModelPolicy,
 }
 
 async fn current(cx: &mut Cx) -> Result<Organization> {
@@ -58,6 +62,7 @@ async fn current(cx: &mut Cx) -> Result<Organization> {
                 .map_err(internal)?,
             &Value::Null,
         ),
+        models: policy(&cx.tenant().model_policy().await.map_err(internal)?)?,
     })
 }
 
@@ -289,6 +294,9 @@ pub struct OrganizationSettingsUpdateInput {
     /// The run guards to change (RUN-16): each value given replaces the organization's, and
     /// null returns it to the default. Unchanged when omitted.
     pub guards: Option<GuardSettingsInput>,
+    /// The models the organization allows and denies (AGT-6): each list given replaces the
+    /// organization's, and null returns it to empty. Unchanged when omitted.
+    pub models: Option<ModelPolicyChanges>,
 }
 
 pub struct OrganizationSettingsUpdate;
@@ -326,9 +334,12 @@ impl Operation for OrganizationSettingsUpdate {
     }
 
     async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        if input.unofficial_client_logins.is_none() && input.guards.is_none() {
+        if input.unofficial_client_logins.is_none()
+            && input.guards.is_none()
+            && input.models.is_none()
+        {
             return Err(Error::invalid_input(
-                "name unofficial_client_logins, guards, or both",
+                "name unofficial_client_logins, guards, models, or several",
             ));
         }
         if let Some(logins) = input.unofficial_client_logins {
@@ -349,14 +360,24 @@ impl Operation for OrganizationSettingsUpdate {
                 .await
                 .map_err(internal)?;
         }
+        if let Some(changes) = &input.models {
+            let stored = cx.tenant().model_policy().await.map_err(internal)?;
+            let merged = merge_policy(&stored, changes)?;
+            cx.tenant()
+                .set_model_policy(&merged)
+                .await
+                .map_err(internal)?;
+        }
         let organization = current(cx).await?;
         cx.changed(Change::new(
             "organization",
             organization.id.uuid(),
             ChangeKind::Updated,
             format!(
-                "unofficial_client_logins {}",
-                organization.unofficial_client_logins
+                "unofficial_client_logins {}, models allow {} deny {}",
+                organization.unofficial_client_logins,
+                organization.models.allow.join(", "),
+                organization.models.deny.join(", "),
             ),
             &organization,
             Audience::organization(),

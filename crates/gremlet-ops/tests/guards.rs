@@ -1480,3 +1480,61 @@ async fn an_issue_that_fails_to_be_marked_stuck_does_not_keep_the_others_from_it
     w.pass().await;
     assert_eq!(kept(&broken).await, Some(sub_id.uuid()));
 }
+
+/// AGT-6: a model the organization denies after a team was set to it stops the run and names the
+/// model, with the action that clears it, instead of falling back to another; lifting the denial
+/// starts the run.
+#[tokio::test]
+async fn agt_6_a_run_whose_model_the_organization_denies_waits_and_names_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team = w
+        .call(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Builders", "harness": "codex",
+                "repo_access": "write", "lead": { "name": "Lead", "model": "gpt-6-luna" } }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let issue = id(&w.issue(&team).await);
+    w.test.platform.stop_backoff_clock();
+
+    w.call(
+        "organization_settings.update",
+        json!({ "models": { "deny": ["gpt-6-luna"] } }),
+    )
+    .await;
+    w.worker("builder").await;
+    w.pass().await;
+    let queued = w.runs_of(&issue).await;
+    assert_eq!(queued.len(), 1, "{queued:?}");
+    assert_ne!(
+        queued[0]["state"], "running",
+        "a denied model holds the run rather than falling back"
+    );
+    let line = &w.call("issue.get", json!({ "issue": issue })).await["cannot_run"];
+    assert_eq!(line["cause"], "model_denied");
+    assert!(
+        line["text"].as_str().unwrap().contains("gpt-6-luna"),
+        "{line}"
+    );
+    assert_eq!(line["action"], "organization_settings.update");
+    assert_eq!(line["may_act"], true);
+    assert!(line["until"].is_null(), "a person clears it, not time");
+
+    w.call(
+        "organization_settings.update",
+        json!({ "models": { "deny": null } }),
+    )
+    .await;
+    w.test
+        .platform
+        .advance_backoff_clock(std::time::Duration::from_secs(600));
+    w.pass().await;
+    let running = w.active(&issue).await.expect("the run starts once allowed");
+    assert_ne!(running["state"], "queued", "{running}");
+    w.test.drop().await;
+}

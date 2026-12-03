@@ -4980,7 +4980,7 @@
       "summary": "Write a memory entry"
     },
     {
-      "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
+      "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run, and the organization's own allow and deny lists. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The harness to ask about.",
@@ -5713,6 +5713,38 @@
                 "minimum": 0,
                 "type": [
                   "integer",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "models": {
+            "additionalProperties": false,
+            "description": "The models the organization allows and denies (AGT-6): each list given replaces the\norganization's, and null returns it to empty. Unchanged when omitted.",
+            "properties": {
+              "allow": {
+                "default": null,
+                "description": "The models a team may be set to, each as its harness writes it. Null or empty allows\nevery model the harness takes.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "deny": {
+                "default": null,
+                "description": "The models no team may be set to, each as its harness writes it. Null or empty denies\nnothing.",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
                   "null"
                 ]
               }
@@ -26305,6 +26337,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -26401,6 +26438,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -26917,6 +26959,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -27013,6 +27060,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -27840,6 +27892,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -27936,6 +27993,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -28452,6 +28514,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -28548,6 +28615,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -29125,6 +29197,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -29221,6 +29298,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -29737,6 +29819,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -29833,6 +29920,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -30540,6 +30632,11 @@
                           "const": "responsible_deactivated",
                           "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                           "type": "string"
+                        },
+                        {
+                          "const": "model_denied",
+                          "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                          "type": "string"
                         }
                       ]
                     },
@@ -30636,6 +30733,11 @@
                             {
                               "const": "backoff",
                               "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                              "type": "string"
+                            },
+                            {
+                              "const": "model_denied",
+                              "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                               "type": "string"
                             }
                           ]
@@ -31152,6 +31254,11 @@
                               "const": "responsible_deactivated",
                               "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                               "type": "string"
+                            },
+                            {
+                              "const": "model_denied",
+                              "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                              "type": "string"
                             }
                           ]
                         },
@@ -31248,6 +31355,11 @@
                                 {
                                   "const": "backoff",
                                   "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "model_denied",
+                                  "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                                   "type": "string"
                                 }
                               ]
@@ -31774,6 +31886,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -31870,6 +31987,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -32386,6 +32508,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -32482,6 +32609,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -33823,6 +33955,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -33919,6 +34056,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -34435,6 +34577,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -34531,6 +34678,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -35058,6 +35210,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -35154,6 +35311,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -35670,6 +35832,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -35766,6 +35933,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -36293,6 +36465,11 @@
                     "const": "responsible_deactivated",
                     "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                     "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                    "type": "string"
                   }
                 ]
               },
@@ -36389,6 +36566,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -36905,6 +37087,11 @@
                         "const": "responsible_deactivated",
                         "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                        "type": "string"
                       }
                     ]
                   },
@@ -37001,6 +37188,11 @@
                           {
                             "const": "backoff",
                             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                            "type": "string"
+                          },
+                          {
+                            "const": "model_denied",
+                            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                             "type": "string"
                           }
                         ]
@@ -38907,7 +39099,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
+      "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run, and the organization's own allow and deny lists. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "The harness to ask about.",
@@ -38992,6 +39184,31 @@
             },
             "type": "array"
           },
+          "models": {
+            "additionalProperties": false,
+            "description": "The models the organization allows and denies (AGT-6). The roster offers what this\nallows, and a name it refuses cannot be set and stops a run instead of falling back.",
+            "properties": {
+              "allow": {
+                "description": "The models a team may be set to. Empty allows every model its harness takes.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "deny": {
+                "description": "The models no team may be set to, whatever `allow` names.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "allow",
+              "deny"
+            ],
+            "type": "object"
+          },
           "note": {
             "description": "What the roster can and cannot promise, for an interface to show as it is.",
             "type": "string"
@@ -39013,7 +39230,8 @@
           "shape",
           "key_providers",
           "judges",
-          "note"
+          "note",
+          "models"
         ],
         "type": "object"
       },
@@ -39337,6 +39555,31 @@
             "description": "The prefix of the organization's issue keys, as in `GRM-12`.",
             "type": "string"
           },
+          "models": {
+            "additionalProperties": false,
+            "description": "The models the organization allows and denies (AGT-6). A team may be set only to what\nthis allows, and a model it denies stops a run instead of falling back to another.",
+            "properties": {
+              "allow": {
+                "description": "The models a team may be set to. Empty allows every model its harness takes.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "deny": {
+                "description": "The models no team may be set to, whatever `allow` names.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "allow",
+              "deny"
+            ],
+            "type": "object"
+          },
           "name": {
             "description": "The display name.",
             "type": "string"
@@ -39368,7 +39611,8 @@
           "issue_prefix",
           "created_at",
           "unofficial_client_logins",
-          "guards"
+          "guards",
+          "models"
         ],
         "type": "object"
       },
@@ -46516,6 +46760,11 @@
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
+                        "type": "string"
                       }
                     ]
                   },
@@ -46936,6 +47185,11 @@
                   {
                     "const": "backoff",
                     "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                    "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                     "type": "string"
                   }
                 ]
@@ -47379,6 +47633,11 @@
                         {
                           "const": "backoff",
                           "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                          "type": "string"
+                        },
+                        {
+                          "const": "model_denied",
+                          "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                           "type": "string"
                         }
                       ]
@@ -47836,6 +48095,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -48415,6 +48679,11 @@
                       {
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                        "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                         "type": "string"
                       }
                     ]
@@ -50065,6 +50334,11 @@
                   {
                     "const": "backoff",
                     "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                    "type": "string"
+                  },
+                  {
+                    "const": "model_denied",
+                    "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                     "type": "string"
                   }
                 ]
@@ -51932,6 +52206,11 @@
                         "const": "backoff",
                         "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
                         "type": "string"
+                      },
+                      {
+                        "const": "model_denied",
+                        "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
+                        "type": "string"
                       }
                     ]
                   },
@@ -52602,6 +52881,11 @@
                               "const": "responsible_deactivated",
                               "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
                               "type": "string"
+                            },
+                            {
+                              "const": "model_denied",
+                              "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+                              "type": "string"
                             }
                           ]
                         },
@@ -52698,6 +52982,11 @@
                                 {
                                   "const": "backoff",
                                   "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+                                  "type": "string"
+                                },
+                                {
+                                  "const": "model_denied",
+                                  "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
                                   "type": "string"
                                 }
                               ]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE organization SET settings = jsonb_set(settings, '{models}', $2) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6eb9d5a8a9137bd1706806b43a71877a15e88194ed7e585b74afe52d367112c1"
+}

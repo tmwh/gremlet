@@ -1154,3 +1154,149 @@ async fn us_10_2_an_issue_runs_on_a_model_of_its_own_and_no_other_issue_does() {
     assert!(refused_model.contains("assign a team"), "{refused_model}");
     test.drop().await;
 }
+
+/// AGT-6: an organization allows and denies models, and a name it refuses cannot be set on a
+/// team's lead, a subagent, or an issue, with the policy named in the refusal; a name an allow
+/// list does not hold is refused too, and clearing the lists allows every name again.
+#[tokio::test]
+async fn agt_6_an_organization_allows_and_denies_the_models_a_team_runs_on() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let org = test.organization("acme", "ACM").await;
+    let project = ok(
+        &test,
+        &org,
+        "project.create",
+        json!({ "name": "Gremlet", "key": "GRM" }),
+    )
+    .await;
+
+    let denied = ok(
+        &test,
+        &org,
+        "organization_settings.update",
+        json!({ "models": { "deny": ["anthropic/claude-opus-5-5"] } }),
+    )
+    .await;
+    assert_eq!(
+        denied["models"]["deny"],
+        json!(["anthropic/claude-opus-5-5"])
+    );
+    assert_eq!(
+        denied["models"]["allow"],
+        json!([]),
+        "an allow list no one set allows the rest"
+    );
+
+    let shown = ok(
+        &test,
+        &org,
+        "model.catalogue",
+        json!({ "harness": "oh_my_pi" }),
+    )
+    .await;
+    assert_eq!(
+        shown["models"]["deny"],
+        json!(["anthropic/claude-opus-5-5"]),
+        "the catalogue says what the organization denies, so the roster offers only what it allows"
+    );
+
+    let message = refused(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
+            "lead": { "name": "Pip", "model": "anthropic/claude-opus-5-5" } }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(
+        message.contains("the organization denies anthropic/claude-opus-5-5"),
+        "{message}"
+    );
+
+    let team = ok(
+        &test,
+        &org,
+        "team.create",
+        json!({ "project_id": project["id"], "name": "Development", "harness": "oh_my_pi",
+            "lead": { "name": "Pip", "model": "anthropic/claude-sonnet-5-5" } }),
+    )
+    .await;
+
+    let message = refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Qa", "model": "anthropic/claude-opus-5-5" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(
+        message.contains("the organization denies anthropic/claude-opus-5-5"),
+        "{message}"
+    );
+
+    ok(
+        &test,
+        &org,
+        "organization_settings.update",
+        json!({ "models": { "allow": ["anthropic/claude-sonnet-5-5"] } }),
+    )
+    .await;
+    let message = refused(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Qa", "model": "anthropic/claude-haiku-5-5" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(
+        message.contains("the organization allows only anthropic/claude-sonnet-5-5"),
+        "{message}"
+    );
+    ok(
+        &test,
+        &org,
+        "agent.add",
+        json!({ "team_id": team["id"], "name": "Qa", "model": "anthropic/claude-sonnet-5-5" }),
+    )
+    .await;
+
+    let issue = ok(
+        &test,
+        &org,
+        "issue.create",
+        json!({ "title": "One", "assignee_team_id": team["id"] }),
+    )
+    .await;
+    let message = refused(
+        &test,
+        &org,
+        "issue.update",
+        json!({ "issue": issue["id"], "model": "anthropic/claude-haiku-5-5" }),
+        ErrorCode::InvalidInput,
+    )
+    .await;
+    assert!(message.contains("allows only"), "{message}");
+
+    let cleared = ok(
+        &test,
+        &org,
+        "organization_settings.update",
+        json!({ "models": { "allow": null, "deny": null } }),
+    )
+    .await;
+    assert_eq!(cleared["models"]["allow"], json!([]));
+    assert_eq!(cleared["models"]["deny"], json!([]));
+    ok(
+        &test,
+        &org,
+        "issue.update",
+        json!({ "issue": issue["id"], "model": "anthropic/claude-haiku-5-5" }),
+    )
+    .await;
+    test.drop().await;
+}

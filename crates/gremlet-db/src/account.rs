@@ -805,4 +805,30 @@ impl Tenant {
         .await?;
         Ok(())
     }
+
+    /// The organization's models setting (AGT-6): what it allows and denies. Null when it was
+    /// never set.
+    pub async fn model_policy(&mut self) -> Result<serde_json::Value, Error> {
+        let org = self.org_id;
+        let value = sqlx::query_scalar!(
+            r#"SELECT settings -> 'models' AS "models: serde_json::Value" FROM organization WHERE id = $1"#,
+            org,
+        )
+        .fetch_one(self.conn())
+        .await?;
+        Ok(value.unwrap_or(serde_json::Value::Null))
+    }
+
+    /// Replaces the `models` object of the organization's settings.
+    pub async fn set_model_policy(&mut self, models: &serde_json::Value) -> Result<(), Error> {
+        let org = self.org_id;
+        sqlx::query!(
+            "UPDATE organization SET settings = jsonb_set(settings, '{models}', $2) WHERE id = $1",
+            org,
+            models,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
 }

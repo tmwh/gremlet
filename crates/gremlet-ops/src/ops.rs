@@ -29,7 +29,7 @@ mod relocation;
 mod rule;
 mod secret;
 mod staffing;
-mod structure;
+pub(crate) mod structure;
 mod team;
 mod team_credential;
 mod template;

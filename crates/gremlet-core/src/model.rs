@@ -490,6 +490,9 @@ vocabulary!(
         /// The run's last attempt failed to start or hit a transient harness error, and it waits
         /// out its backoff before the next attempt (RUN-16).
         Backoff => "backoff",
+        /// The model the run would use, the lead's or the issue's own, is one the organization
+        /// denies (AGT-6).
+        ModelDenied => "model_denied",
     }
 );
 
@@ -535,6 +538,9 @@ vocabulary!(
         /// The issue's responsible member is deactivated; no run starts until another member is
         /// made responsible.
         ResponsibleDeactivated => "responsible_deactivated",
+        /// The lead's model, or the issue's own model, is one the organization denies (AGT-6), so
+        /// the run does not fall back to another model.
+        ModelDenied => "model_denied",
     }
 );
 

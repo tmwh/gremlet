@@ -24,4 +24,5 @@ export const blockedLabels = {
   provider_login_only: msg`The lead model’s provider works only with a worker’s login`,
   login_provider_mismatch: msg`A model’s provider is not the worker’s oh-my-pi login`,
   backoff: msg`Trying again after a failed start`,
+  model_denied: msg`The model the run would use is one the organization denies`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;

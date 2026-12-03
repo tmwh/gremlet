@@ -50,6 +50,9 @@ impl WorkerChooser for Scheduler {
         else {
             return Ok(Placement::Blocked(RunBlockedReason::NoWorker));
         };
+        if crate::models::denies_run(&mut tenant, run.issue_id, run.team_id).await? {
+            return Ok(Placement::Blocked(RunBlockedReason::ModelDenied));
+        }
         let harness: Harness = run.harness.parse().map_err(internal)?;
         let workers = tenant
             .placement_workers(run.project_id, &run.harness)

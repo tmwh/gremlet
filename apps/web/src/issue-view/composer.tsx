@@ -64,6 +64,7 @@ export const blockedSentences = {
   provider_login_only: msg`This model’s provider works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used.`,
   login_provider_mismatch: msg`A model of this team is of another provider than the worker’s oh-my-pi login. Choose that provider’s login on the worker, or change the team’s models.`,
   backoff: msg`The last attempt failed to start; the run tries again after a short wait.`,
+  model_denied: msg`The model this run would use is one the organization denies. An owner or admin lifts the denial in Settings, or the team or the issue names another model.`,
 } satisfies Record<Schemas["RunBlockedReason"], ReturnType<typeof msg>>;
 
 const holdWords = {

@@ -135,7 +135,7 @@ pub(super) async fn team_places(cx: &mut Cx, parent: TeamId) -> Result<()> {
 }
 
 /// Distinguishes a field that is absent (leave it) from one that is null (clear it).
-pub(super) fn patch<'de, D, T>(deserializer: D) -> std::result::Result<Option<Option<T>>, D::Error>
+pub(crate) fn patch<'de, D, T>(deserializer: D) -> std::result::Result<Option<Option<T>>, D::Error>
 where
     D: Deserializer<'de>,
     T: Deserialize<'de>,

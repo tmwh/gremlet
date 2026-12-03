@@ -2779,6 +2779,11 @@
             "const": "responsible_deactivated",
             "description": "The issue's responsible member is deactivated; no run starts until another member is\nmade responsible.",
             "type": "string"
+          },
+          {
+            "const": "model_denied",
+            "description": "The lead's model, or the issue's own model, is one the organization denies (AGT-6), so\nthe run does not fall back to another model.",
+            "type": "string"
           }
         ]
       },
@@ -2820,6 +2825,10 @@
             },
             "type": "array"
           },
+          "models": {
+            "$ref": "#/components/schemas/ModelPolicy",
+            "description": "The models the organization allows and denies (AGT-6). The roster offers what this\nallows, and a name it refuses cannot be set and stops a run instead of falling back."
+          },
           "note": {
             "description": "What the roster can and cannot promise, for an interface to show as it is.",
             "type": "string"
@@ -2841,7 +2850,8 @@
           "shape",
           "key_providers",
           "judges",
-          "note"
+          "note",
+          "models"
         ],
         "type": "object"
       },
@@ -9888,6 +9898,60 @@
         ],
         "type": "object"
       },
+      "ModelPolicy": {
+        "additionalProperties": false,
+        "description": "The models an organization allows and denies (AGT-6), each as its harness writes it: the\nprovider a name carries is what a credential is judged by, and the organization is what\ndecides which of those names its teams may be set to.",
+        "properties": {
+          "allow": {
+            "description": "The models a team may be set to. Empty allows every model its harness takes.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "deny": {
+            "description": "The models no team may be set to, whatever `allow` names.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "allow",
+          "deny"
+        ],
+        "type": "object"
+      },
+      "ModelPolicyChanges": {
+        "additionalProperties": false,
+        "description": "The policy to change: a list given replaces the organization's, an empty one allows or denies\nnothing, and null returns the list to empty. Unchanged when omitted.",
+        "properties": {
+          "allow": {
+            "default": null,
+            "description": "The models a team may be set to, each as its harness writes it. Null or empty allows\nevery model the harness takes.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "deny": {
+            "default": null,
+            "description": "The models no team may be set to, each as its harness writes it. Null or empty denies\nnothing.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ModelPrice": {
         "description": "A model's price per million tokens from a time on, for the estimated cost.",
         "properties": {
@@ -11234,6 +11298,10 @@
             "description": "The prefix of the organization's issue keys, as in `GRM-12`.",
             "type": "string"
           },
+          "models": {
+            "$ref": "#/components/schemas/ModelPolicy",
+            "description": "The models the organization allows and denies (AGT-6). A team may be set only to what\nthis allows, and a model it denies stops a run instead of falling back to another."
+          },
           "name": {
             "description": "The display name.",
             "type": "string"
@@ -11254,7 +11322,8 @@
           "issue_prefix",
           "created_at",
           "unofficial_client_logins",
-          "guards"
+          "guards",
+          "models"
         ],
         "type": "object"
       },
@@ -11424,6 +11493,17 @@
               }
             ],
             "description": "The run guards to change (RUN-16): each value given replaces the organization's, and\nnull returns it to the default. Unchanged when omitted."
+          },
+          "models": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelPolicyChanges"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The models the organization allows and denies (AGT-6): each list given replaces the\norganization's, and null returns it to empty. Unchanged when omitted."
           },
           "unofficial_client_logins": {
             "anyOf": [
@@ -15302,6 +15382,11 @@
           {
             "const": "backoff",
             "description": "The run's last attempt failed to start or hit a transient harness error, and it waits\nout its backoff before the next attempt (RUN-16).",
+            "type": "string"
+          },
+          {
+            "const": "model_denied",
+            "description": "The model the run would use, the lead's or the issue's own, is one the organization\ndenies (AGT-6).",
             "type": "string"
           }
         ]
@@ -24273,7 +24358,7 @@
     },
     "/v1/harnesses/{harness}/models": {
       "get": {
-        "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
+        "description": "Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run, and the organization's own allow and deny lists. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.",
         "operationId": "model_catalogue",
         "parameters": [
           {

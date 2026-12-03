@@ -103,11 +103,6 @@ fn rank(access: RepoAccess) -> u8 {
     }
 }
 
-pub(super) fn model(value: &str, harness: Harness) -> Result<&str> {
-    crate::models::judge(harness, required("model", value, 200)?)?;
-    Ok(value)
-}
-
 pub(super) fn effort(value: &str) -> Result<&str> {
     required("effort", value, 32)
 }
@@ -197,11 +192,14 @@ pub(super) fn check_spec(
         spec.instructions.as_deref(),
         INSTRUCTIONS_MAX_CHARS,
     )?;
-    let model = spec
-        .model
-        .as_deref()
-        .map(|value| model(value, harness))
-        .transpose()?;
+    let model = match spec.model.as_deref() {
+        Some(value) => {
+            let value = required("model", value, 200)?;
+            crate::models::judge(harness, value)?;
+            Some(value)
+        }
+        None => None,
+    };
     let effort = spec.effort.as_deref().map(effort).transpose()?;
     if let Some(list) = &spec.tools {
         tools(list)?;
@@ -241,6 +239,9 @@ pub(super) async fn insert_agent(
         model,
         effort,
     } = check_spec(spec, harness, team_access, kind)?;
+    if let Some(model) = model {
+        crate::models::checked(cx.tenant(), harness, model).await?;
+    }
     let id = AgentId::new();
     let avatar_seed = match spec.avatar_seed.as_deref() {
         Some(seed) => required("avatar_seed", seed, 64)?.to_owned(),
@@ -547,7 +548,9 @@ impl Operation for AgentUpdate {
             .map(|text| optional("instructions", Some(text), INSTRUCTIONS_MAX_CHARS))
             .transpose()?;
         let model_change = match &input.model {
-            Some(Some(value)) => Some(Some(model(value, team.harness)?)),
+            Some(Some(value)) => Some(Some(
+                crate::models::checked(cx.tenant(), team.harness, value).await?,
+            )),
             Some(None) => Some(None),
             None => None,
         };
@@ -579,7 +582,7 @@ impl Operation for AgentUpdate {
                     name,
                     role_description,
                     instructions,
-                    model: model_change,
+                    model: model_change.as_ref().map(|model| model.as_deref()),
                     effort: effort_change,
                     tools: tools_change,
                     repo_access: input

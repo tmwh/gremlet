@@ -8,10 +8,11 @@ use gremlet_core::model::Harness;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{Catalogue, catalogue};
+use crate::models::{Catalogue, catalogue, policy};
 use crate::operation::{
     Capability, Cx, Decision, Effect, Exposure, HttpBinding, Operation, OperationDef,
 };
+use crate::platform::internal;
 
 /// The harness to ask about.
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -33,8 +34,9 @@ impl Operation for ModelCatalogue {
         description: "Reports how a model is written for the harness, the providers the \
             organization's key can serve for it, and which parts of a model Gremlet checks: the \
             provider, never the model or the effort, because a credential does not publish the \
-            models it can run. Whatever a model's name does not say is caught at launch, where a \
-            run whose harness reports another model is stopped.",
+            models it can run, and the organization's own allow and deny lists. Whatever a \
+            model's name does not say is caught at launch, where a run whose harness reports \
+            another model is stopped.",
         http: HttpBinding::get("/v1/harnesses/{harness}/models"),
         capability: Capability::Teams,
         effect: Effect::Read,
@@ -46,7 +48,8 @@ impl Operation for ModelCatalogue {
         Ok(Decision::Allow)
     }
 
-    async fn execute(_: &mut Cx, input: Self::Input) -> Result<Self::Output> {
-        Ok(catalogue(input.harness))
+    async fn execute(cx: &mut Cx, input: Self::Input) -> Result<Self::Output> {
+        let models = policy(&cx.tenant().model_policy().await.map_err(internal)?)?;
+        Ok(catalogue(input.harness, models))
     }
 }

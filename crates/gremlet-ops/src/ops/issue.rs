@@ -1032,8 +1032,9 @@ impl Operation for IssueUpdate {
                     )
                 })?;
                 let team = load_team(cx, TeamId::from_uuid(team)).await?;
-                crate::models::judge(team.harness, value)?;
-                Some(Some(value.to_owned()))
+                Some(Some(
+                    crate::models::checked(cx.tenant(), team.harness, value).await?,
+                ))
             }
             Some(None) => Some(None),
             None => None,

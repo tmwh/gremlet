@@ -857,7 +857,7 @@ export interface paths {
         };
         /**
          * What a harness can be asked for
-         * @description Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.
+         * @description Reports how a model is written for the harness, the providers the organization's key can serve for it, and which parts of a model Gremlet checks: the provider, never the model or the effort, because a credential does not publish the models it can run, and the organization's own allow and deny lists. Whatever a model's name does not say is caught at launch, where a run whose harness reports another model is stopped.
          */
         get: operations["model_catalogue"];
         put?: never;
@@ -4659,7 +4659,7 @@ export interface components {
             until?: string | null;
         };
         /** @description Why a team cannot start an issue now (section 5.9, ISS-15). */
-        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "login_provider_mismatch" | "no_worker" | "worker_offline" | "busy" | "capped" | "responsible_deactivated";
+        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "login_provider_mismatch" | "no_worker" | "worker_offline" | "busy" | "capped" | "responsible_deactivated" | "model_denied";
         /** @description The budgets carved from one budget. */
         Carved: {
             /**
@@ -4684,6 +4684,11 @@ export interface components {
              *     serves, such as openai-codex, takes a worker's login.
              */
             key_providers: string[];
+            /**
+             * @description The models the organization allows and denies (AGT-6). The roster offers what this
+             *     allows, and a name it refuses cannot be set and stops a run instead of falling back.
+             */
+            models: components["schemas"]["ModelPolicy"];
             /** @description What the roster can and cannot promise, for an interface to show as it is. */
             note: string;
             /** @description The one provider its login is for; absent for oh-my-pi, whose names carry it. */
@@ -7359,6 +7364,35 @@ export interface components {
             /** @description The harness, such as oh_my_pi. */
             harness: components["schemas"]["Harness"];
         };
+        /**
+         * @description The models an organization allows and denies (AGT-6), each as its harness writes it: the
+         *     provider a name carries is what a credential is judged by, and the organization is what
+         *     decides which of those names its teams may be set to.
+         */
+        ModelPolicy: {
+            /** @description The models a team may be set to. Empty allows every model its harness takes. */
+            allow: string[];
+            /** @description The models no team may be set to, whatever `allow` names. */
+            deny: string[];
+        };
+        /**
+         * @description The policy to change: a list given replaces the organization's, an empty one allows or denies
+         *     nothing, and null returns the list to empty. Unchanged when omitted.
+         */
+        ModelPolicyChanges: {
+            /**
+             * @description The models a team may be set to, each as its harness writes it. Null or empty allows
+             *     every model the harness takes.
+             * @default null
+             */
+            allow: string[] | null;
+            /**
+             * @description The models no team may be set to, each as its harness writes it. Null or empty denies
+             *     nothing.
+             * @default null
+             */
+            deny: string[] | null;
+        };
         /** @description A model's price per million tokens from a time on, for the estimated cost. */
         ModelPrice: {
             /**
@@ -7940,6 +7974,11 @@ export interface components {
             id: components["schemas"]["OrganizationId"];
             /** @description The prefix of the organization's issue keys, as in `GRM-12`. */
             issue_prefix: string;
+            /**
+             * @description The models the organization allows and denies (AGT-6). A team may be set only to what
+             *     this allows, and a model it denies stops a run instead of falling back to another.
+             */
+            models: components["schemas"]["ModelPolicy"];
             /** @description The display name. */
             name: string;
             /** @description A URL-safe name, unique on the instance. */
@@ -8026,6 +8065,11 @@ export interface components {
              *     null returns it to the default. Unchanged when omitted.
              */
             guards?: components["schemas"]["GuardSettingsInput"] | null;
+            /**
+             * @description The models the organization allows and denies (AGT-6): each list given replaces the
+             *     organization's, and null returns it to empty. Unchanged when omitted.
+             */
+            models?: components["schemas"]["ModelPolicyChanges"] | null;
             /**
              * @description allowed or forbidden: whether members may add, sign in, and use subscription
              *     accounts through a client that is not the provider's official one, such as oh-my-pi.
@@ -9408,7 +9452,7 @@ export interface components {
             worker_offline_since?: string | null;
         };
         /** @description Why a queued run has not started (section 5.4). */
-        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only" | "login_provider_mismatch" | "backoff";
+        RunBlockedReason: "no_worker" | "worker_offline" | "account_missing" | "account_limited" | "capacity" | "disk_pressure" | "workspace_limit" | "checkout_busy" | "checkout_dirty" | "checkout_unfinished" | "harness_missing" | "host_runtime_shared" | "container_runtime_missing" | "container_login_unsupported" | "provider_key_missing" | "provider_login_only" | "login_provider_mismatch" | "backoff" | "model_denied";
         /** @description The run to read. */
         RunGetInput: {
             /** @description The run's identifier. */
