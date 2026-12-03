@@ -1858,3 +1858,187 @@ async fn an_idle_team_that_fails_to_be_dismissed_does_not_keep_the_others() {
     pass().await;
     assert!(dismissed(&broken).await);
 }
+
+/// ORG-12 (D59) with AGT-10: no team is hired while every credential it could use is inside a
+/// limit window, because the new team would only wait. The refusal names the cause.
+#[tokio::test]
+async fn org_12_no_hire_while_every_credential_it_could_use_is_limited() {
+    let Some(w) = world().await else { return };
+    let node = |name: &str, grants: Value| {
+        json!({ "name": name, "harness": "codex", "repo_access": "write", "grants": grants,
+            "lead": { "name": "Lead" } })
+    };
+    w.call(
+        "template.create",
+        json!({ "slug": "dev-codex", "name": "Development",
+            "version": { "node": node("Development", json!([])) } }),
+    )
+    .await;
+    w.call(
+        "template.create",
+        json!({ "slug": "manager", "name": "Management",
+            "version": { "node": node("Management", json!([{ "capability": "staffing" }])),
+            "children": [{ "key": "dev", "template": "dev-codex", "version": 1,
+                "min_standing": 0, "max_total": 2 }] } }),
+    )
+    .await;
+    let placement = json!({ "template": "manager", "project_id": w.project });
+    let preview = w
+        .call("template.instantiate_preview", placement.clone())
+        .await;
+    let mut instantiate = placement;
+    instantiate["preview_hash"] = preview["hash"].clone();
+    let manager = w.call("template.instantiate", instantiate).await["teams"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // The one machine of the pool offers the harness and is signed in, and that login is inside
+    // a limit window.
+    let (builder, connection) = w.test.enrolled_worker(w.org.id, "builder", None).await;
+    let credential = w
+        .test
+        .database()
+        .credential(builder)
+        .await
+        .unwrap()
+        .unwrap();
+    w.test
+        .database()
+        .set_capabilities(
+            &credential,
+            connection,
+            Capabilities {
+                harnesses: vec![HarnessInstallation {
+                    harness: Harness::Codex,
+                    version: "0.9.0".to_owned(),
+                }],
+                max_attempts: Some(8),
+            },
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+    sqlx::query("UPDATE worker SET status = 'online', availability = 'accepting' WHERE id = $1")
+        .bind(builder.uuid())
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    let login: Value = w
+        .test
+        .platform
+        .call(
+            w.org.principal.clone(),
+            Via::Api,
+            "worker_login.acknowledge",
+            json!({ "worker_id": builder, "harness": "codex", "notice_version": 1 }),
+        )
+        .await
+        .unwrap();
+    w.test
+        .database()
+        .set_accounts(
+            &credential,
+            connection,
+            vec![gremlet_core::worker::AccountReport {
+                harness: Harness::Codex,
+                state: gremlet_core::model::PresenceState::SignedIn,
+                providers: Vec::new(),
+            }],
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+    let account = login["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO account_limit (org_id, account_id, \"window\", resets_at, limited_until, \
+         source) VALUES ($1, $2::uuid, 'turn', now() + interval '1 hour', \
+         now() + interval '1 hour', 'limit_error') ON CONFLICT DO NOTHING",
+    )
+    .bind(w.org.id.uuid())
+    .bind(account.split_once('_').expect("an account id").1)
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    let runner = w.test.online_worker(&w.org).await;
+    let issue = w
+        .call(
+            "issue.create",
+            json!({ "title": "Hire into a limit", "project_id": w.project,
+                "assignee_team_id": manager }),
+        )
+        .await;
+    let issue_id: IssueId = issue["id"].as_str().unwrap().parse().unwrap();
+    w.test
+        .platform
+        .orchestrate(
+            w.org.id,
+            &OneWorker(runner.worker_id),
+            w.test.platform.runs(),
+        )
+        .await
+        .unwrap();
+    let runs = w.call("run.list", json!({ "issue": issue_id })).await;
+    let run_id: RunId = runs["items"][0]["id"].as_str().unwrap().parse().unwrap();
+    w.call("organization_key.delete", json!({ "harness": "codex" }))
+        .await;
+    let tool = |call_id: &'static str, tool: &'static str, arguments: Value| {
+        let w = &w;
+        async move {
+            w.test
+                .platform
+                .route_tool_call(&ToolCallRequest {
+                    org_id: w.org.id,
+                    issue_id,
+                    run_id,
+                    attempt: 1,
+                    responsible_member_id: w.org.principal.member_id(),
+                    call_id: call_id.to_owned(),
+                    agent: "lead".to_owned(),
+                    tool: tool.to_owned(),
+                    arguments,
+                })
+                .await
+                .unwrap_or_else(|error| panic!("{tool}: {error}"))
+        }
+    };
+    let draft = tool(
+        "d-1",
+        "hire_draft",
+        json!({ "child_key": "dev", "issue": issue_id }),
+    )
+    .await;
+    let refused = tool(
+        "s-1",
+        "hire_submit",
+        json!({ "hire_request_id": draft["id"] }),
+    )
+    .await;
+    assert_eq!(refused["state"], "denied", "{refused}");
+    assert_eq!(
+        refused["refusal"]["code"], "account_limited",
+        "a team is not hired while every credential it could use is limited: {refused}"
+    );
+    assert!(
+        refused["refusal"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("inside a limit window"),
+        "{refused}"
+    );
+    let teams = w
+        .call("team.list", json!({ "project_id": w.project }))
+        .await;
+    assert_eq!(
+        teams["items"].as_array().unwrap().len(),
+        1,
+        "nothing is hired"
+    );
+    w.test.drop().await;
+}
