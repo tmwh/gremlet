@@ -824,6 +824,101 @@ async fn us_09_5_a_budget_on_the_project_applies_to_both_teams() {
     assert!(w.runs_of(&for_builders).await.is_empty());
 }
 
+/// GOV-1, US-24.1: a ceiling is one metric on one scope for one period. Every metric can be set
+/// on a project and on a team for the same period, the team's carved from the project's, and a
+/// ceiling that is used up refuses the next run of its team whatever it counts, a currency
+/// ceiling included.
+#[tokio::test]
+async fn us_24_1_each_metric_ceilings_a_project_and_a_team_for_a_period() {
+    let Some(w) = world().await else {
+        return;
+    };
+    w.call(
+        "model_price.set",
+        json!({ "provider": "openai", "model": "gpt-test", "input_per_mtok": 2.0,
+            "cached_input_per_mtok": 0.5, "output_per_mtok": 8.0 }),
+    )
+    .await;
+    let worker = w.worker("builder").await;
+    // The metric, its ceiling on the project and on the team, the usage that passes the team's,
+    // and how many hours back the attempt is dated so that its run time counts.
+    let cases = [
+        ("tokens", 1_000.0, 100.0, tokens(200, 0), 0),
+        ("run_seconds", 600.0, 60.0, tokens(1, 1), 2),
+        ("runs", 4.0, 1.0, tokens(1, 1), 0),
+        ("cost", 10.0, 1.0, tokens(1, 1), 0),
+    ];
+    for (metric, project_limit, team_limit, usage, hours) in cases {
+        let team = w.team(&format!("Team {metric}")).await;
+        let on_project = w
+            .budget(
+                json!({ "project_id": w.project, "metric": metric, "period": "week",
+                "limit": project_limit }),
+            )
+            .await;
+        let on_team = w
+            .budget(json!({ "team_id": team, "metric": metric, "period": "week",
+                "limit": team_limit, "carve": true }))
+            .await;
+        assert_eq!(on_team["metric"], json!(metric));
+        assert_eq!(on_team["period"], "week");
+        assert_eq!(on_team["scope_id"], json!(team));
+        assert_eq!(
+            on_team["carved_from_budget_id"], on_project["id"],
+            "{metric}: {on_team}"
+        );
+
+        let issue = w.issue(&team).await;
+        w.pass().await;
+        let runs = w.runs_of(&issue).await;
+        assert!(
+            !runs.is_empty(),
+            "{metric}: a run starts under a fresh ceiling: {runs:?}"
+        );
+        let run = w.run_id(&issue).await;
+        w.running(&worker, run).await;
+        if hours > 0 {
+            w.sql(
+                "UPDATE run_attempt SET created_at = now() - interval '2 hours' WHERE run_id = $1",
+                run.uuid(),
+            )
+            .await;
+        }
+        if metric == "cost" {
+            w.usage(
+                &worker,
+                run,
+                1,
+                1,
+                json!({ "model": "gpt-test", "input_tokens": 1_000_000,
+                    "cached_input_tokens": 0, "output_tokens": 0 }),
+            )
+            .await;
+        }
+        w.end(&worker, run, 1, "completed", usage).await;
+
+        let held = w
+            .budgets()
+            .await
+            .into_iter()
+            .find(|budget| budget["id"] == on_team["id"])
+            .expect("the team's budget");
+        assert_eq!(held["held"], true, "{metric}: {held}");
+        let next = w.issue(&team).await;
+        w.pass().await;
+        assert!(
+            w.runs_of(&next).await.is_empty(),
+            "{metric}: a used-up ceiling starts nothing"
+        );
+
+        w.budget(
+            json!({ "project_id": w.project, "metric": metric, "period": "week",
+            "limit": 1_000_000.0 }),
+        )
+        .await;
+    }
+}
+
 /// Only owners and admins set budgets and prices; every member reads them.
 #[tokio::test]
 async fn only_owners_and_admins_set_budgets_and_prices() {
