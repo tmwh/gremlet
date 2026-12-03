@@ -30,6 +30,7 @@ use gremlet_core::context::LEAD;
 use gremlet_core::id::{IssueId, RunId, TeamId, WorkerId};
 use gremlet_core::model::{Via, WaitKind};
 use gremlet_gateway::{Gateway, GatewayConfig};
+use gremlet_harness::HarnessAdapter;
 use gremlet_harness::stub::StubAdapter;
 use gremlet_ops::runs::{CancelReason, EndReport, ReportedPhase, StatusReport};
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
@@ -43,8 +44,8 @@ use gremlet_proto::v1::{
 };
 use gremlet_proto::{PROTOCOL_VERSION, auth_message, paths};
 use gremlet_worker::{
-    Api, ApiRemote, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor, SupervisorConfig,
-    Worker, enroll, pair,
+    Accounts, Api, ApiRemote, ContainerConfig, KeyStore, RunOptions, StateDir, Supervisor,
+    SupervisorConfig, Worker, enroll, pair,
 };
 
 #[path = "runs/w7.rs"]
@@ -81,6 +82,12 @@ const SCRIPT: &str = r#"{
       {"do": "say", "text": "took"}
     ]},
     {"when": "W7 hold", "steps": [
+      {"do": "tool", "name": "shell", "input": {"command": "touch .w7-ready; while test ! -f .w7-release; do sleep 0.1; done; rm .w7-ready .w7-release"}},
+      {"do": "say", "text": "held"}
+    ]},
+    {"when": "W7 carry", "steps": [
+      {"do": "say", "text": "carried: {{first_prompt}}"},
+      {"do": "say", "text": "w7-ready"},
       {"do": "tool", "name": "shell", "input": {"command": "touch .w7-ready; while test ! -f .w7-release; do sleep 0.1; done; rm .w7-ready .w7-release"}},
       {"do": "say", "text": "held"}
     ]},
@@ -459,12 +466,31 @@ async fn start_worker(
         config = config.with_sessions(Arc::new(ApiRemote::signed(api, registration, key)));
     }
     let supervisor = Supervisor::new(config).unwrap();
+    // The worker's accounts, as its adapters report them: a worker that reports no harnesses is
+    // never placed a run by a move, which reads the same inventory the dispatcher does.
+    let adapters: BTreeMap<String, Arc<dyn HarnessAdapter>> = BTreeMap::from([
+        (
+            "codex".to_owned(),
+            Arc::new(StubAdapter::new(stub_bin(), &script_path)) as Arc<dyn HarnessAdapter>,
+        ),
+        (
+            "claude-code".to_owned(),
+            Arc::new(StubAdapter::new(stub_bin(), &script_path)) as Arc<dyn HarnessAdapter>,
+        ),
+        (
+            "omp".to_owned(),
+            Arc::new(StubAdapter::new(stub_bin(), &script_path)) as Arc<dyn HarnessAdapter>,
+        ),
+    ]);
+    let accounts =
+        Accounts::new(root.clone(), adapters).with_workspaces(Arc::new(supervisor.clone()));
     let options = RunOptions {
         reconnect_min: Duration::from_millis(50),
         reconnect_max: Duration::from_millis(300),
     };
     let worker = Worker::load(state, options)
         .unwrap()
+        .with_accounts(accounts)
         .with_supervisor(supervisor.clone());
     let stop = CancellationToken::new();
     tokio::spawn(worker.run(stop.clone()));

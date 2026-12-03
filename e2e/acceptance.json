@@ -540,7 +540,14 @@
   { "id": "US-21.3", "tag": "stub", "waitsFor": [] },
   { "id": "US-21.4", "tag": "stub", "waitsFor": [] },
   { "id": "US-22.1", "tag": "stub", "waitsFor": [] },
-  { "id": "US-22.2", "tag": "stub", "waitsFor": ["WP-14"] },
+  {
+    "id": "US-22.2",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-gateway::runs us_22_2_a_move_across_the_large_fixture_continues_each_open_issue_in_its_session"
+    ]
+  },
   { "id": "US-22.3", "tag": "real", "waitsFor": ["WP-14", "WP-37"] },
   {
     "id": "US-22.4",

@@ -95,6 +95,23 @@ jobs:
             (to_entries[] | .key + 1 as $n | .value |
              "| \($n) | \(.warm_ready_s) | \(.incremental_checkpoint_s) | \(.hand_over_s) | \(.parking_s) | \(.replacement_ready_s) | \(.parked_restore_s) | \(.checkpoint_bytes) |")
           ' "$RUNNER_TEMP/w7-samples.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Move a team across the fixture through a real worker
+        run: |
+          export GREMLET_W7_FIXTURE="$RUNNER_TEMP/large-repository.git"
+          export GREMLET_BIN="$GITHUB_WORKSPACE/target/debug/gremlet"
+          export GREMLET_STUB_HARNESS_BIN="$GITHUB_WORKSPACE/target/debug/gremlet-stub-harness"
+          cargo test --locked -p gremlet-gateway --test runs \
+            us_22_2_a_move_across_the_large_fixture -- --nocapture \
+            | tee "$RUNNER_TEMP/w7-move.log"
+          sed -n 's/^.*W7 move: //p' "$RUNNER_TEMP/w7-move.log" | jq -s . > "$RUNNER_TEMP/w7-move.json"
+          jq -e 'length == 1 and (.[0].issues == 3)' "$RUNNER_TEMP/w7-move.json"
+          jq -r '
+            "### US-22.2 team move across the full-size fixture",
+            "",
+            "| Issues | Prefetch (s) | Promised objects on the target | Sessions carried | Checkpoints |",
+            "| --- | --- | --- | --- | --- |",
+            (.[0] | "| \(.issues) | \(.prefetch_s) | \(.promised_on_target) | \(.sessions | length) | \(.checkpoints | join(", ")) |")
+          ' "$RUNNER_TEMP/w7-move.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Upload timing samples
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -102,6 +119,8 @@ jobs:
           path: |
             ${{ runner.temp }}/fixture.json
             ${{ runner.temp }}/w7-samples.json
+            ${{ runner.temp }}/w7-move.log
+            ${{ runner.temp }}/w7-move.json
       - name: Enforce US-19.1 bounds and record exact-run proof
         id: proof
         run: |
