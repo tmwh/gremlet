@@ -578,10 +578,20 @@ async fn placement(
             format!("The provider of the team's model takes only a worker's login, and no worker the run may use has one for {harness}."),
         )
         .acted("worker_login.sign_in", "the worker's owner, or owners and admins for a shared worker", person(viewer)),
+        RunBlockedReason::LoginProviderMismatch => CannotRun::new(
+            CannotRunCause::LoginProviderMismatch,
+            "The worker's chosen login is another provider than the team's model. Choose a login \
+             of that provider, or change the team's models."
+                .to_owned(),
+        )
+        .acted(
+            "worker_login.choose",
+            "the worker's owner, or owners and admins for a shared worker",
+            person(viewer),
+        ),
         RunBlockedReason::AccountMissing
         | RunBlockedReason::ProviderKeyMissing
-        | RunBlockedReason::ContainerLoginUnsupported
-        | RunBlockedReason::LoginProviderMismatch => CannotRun::new(
+        | RunBlockedReason::ContainerLoginUnsupported => CannotRun::new(
             CannotRunCause::AccountMissing,
             format!("No worker the run may use has a login for {harness} that can serve it, and the organization has no key for it."),
         )

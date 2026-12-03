@@ -1423,6 +1423,21 @@ async fn an_oh_my_pi_team_of_another_provider_than_the_chosen_login_waits_or_tak
         "This team's model uses xai-oauth; this worker's oh-my-pi login is openai-codex. \
          Choose xai-oauth as the worker's login, or change the team's models."
     );
+    // Two reads of the same state, one story: the page's cause is the reason the scheduler
+    // blocked the run with, and the action it names is the one that clears it.
+    let line = &w
+        .call(&w.admin(), "issue.get", json!({ "issue": waiting }))
+        .await["cannot_run"];
+    assert_eq!(line["cause"], "login_provider_mismatch");
+    assert_eq!(line["detail"], "login_provider_mismatch");
+    assert_eq!(line["action"], "worker_login.choose");
+    assert!(
+        line["text"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Choose a login of that provider, or change the team's models."),
+        "{line}"
+    );
     w.pass().await;
     assert_eq!(
         w.notices(&waiting, "login_provider_mismatch").await.len(),

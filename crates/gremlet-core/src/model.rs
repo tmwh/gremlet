@@ -521,6 +521,9 @@ vocabulary!(
         AccountLimited => "account_limited",
         /// No worker the run may use has a login or a key that can serve it.
         AccountMissing => "account_missing",
+        /// The worker's chosen login is a different provider than the team's model, so choosing a
+        /// login of that provider, or a model that fits the login, is what clears it.
+        LoginProviderMismatch => "login_provider_mismatch",
         /// No worker the run may use offers what it needs.
         NoWorker => "no_worker",
         /// The run is pinned to a worker that is away.

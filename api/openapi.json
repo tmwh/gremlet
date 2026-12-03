@@ -2751,6 +2751,11 @@
             "type": "string"
           },
           {
+            "const": "login_provider_mismatch",
+            "description": "The worker's chosen login is a different provider than the team's model, so choosing a\nlogin of that provider, or a model that fits the login, is what clears it.",
+            "type": "string"
+          },
+          {
             "const": "no_worker",
             "description": "No worker the run may use offers what it needs.",
             "type": "string"

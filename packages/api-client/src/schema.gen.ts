@@ -4639,7 +4639,7 @@ export interface components {
             until?: string | null;
         };
         /** @description Why a team cannot start an issue now (section 5.9, ISS-15). */
-        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "no_worker" | "worker_offline" | "busy" | "capped" | "responsible_deactivated";
+        CannotRunCause: "team_held" | "scope_held" | "budget_exhausted" | "account_limited" | "account_missing" | "login_provider_mismatch" | "no_worker" | "worker_offline" | "busy" | "capped" | "responsible_deactivated";
         /** @description The budgets carved from one budget. */
         Carved: {
             /**

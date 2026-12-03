@@ -114,6 +114,7 @@ const causeActions: Record<string, { label: MessageDescriptor; to: string }> = {
   "hold.release": { label: msg`Resume it`, to: "/teams/$teamId" },
   "worker_pairing.confirm": { label: msg`Open Workers`, to: "/workers" },
   "worker_login.sign_in": { label: msg`Open Workers`, to: "/workers" },
+  "worker_login.choose": { label: msg`Choose the worker's login`, to: "/workers" },
   "organization_key.set": { label: msg`Set the organization's key`, to: "/settings/api-keys" },
   "budget.set": { label: msg`Raise the budget`, to: "/usage" },
 };

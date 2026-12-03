@@ -2535,7 +2535,10 @@ test("smoke/TMW-111 lists every oh-my-pi provider login of a worker, chooses one
 
   await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
   const status = page.getByRole("status").and(page.locator("[data-status]"));
-  await expect(status).toContainText("another provider than the worker’s oh-my-pi login");
+  // The page names the cause the scheduler blocked the run with, in its own words.
+  await expect(status).toContainText(
+    "The worker's chosen login is another provider than the team's model.",
+  );
   await page.getByRole("link", { name: "Change provider" }).click();
   await expect(page).toHaveURL(`${platform.origin}/workers/${workerId}#provider-openai-codex`);
   await expect(line("openai-codex")).toBeInViewport();

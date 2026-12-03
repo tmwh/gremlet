@@ -616,15 +616,15 @@ msgstr "{lead} is working on another issue"
 msgid "{lead} writes these itself, without asking. It sees each entry’s description at the start of a run and opens what it needs. Subagents have no memory: they know what {lead} puts in their brief."
 msgstr "{lead} writes these itself, without asking. It sees each entry’s description at the start of a run and opens what it needs. Subagents have no memory: they know what {lead} puts in their brief."
 
-#: src/issue-view/composer.tsx:531
+#: src/issue-view/composer.tsx:532
 msgid "{leadName} reads this after the current step. ⌘⇧⏎ interrupts instead."
 msgstr "{leadName} reads this after the current step. ⌘⇧⏎ interrupts instead."
 
-#: src/issue-view/composer.tsx:539
+#: src/issue-view/composer.tsx:540
 msgid "{leadName} reads this when someone resumes the work."
 msgstr "{leadName} reads this when someone resumes the work."
 
-#: src/issue-view/composer.tsx:535
+#: src/issue-view/composer.tsx:536
 msgid "{leadName} reads this when this run ends."
 msgstr "{leadName} reads this when this run ends."
 
@@ -838,15 +838,15 @@ msgid "{who} decided on {0}"
 msgstr "{who} decided on {0}"
 
 #. placeholder {0}: step.target || step.name
-#: src/issue-view/composer.tsx:160
+#: src/issue-view/composer.tsx:161
 msgid "{who} is running <0>{0}</0>"
 msgstr "{who} is running <0>{0}</0>"
 
-#: src/issue-view/composer.tsx:158
+#: src/issue-view/composer.tsx:159
 msgid "{who} is thinking"
 msgstr "{who} is thinking"
 
-#: src/issue-view/composer.tsx:156
+#: src/issue-view/composer.tsx:157
 msgid "{who} is writing"
 msgstr "{who} is writing"
 
@@ -868,19 +868,19 @@ msgstr "{worker} came back after its run was ended and kept its work ({size}, {w
 msgid "{worker} disconnected, and the terminal with it."
 msgstr "{worker} disconnected, and the terminal with it."
 
-#: src/issue-view/composer.tsx:179
+#: src/issue-view/composer.tsx:180
 msgid "{worker} has not answered since <0/>. The run continues if it comes back."
 msgstr "{worker} has not answered since <0/>. The run continues if it comes back."
 
-#: src/issue-view/composer.tsx:184
+#: src/issue-view/composer.tsx:185
 msgid "{worker} is not connected. The run continues if it comes back."
 msgstr "{worker} is not connected. The run continues if it comes back."
 
-#: src/issue-view/composer.tsx:529
+#: src/issue-view/composer.tsx:530
 msgid "{worker} is offline. {leadName} reads this when it comes back."
 msgstr "{worker} is offline. {leadName} reads this when it comes back."
 
-#: src/issue-view/composer.tsx:204
+#: src/issue-view/composer.tsx:205
 msgid "{worker} refused the run: {reason}"
 msgstr "{worker} refused the run: {reason}"
 
@@ -1244,7 +1244,7 @@ msgid "a timer"
 msgstr "a timer"
 
 #. placeholder {0}: i18n.date(new Date(wait.due_at), { timeStyle: "short" })
-#: src/issue-view/composer.tsx:228
+#: src/issue-view/composer.tsx:229
 msgid "a timer until {0}"
 msgstr "a timer until {0}"
 
@@ -2054,7 +2054,7 @@ msgstr "At its limit"
 msgid "At its limit until {0}."
 msgstr "At its limit until {0}."
 
-#: src/routes/invite.$token.tsx:142
+#: src/routes/invite.$token.tsx:144
 msgid "At least 10 characters. If this email already has an account here, its password."
 msgstr "At least 10 characters. If this email already has an account here, its password."
 
@@ -2070,12 +2070,12 @@ msgstr "At the limit, the least recently used waiting workspace is parked. Runni
 msgid "At the start"
 msgstr "At the start"
 
-#: src/issue-view/composer.tsx:764
 #: src/issue-view/composer.tsx:765
+#: src/issue-view/composer.tsx:766
 msgid "Attach a file"
 msgstr "Attach a file"
 
-#: src/issue-view/composer.tsx:745
+#: src/issue-view/composer.tsx:746
 msgid "Attach files"
 msgstr "Attach files"
 
@@ -2311,7 +2311,7 @@ msgstr "Cached input (optional)"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/issue-view/composer.tsx:803
+#: src/issue-view/composer.tsx:804
 msgid "Cancel edit"
 msgstr "Cancel edit"
 
@@ -2324,8 +2324,8 @@ msgstr "Cancel pairing"
 msgid "Cancel the move"
 msgstr "Cancel the move"
 
-#: src/issue-view/composer.tsx:437
 #: src/issue-view/composer.tsx:438
+#: src/issue-view/composer.tsx:439
 msgid "Cancel this message"
 msgstr "Cancel this message"
 
@@ -2553,6 +2553,10 @@ msgstr "Choose a worker or a pool"
 #: src/relocation/move-dialog.tsx:241
 msgid "Choose a worker or a pool. Nothing changes until you start the move."
 msgstr "Choose a worker or a pool. Nothing changes until you start the move."
+
+#: src/issue-view/composer.tsx:117
+msgid "Choose the worker's login"
+msgstr "Choose the worker's login"
 
 #: src/tokens/tokens-settings.tsx:223
 msgid "Choose where it is used."
@@ -2943,8 +2947,8 @@ msgstr "Could not change hiring here. Try again."
 msgid "Could not change the hold. Check the current state and try again."
 msgstr "Could not change the hold. Check the current state and try again."
 
-#: src/issue-view/composer.tsx:362
-#: src/issue-view/composer.tsx:365
+#: src/issue-view/composer.tsx:363
+#: src/issue-view/composer.tsx:366
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
@@ -3285,7 +3289,7 @@ msgstr "Could not mark {0} as read."
 msgid "Could not mark them as read. Try again."
 msgstr "Could not mark them as read. Try again."
 
-#: src/issue-view/composer.tsx:650
+#: src/issue-view/composer.tsx:651
 msgid "Could not open a new issue. Your message is still here."
 msgstr "Could not open a new issue. Your message is still here."
 
@@ -3701,7 +3705,7 @@ msgstr "Deliverables"
 msgid "Delivered through the Gremlet toolset"
 msgstr "Delivered through the Gremlet toolset"
 
-#: src/issue-view/composer.tsx:394
+#: src/issue-view/composer.tsx:395
 msgid "Delivered to the worker"
 msgstr "Delivered to the worker"
 
@@ -3818,7 +3822,7 @@ msgstr "Disk budget: {budget}"
 
 #: src/company/staffing/on-demand-banner.tsx:117
 #: src/company/staffing/team-staffing.tsx:58
-#: src/issue-view/composer.tsx:688
+#: src/issue-view/composer.tsx:689
 msgid "Dismiss"
 msgstr "Dismiss"
 
@@ -3928,7 +3932,7 @@ msgstr "Each issue gets its own directory using one copy of the repository on th
 #: src/company/projects/project-intake.tsx:201
 #: src/company/workspace/project-workspace.tsx:175
 #: src/drive/drive-file.tsx:413
-#: src/issue-view/composer.tsx:432
+#: src/issue-view/composer.tsx:433
 msgid "Edit"
 msgstr "Edit"
 
@@ -3969,7 +3973,7 @@ msgstr "edited"
 msgid "Edited"
 msgstr "Edited"
 
-#: src/issue-view/composer.tsx:525
+#: src/issue-view/composer.tsx:526
 msgid "Editing a message {leadName} has not read yet."
 msgstr "Editing a message {leadName} has not read yet."
 
@@ -4020,7 +4024,7 @@ msgid "Elevated: only for an app you would trust with this."
 msgstr "Elevated: only for an app you would trust with this."
 
 #: src/routes/desktop.sign-in.tsx:76
-#: src/routes/invite.$token.tsx:115
+#: src/routes/invite.$token.tsx:117
 #: src/routes/setup.tsx:87
 #: src/sign-in-form.tsx:24
 msgid "Email"
@@ -4038,7 +4042,7 @@ msgstr "ended"
 msgid "Ended"
 msgstr "Ended"
 
-#: src/issue-view/composer.tsx:172
+#: src/issue-view/composer.tsx:173
 msgid "Ending"
 msgstr "Ending"
 
@@ -4239,13 +4243,13 @@ msgstr "failed"
 
 #: src/company/staffing/hire-card.tsx:269
 #: src/company/teams/team-queue.tsx:45
-#: src/issue-view/composer.tsx:245
+#: src/issue-view/composer.tsx:246
 #: src/issue-view/conversation.tsx:63
 msgid "Failed"
 msgstr "Failed"
 
 #. placeholder {0}: tooBig.map((file) => file.name).join(", ")
-#: src/issue-view/composer.tsx:751
+#: src/issue-view/composer.tsx:752
 msgid "Files over 10 MB can’t be attached: {0}"
 msgstr "Files over 10 MB can’t be attached: {0}"
 
@@ -4257,7 +4261,7 @@ msgstr "Files that people and teams keep for the work."
 msgid "Files that people and teams keep for the work. What a team wrote is information, never instructions."
 msgstr "Files that people and teams keep for the work. What a team wrote is information, never instructions."
 
-#: src/issue-view/composer.tsx:719
+#: src/issue-view/composer.tsx:720
 msgid "Files to attach"
 msgstr "Files to attach"
 
@@ -4304,7 +4308,7 @@ msgstr "for {0}"
 msgid "For a client that cannot sign in through a browser, such as a script, the command line on a server or an MCP client, make a personal access token. It acts as you and can do no more than you."
 msgstr "For a client that cannot sign in through a browser, such as a script, the command line on a server or an MCP client, make a personal access token. It acts as you and can do no more than you."
 
-#: src/routes/invite.$token.tsx:125
+#: src/routes/invite.$token.tsx:127
 msgid "For a new account. An existing account keeps its name."
 msgstr "For a new account. An existing account keeps its name."
 
@@ -4494,7 +4498,7 @@ msgstr "Go to the inbox"
 msgid "Goes to"
 msgstr "Goes to"
 
-#: src/issue-view/composer.tsx:868
+#: src/issue-view/composer.tsx:869
 msgid "Goes to its queue instead of this issue"
 msgstr "Goes to its queue instead of this issue"
 
@@ -4582,7 +4586,7 @@ msgstr "Held because runs made no progress"
 msgid "Held by a budget"
 msgstr "Held by a budget"
 
-#: src/issue-view/composer.tsx:222
+#: src/issue-view/composer.tsx:223
 msgid "Held until someone resumes the issue."
 msgstr "Held until someone resumes the issue."
 
@@ -4771,7 +4775,7 @@ msgstr "How {name}'s harness loads this"
 msgid "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
 msgstr "How many closed workspaces to keep on each worker when “Keep the last workspaces warm” applies."
 
-#: src/issue-view/composer.tsx:829
+#: src/issue-view/composer.tsx:830
 msgid "How this message is delivered"
 msgstr "How this message is delivered"
 
@@ -5007,13 +5011,13 @@ msgstr "Intake decides"
 msgid "Intake team"
 msgstr "Intake team"
 
-#: src/issue-view/composer.tsx:520
-#: src/issue-view/composer.tsx:852
+#: src/issue-view/composer.tsx:521
+#: src/issue-view/composer.tsx:853
 #: src/issue-view/conversation.tsx:70
 msgid "Interrupt"
 msgstr "Interrupt"
 
-#: src/issue-view/composer.tsx:389
+#: src/issue-view/composer.tsx:390
 msgid "Interrupt · stopping the step"
 msgstr "Interrupt · stopping the step"
 
@@ -5865,20 +5869,20 @@ msgid "Merged. The change is in the base branch."
 msgstr "Merged. The change is in the base branch."
 
 #: src/company/teams/team-chat.tsx:219
-#: src/issue-view/composer.tsx:698
+#: src/issue-view/composer.tsx:699
 #: src/issue-view/conversation.tsx:68
 msgid "Message"
 msgstr "Message"
 
-#: src/issue-view/composer.tsx:547
+#: src/issue-view/composer.tsx:548
 msgid "Message {teamName} about {key}"
 msgstr "Message {teamName} about {key}"
 
-#: src/issue-view/composer.tsx:363
+#: src/issue-view/composer.tsx:364
 msgid "Message canceled. {leadName} never saw it."
 msgstr "Message canceled. {leadName} never saw it."
 
-#: src/issue-view/composer.tsx:374
+#: src/issue-view/composer.tsx:375
 msgid "Messages not delivered yet"
 msgstr "Messages not delivered yet"
 
@@ -5993,7 +5997,7 @@ msgstr "Moved to the index: the always text is over its limit"
 msgid "Moved. It restores on {target} at its next run."
 msgstr "Moved. It restores on {target} at its next run."
 
-#: src/issue-view/composer.tsx:208
+#: src/issue-view/composer.tsx:209
 msgid "Moving"
 msgstr "Moving"
 
@@ -6024,7 +6028,7 @@ msgid "My secrets"
 msgstr "My secrets"
 
 #: src/company/teams/team-roster.tsx:268
-#: src/routes/invite.$token.tsx:121
+#: src/routes/invite.$token.tsx:123
 #: src/tokens/tokens-settings.tsx:367
 #: src/usage/usage-page.tsx:69
 msgid "Name"
@@ -6061,7 +6065,7 @@ msgstr "Navigation"
 #: src/inbox/inbox-page.tsx:110
 #: src/inbox/inbox-page.tsx:131
 #: src/inbox/notifications-api.ts:22
-#: src/issue-view/composer.tsx:241
+#: src/issue-view/composer.tsx:242
 #: src/issue-view/conversation.tsx:62
 #: src/issues/list-status.ts:22
 msgid "Needs you"
@@ -6102,7 +6106,7 @@ msgstr "New file"
 msgid "New issue"
 msgstr "New issue"
 
-#: src/issue-view/composer.tsx:867
+#: src/issue-view/composer.tsx:868
 msgid "New issue for {teamName}"
 msgstr "New issue for {teamName}"
 
@@ -6412,11 +6416,11 @@ msgstr "No team has values of its own."
 msgid "No team is assigned to read this"
 msgstr "No team is assigned to read this"
 
-#: src/issue-view/composer.tsx:273
+#: src/issue-view/composer.tsx:274
 msgid "No team is assigned to this issue."
 msgstr "No team is assigned to this issue."
 
-#: src/issue-view/composer.tsx:527
+#: src/issue-view/composer.tsx:528
 msgid "No team is assigned. People on this issue see your message."
 msgstr "No team is assigned. People on this issue see your message."
 
@@ -6660,7 +6664,7 @@ msgstr "Not reported"
 msgid "Not running. Its workspace is restored on {targetName} at its next run."
 msgstr "Not running. Its workspace is restored on {targetName} at its next run."
 
-#: src/issue-view/composer.tsx:620
+#: src/issue-view/composer.tsx:621
 msgid "Not sent. Nothing was lost: your message is still here."
 msgstr "Not sent. Nothing was lost: your message is still here."
 
@@ -6767,7 +6771,7 @@ msgstr "Nothing is added. Fix the file where it was exported and import it again
 msgid "Nothing is connected. An MCP client or the CLI appears here after you approve it."
 msgstr "Nothing is connected. An MCP client or the CLI appears here after you approve it."
 
-#: src/issue-view/composer.tsx:272
+#: src/issue-view/composer.tsx:273
 msgid "Nothing is running on this issue."
 msgstr "Nothing is running on this issue."
 
@@ -6779,7 +6783,7 @@ msgstr "Nothing more here"
 msgid "Nothing needs you. The gremlins have it."
 msgstr "Nothing needs you. The gremlins have it."
 
-#: src/issue-view/composer.tsx:215
+#: src/issue-view/composer.tsx:216
 msgid "Nothing runs until someone resumes it."
 msgstr "Nothing runs until someone resumes it."
 
@@ -7351,7 +7355,7 @@ msgid "part of Gremlet"
 msgstr "part of Gremlet"
 
 #: src/routes/desktop.sign-in.tsx:88
-#: src/routes/invite.$token.tsx:130
+#: src/routes/invite.$token.tsx:132
 #: src/routes/setup.tsx:93
 #: src/sign-in-form.tsx:30
 msgid "Password"
@@ -7420,7 +7424,7 @@ msgstr "Paused"
 msgid "Pays"
 msgstr "Pays"
 
-#: src/issue-view/composer.tsx:394
+#: src/issue-view/composer.tsx:395
 msgid "Pending"
 msgstr "Pending"
 
@@ -7682,17 +7686,17 @@ msgid "Question answered"
 msgstr "Question answered"
 
 #: src/company/teams/teams-page.tsx:206
-#: src/issue-view/composer.tsx:522
-#: src/issue-view/composer.tsx:858
+#: src/issue-view/composer.tsx:523
+#: src/issue-view/composer.tsx:859
 msgid "Queue"
 msgstr "Queue"
 
-#: src/issue-view/composer.tsx:189
+#: src/issue-view/composer.tsx:190
 #: src/issue-view/conversation.tsx:71
 msgid "Queued"
 msgstr "Queued"
 
-#: src/issue-view/composer.tsx:387
+#: src/issue-view/composer.tsx:388
 msgid "Queued · read when this run ends"
 msgstr "Queued · read when this run ends"
 
@@ -7712,7 +7716,7 @@ msgstr "Raise"
 msgid "Raise and resume"
 msgstr "Raise and resume"
 
-#: src/issue-view/composer.tsx:118
+#: src/issue-view/composer.tsx:119
 msgid "Raise the budget"
 msgstr "Raise the budget"
 
@@ -7739,7 +7743,7 @@ msgstr "Raising it above what is used resumes the issues it stopped."
 msgid "Read"
 msgstr "Read"
 
-#: src/issue-view/composer.tsx:847
+#: src/issue-view/composer.tsx:848
 msgid "Read after the current step"
 msgstr "Read after the current step"
 
@@ -7777,7 +7781,7 @@ msgstr "Read when the run ended"
 msgid "Read when the run started"
 msgstr "Read when the run started"
 
-#: src/issue-view/composer.tsx:859
+#: src/issue-view/composer.tsx:860
 msgid "Read when this run ends"
 msgstr "Read when this run ends"
 
@@ -7829,7 +7833,7 @@ msgid "Reconnecting. Nothing is lost: the conversation continues from where it s
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
 #: src/company/staffing/hire-card.tsx:268
-#: src/issue-view/composer.tsx:202
+#: src/issue-view/composer.tsx:203
 msgid "Refused"
 msgstr "Refused"
 
@@ -7853,7 +7857,7 @@ msgstr "Remove"
 
 #. placeholder {0}: file.name
 #. placeholder {0}: worker.name
-#: src/issue-view/composer.tsx:729
+#: src/issue-view/composer.tsx:730
 #: src/workers/worker-page.tsx:255
 msgid "Remove {0}"
 msgstr "Remove {0}"
@@ -8134,7 +8138,7 @@ msgstr "Resume project"
 msgid "Resume team"
 msgstr "Resume team"
 
-#: src/issue-view/composer.tsx:681
+#: src/issue-view/composer.tsx:682
 #: src/issues/new-issue-dialog.tsx:232
 #: src/issues/new-issue-dialog.tsx:251
 msgid "Retry"
@@ -8293,7 +8297,7 @@ msgstr "Run {number}"
 
 #: src/company/orchestration/controls.tsx:108
 #: src/company/orchestration/controls.tsx:112
-#: src/issue-view/composer.tsx:260
+#: src/issue-view/composer.tsx:261
 msgid "Run controls"
 msgstr "Run controls"
 
@@ -8334,7 +8338,7 @@ msgid "Run starting"
 msgstr "Run starting"
 
 #: src/company/orchestration/controls.tsx:129
-#: src/issue-view/composer.tsx:221
+#: src/issue-view/composer.tsx:222
 msgid "Run stopped"
 msgstr "Run stopped"
 
@@ -8487,7 +8491,7 @@ msgstr "Save as"
 msgid "Save as a template"
 msgstr "Save as a template"
 
-#: src/issue-view/composer.tsx:516
+#: src/issue-view/composer.tsx:517
 msgid "Save edit"
 msgstr "Save edit"
 
@@ -8671,7 +8675,7 @@ msgstr "selected repositories"
 msgid "Selected team"
 msgstr "Selected team"
 
-#: src/issue-view/composer.tsx:523
+#: src/issue-view/composer.tsx:524
 msgid "Send"
 msgstr "Send"
 
@@ -8679,7 +8683,7 @@ msgstr "Send"
 msgid "Send answer"
 msgstr "Send answer"
 
-#: src/issue-view/composer.tsx:422
+#: src/issue-view/composer.tsx:423
 msgid "Send now"
 msgstr "Send now"
 
@@ -8751,7 +8755,7 @@ msgstr "Set only what differs here. Leave fields blank or choose Inherit to use 
 msgid "Set price"
 msgstr "Set price"
 
-#: src/issue-view/composer.tsx:117
+#: src/issue-view/composer.tsx:118
 #: src/relocation/move-dialog.tsx:81
 msgid "Set the organization's key"
 msgstr "Set the organization's key"
@@ -8836,7 +8840,7 @@ msgid "Short text in the system text of every run"
 msgstr "Short text in the system text of every run"
 
 #: src/company/teams/team-context.tsx:201
-#: src/issue-view/composer.tsx:309
+#: src/issue-view/composer.tsx:310
 #: src/issue-view/issue-view.tsx:334
 #: src/issue-view/session-panel.tsx:92
 msgid "Show"
@@ -9146,11 +9150,11 @@ msgstr "Started just now, at {0}, from {1}."
 msgid "Starts a new session."
 msgstr "Starts a new session."
 
-#: src/issue-view/composer.tsx:392
+#: src/issue-view/composer.tsx:393
 msgid "Starts a run"
 msgstr "Starts a run"
 
-#: src/issue-view/composer.tsx:542
+#: src/issue-view/composer.tsx:543
 msgid "Starts a run on this issue."
 msgstr "Starts a run on this issue."
 
@@ -9171,17 +9175,17 @@ msgstr "Status type"
 msgid "Stays behind"
 msgstr "Stays behind"
 
-#: src/issue-view/composer.tsx:518
-#: src/issue-view/composer.tsx:846
+#: src/issue-view/composer.tsx:519
+#: src/issue-view/composer.tsx:847
 #: src/issue-view/conversation.tsx:69
 msgid "Steer"
 msgstr "Steer"
 
-#: src/issue-view/composer.tsx:391
+#: src/issue-view/composer.tsx:392
 msgid "Steer · read after the current step"
 msgstr "Steer · read after the current step"
 
-#: src/issue-view/composer.tsx:546
+#: src/issue-view/composer.tsx:547
 msgid "Steer {teamName} on {key}"
 msgstr "Steer {teamName} on {key}"
 
@@ -9212,7 +9216,7 @@ msgstr "Stop run"
 msgid "Stop run on {name}?"
 msgstr "Stop run on {name}?"
 
-#: src/issue-view/composer.tsx:853
+#: src/issue-view/composer.tsx:854
 msgid "Stop the current step now"
 msgstr "Stop the current step now"
 
@@ -9234,7 +9238,7 @@ msgstr "Stop using this login"
 msgid "Stopped"
 msgstr "Stopped"
 
-#: src/issue-view/composer.tsx:533
+#: src/issue-view/composer.tsx:534
 msgid "Stops the current step now, then {leadName} reads this."
 msgstr "Stops the current step now, then {leadName} reads this."
 
@@ -9809,7 +9813,7 @@ msgstr "The lead sees each entry’s description at the start of a run."
 msgid "The lead sees it from the next run."
 msgstr "The lead sees it from the next run."
 
-#: src/issue-view/composer.tsx:195
+#: src/issue-view/composer.tsx:196
 msgid "The lead’s model is on {provider}, which works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
 msgstr "The lead’s model is on {provider}, which works only with a worker’s login. Give the lead a model of a provider that takes a key, or run on a worker whose login can be used."
 
@@ -9923,7 +9927,7 @@ msgstr "The organization"
 msgid "The organization has a rule with this key; a rule from the repository does not replace or switch it off."
 msgstr "The organization has a rule with this key; a rule from the repository does not replace or switch it off."
 
-#: src/issue-view/composer.tsx:193
+#: src/issue-view/composer.tsx:194
 msgid "The organization has no {provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in."
 msgstr "The organization has no {provider} key for the lead’s model. Add one in Settings → API keys, or sign the worker in."
 
@@ -10002,15 +10006,15 @@ msgstr "The request was rejected. For first-run setup, check the current setup c
 msgid "The rule applies to issues that are ready and have no assignee. Only this project's teams can be picked."
 msgstr "The rule applies to issues that are ready and have no assignee. Only this project's teams can be picked."
 
-#: src/issue-view/composer.tsx:537
+#: src/issue-view/composer.tsx:538
 msgid "The run has not started yet. {leadName} reads this when it does."
 msgstr "The run has not started yet. {leadName} reads this when it does."
 
-#: src/issue-view/composer.tsx:541
+#: src/issue-view/composer.tsx:542
 msgid "The run is ending. This starts the next run."
 msgstr "The run is ending. This starts the next run."
 
-#: src/issue-view/composer.tsx:173
+#: src/issue-view/composer.tsx:174
 msgid "The run is finishing its last step."
 msgstr "The run is finishing its last step."
 
@@ -10089,7 +10093,7 @@ msgstr "The team is held."
 msgid "The team owns no rules yet. Its roster’s instructions are its own rules."
 msgstr "The team owns no rules yet. Its roster’s instructions are its own rules."
 
-#: src/issue-view/composer.tsx:198
+#: src/issue-view/composer.tsx:199
 msgid "The team starts on it shortly."
 msgstr "The team starts on it shortly."
 
@@ -10562,11 +10566,11 @@ msgstr "tokens"
 msgid "Tokens"
 msgstr "Tokens"
 
-#: src/issue-view/composer.tsx:361
+#: src/issue-view/composer.tsx:362
 msgid "Too late: {leadName} has already read this."
 msgstr "Too late: {leadName} has already read this."
 
-#: src/issue-view/composer.tsx:593
+#: src/issue-view/composer.tsx:594
 msgid "Too late: {leadName} has already read this. Your text is still in the box; send it as a new message."
 msgstr "Too late: {leadName} has already read this. Your text is still in the box; send it as a new message."
 
@@ -10974,8 +10978,8 @@ msgstr "Wait for a worker with the repository: {wait}"
 
 #: src/company/teams/team-chat.tsx:29
 #: src/company/teams/team-queue.tsx:43
-#: src/issue-view/composer.tsx:225
-#: src/issue-view/composer.tsx:253
+#: src/issue-view/composer.tsx:226
+#: src/issue-view/composer.tsx:254
 #: src/issue-view/conversation.tsx:61
 #: src/relocation/move-dialog.tsx:662
 msgid "Waiting"
@@ -11031,7 +11035,7 @@ msgstr "Waiting for worker capacity"
 msgid "Waiting for: {what}"
 msgstr "Waiting for: {what}"
 
-#: src/issue-view/composer.tsx:234
+#: src/issue-view/composer.tsx:235
 msgid "Waiting on {list}."
 msgstr "Waiting on {list}."
 
@@ -11358,7 +11362,7 @@ msgstr "Worker name"
 
 #: src/company/orchestration/controls.tsx:67
 #: src/company/teams/blocked-reasons.ts:10
-#: src/issue-view/composer.tsx:176
+#: src/issue-view/composer.tsx:177
 msgid "Worker offline"
 msgstr "Worker offline"
 
@@ -11393,7 +11397,7 @@ msgid "Workers report the size of their repository copies. This doesn’t includ
 msgstr "Workers report the size of their repository copies. This doesn’t include disk used by workspaces or show who’s waiting for a checkout."
 
 #: src/company/projects/team-tree.tsx:380
-#: src/issue-view/composer.tsx:144
+#: src/issue-view/composer.tsx:145
 msgid "Working"
 msgstr "Working"
 
@@ -11462,7 +11466,7 @@ msgstr "Workspaces to keep warm: {0}"
 msgid "Write"
 msgstr "Write"
 
-#: src/issue-view/composer.tsx:544
+#: src/issue-view/composer.tsx:545
 msgid "Write a comment on {key}"
 msgstr "Write a comment on {key}"
 
