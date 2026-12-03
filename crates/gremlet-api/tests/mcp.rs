@@ -707,3 +707,137 @@ async fn a_document_that_cannot_be_read_gets_one_answer_whatever_went_wrong() {
     assert!(request.starts_with("oar_"), "{request}");
     test.drop().await;
 }
+
+/// The JSON a tool call answered with, when it answered with one.
+fn tool_json(answer: &Answer) -> Value {
+    assert_eq!(
+        answer.body["result"]["isError"], false,
+        "the call failed: {}",
+        answer.body
+    );
+    let text = answer.body["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("a text result: {}", answer.body));
+    serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned()))
+}
+
+/// US-27.1: an MCP client signs in with OAuth and, separately, with a personal access token, sees
+/// the tools the member's role allows, adds a project, and hires a team into it.
+#[tokio::test]
+async fn us_27_1_an_mcp_client_adds_a_project_and_hires_a_team_with_consent_and_with_a_token() {
+    let Some(test) = TestPlatform::new().await else {
+        return;
+    };
+    let alpha = test.organization("alpha", "ALP").await;
+    let org = alpha.id.to_string();
+    let client = Client::new(test.platform.clone(), "198.51.100.62");
+
+    let client_id = client.registered_client().await;
+    let request = client
+        .authorize(&client_id, "read projects.manage teams.manage")
+        .await;
+    let approved = client
+        .session(
+            Method::POST,
+            "/v1/oauth-requests/approve",
+            &alpha,
+            Some(json!({ "id": request, "organization_id": org, "scopes": ["read", "projects.manage", "teams.manage"] })),
+        )
+        .await;
+    assert_eq!(approved.status, StatusCode::OK, "{}", approved.body);
+    let back = Client::query(
+        approved.body["redirect_to"]
+            .as_str()
+            .expect("a redirect_to"),
+    );
+    let granted = client.exchange(&client_id, &back["code"], VERIFIER).await;
+    assert_eq!(granted.status, StatusCode::OK, "{}", granted.body);
+    let access = granted.body["access_token"]
+        .as_str()
+        .expect("an access token")
+        .to_owned();
+
+    let client_id_two = client.registered_client().await;
+    let request_two = client
+        .authorize(&client_id_two, "read projects.manage teams.manage")
+        .await;
+    assert_eq!(
+        client
+            .session(
+                Method::GET,
+                &format!("/v1/oauth-requests/{request_two}"),
+                &alpha,
+                None
+            )
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let token = client
+        .session(
+            Method::POST,
+            "/v1/api-tokens",
+            &alpha,
+            Some(json!({ "name": "laptop", "audiences": ["mcp"], "scopes": ["read", "projects.manage", "teams.manage"] })),
+        )
+        .await;
+    assert_eq!(token.status, StatusCode::CREATED, "{}", token.body);
+    let token = token.body["token"].as_str().expect("a token").to_owned();
+
+    for (label, key, credential) in [("consent", "CON", &access), ("token", "TOK", &token)] {
+        let listed = client.mcp(Some(credential), "tools/list", json!({})).await;
+        assert_eq!(listed.status, StatusCode::OK, "{label}: {}", listed.body);
+        let names = tool_names(&listed);
+        assert!(
+            names.contains(&"project_create".to_owned())
+                && names.contains(&"team_create".to_owned()),
+            "{label}: an owner hires and adds through the client: {names:?}"
+        );
+
+        let project = client
+            .mcp(
+                Some(credential),
+                "tools/call",
+                json!({ "name": "project_create", "arguments": { "name": "From the client", "key": key } }),
+            )
+            .await;
+        let project = tool_json(&project);
+        assert_eq!(project["name"], "From the client", "{label}: {project}");
+
+        let hired = client
+            .mcp(
+                Some(credential),
+                "tools/call",
+                json!({ "name": "team_create", "arguments": {
+                    "project_id": project["id"],
+                    "name": "Development",
+                    "harness": "claude_code",
+                    "lead": { "name": "Pip", "role_description": "Leads the team." }
+                } }),
+            )
+            .await;
+        let hired = tool_json(&hired);
+        assert_eq!(hired["name"], "Development", "{label}: {hired}");
+        assert_eq!(hired["project_id"], project["id"], "{label}: {hired}");
+
+        let teams = client
+            .session(
+                Method::GET,
+                &format!(
+                    "/v1/teams?project_id={}",
+                    project["id"].as_str().expect("an id")
+                ),
+                &alpha,
+                None,
+            )
+            .await;
+        assert_eq!(teams.status, StatusCode::OK, "{label}: {}", teams.body);
+        let names: Vec<&str> = teams.body["items"]
+            .as_array()
+            .expect("teams")
+            .iter()
+            .filter_map(|team| team["name"].as_str())
+            .collect();
+        assert!(names.contains(&"Development"), "{label}: {names:?}");
+    }
+}

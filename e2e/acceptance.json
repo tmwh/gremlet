@@ -646,7 +646,14 @@
     ]
   },
   { "id": "US-26.2", "tag": "stub", "waitsFor": [] },
-  { "id": "US-27.1", "tag": "stub", "waitsFor": ["WP-25", "WP-31"] },
+  {
+    "id": "US-27.1",
+    "tag": "stub",
+    "waitsFor": [],
+    "rustTests": [
+      "gremlet-api::mcp us_27_1_an_mcp_client_adds_a_project_and_hires_a_team_with_consent_and_with_a_token"
+    ]
+  },
   { "id": "US-27.2", "tag": "stub", "waitsFor": [] },
   {
     "id": "US-27.3",
