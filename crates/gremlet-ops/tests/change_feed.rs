@@ -179,6 +179,26 @@ async fn received(test: &TestPlatform, reader: &Principal, after: i64) -> Vec<(S
         .collect()
 }
 
+/// What a reader receives after a position, once the feed has caught up: a read comes back short
+/// while a transaction that started before it is still open, because the feed releases a change
+/// only past the oldest transaction in flight (architecture section 11.3). The change is never
+/// lost, so the read is repeated to a deadline rather than taken once.
+async fn settled(
+    test: &TestPlatform,
+    reader: &Principal,
+    after: i64,
+    wanted: impl Fn(&[(String, String)]) -> bool,
+) -> Vec<(String, String)> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let got = received(test, reader, after).await;
+        if wanted(&got) || std::time::Instant::now() >= deadline {
+            return got;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 async fn call(test: &TestPlatform, who: &Principal, name: &str, input: Value) -> Value {
     test.platform
         .call(who.clone(), Via::Api, name, input)
@@ -254,30 +274,46 @@ async fn a_member_receives_no_change_of_a_private_project_they_cannot_see() {
         .clone();
 
     let private_ids = [id(&closed), id(&team), id(&hidden), id(&comment)];
-    let everything = received(&test, &owner, start).await;
+    let everything = settled(&test, &owner, start, |got| {
+        private_ids
+            .iter()
+            .all(|wanted| got.iter().any(|(_, entity)| entity == wanted))
+    })
+    .await;
     for private in &private_ids {
         assert!(
             everything.iter().any(|(_, entity)| entity == private),
             "the owner receives {private}: {everything:?}"
         );
     }
-    let members = received(&test, &member, start).await;
+    let visible = [id(&open), id(&seen)];
+    let members = settled(&test, &member, start, |got| {
+        visible
+            .iter()
+            .all(|wanted| got.iter().any(|(_, entity)| entity == wanted))
+    })
+    .await;
     for private in &private_ids {
         assert!(
             !members.iter().any(|(_, entity)| entity == private),
             "a member outside the project receives nothing of {private}: {members:?}"
         );
     }
-    for visible in [id(&open), id(&seen)] {
+    for visible in &visible {
         assert!(
-            members.iter().any(|(_, entity)| *entity == visible),
+            members.iter().any(|(_, entity)| entity == visible),
             "{visible}"
         );
     }
 
     let grant = json!({ "project_id": closed["id"], "member_id": member.member_id() });
     call(&test, &owner, "access_grant.add", grant.clone()).await;
-    let granted = received(&test, &member, start).await;
+    let granted = settled(&test, &member, start, |got| {
+        private_ids
+            .iter()
+            .all(|wanted| got.iter().any(|(_, entity)| entity == wanted))
+    })
+    .await;
     for private in &private_ids {
         assert!(
             granted.iter().any(|(_, entity)| entity == private),
@@ -285,7 +321,13 @@ async fn a_member_receives_no_change_of_a_private_project_they_cannot_see() {
         );
     }
     call(&test, &owner, "access_grant.remove", grant).await;
-    let lost = removals(&test, &member, start).await;
+    let lost = settled_removals(
+        &test,
+        &member,
+        start,
+        &[("project".to_owned(), id(&closed))],
+    )
+    .await;
     let removed: Vec<_> = received(&test, &member, start)
         .await
         .into_iter()
@@ -813,6 +855,24 @@ async fn removals(test: &TestPlatform, reader: &Principal, after: i64) -> Vec<(S
         .filter(|change| change.change.operation == "removed")
         .map(|change| (change.change.entity_type, change.change.entity_id))
         .collect()
+}
+
+/// The removals a reader receives, read the way `settled` reads: taken again until the ones
+/// written before the call have arrived or the deadline passes.
+async fn settled_removals(
+    test: &TestPlatform,
+    reader: &Principal,
+    after: i64,
+    wanted: &[(String, String)],
+) -> Vec<(String, String)> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let got = removals(test, reader, after).await;
+        if wanted.iter().all(|entry| got.contains(entry)) || std::time::Instant::now() >= deadline {
+            return got;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
 }
 
 /// a reader who loses sight of a project, a team, or an issue is told so by its id
