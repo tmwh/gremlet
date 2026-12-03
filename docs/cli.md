@@ -59,3 +59,5 @@ gremlet worker run
 `doctor` checks that the machine can run its worker and prints a fix for each problem; with `--runtime container` it checks the container path too. `checkout add <path>` lets the worker use a checkout you already have instead of making one, for projects whose workspace mode on this worker is `existing` — Gremlet never resets, cleans or stashes over uncommitted work there and instead waits until the checkout is clean — and `checkout list` and `checkout remove <path>` manage the list.
 
 Two subcommands are not for people: harnesses start `mcp-shim` and `git-credential` themselves through the worker's socket for one workspace. Leave them alone.
+
+Every command is one operation of the registry, spelled `<group> <action>`: [the API and the toolset](api.md) lists every operation, the scopes a token needs for it, and the capability map of what a person does in the interface where an agent calls a tool.

@@ -8,7 +8,7 @@ Status: pre-1.0. The M1 cut in the [M1 specification](docs/m1-specification.md) 
 
 - [Install Gremlet](docs/deploy/install.md): the platform, TLS, upgrades, a worker, the desktop app, GitHub.
 - [Your first hour in Gremlet](docs/getting-started.md): the first administrator and organization, people, projects, workers and harness logins, models, teams, and the first run.
-- [The command line](docs/cli.md) and the [limits guide](docs/limits.md).
+- [The command line](docs/cli.md), the [limits guide](docs/limits.md), and [the API and the toolset](docs/api.md): the conventions every operation shares, the scopes a token needs, the errors, the cursors, the catalogue, and the capability map of what a person, an agent and a script each do.
 - [Product requirements](docs/product-requirements.md): what the product is and why.
 
 ## Development
