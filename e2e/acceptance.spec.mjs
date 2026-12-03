@@ -4015,6 +4015,8 @@ acceptance(
 );
 
 const plan = "# Plan\n\nShip on Friday after review.\n";
+// A file the deliverable pane reads as plain text, not as a page of Markdown.
+const notes = "Release notes\n\nShip on Friday after review.\n";
 // The plan already lives on main, so the run's edit is a changed line and not a new file.
 const withPlan = withGitHub.extend({
   githubSeed: async ({ browserName: _browserName }, use) => {
@@ -4023,7 +4025,7 @@ const withPlan = withGitHub.extend({
         {
           owner: "acme",
           name: "shop",
-          branches: [{ name: "main", files: { "docs/plan.md": plan } }],
+          branches: [{ name: "main", files: { "docs/plan.md": plan, "docs/notes.txt": notes } }],
         },
       ],
     });
@@ -4052,7 +4054,7 @@ acceptance(
             do: "tool",
             name: "shell",
             input: {
-              command: `printf '%s\\n' '# Plan' '' 'Ship on Monday after review.' > docs/plan.md && git add docs/plan.md && git -c user.name=Rivet -c user.email=rivet@example.invalid commit --quiet -m 'Revise the plan' && git push --quiet origin HEAD:refs/heads/plan`,
+              command: `printf '%s\\n' '# Plan' '' 'Ship on Monday after review.' > docs/plan.md && printf '%s\\n' 'Release notes' '' 'Ship on Monday after review.' > docs/notes.txt && git add docs/plan.md docs/notes.txt && git -c user.name=Rivet -c user.email=rivet@example.invalid commit --quiet -m 'Revise the plan' && git push --quiet origin HEAD:refs/heads/plan`,
             },
           },
           {
@@ -4164,6 +4166,22 @@ acceptance(
       "Monday",
     );
     await view.getByRole("button", { name: "Back to the changes" }).click();
+    await expect(line).toBeVisible();
+
+    // A text file that is not Markdown reads as its own text, and its change reads as lines.
+    await page
+      .locator('[data-changed-file="docs/notes.txt"]')
+      .getByRole("button", { name: "Read rendered" })
+      .click();
+    const plain = page.locator("[data-changed-document]");
+    await expect(plain.locator('[data-plain="document"]')).toContainText(
+      "Ship on Monday after review.",
+    );
+    await plain.getByRole("tab", { name: "What changed" }).click();
+    await expect(plain.locator('[data-plain="changes"]')).toContainText("Monday");
+    await expect(plain.locator('[data-plain-line="add"]')).toContainText("Monday");
+    await expect(plain.locator('[data-plain-line="del"]')).toContainText("Friday");
+    await plain.getByRole("button", { name: "Back to the changes" }).click();
     await expect(line).toBeVisible();
 
     await page.getByRole("tab", { name: /^Deliverables/ }).click();
