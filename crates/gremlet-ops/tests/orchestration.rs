@@ -904,6 +904,39 @@ async fn a_comment_wakes_an_idle_team_until_it_is_withdrawn() {
     w.test.drop().await;
 }
 
+/// RUN-2, US-15.5: a sub-issue that becomes blocked wakes the issue waiting on it, so a parent
+/// never sits on a wait that can no longer end in work.
+#[tokio::test]
+async fn us_15_5_a_blocked_sub_issue_wakes_the_issue_waiting_on_it() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Management").await;
+    let parent = w.issue("Launch the product", Some(&team), "high").await;
+    let sub = w.issue("Write the copy", None, "medium").await;
+    w.pass().await;
+    w.wait(&parent, WaitKind::Issue, |spec| {
+        spec.waited_issue_id = Some(sub.parse().unwrap());
+    })
+    .await;
+    assert_eq!(w.end(&parent, None, None).await["outcome"], "waiting");
+    let ended = w.channel.assignments().len();
+
+    w.ok("issue.update", json!({ "issue": sub, "status": "blocked" }))
+        .await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        ended + 1,
+        "a blocked sub-issue wakes its parent"
+    );
+    let run = &w.channel.assignments()[ended];
+    assert_eq!(run.issue_id.to_string(), parent);
+    assert_eq!(w.last_triggers(), vec![TriggerKind::SubIssue]);
+    assert_eq!(run.triggers[0].payload["detail"]["status"], "blocked");
+    w.test.drop().await;
+}
+
 /// ISS-3, US-14.3: a comment addressed to the assigned team by mentioning a member starts a run
 /// of that team, names the comment as its trigger, and puts the mention in the member's inbox.
 #[tokio::test]

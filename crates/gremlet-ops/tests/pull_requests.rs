@@ -423,6 +423,51 @@ async fn us_15_1_the_pull_request_is_a_deliverable_on_the_issue() {
 /// failing checks listed; checks still running wake nothing; a pass wakes the issue once, after
 /// every check on the head completed. Each head commit wakes the issue once, whether webhooks or
 /// polling saw it first. The team reads the failing job's log through the toolset.
+/// RUN-2, US-15.2: a closed issue is never woken, whatever its pull requests' checks say.
+#[tokio::test]
+async fn us_15_2_a_closed_issue_is_never_woken_by_its_checks() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Closers", "write").await;
+    w.open(&run).await;
+    let fake = w.test.fake_github();
+    let head = fake.pulls()[0].head_sha.clone();
+    let check_run = json!({ "action": "completed", "installation": { "id": 7 },
+        "repository": { "full_name": "acme/app" },
+        "check_run": { "head_sha": head, "pull_requests": [{ "number": 101 }] } });
+
+    w.ok(
+        "issue.update",
+        json!({ "issue": run.issue.to_string(), "status": "done" }),
+    )
+    .await;
+    let runs = w
+        .ok("run.list", json!({ "issue": run.issue.to_string() }))
+        .await;
+    let ended = runs["items"].as_array().unwrap().len();
+
+    fake.set_check(&head, check("build", "completed", Some("failure"), 1), None);
+    assert_eq!(
+        w.webhook("check_run", check_run).await,
+        WebhookOutcome::Accepted
+    );
+    w.orchestrate().await;
+    assert!(
+        w.ci_results().await.is_empty(),
+        "a closed issue wakes on nothing"
+    );
+    let runs = w
+        .ok("run.list", json!({ "issue": run.issue.to_string() }))
+        .await;
+    assert_eq!(
+        runs["items"].as_array().unwrap().len(),
+        ended,
+        "no run starts"
+    );
+    w.test.drop().await;
+}
+
 #[tokio::test]
 async fn us_15_2_a_failing_check_wakes_the_issue_at_once_and_passes_are_batched() {
     let Some(w) = world().await else {
