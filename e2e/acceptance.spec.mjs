@@ -552,6 +552,22 @@ acceptance(
       parent_team_id: management.id,
       template: { template: "development-oh-my-pi", version: 1, child_key: "development" },
     });
+
+    // ORG-16: the settings a team took from its template version are marked on its own page.
+    await page.goto(`${platform.origin}/teams/${management.id}?tab=settings`);
+    const origin = page.locator('[data-template-origin="gremlet"]');
+    await expect(origin).toContainText("Hired from gremlet v1.");
+    await expect(origin.locator('[data-from-template="harness"]')).toContainText("Claude Code");
+    await expect(origin.locator('[data-from-template="harness"]')).toContainText(
+      "From the template",
+    );
+    await expect(origin.locator('[data-from-template="repo_access"]')).toContainText("No checkout");
+    const development = teams.find((team) => team.name === "Development");
+    await page.goto(`${platform.origin}/teams/${development.id}?tab=settings`);
+    const child = page.locator('[data-template-origin="development-oh-my-pi"]');
+    await expect(child).toContainText("Hired from development-oh-my-pi v1.");
+    await expect(child.locator('[data-from-template="harness"]')).toContainText("oh-my-pi");
+    await expect(child.locator('[data-from-template="repo_access"]')).toContainText("Write");
   },
 );
 

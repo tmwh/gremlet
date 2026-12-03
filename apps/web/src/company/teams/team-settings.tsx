@@ -1,7 +1,9 @@
 import type { components } from "@gremlet/api-client";
+import { Badge } from "@gremlet/ui/components/badge";
 import { Button } from "@gremlet/ui/components/button";
 import { Card, CardContent } from "@gremlet/ui/components/card";
 import { Input } from "@gremlet/ui/components/input";
+import { Skeleton } from "@gremlet/ui/components/skeleton";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -11,6 +13,7 @@ import { AccessBlock } from "../access/access-block";
 import { type Team, useTeam, useUpdateTeam } from "../queries";
 import { TeamStaffing } from "../staffing/team-staffing";
 import { SaveTeamAsTemplate } from "../templates/save-team";
+import { useTemplate } from "../templates/template-api";
 import { useWorkers } from "../workspace/queries";
 import { TeamPolicy } from "../workspace/team-policy";
 import { CompactionBlock } from "./compaction-block";
@@ -52,9 +55,122 @@ type TeamSettingsProps = {
   projectVisibility?: Team["visibility"];
 };
 
+/// What a team took from the template version it was hired from, and whether it still holds it.
+function TemplateOrigin({ team }: { team: Team }) {
+  const { t, i18n } = useLingui();
+  const origin = team.template;
+  const pinned = useTemplate(origin?.template ?? "", origin?.version);
+  if (!origin) return null;
+  const node = pinned.data?.version.node;
+  const capabilities = (grants: NonNullable<typeof node>["grants"]) =>
+    (grants ?? [])
+      .map(({ capability }) => capability)
+      .sort()
+      .join(", ");
+  const marks = node
+    ? [
+        {
+          field: "harness",
+          label: t`Harness`,
+          value: i18n._(harnessLabels[node.harness]),
+          same: node.harness === team.harness,
+        },
+        ...(node.harness_version_pin
+          ? [
+              {
+                field: "harness_version_pin",
+                label: t`Harness version pin`,
+                value: node.harness_version_pin,
+                same: node.harness_version_pin === team.harness_version_pin,
+              },
+            ]
+          : []),
+        ...(node.repo_access
+          ? [
+              {
+                field: "repo_access",
+                label: t`Repository access`,
+                value: i18n._(accessLabels[node.repo_access]),
+                same: node.repo_access === team.repo_access,
+              },
+            ]
+          : []),
+        ...(node.target_pool
+          ? [
+              {
+                field: "target_pool",
+                label: t`Where it runs`,
+                value: node.target_pool,
+                same: node.target_pool === team.target_pool,
+              },
+            ]
+          : []),
+        ...(node.disciplines && node.disciplines.length > 0
+          ? [
+              {
+                field: "disciplines",
+                label: t`Disciplines`,
+                value: node.disciplines.join(", "),
+                same: node.disciplines.join(", ") === team.disciplines.join(", "),
+              },
+            ]
+          : []),
+        ...(node.grants && node.grants.length > 0
+          ? [
+              {
+                field: "grants",
+                label: t`Capability grants`,
+                value: capabilities(node.grants),
+                same: capabilities(node.grants) === capabilities(team.grants),
+              },
+            ]
+          : []),
+      ]
+    : [];
+  return (
+    <Card className="py-4" data-template-origin={origin.template}>
+      <CardContent className="grid gap-3">
+        <h2 className="text-base font-semibold">
+          <Trans>From the template</Trans>
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          <Trans>
+            Hired from {origin.template} v{origin.version}. A later version of the template does not
+            change this team.
+          </Trans>
+        </p>
+        {pinned.isPending ? (
+          <Skeleton className="h-16 w-full" />
+        ) : pinned.isError ? (
+          <p role="alert" className="text-sm text-destructive">
+            <Trans>Couldn’t read the template version this team came from.</Trans>
+          </p>
+        ) : (
+          <ul className="grid gap-1.5 text-sm" aria-label={t`What the template set`}>
+            {marks.map((mark) => (
+              <li
+                key={mark.field}
+                data-from-template={mark.field}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <span className="text-muted-foreground">{mark.label}</span>
+                <span className="font-medium">{mark.value}</span>
+                <Badge variant={mark.same ? "secondary" : "outline"}>
+                  {mark.same ? <Trans>From the template</Trans> : <Trans>Changed since</Trans>}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function TeamSettings(props: TeamSettingsProps) {
   return (
     <div className="grid gap-5">
+      <TemplateOrigin team={props.team} />
       <TeamStaffing team={props.team} />
       <TeamPolicy key={props.team.id} team={props.team} />
       <Card className="py-4">
