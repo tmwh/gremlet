@@ -4472,8 +4472,9 @@ acceptance(
     expect(Math.abs(Date.parse(heldCause.until) - resetsAt.getTime())).toBeLessThan(2000);
     expect(heldCause).toMatchObject({ action: null });
     await page.goto(`${platform.origin}/issues?issue=${held.key}`);
-    const heldLine = page.getByRole("status").filter({ hasText: heldCause.text });
+    const heldLine = page.locator('[data-cannot-run="account_limited"]');
     await expect(heldLine).toBeVisible({ timeout: 30_000 });
+    await expect(heldLine.locator("[data-cause-text]")).toHaveText(heldCause.text);
     await expect(heldLine.locator("[data-cause-until]")).toContainText("Back at");
     await expect(page.locator("[data-cause-action]")).toHaveCount(0);
 
@@ -4531,7 +4532,13 @@ acceptance(
     const results = (await api(`/v1/issues/${parent.id}/transcript`)).items
       .filter((event) => event.kind === "tool.result")
       .map((event) => JSON.stringify(event.payload));
-    expect(results.join("\n")).toContain(orphanCause.text);
+    const delegated = (await api(`/v1/issues?project_id=${project.id}&limit=200`)).items.find(
+      (item) => item.title === "Awaits a worker in its pool" && item.id !== orphan.id,
+    );
+    expect(delegated, "the run delegated the work").toBeTruthy();
+    const delegatedCause = (await api(`/v1/issues/${delegated.id}`)).cannot_run;
+    expect(delegatedCause?.text).toBeTruthy();
+    expect(results.join("\n")).toContain(delegatedCause.text);
   },
 );
 

@@ -307,6 +307,12 @@ export function StatusLine({
                   {t`Back at ${i18n.date(new Date(shown.until), { timeStyle: "short" })}.`}
                 </span>
               )}
+              {shown && status.kind !== "none" && status.kind !== "queued" && (
+                <span className="text-muted-foreground" data-cause-text={shown.cause}>
+                  {" "}
+                  {shown.text}
+                </span>
+              )}
               {shown && !shown.may_act && shown.actors && (
                 <span className="text-muted-foreground" data-cause-actors={shown.actors}>
                   {" "}
