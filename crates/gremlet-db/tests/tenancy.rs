@@ -309,9 +309,10 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("invitation");
+    let agent = Uuid::now_v7();
     tenant
         .insert_agent(&NewAgent {
-            id: Uuid::now_v7(),
+            id: agent,
             team_id: team,
             kind: "lead",
             name: "Seed",
@@ -326,6 +327,14 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         })
         .await
         .expect("agent");
+    tenant
+        .set_team_repository_access(team, project, &[(repository, "write")])
+        .await
+        .expect("team repository access");
+    tenant
+        .set_agent_repository_access(agent, team, project, &[(repository, "read")])
+        .await
+        .expect("agent repository access");
     tenant
         .insert_team_revision(team, 1, &serde_json::json!({}), Some(org.member_id))
         .await
