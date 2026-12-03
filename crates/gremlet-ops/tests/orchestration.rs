@@ -904,6 +904,61 @@ async fn a_comment_wakes_an_idle_team_until_it_is_withdrawn() {
     w.test.drop().await;
 }
 
+/// ISS-3, US-14.3: a comment addressed to the assigned team by mentioning a member starts a run
+/// of that team, names the comment as its trigger, and puts the mention in the member's inbox.
+#[tokio::test]
+async fn us_14_3_a_mention_on_an_assigned_issue_starts_the_team_and_tells_the_member() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Support").await;
+    let issue = w.issue("Customer question", Some(&team), "medium").await;
+    w.pass().await;
+    w.end(&issue, None, None).await;
+    assert_eq!(w.channel.assignments().len(), 1);
+
+    let mentioned = member(&w).await;
+    let body = "Ada, can you take this one?";
+    let comment = w
+        .ok(
+            "comment.add",
+            json!({ "issue": issue, "body": body, "mentions": [mentioned.member_id()] }),
+        )
+        .await;
+    w.pass().await;
+    assert_eq!(
+        w.channel.assignments().len(),
+        2,
+        "a mention addressed to the assigned team wakes it"
+    );
+    let assignment = &w.channel.assignments()[1];
+    assert_eq!(
+        assignment.triggers.len(),
+        1,
+        "the run reacts to the comment and nothing else"
+    );
+    assert_eq!(assignment.triggers[0].kind, TriggerKind::Comment);
+    assert_eq!(
+        assignment.triggers[0].comment_id.unwrap().to_string(),
+        comment["comment"]["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        assignment.triggers[0].actor_member_id,
+        Some(w.org.principal.member_id())
+    );
+
+    let inbox = w
+        .call_as(&mentioned, "notification.list", json!({ "filter": "all" }))
+        .await
+        .unwrap();
+    assert_eq!(w.runs(&issue).await.len(), 2);
+    assert_eq!(w.runs(&issue).await[0]["state"], "starting");
+    assert_eq!(inbox["items"][0]["parts"]["kind"], "mention", "{inbox}");
+    assert_eq!(inbox["items"][0]["title"], format!("Mentioned: {body}"));
+    assert_eq!(inbox["items"][0]["issue"]["id"], json!(issue));
+    w.test.drop().await;
+}
+
 #[tokio::test]
 async fn reports_from_another_attempt_change_nothing_and_a_refusal_requeues_the_run() {
     let Some(mut w) = world().await else {

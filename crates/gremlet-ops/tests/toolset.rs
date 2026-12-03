@@ -6,6 +6,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use gremlet_core::ErrorCode;
 use gremlet_core::id::{IssueId, MemberId, RunId};
 use gremlet_core::model::Via;
@@ -2141,6 +2143,54 @@ async fn tool_results_and_run_input_name_where_their_text_came_from() {
         ),
         "{texts:?}"
     );
+    w.test.drop().await;
+}
+
+/// US-14.3, platform side: the attachment direction that starts with the team. An agent of a run
+/// attaches a file, and the member who reads the issue gets it back whole, with the agent named
+/// as its author and the team it came from.
+#[tokio::test]
+async fn us_14_3_an_agents_attachment_reaches_the_member_with_its_content_and_author() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Plan the release", &w.management).await;
+    let content = b"release plan\n";
+    let added = w
+        .tool(
+            &run,
+            "lead",
+            "file-1",
+            "attachment_add",
+            json!({ "issue": run.issue, "filename": "plan.md", "media_type": "text/markdown",
+                "content_base64": STANDARD.encode(content) }),
+        )
+        .await
+        .unwrap();
+    assert!(added["uploaded_by_member_id"].is_null(), "{added}");
+    assert!(added["uploaded_by_agent_id"].is_string(), "{added}");
+
+    let page = w.ok("attachment.list", json!({ "issue": run.issue })).await;
+    let listed = &page["items"][0];
+    assert_eq!(listed["id"], added["id"]);
+    assert_eq!(
+        listed["uploaded_by_agent_id"],
+        added["uploaded_by_agent_id"]
+    );
+    assert_eq!(listed["provenance"], "other_team", "{page}");
+    let read = w
+        .ok("attachment.read", json!({ "attachment_id": added["id"] }))
+        .await;
+    assert_eq!(
+        STANDARD
+            .decode(read["content_base64"].as_str().expect("content"))
+            .expect("base64"),
+        content
+    );
+    assert_eq!(read["attachment"]["filename"], "plan.md");
+    assert_eq!(read["attachment"]["size"], json!(content.len()));
+    assert_eq!(read["attachment"]["sha256"], added["sha256"]);
+    w.end(&run).await;
     w.test.drop().await;
 }
 
