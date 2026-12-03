@@ -44,6 +44,8 @@ Gremlet runs nothing itself. A worker is a machine that holds the checkouts and 
 
 **Sign a harness in.** A worker reports the agent CLIs it can run. Open the worker's page in Workers and sign in to Claude Code, Codex CLI or oh-my-pi there. The sign-in happens on the worker, in a terminal the web app shows, and the CLI's own login runs as the worker's user: Gremlet never sees or stores the subscription token. oh-my-pi's subscription logins ask you to read a notice that names the risk per provider before it can be used, and records that acknowledgement.
 
+**Choose the harness itself.** A team runs one harness, and the three Gremlet drives differ in what they can offer a run — subagent events, subagent tools, the compaction threshold, the instruction files they read natively. [Harnesses](harnesses.md) has that comparison and the rest of the login path.
+
 **Choose the login.** A worker may hold more than one login for a harness. "Use this login" picks the one Gremlet uses, and the choice can be changed at any time; a run waiting on a subscription limit is not moved to another login of the same provider.
 
 **The organization's keys.** Settings → API keys holds one key per harness and provider for the whole organization, which is the fallback when a worker has no login or when you want unattended runs to bill to an API key rather than a subscription. Keys are encrypted under the master key, are never shown again after they are saved, and only owners and admins can change them. A team's next run uses the login on the worker it lands on, or the organization's key for that harness and provider; Workers → a worker → a team shows exactly which credential a given team would use.

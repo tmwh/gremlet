@@ -20,6 +20,7 @@ Everything a person reads, in the order they meet it. The sources of truth are t
 | [Deliverables and their reviews](deliverables.md) | What a run submits, its four kinds and its content states, the reviewer's decision, and the wait each side sees. |
 | [Moving a team between workers](moving-teams.md) | The preflight, the staged move, its states, what travels and what stays, and how a move that cannot go ahead is cancelled. |
 | [The inbox and notification rules](inbox.md) | What lands in the inbox, what settles a card, what pushes, and web push. |
+| [Harnesses](harnesses.md) | Claude Code, Codex CLI and oh-my-pi in Gremlet's own terms, the provider a model's name carries, what a login is and where it lives, and what a run does when the harness cannot take the model. |
 | [Limits](limits.md) | Budgets, run guards, why a run waits, write caps, approvals, payload sizes, the Drive quota, terminals, and rate limits. |
 | [The API and the toolset](api.md) | The conventions every operation shares, the scopes, the errors, the cursors, the catalogue, and the capability map. |
 | [Release](release.md) | Tagged releases, the six binary targets, the multi-architecture images, signatures, SBOMs, and the unsigned macOS app. |
