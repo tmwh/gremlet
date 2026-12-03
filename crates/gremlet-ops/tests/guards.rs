@@ -674,6 +674,154 @@ async fn us_12_the_assignment_says_why_the_team_cannot_start() {
     assert_eq!(owner["cannot_run"]["may_act"], true);
 }
 
+/// ISS-15, US-12.4: the cause matrix as one answer. Each reason a run cannot start arrives as the
+/// same statement — the cause, plain words, what clears it and who may — so a person reading the
+/// issue learns the same thing wherever the issue is shown.
+#[tokio::test]
+async fn us_12_4_each_cause_of_a_run_that_cannot_start_is_one_statement() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let team_with = |name: &'static str, fields: Value| {
+        let w = &w;
+        async move {
+            let mut input = json!({ "project_id": w.project, "name": name, "harness": "codex",
+                "repo_access": "write", "lead": { "name": "Lead" } });
+            for (key, value) in fields.as_object().expect("fields") {
+                input[key] = value.clone();
+            }
+            w.call("team.create", input).await["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        }
+    };
+
+    // No credential: a worker offers claude_code, the organization's key pays for codex only,
+    // and no worker is signed in to claude_code.
+    let (claude, connection) = w.test.enrolled_worker(w.org.id, "claude", Some(POOL)).await;
+    let credential = w.credential(claude).await;
+    w.test
+        .database()
+        .set_capabilities(
+            &credential,
+            connection,
+            Capabilities {
+                harnesses: vec![HarnessInstallation {
+                    harness: Harness::ClaudeCode,
+                    version: "0.9.0".to_owned(),
+                }],
+                max_attempts: Some(8),
+            },
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+    let unfunded = w
+        .call(
+            "team.create",
+            json!({ "project_id": w.project, "name": "Unfunded", "harness": "claude_code",
+                "lead": { "name": "Lead" } }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let created = w.issue(&unfunded).await;
+    let line = &created["cannot_run"];
+    assert_eq!(line["cause"], "account_missing", "{line}");
+    assert_eq!(line["detail"], "account_missing", "{line}");
+    assert_eq!(line["action"], "organization_key.set", "{line}");
+    assert_eq!(line["actors"], "owners and admins", "{line}");
+    assert_eq!(line["may_act"], true, "{line}");
+    assert!(
+        line["text"].as_str().unwrap().contains("claude_code"),
+        "{line}"
+    );
+
+    // A limited credential: a run ended because the organization's key was at its limit, so the
+    // next issue of the same harness waits for the reset rather than charging the key again.
+    let spender = w.worker("spender").await;
+    let spending = team_with("Spending", json!({})).await;
+    let spent = w.issue(&spending).await;
+    w.pass().await;
+    let run: RunId = w.active(&id(&spent)).await.expect("a run")["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.status(
+        spender,
+        run,
+        1,
+        Some(EndReport {
+            reason: "limit".to_owned(),
+            ..EndReport::default()
+        }),
+    )
+    .await;
+    w.pass().await;
+    let waiting = team_with("Waiting", json!({})).await;
+    let created = w.issue(&waiting).await;
+    let line = &created["cannot_run"];
+    assert_eq!(line["cause"], "account_limited", "{line}");
+    assert_eq!(line["detail"], "account_limited", "{line}");
+    assert!(
+        line["until"].is_string(),
+        "the limit says when it resets: {line}"
+    );
+
+    // No worker: nothing offers the harness the way the team needs it.
+    let empty = team_with("Empty", json!({ "harness": "oh_my_pi" })).await;
+    let created = w.issue(&empty).await;
+    let line = &created["cannot_run"];
+    assert_eq!(line["cause"], "no_worker", "{line}");
+    assert_eq!(line["action"], "worker_pairing.confirm", "{line}");
+    assert!(
+        line["text"].as_str().unwrap().contains("oh_my_pi"),
+        "{line}"
+    );
+
+    // An exhausted budget: the team's own ceiling, with the hold and the budget named.
+    let budgeted = team_with("Budgeted", json!({})).await;
+    let ceiling = w
+        .call(
+            "budget.set",
+            json!({ "team_id": budgeted, "metric": "runs", "period": "total", "limit": 1 }),
+        )
+        .await;
+    let first = w.issue(&budgeted).await;
+    w.pass().await;
+    let run: RunId = w.active(&id(&first)).await.expect("a run")["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.status(w.worker("budgeted").await, run, 1, None).await;
+    w.pass().await;
+    let created = w.issue(&budgeted).await;
+    let line = &created["cannot_run"];
+    assert_eq!(line["cause"], "budget_exhausted", "{line}");
+    assert_eq!(line["budget_id"], ceiling["id"], "{line}");
+    assert_eq!(line["action"], "budget.set", "{line}");
+    assert_eq!(line["actors"], "owners and admins", "{line}");
+
+    // A worker away: the team is pinned to one, and it is not connected.
+    let gone = w.worker("gone").await;
+    let pinned = team_with("Pinned", json!({ "target_worker_id": gone })).await;
+    w.sql(
+        "UPDATE worker SET status = 'offline' WHERE id = $1",
+        gone.uuid(),
+    )
+    .await;
+    let created = w.issue(&pinned).await;
+    let line = &created["cannot_run"];
+    assert_eq!(line["cause"], "worker_offline", "{line}");
+    assert_eq!(line["detail"], "worker_offline", "{line}");
+    assert!(line["action"].is_null(), "time clears it: {line}");
+    assert!(line["text"].as_str().unwrap().contains("pinned"), "{line}");
+}
+
 /// US-25.4: with the worker gone, the run is marked as needing recovery once, and "end the run
 /// now" ends it, frees the team and the issue, and fences the old attempt: a report the old
 /// attempt sends later changes nothing.

@@ -631,10 +631,13 @@ pub(crate) async fn place_candidate(
     let credentials =
         crate::accounts::credentials(tenant, harness, team_id, &ids, override_model.as_deref())
             .await?;
+    // The key that pays for a run can be the one at its limit, not only a worker's login, and the
+    // statement promises to name when the wait ends either way.
     let earliest_reset = credentials
         .logins
         .values()
         .filter_map(|login| login.limited_until)
+        .chain(credentials.key_limited_until)
         .filter(|until| *until > now)
         .min();
     let policies = placement_policies(
