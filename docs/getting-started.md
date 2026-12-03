@@ -78,6 +78,8 @@ Create an issue in a project, or press New issue anywhere. It gets a key from th
 
 A run is one session of one team on one issue. Its page shows what it is doing, and the transcript keeps every event in order across runs and agents: what each agent was told, what it said, which tools it called, and what came back. A run can be steered while it works. A comment the team should act on immediately is delivered as **steer**, which joins the running turn; **interrupt** stops the current turn and delivers the message instead; **queue** waits until the end of the run; and the default, **trigger**, wakes the team when it is idle and is read at its next run otherwise.
 
+The whole of it is in [rules, context and team memory](context.md) and [deliverables and their reviews](deliverables.md).
+
 A team that needs something from a person asks for it: a question with answers, an approval of one exact call with its arguments, a secret, or a step only a person can do such as signing in to something. These land in the inbox and on the issue, and a run waits until they are answered or the wait is cancelled. Settings → Approvals decides which calls need a person at all, per organization, project or team.
 
 Work can be stopped and resumed without losing anything. Stopping a run cancels it and holds its issue; an issue, a team, a project or the whole organization can also be paused, which starts no runs inside it until the pause is released, and the workspace's resume control releases the pauses a person placed. Ending a run without its worker is also possible: the attempt is marked lost, its lease is fenced so the old worker cannot report over the next attempt, and the issue starts fresh. Three things stop work on their own — a used-up budget, a subscription limit on a worker's login, and the no-progress guard — and each says so in the inbox rather than leaving a team silently idle.
@@ -91,4 +93,6 @@ Nothing in Gremlet is unbounded, and every bound is visible before it is reached
 - [Install guide](deploy/install.md): the platform, TLS, upgrades, a worker, the desktop app, GitHub.
 - [CLI guide](cli.md): signing in from a terminal, issue commands, personal access tokens.
 - [Limits guide](limits.md): budgets, guards, quotas and rate limits.
+- [The API and the toolset](api.md): the conventions every operation shares and the capability map of what a person, an agent and a script each do.
+- [Rules, context and team memory](context.md), [deliverables and their reviews](deliverables.md), [moving a team between workers](moving-teams.md), and [the inbox and notification rules](inbox.md).
 - [Architecture](architecture.md) and the [ADRs](adr/README.md): how all of the above is built.
