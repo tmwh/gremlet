@@ -50,6 +50,8 @@ import {
 } from "./queries";
 import { Requests, requestElementId } from "./request-cards";
 import { requestId, requestNote, useOpenRequests } from "./requests";
+import { RunModel } from "./run-model";
+import { useSetIssueRunModel } from "./run-model-queries";
 import { SessionPanel } from "./session-panel";
 import { runStatus } from "./status";
 import { sentence, terminalAccess } from "./terminal-access";
@@ -73,6 +75,7 @@ export function IssueView({
   const memberId = session?.memberId ?? "";
   const hasTeam = Boolean(issue.assignee_team_id);
   const team = useTeam(issue.assignee_team_id ?? "");
+  const saveRunModel = useSetIssueRunModel(issue.id);
   const feed = useTranscript(issue.id);
   const run = useLatestRun(issue.id).data;
   const running = Boolean(run && run.state !== "ended");
@@ -391,6 +394,11 @@ export function IssueView({
         workerName={(id) => workers.find((worker) => worker.id === id)?.name}
         onDecide={decideLeftover}
       />
+      {hasTeam && (
+        <div className="px-3 pt-2 sm:px-5">
+          <RunModel issue={issue} team={team.data} onSave={saveRunModel} />
+        </div>
+      )}
       {issue.unrouted && (
         <p
           role="status"

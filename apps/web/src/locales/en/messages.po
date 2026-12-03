@@ -241,7 +241,7 @@ msgid "{0} is created. A team is hired into a project, and its issues wait until
 msgstr "{0} is created. A team is hired into a project, and its issues wait until one is."
 
 #. placeholder {0}: workspaceWorker.name
-#: src/issue-view/issue-view.tsx:236
+#: src/issue-view/issue-view.tsx:239
 msgid "{0} is not connected. A terminal opens once it is back."
 msgstr "{0} is not connected. A terminal opens once it is back."
 
@@ -1023,7 +1023,7 @@ msgstr "A login stays where the harness keeps it on this computer and also works
 msgid "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 msgstr "A managing team with teams under it, from a template: it hires the teams it needs as work comes in."
 
-#: src/company/access/access-block.tsx:117
+#: src/company/access/access-block.tsx:121
 #: src/company/teams/context-editors.tsx:494
 #: src/company/templates/template-hire.tsx:160
 #: src/inbox/inbox-page.tsx:506
@@ -1042,7 +1042,7 @@ msgstr "a member"
 #: src/company/teams/team-settings.tsx:471
 #: src/drive/drive-people.tsx:19
 #: src/inbox/inbox-page.tsx:568
-#: src/issue-view/issue-view.tsx:173
+#: src/issue-view/issue-view.tsx:176
 #: src/workspace.tsx:488
 msgid "A member"
 msgstr "A member"
@@ -1217,7 +1217,7 @@ msgstr "A team or a project can replace this rule with one of the same key."
 msgid "A team that left the project"
 msgstr "A team that left the project"
 
-#: src/company/access/access-block.tsx:232
+#: src/company/access/access-block.tsx:238
 msgid "A team's grant opens what it names to that team's runs, not to its members."
 msgstr "A team's grant opens what it names to that team's runs, not to its members."
 
@@ -1507,7 +1507,7 @@ msgstr "After you answer, you are sent to"
 
 #: src/company/teams/team-context.tsx:159
 #: src/design-reference.tsx:517
-#: src/issue-view/issue-view.tsx:162
+#: src/issue-view/issue-view.tsx:165
 msgid "Agent"
 msgstr "Agent"
 
@@ -1731,7 +1731,7 @@ msgstr "Answering starts a run so the team can continue."
 msgid "Answers"
 msgstr "Answers"
 
-#: src/company/access/access-block.tsx:251
+#: src/company/access/access-block.tsx:259
 msgid "answers for a team here"
 msgstr "answers for a team here"
 
@@ -2268,7 +2268,7 @@ msgstr "Cached input"
 msgid "Cached input (optional)"
 msgstr "Cached input (optional)"
 
-#: src/company/access/access-block.tsx:289
+#: src/company/access/access-block.tsx:296
 #: src/company/guards/run-guards.tsx:139
 #: src/company/orchestration/controls.tsx:352
 #: src/company/projects/add-project-dialog.tsx:327
@@ -2290,6 +2290,7 @@ msgstr "Cached input (optional)"
 #: src/design-reference.tsx:240
 #: src/drive/drive-write.tsx:152
 #: src/issue-view/request-cards.tsx:590
+#: src/issue-view/run-model.tsx:63
 #: src/relocation/move-dialog.tsx:286
 #: src/secrets/secret-settings.tsx:335
 #: src/tokens/sign-ins.tsx:176
@@ -2360,6 +2361,7 @@ msgid "Ceiling: none. No budget above it to carve hires from."
 msgstr "Ceiling: none. No budget above it to carve hires from."
 
 #: src/company/teams/team-settings.tsx:476
+#: src/issue-view/run-model.tsx:63
 msgid "Change"
 msgstr "Change"
 
@@ -2398,7 +2400,7 @@ msgstr "Change who they report to, or archive them first."
 msgid "changed"
 msgstr "changed"
 
-#: src/issue-view/issue-view.tsx:346
+#: src/issue-view/issue-view.tsx:349
 msgid "Changes"
 msgstr "Changes"
 
@@ -2620,7 +2622,7 @@ msgstr "Close"
 msgid "Close details"
 msgstr "Close details"
 
-#: src/issue-view/issue-view.tsx:602
+#: src/issue-view/issue-view.tsx:610
 msgid "Close the pane"
 msgstr "Close the pane"
 
@@ -2838,7 +2840,7 @@ msgid "Controls"
 msgstr "Controls"
 
 #: src/issue-view/conversation.tsx:116
-#: src/issue-view/issue-view.tsx:344
+#: src/issue-view/issue-view.tsx:347
 msgid "Conversation"
 msgstr "Conversation"
 
@@ -3033,7 +3035,7 @@ msgstr "Could not dismiss {0}. Try again."
 msgid "Could not export it. Try again."
 msgstr "Could not export it. Try again."
 
-#: src/company/access/access-block.tsx:217
+#: src/company/access/access-block.tsx:222
 msgid "Could not give access. Try again."
 msgstr "Could not give access. Try again."
 
@@ -3055,7 +3057,7 @@ msgstr "Could not keep {0}. Try again."
 msgid "Could not load all repository reports for this worker."
 msgstr "Could not load all repository reports for this worker."
 
-#: src/issue-view/issue-view.tsx:525
+#: src/issue-view/issue-view.tsx:533
 msgid "Could not load comments."
 msgstr "Could not load comments."
 
@@ -3174,7 +3176,7 @@ msgid "Could not load this diff."
 msgstr "Could not load this diff."
 
 #: src/issue-view/changes-view.tsx:375
-#: src/issue-view/issue-view.tsx:445
+#: src/issue-view/issue-view.tsx:453
 msgid "Could not load this document."
 msgstr "Could not load this document."
 
@@ -3219,15 +3221,15 @@ msgstr "Could not load this."
 msgid "Could not load what a token may do."
 msgstr "Could not load what a token may do."
 
-#: src/issue-view/issue-view.tsx:468
+#: src/issue-view/issue-view.tsx:476
 msgid "Could not load what this issue changed."
 msgstr "Could not load what this issue changed."
 
-#: src/issue-view/issue-view.tsx:520
+#: src/issue-view/issue-view.tsx:528
 msgid "Could not load what this issue is waiting for."
 msgstr "Could not load what this issue is waiting for."
 
-#: src/issue-view/issue-view.tsx:426
+#: src/issue-view/issue-view.tsx:434
 msgid "Could not load what was submitted for review."
 msgstr "Could not load what was submitted for review."
 
@@ -3405,7 +3407,7 @@ msgstr "Could not start"
 msgid "Could not stop using this login. Try again."
 msgstr "Could not stop using this login. Try again."
 
-#: src/company/access/access-block.tsx:78
+#: src/company/access/access-block.tsx:80
 msgid "Could not take {name}'s access away. Try again."
 msgstr "Could not take {name}'s access away. Try again."
 
@@ -3466,7 +3468,7 @@ msgstr "Couldn’t load this team."
 msgid "Couldn’t load where the team runs and what it used."
 msgstr "Couldn’t load where the team runs and what it used."
 
-#: src/company/access/access-block.tsx:103
+#: src/company/access/access-block.tsx:107
 msgid "Couldn’t load who has access."
 msgstr "Couldn’t load who has access."
 
@@ -3686,7 +3688,7 @@ msgstr "Deleted entries"
 msgid "Deliverable review"
 msgstr "Deliverable review"
 
-#: src/issue-view/issue-view.tsx:347
+#: src/issue-view/issue-view.tsx:350
 msgid "Deliverables"
 msgstr "Deliverables"
 
@@ -3984,6 +3986,7 @@ msgstr "Effective team policy"
 
 #: src/company/teams/hire-dialog.tsx:352
 #: src/company/teams/team-roster.tsx:341
+#: src/issue-view/run-model.tsx:95
 msgid "Effort"
 msgstr "Effort"
 
@@ -4148,11 +4151,11 @@ msgstr "Every team's budget, including teams hired on demand, comes from inside 
 msgid "Every worker with {name} is signed in, so only workers created on demand use this key."
 msgstr "Every worker with {name} is signed in, so only workers created on demand use this key."
 
-#: src/company/access/access-block.tsx:65
+#: src/company/access/access-block.tsx:66
 msgid "Everyone in the organization sees this project."
 msgstr "Everyone in the organization sees this project."
 
-#: src/company/access/access-block.tsx:66
+#: src/company/access/access-block.tsx:67
 msgid "Everyone in the organization sees this team."
 msgstr "Everyone in the organization sees this team."
 
@@ -4160,7 +4163,7 @@ msgstr "Everyone in the organization sees this team."
 msgid "Everyone on this issue"
 msgstr "Everyone on this issue"
 
-#: src/company/access/access-block.tsx:277
+#: src/company/access/access-block.tsx:285
 msgid "Everyone who could be given access already has it."
 msgstr "Everyone who could be given access already has it."
 
@@ -4426,9 +4429,9 @@ msgstr "Give {name} something to do"
 msgid "Give a team values of its own"
 msgstr "Give a team values of its own"
 
-#: src/company/access/access-block.tsx:91
-#: src/company/access/access-block.tsx:226
-#: src/company/access/access-block.tsx:293
+#: src/company/access/access-block.tsx:94
+#: src/company/access/access-block.tsx:231
+#: src/company/access/access-block.tsx:299
 msgid "Give access"
 msgstr "Give access"
 
@@ -4447,13 +4450,13 @@ msgstr "Given as environment variables only to runs you are responsible for. An 
 
 #. placeholder {0}: members.find((entry) => entry.id === grant.granted_by_member_id)?.name ?? t`a member`
 #. placeholder {1}: when(grant.created_at)
-#: src/company/access/access-block.tsx:117
+#: src/company/access/access-block.tsx:121
 msgid "Given by {0} on {1}"
 msgstr "Given by {0} on {1}"
 
 #. placeholder {0}: when(grant.created_at)
-#: src/company/access/access-block.tsx:117
-#: src/company/access/access-block.tsx:135
+#: src/company/access/access-block.tsx:121
+#: src/company/access/access-block.tsx:139
 msgid "Given on {0}"
 msgstr "Given on {0}"
 
@@ -4536,6 +4539,8 @@ msgstr "Harness"
 #: src/company/teams/team-roster.tsx:95
 #: src/company/teams/team-roster.tsx:337
 #: src/company/teams/team-roster.tsx:347
+#: src/issue-view/run-model.tsx:90
+#: src/issue-view/run-model.tsx:101
 msgid "Harness default"
 msgstr "Harness default"
 
@@ -5028,7 +5033,7 @@ msgstr "Is this your computer?"
 msgid "Issue"
 msgstr "Issue"
 
-#: src/issue-view/issue-view.tsx:583
+#: src/issue-view/issue-view.tsx:591
 msgid "Issue context"
 msgstr "Issue context"
 
@@ -5405,7 +5410,7 @@ msgstr "Later"
 #: src/company/teams/hire-dialog.tsx:328
 #: src/company/teams/team-context.tsx:174
 #: src/company/teams/team-roster.tsx:85
-#: src/issue-view/issue-view.tsx:165
+#: src/issue-view/issue-view.tsx:168
 msgid "Lead"
 msgstr "Lead"
 
@@ -5432,6 +5437,10 @@ msgstr "Leave blank to use any worker pool."
 #: src/company/templates/template-hire.tsx:88
 msgid "Leave blank to use the template's name."
 msgstr "Leave blank to use the template's name."
+
+#: src/issue-view/run-model.tsx:110
+msgid "Leave both empty to run on the team's."
+msgstr "Leave both empty to run on the team's."
 
 #: src/github/github-settings.tsx:201
 msgid "Leave empty for your own account"
@@ -5577,15 +5586,15 @@ msgstr "Loading teams…"
 msgid "Loading templates…"
 msgstr "Loading templates…"
 
-#: src/issue-view/issue-view.tsx:494
+#: src/issue-view/issue-view.tsx:502
 msgid "Loading the changes…"
 msgstr "Loading the changes…"
 
-#: src/issue-view/issue-view.tsx:499
+#: src/issue-view/issue-view.tsx:507
 msgid "Loading the conversation…"
 msgstr "Loading the conversation…"
 
-#: src/issue-view/issue-view.tsx:462
+#: src/issue-view/issue-view.tsx:470
 msgid "Loading the deliverables…"
 msgstr "Loading the deliverables…"
 
@@ -5594,7 +5603,7 @@ msgid "Loading the diff…"
 msgstr "Loading the diff…"
 
 #: src/issue-view/changes-view.tsx:377
-#: src/issue-view/issue-view.tsx:447
+#: src/issue-view/issue-view.tsx:455
 msgid "Loading the document…"
 msgstr "Loading the document…"
 
@@ -5879,6 +5888,7 @@ msgid "Mode"
 msgstr "Mode"
 
 #: src/company/teams/team-roster.tsx:328
+#: src/issue-view/run-model.tsx:84
 #: src/usage/prices-block.tsx:53
 #: src/usage/prices-block.tsx:139
 msgid "Model"
@@ -6515,7 +6525,7 @@ msgstr "Nobody above it: it reports to you"
 msgid "Nobody answered in time. The call never ran."
 msgstr "Nobody answered in time. The call never ran."
 
-#: src/company/access/access-block.tsx:108
+#: src/company/access/access-block.tsx:112
 msgid "Nobody else has access."
 msgstr "Nobody else has access."
 
@@ -7020,11 +7030,11 @@ msgstr "Only the owner’s runs are placed on this worker. Agents run as the own
 msgid "Only the owner's runs use this worker's logins."
 msgstr "Only the owner's runs use this worker's logins."
 
-#: src/company/access/access-block.tsx:97
+#: src/company/access/access-block.tsx:100
 msgid "Only the people and teams given access see this private project."
 msgstr "Only the people and teams given access see this private project."
 
-#: src/company/access/access-block.tsx:98
+#: src/company/access/access-block.tsx:101
 msgid "Only the people and teams given access see this private team."
 msgstr "Only the people and teams given access see this private team."
 
@@ -7060,7 +7070,7 @@ msgstr "Open a terminal"
 msgid "Open again"
 msgstr "Open again"
 
-#: src/issue-view/issue-view.tsx:322
+#: src/issue-view/issue-view.tsx:325
 msgid "Open issue"
 msgstr "Open issue"
 
@@ -7272,7 +7282,7 @@ msgstr "Owners and admins invite people and change roles. Only an owner makes an
 msgid "Owners and admins manage this worker's logins."
 msgstr "Owners and admins manage this worker's logins."
 
-#: src/company/access/access-block.tsx:99
+#: src/company/access/access-block.tsx:103
 msgid "Owners and admins see every private project and team."
 msgstr "Owners and admins see every private project and team."
 
@@ -7417,7 +7427,7 @@ msgstr "Pending invitations"
 msgid "Pending triggers:"
 msgstr "Pending triggers:"
 
-#: src/company/access/access-block.tsx:239
+#: src/company/access/access-block.tsx:247
 msgid "People"
 msgstr "People"
 
@@ -7444,11 +7454,11 @@ msgstr "Personal worker"
 msgid "Pick an area of the sample workspace."
 msgstr "Pick an area of the sample workspace."
 
-#: src/company/access/access-block.tsx:230
+#: src/company/access/access-block.tsx:235
 msgid "Pick the people and teams that should see this private project."
 msgstr "Pick the people and teams that should see this private project."
 
-#: src/company/access/access-block.tsx:231
+#: src/company/access/access-block.tsx:236
 msgid "Pick the people and teams that should see this private team."
 msgstr "Pick the people and teams that should see this private team."
 
@@ -7809,7 +7819,7 @@ msgstr "Recent history only is unavailable."
 msgid "Recent issues"
 msgstr "Recent issues"
 
-#: src/issue-view/issue-view.tsx:417
+#: src/issue-view/issue-view.tsx:425
 msgid "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 msgstr "Reconnecting. Nothing is lost: the conversation continues from where it stopped."
 
@@ -7843,8 +7853,8 @@ msgstr "Remove"
 msgid "Remove {0}"
 msgstr "Remove {0}"
 
-#: src/company/access/access-block.tsx:126
-#: src/company/access/access-block.tsx:144
+#: src/company/access/access-block.tsx:130
+#: src/company/access/access-block.tsx:148
 msgid "Remove access"
 msgstr "Remove access"
 
@@ -8447,6 +8457,7 @@ msgstr "Runs use their worker’s credentials. This member’s budget and permis
 #: src/company/teams/context-editors.tsx:599
 #: src/drive/drive-write.tsx:155
 #: src/issue-view/request-cards.tsx:391
+#: src/issue-view/run-model.tsx:107
 msgid "Save"
 msgstr "Save"
 
@@ -8700,8 +8711,8 @@ msgstr "Separate labels with commas. Any one of them is enough."
 msgid "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 msgstr "Separate tags with commas. Rules can be addressed to these disciplines across the whole team."
 
-#: src/issue-view/issue-view.tsx:365
-#: src/issue-view/issue-view.tsx:591
+#: src/issue-view/issue-view.tsx:368
+#: src/issue-view/issue-view.tsx:599
 msgid "Session"
 msgstr "Session"
 
@@ -8722,6 +8733,10 @@ msgstr "Set by you"
 #: src/company/teams/compaction-block.tsx:68
 msgid "Set for this team: {0} tokens."
 msgstr "Set for this team: {0} tokens."
+
+#: src/issue-view/run-model.tsx:74
+msgid "Set on this issue only."
+msgstr "Set on this issue only."
 
 #: src/company/workspace/policy-editor.tsx:363
 msgid "Set only what differs here. Leave fields blank or choose Inherit to use the policy from another scope or the default."
@@ -8817,7 +8832,7 @@ msgstr "Short text in the system text of every run"
 
 #: src/company/teams/team-context.tsx:201
 #: src/issue-view/composer.tsx:309
-#: src/issue-view/issue-view.tsx:331
+#: src/issue-view/issue-view.tsx:334
 #: src/issue-view/session-panel.tsx:92
 msgid "Show"
 msgstr "Show"
@@ -8869,7 +8884,7 @@ msgstr "Show more"
 msgid "Show older versions"
 msgstr "Show older versions"
 
-#: src/issue-view/issue-view.tsx:374
+#: src/issue-view/issue-view.tsx:377
 msgid "Show or hide the terminal (⌘\\)"
 msgstr "Show or hide the terminal (⌘\\)"
 
@@ -9038,7 +9053,7 @@ msgstr "Some markup in this file is shown as text."
 msgid "Some results could not be loaded."
 msgstr "Some results could not be loaded."
 
-#: src/issue-view/issue-view.tsx:171
+#: src/issue-view/issue-view.tsx:174
 #: src/workspace.tsx:485
 msgid "Someone"
 msgstr "Someone"
@@ -9238,7 +9253,7 @@ msgstr "Sub-issue update"
 #: src/company/projects/team-tree.tsx:524
 #: src/company/templates/template-preview.tsx:128
 #: src/company/templates/templates-page.tsx:436
-#: src/issue-view/issue-view.tsx:165
+#: src/issue-view/issue-view.tsx:168
 msgid "Subagent"
 msgstr "Subagent"
 
@@ -9316,7 +9331,7 @@ msgstr "Takes no hires by managing teams"
 msgid "Target"
 msgstr "Target"
 
-#: src/company/access/access-block.tsx:135
+#: src/company/access/access-block.tsx:139
 #: src/company/staffing/hiring-policy.tsx:92
 #: src/company/teams/team-queue.tsx:73
 #: src/company/workspace/policy-values.tsx:30
@@ -9339,7 +9354,7 @@ msgstr "Team instructions"
 #: src/company/templates/template-preview.tsx:128
 #: src/company/templates/templates-page.tsx:436
 #: src/inbox/inbox-page.tsx:561
-#: src/issue-view/issue-view.tsx:159
+#: src/issue-view/issue-view.tsx:162
 msgid "Team lead"
 msgstr "Team lead"
 
@@ -9370,7 +9385,7 @@ msgstr "Team templates"
 msgid "Team:"
 msgstr "Team:"
 
-#: src/company/access/access-block.tsx:261
+#: src/company/access/access-block.tsx:269
 #: src/company/projects/project-page.tsx:94
 #: src/company/projects/project-page.tsx:114
 #: src/company/teams/teams-page.tsx:31
@@ -9425,8 +9440,8 @@ msgstr "Template to add under it"
 msgid "Templates it brings"
 msgstr "Templates it brings"
 
-#: src/issue-view/issue-view.tsx:378
-#: src/issue-view/issue-view.tsx:595
+#: src/issue-view/issue-view.tsx:381
+#: src/issue-view/issue-view.tsx:603
 #: src/issue-view/terminal-panel.tsx:313
 msgid "Terminal"
 msgstr "Terminal"
@@ -9660,6 +9675,10 @@ msgstr "The Gremlet CLI now acts as you in {0}. Go back to your terminal. You ca
 msgid "The Gremlet tools at /mcp"
 msgstr "The Gremlet tools at /mcp"
 
+#: src/issue-view/run-model.tsx:69
+msgid "The harness default"
+msgstr "The harness default"
+
 #: src/issue-view/diff-view.tsx:129
 msgid "The harness reported that this file changed, not what changed."
 msgstr "The harness reported that this file changed, not what changed."
@@ -9712,7 +9731,7 @@ msgstr "The issue closed, and its terminal with it."
 msgid "The issue has newer work since, which starting from this sets aside."
 msgstr "The issue has newer work since, which starting from this sets aside."
 
-#: src/issue-view/issue-view.tsx:232
+#: src/issue-view/issue-view.tsx:235
 msgid "The issue is closed, and so is its workspace."
 msgstr "The issue is closed, and so is its workspace."
 
@@ -9827,6 +9846,14 @@ msgstr "The member responsible for the issue"
 #: src/company/templates/template-preview.tsx:290
 msgid "the member who hires it"
 msgstr "the member who hires it"
+
+#: src/issue-view/run-model.tsx:45
+msgid "The model this issue runs on"
+msgstr "The model this issue runs on"
+
+#: src/issue-view/run-model.tsx:37
+msgid "The model was not saved."
+msgstr "The model was not saved."
 
 #. placeholder {0}: count.format(maximumThreshold)
 #: src/company/teams/compaction-block.tsx:51
@@ -10032,8 +10059,8 @@ msgstr "the team"
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
 #: src/inbox/inbox-page.tsx:558
-#: src/issue-view/issue-view.tsx:176
-#: src/issue-view/issue-view.tsx:514
+#: src/issue-view/issue-view.tsx:179
+#: src/issue-view/issue-view.tsx:522
 msgid "The team"
 msgstr "The team"
 
@@ -10068,6 +10095,10 @@ msgstr "The team’s worker is offline. The run starts when it comes back."
 #: src/issue-view/composer.tsx:60
 msgid "The team’s worker is shared, and a shared worker runs attempts only in containers, which this one cannot run. Pair your own computer as a personal worker in Workers → Add worker → This computer, or run this worker on Linux with Docker."
 msgstr "The team’s worker is shared, and a shared worker runs attempts only in containers, which this one cannot run. Pair your own computer as a personal worker in Workers → Add worker → This computer, or run this worker on Linux with Docker."
+
+#: src/issue-view/run-model.tsx:76
+msgid "The team's, until this issue sets one."
+msgstr "The team's, until this issue sets one."
 
 #: src/company/templates/template-preview.tsx:230
 msgid "The template did not state these. Nothing else is filled in, and each stays marked as a default on the team."
@@ -10298,7 +10329,7 @@ msgstr "This is the only time the token is shown. Gremlet keeps its last four ch
 msgid "This is the text as submitted. A later run changed the file."
 msgstr "This is the text as submitted. A later run changed the file."
 
-#: src/issue-view/issue-view.tsx:234
+#: src/issue-view/issue-view.tsx:237
 msgid "This issue has no workspace on a worker yet. It gets one at its first run."
 msgstr "This issue has no workspace on a worker yet. It gets one at its first run."
 
@@ -10310,9 +10341,13 @@ msgstr "This issue is held."
 msgid "This issue will be unassigned."
 msgstr "This issue will be unassigned."
 
-#: src/issue-view/issue-view.tsx:420
+#: src/issue-view/issue-view.tsx:428
 msgid "This issue’s live conversation is not available to you."
 msgstr "This issue’s live conversation is not available to you."
+
+#: src/issue-view/run-model.tsx:51
+msgid "This issue's model"
+msgstr "This issue's model"
 
 #: src/routes/invite.$token.tsx:34
 msgid "This link does not work with this email address, or no longer works. Check the address, or ask for a new link."
@@ -11195,8 +11230,10 @@ msgstr "Who answers to whom. Work comes down the lines as issues, and what block
 msgid "Who gets this"
 msgstr "Who gets this"
 
-#: src/company/access/access-block.tsx:61
-#: src/company/access/access-block.tsx:87
+#: src/company/access/access-block.tsx:58
+#: src/company/access/access-block.tsx:62
+#: src/company/access/access-block.tsx:85
+#: src/company/access/access-block.tsx:90
 msgid "Who has access"
 msgstr "Who has access"
 
@@ -11454,7 +11491,7 @@ msgstr "you"
 #: src/company/teams/team-context.tsx:490
 #: src/drive/drive-people.tsx:18
 #: src/inbox/inbox-page.tsx:567
-#: src/issue-view/issue-view.tsx:172
+#: src/issue-view/issue-view.tsx:175
 #: src/workspace.tsx:487
 msgid "You"
 msgstr "You"
@@ -11571,7 +11608,7 @@ msgstr "Your role in {0} allows nothing of what the {1} asks for."
 msgid "Your role in {0} allows nothing of what the app asks for."
 msgstr "Your role in {0} allows nothing of what the app asks for."
 
-#: src/issue-view/issue-view.tsx:419
+#: src/issue-view/issue-view.tsx:427
 msgid "Your session has ended. Sign in again to follow this issue live."
 msgstr "Your session has ended. Sign in again to follow this issue live."
 
