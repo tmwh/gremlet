@@ -9234,6 +9234,55 @@
         ],
         "type": "object"
       },
+      "LeftoverListInput": {
+        "additionalProperties": false,
+        "description": "The read takes no input: every issue in sight is listed.",
+        "type": "object"
+      },
+      "LeftoverWaiting": {
+        "description": "One issue with a leftover a person has not taken or discarded yet.",
+        "properties": {
+          "count": {
+            "description": "How many of its leftovers wait.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue."
+          },
+          "key": {
+            "description": "Its key, such as WEB-12.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Its title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "issue_id",
+          "key",
+          "title",
+          "count"
+        ],
+        "type": "object"
+      },
+      "LeftoverWaitingList": {
+        "description": "The issues with leftovers, oldest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LeftoverWaiting"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LoadMode": {
         "description": "How a rule reaches an agent (CTX-5).",
         "oneOf": [
@@ -27768,6 +27817,46 @@
         "summary": "List labels",
         "tags": [
           "label"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/leftovers": {
+      "get": {
+        "description": "Lists the issues, oldest first, that have a leftover checkpoint a person has not taken or discarded yet (see issue.session), with how many wait on each. Only issues the caller may see are listed.",
+        "operationId": "leftover_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeftoverWaitingList"
+                }
+              }
+            },
+            "description": "The issues with a returning worker's leftover"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The issues with a returning worker's leftover",
+        "tags": [
+          "leftover"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"

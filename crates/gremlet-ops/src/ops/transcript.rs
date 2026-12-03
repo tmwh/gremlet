@@ -20,6 +20,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use super::issue::{find_row, issue_view};
+use super::structure::sight;
 use super::worker_login::{readable_logins, sees_credentials};
 use crate::operation::{
     Audience, Capability, Change, ChangeKind, Cx, Decision, Effect, Exposure, HttpBinding,
@@ -636,5 +637,73 @@ fn run_of(run: RunRow, attempts: &[AttemptRow]) -> SessionRun {
                 ended_at: attempt.ended_at.map(Into::into),
             })
             .collect(),
+    }
+}
+
+/// One issue with a leftover a person has not taken or discarded yet.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LeftoverWaiting {
+    /// The issue.
+    pub issue_id: IssueId,
+    /// Its key, such as WEB-12.
+    pub key: String,
+    /// Its title.
+    pub title: String,
+    /// How many of its leftovers wait.
+    pub count: i64,
+}
+
+/// The issues with leftovers, oldest first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct LeftoverWaitingList {
+    pub items: Vec<LeftoverWaiting>,
+}
+
+/// The read takes no input: every issue in sight is listed.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LeftoverListInput {}
+
+pub struct LeftoverList;
+
+impl Operation for LeftoverList {
+    type Input = LeftoverListInput;
+    type Output = LeftoverWaitingList;
+
+    const DEF: OperationDef = OperationDef {
+        name: "leftover.list",
+        summary: "The issues with a returning worker's leftover",
+        description: "Lists the issues, oldest first, that have a leftover checkpoint a person \
+            has not taken or discarded yet (see issue.session), with how many wait on each. \
+            Only issues the caller may see are listed.",
+        http: HttpBinding::get("/v1/leftovers"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: PEOPLE,
+        example: r#"{}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        let sight = sight(cx);
+        let rows = cx
+            .tenant()
+            .leftover_issues(&sight)
+            .await
+            .map_err(internal)?;
+        Ok(LeftoverWaitingList {
+            items: rows
+                .into_iter()
+                .map(|row| LeftoverWaiting {
+                    issue_id: IssueId::from_uuid(row.issue_id),
+                    key: row.key,
+                    title: row.title,
+                    count: row.count,
+                })
+                .collect(),
+        })
     }
 }

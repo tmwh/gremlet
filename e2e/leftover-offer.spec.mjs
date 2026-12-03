@@ -42,7 +42,15 @@ test("smoke/leftover offer: a person starts the next run from a returning worker
 
   const kept = await platform.leftover(issue.id);
   await signIn(page, platform);
-  await page.goto(`${platform.origin}/issues?issue=${issue.key}`);
+
+  // RUN-17: the list says what a returning worker left behind, before anyone opens the issue.
+  await page.goto(`${platform.origin}/issues`);
+  const waiting = page.locator("[data-leftovers]");
+  await expect(waiting.locator(`[data-leftover-issue="${issue.key}"]`)).toContainText(
+    "one leftover",
+  );
+  await waiting.getByRole("link", { name: issue.key }).click();
+  await expect(page).toHaveURL(new RegExp(`issue=${issue.key}`));
   const offer = page.locator("[data-leftover-offer]");
   const first = offer.locator(`[data-leftover="${kept}"]`);
   await expect(first).toContainText("came back after its run was ended and kept its work");
@@ -96,4 +104,7 @@ test("smoke/leftover offer: a person starts the next run from a returning worker
     (await platform.checkpoints(issue.id)).items.find(({ id }) => id === discarded),
   ).toMatchObject({ kind: "leftover", decided: true });
   expect((await api(`/v1/issues/${issue.id}/session`)).leftovers).toEqual([]);
+
+  await page.goto(`${platform.origin}/issues`);
+  await expect(page.locator("[data-leftovers]")).toHaveCount(0);
 });

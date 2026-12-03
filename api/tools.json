@@ -4555,6 +4555,19 @@
       "summary": "List labels"
     },
     {
+      "description": "Lists the issues, oldest first, that have a leftover checkpoint a person has not taken or discarded yet (see issue.session), with how many wait on each. Only issues the caller may see are listed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The read takes no input: every issue in sight is listed.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "leftover.list",
+      "operationId": "leftover_list",
+      "path": "/v1/leftovers",
+      "summary": "The issues with a returning worker's leftover"
+    },
+    {
       "description": "Deactivates a member of the current organization, keeping everything that names them. From the next request on, every session, personal access token, connected app, and CLI sign-in of theirs is refused here, and their open change streams end at the next heartbeat. Their tokens are revoked; their signed-in sessions end only when this was the last organization where they are active. A deactivated member cannot be made responsible, assigned, mentioned, or named as an approver. No new run starts on an issue they are responsible for until someone else is made responsible; a run already in an attempt finishes it. Any owner or admin decides the approvals waiting on them. Answers with what they were responsible for. Owners and admins only; only an owner deactivates an owner, the last active owner cannot be deactivated, and nobody deactivates themselves.",
       "inputSchema": {
         "additionalProperties": false,
@@ -37263,6 +37276,76 @@
         "type": "object"
       },
       "title": "List labels"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "leftover.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the issues, oldest first, that have a leftover checkpoint a person has not taken or discarded yet (see issue.session), with how many wait on each. Only issues the caller may see are listed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The read takes no input: every issue in sight is listed.",
+        "type": "object"
+      },
+      "name": "leftover_list",
+      "outputSchema": {
+        "description": "The issues with leftovers, oldest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "description": "One issue with a leftover a person has not taken or discarded yet.",
+              "properties": {
+                "count": {
+                  "description": "How many of its leftovers wait.",
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "issue_id": {
+                  "description": "The issue.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "Its key, such as WEB-12.",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "Its title.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "issue_id",
+                "key",
+                "title",
+                "count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "The issues with a returning worker's leftover"
     },
     {
       "_meta": {

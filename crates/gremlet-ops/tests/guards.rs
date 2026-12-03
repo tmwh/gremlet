@@ -814,11 +814,34 @@ async fn us_25_4_a_person_takes_or_discards_a_returning_worker_s_leftover() {
     assert!(offered[0]["created_at"].is_string());
     assert_eq!(offered[0]["superseded"], false);
 
+    let waiting = w.call("leftover.list", json!({})).await;
+    let listed: Vec<&Value> = waiting["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["issue_id"].as_str() == Some(issue.as_str()))
+        .collect();
+    assert_eq!(listed.len(), 1, "the issue is listed once: {waiting}");
+    assert_eq!(listed[0]["count"], 1, "{waiting}");
+    assert!(
+        listed[0]["title"]
+            .as_str()
+            .is_some_and(|title| !title.is_empty())
+    );
+
     let discarded = decide("issue.discard_leftover", early).await.unwrap();
     assert_eq!(discarded["latest_checkpoint_id"], base.to_string());
     assert_eq!(discarded["restored_on"], worker.to_string());
     assert_eq!(w.restores(worker).await, [base.to_string()]);
     assert_eq!(w.leftovers(&issue).await, 0);
+    assert!(
+        !w.call("leftover.list", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["issue_id"].as_str() == Some(issue.as_str())),
+        "a discarded leftover is no longer listed"
+    );
 
     let late = w
         .test

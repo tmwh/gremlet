@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use gremlet_core::blob::BlobHash;
 
-use crate::{Error, System, Tenant};
+use crate::{Error, Sight, System, Tenant};
 
 /// A run as seen by the session layer: which worker holds its current attempt.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,6 +108,16 @@ pub struct LeftoverRow {
     pub created_at: OffsetDateTime,
     /// A checkpoint that is not a leftover was stored after it.
     pub superseded: bool,
+}
+
+/// One issue that has leftovers nobody has taken or discarded yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftoverIssueRow {
+    pub issue_id: Uuid,
+    pub key: String,
+    pub title: String,
+    /// How many wait on it.
+    pub count: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -504,6 +514,29 @@ impl Tenant {
             ORDER BY c.seq
             "#,
             issue_id,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// The issues in sight that have leftovers nobody has taken or discarded yet, oldest first,
+    /// each with how many wait.
+    pub async fn leftover_issues(&mut self, sight: &Sight) -> Result<Vec<LeftoverIssueRow>, Error> {
+        sqlx::query_as!(
+            LeftoverIssueRow,
+            r#"
+            SELECT w.issue_id, p.key || '-' || i.number AS "key!", i.title, count(*) AS "count!"
+            FROM workspace_checkpoint c
+            JOIN workspace w ON w.id = c.workspace_id
+            JOIN issue i ON i.id = w.issue_id
+            JOIN project p ON p.id = i.project_id
+            WHERE c.kind = 'leftover' AND c.decided_at IS NULL
+                AND ($1 OR p.visibility = 'organization' OR p.id = ANY($2))
+            GROUP BY w.issue_id, p.key, i.number, i.title
+            ORDER BY min(c.created_at)
+            "#,
+            sight.all,
+            &sight.projects,
         )
         .fetch_all(self.conn())
         .await

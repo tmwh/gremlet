@@ -312,6 +312,11 @@ msgstr "{0} leaves the list of templates to hire. Teams hired from it keep worki
 msgid "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. While a run of the team has not ended it cannot be archived: stop the run or let it end first. An archived team cannot be brought back."
 msgstr "{0} leaves the sidebar, the tree and the pickers and takes no new work. Its issues, conversations and sessions are kept and stay readable. While a run of the team has not ended it cannot be archived: stop the run or let it end first. An archived team cannot be brought back."
 
+#. placeholder {0}: item.count
+#: src/issues/leftovers.tsx:51
+msgid "{0} leftovers"
+msgstr "{0} leftovers"
+
 #. placeholder {0}: i18n.number(attachment.size / 1024 / 1024, { maximumFractionDigits: 1 })
 #: src/issue-view/conversation.tsx:689
 msgid "{0} MB"
@@ -897,7 +902,7 @@ msgstr "#{0} · {1} · <0>{2}</0>"
 msgid "<0>{0}</0> from <1>{1}</1>"
 msgstr "<0>{0}</0> from <1>{1}</1>"
 
-#: src/issue-list-page.tsx:254
+#: src/issue-list-page.tsx:256
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
@@ -1136,6 +1141,10 @@ msgstr "A removed login"
 #: src/issue-view/conversation.tsx:56
 msgid "a resume"
 msgstr "a resume"
+
+#: src/issues/leftovers.tsx:35
+msgid "A returning worker left work behind"
+msgstr "A returning worker left work behind"
 
 #: src/issue-view/composer.tsx:90
 #: src/issue-view/conversation.tsx:51
@@ -2095,7 +2104,7 @@ msgstr "Avatars and skeleton"
 msgid "Back"
 msgstr "Back"
 
-#: src/issue-list-page.tsx:214
+#: src/issue-list-page.tsx:215
 msgid "Back to all issues"
 msgstr "Back to all issues"
 
@@ -2771,7 +2780,7 @@ msgstr "Connect a machine that can run agents for your organization."
 msgid "Connect an app to Gremlet?"
 msgstr "Connect an app to Gremlet?"
 
-#: src/issue-list-page.tsx:67
+#: src/issue-list-page.tsx:68
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
 
@@ -3080,7 +3089,7 @@ msgid "Could not load holds."
 msgstr "Could not load holds."
 
 #: src/company/projects/project-issues.tsx:26
-#: src/issue-list-page.tsx:274
+#: src/issue-list-page.tsx:276
 msgid "Could not load issues."
 msgstr "Could not load issues."
 
@@ -3088,7 +3097,7 @@ msgstr "Could not load issues."
 msgid "Could not load more approvals."
 msgstr "Could not load more approvals."
 
-#: src/issue-list-page.tsx:304
+#: src/issue-list-page.tsx:306
 msgid "Could not load more issues."
 msgstr "Could not load more issues."
 
@@ -3105,7 +3114,7 @@ msgstr "Could not load projects."
 msgid "Could not load secret names."
 msgstr "Could not load secret names."
 
-#: src/issue-list-page.tsx:237
+#: src/issue-list-page.tsx:238
 msgid "Could not load some project or team names."
 msgstr "Could not load some project or team names."
 
@@ -3194,7 +3203,7 @@ msgstr "Could not load this diff."
 msgid "Could not load this document."
 msgstr "Could not load this document."
 
-#: src/issue-list-page.tsx:274
+#: src/issue-list-page.tsx:276
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
@@ -3286,7 +3295,7 @@ msgid "Could not make the invitation. Check the email address."
 msgstr "Could not make the invitation. Check the email address."
 
 #. placeholder {0}: feedback.key
-#: src/issue-list-page.tsx:265
+#: src/issue-list-page.tsx:267
 msgid "Could not mark {0} as read."
 msgstr "Could not mark {0} as read."
 
@@ -5086,11 +5095,11 @@ msgstr "Issue filters"
 msgid "Issue key prefix"
 msgstr "Issue key prefix"
 
-#: src/issue-list-page.tsx:320
+#: src/issue-list-page.tsx:322
 msgid "Issue not found"
 msgstr "Issue not found"
 
-#: src/issue-list-page.tsx:342
+#: src/issue-list-page.tsx:344
 #: src/secrets/secret-settings.tsx:109
 msgid "Issue secrets"
 msgstr "Issue secrets"
@@ -5138,6 +5147,10 @@ msgstr "Issues of this team"
 #: src/company/projects/project-intake.tsx:141
 msgid "Issues that are ready and have no assignee go here, unless a rule below sends them to a team. Its lead passes each one on."
 msgstr "Issues that are ready and have no assignee go here, unless a rule below sends them to a team. Its lead passes each one on."
+
+#: src/issues/leftovers.tsx:40
+msgid "Issues with a leftover"
+msgstr "Issues with a leftover"
 
 #: src/tokens/tokens-settings.tsx:361
 msgid "It acts as you, and never for more than your role allows at the time."
@@ -5540,7 +5553,7 @@ msgstr "Load"
 
 #: src/company/approvals/approvals-page.tsx:217
 #: src/company/projects/project-issues.tsx:58
-#: src/issue-list-page.tsx:312
+#: src/issue-list-page.tsx:314
 msgid "Load more"
 msgstr "Load more"
 
@@ -5565,11 +5578,11 @@ msgstr "Loading effective policy…"
 msgid "Loading hire requests…"
 msgstr "Loading hire requests…"
 
-#: src/issue-list-page.tsx:357
+#: src/issue-list-page.tsx:359
 msgid "Loading issue"
 msgstr "Loading issue"
 
-#: src/issue-list-page.tsx:357
+#: src/issue-list-page.tsx:359
 msgid "Loading issues"
 msgstr "Loading issues"
 
@@ -5582,7 +5595,7 @@ msgid "Loading logins…"
 msgstr "Loading logins…"
 
 #: src/company/projects/project-issues.tsx:58
-#: src/issue-list-page.tsx:312
+#: src/issue-list-page.tsx:314
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
@@ -5819,7 +5832,7 @@ msgid "Mark read (E)"
 msgstr "Mark read (E)"
 
 #. placeholder {0}: feedback.key
-#: src/issue-list-page.tsx:266
+#: src/issue-list-page.tsx:268
 msgid "Marked {0} as read."
 msgstr "Marked {0} as read."
 
@@ -6301,7 +6314,7 @@ msgstr "No intake team"
 msgid "No issue"
 msgstr "No issue"
 
-#: src/issue-list-page.tsx:320
+#: src/issue-list-page.tsx:322
 msgid "No issues match these filters"
 msgstr "No issues match these filters"
 
@@ -6975,6 +6988,10 @@ msgstr "One GitHub App serves the whole instance. Teams clone and push through s
 msgid "One issue at a time"
 msgstr "One issue at a time"
 
+#: src/issues/leftovers.tsx:51
+msgid "one leftover"
+msgstr "one leftover"
+
 #: src/company/teams/context-editors.tsx:525
 msgid "One line. This is all the lead sees until it opens the entry."
 msgstr "One line. This is all the lead sees until it opens the entry."
@@ -7138,6 +7155,10 @@ msgstr "Open the invitation link in a browser to accept it."
 #: src/relocation/move-dialog.tsx:98
 msgid "Open the issue"
 msgstr "Open the issue"
+
+#: src/issues/leftovers.tsx:38
+msgid "Open the issue to start its next run from that work, or to discard it."
+msgstr "Open the issue to start its next run from that work, or to discard it."
 
 #: src/issue-view/document-view.tsx:243
 msgid "Open the newer one"
@@ -8176,7 +8197,7 @@ msgstr "Resume team"
 msgid "Retry"
 msgstr "Retry"
 
-#: src/issue-list-page.tsx:246
+#: src/issue-list-page.tsx:247
 msgid "Retry loading names"
 msgstr "Retry loading names"
 
@@ -8695,7 +8716,7 @@ msgstr "See where your teams work and who they report to."
 msgid "Select a worker"
 msgstr "Select a worker"
 
-#: src/issue-list-page.tsx:217
+#: src/issue-list-page.tsx:218
 msgid "Selected issue:"
 msgstr "Selected issue:"
 
@@ -8954,7 +8975,7 @@ msgstr "Sidebar and separator"
 msgid "Sign a worker in"
 msgstr "Sign a worker in"
 
-#: src/issue-list-page.tsx:62
+#: src/issue-list-page.tsx:63
 #: src/routes/desktop.sign-in.tsx:49
 #: src/routes/desktop.sign-in.tsx:104
 #: src/routes/invite.$token.tsx:81
@@ -9003,7 +9024,7 @@ msgstr "Sign in to {origin}."
 msgid "Sign in to another provider"
 msgstr "Sign in to another provider"
 
-#: src/issue-list-page.tsx:59
+#: src/issue-list-page.tsx:60
 msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
@@ -10273,7 +10294,7 @@ msgstr "Thinking"
 msgid "This"
 msgstr "This"
 
-#: src/issue-list-page.tsx:54
+#: src/issue-list-page.tsx:55
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
 
@@ -10690,7 +10711,7 @@ msgstr "Trigger"
 #: src/inbox/inbox-page.tsx:307
 #: src/inbox/push-settings.tsx:99
 #: src/inbox/push-settings.tsx:163
-#: src/issue-list-page.tsx:277
+#: src/issue-list-page.tsx:279
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:212
 #: src/tokens/sign-ins.tsx:66

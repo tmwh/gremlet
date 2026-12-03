@@ -1620,6 +1620,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/leftovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The issues with a returning worker's leftover
+         * @description Lists the issues, oldest first, that have a leftover checkpoint a person has not taken or discarded yet (see issue.session), with how many wait on each. Only issues the caller may see are listed.
+         */
+        get: operations["leftover_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/members": {
         parameters: {
             query?: never;
@@ -7056,6 +7076,26 @@ export interface components {
             checkpoint: components["schemas"]["CheckpointId"];
             /** @description The issue's identifier (iss_…) or a key it has had. */
             issue: string;
+        };
+        /** @description The read takes no input: every issue in sight is listed. */
+        LeftoverListInput: Record<string, never>;
+        /** @description One issue with a leftover a person has not taken or discarded yet. */
+        LeftoverWaiting: {
+            /**
+             * Format: int64
+             * @description How many of its leftovers wait.
+             */
+            count: number;
+            /** @description The issue. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description Its key, such as WEB-12. */
+            key: string;
+            /** @description Its title. */
+            title: string;
+        };
+        /** @description The issues with leftovers, oldest first. */
+        LeftoverWaitingList: {
+            items: components["schemas"]["LeftoverWaiting"][];
         };
         /** @description How a rule reaches an agent (CTX-5). */
         LoadMode: "always" | "index" | "trigger";
@@ -14930,6 +14970,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LabelPage"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    leftover_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The issues with a returning worker's leftover */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftoverWaitingList"];
                 };
             };
             default: components["responses"]["Problem"];

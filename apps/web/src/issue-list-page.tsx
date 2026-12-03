@@ -9,6 +9,7 @@ import { type ApiSession, ApiSessionContext } from "./api-session";
 import { useProjects, useTeams } from "./company/queries";
 import { getInstanceUrl } from "./instance-config";
 import { type IssuePane, IssueView } from "./issue-view/issue-view";
+import { LeftoversCard } from "./issues/leftovers";
 import { IssueListFilters } from "./issues/list-filters";
 import { IssueRows } from "./issues/list-rows";
 import { SecretSettings } from "./secrets/secret-settings";
@@ -247,6 +248,7 @@ function IssueResults({
               </Button>
             </p>
           ) : null}
+          <LeftoversCard />
         </div>
       )}
       {!reference && issues.length > 0 && (

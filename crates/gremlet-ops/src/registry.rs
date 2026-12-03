@@ -224,6 +224,7 @@ impl Registry {
             .with::<crate::ops::AttachmentList>()
             .with::<crate::ops::TranscriptList>()
             .with::<crate::ops::IssueSessionGet>()
+            .with::<crate::ops::LeftoverList>()
             .with::<crate::ops::LeftoverTake>()
             .with::<crate::ops::LeftoverDiscard>()
             .with::<crate::ops::AttachmentRead>()

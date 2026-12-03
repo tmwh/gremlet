@@ -394,6 +394,7 @@ pub const TOKENS_MAY_CALL: &[&str] = &[
     "issue.move",
     "issue.send_back",
     "issue.session",
+    "leftover.list",
     "issue.take_leftover",
     "issue.transcript",
     "issue.update",
