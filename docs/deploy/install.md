@@ -19,7 +19,7 @@ Before it changes anything it checks that Docker and its daemon, Compose 2.20 or
 3. Writes `.env` (mode 0600) with a fresh Postgres password and master key, and `compose.yaml`, and runs `docker compose up --detach`.
 4. Waits until `/healthz` answers, up to two minutes, and prints the address and the one-time setup code.
 
-Open the address, enter the setup code, and create the first administrator and organization. The empty-instance checklist shows the worker install command.
+Open the address, enter the setup code, and create the first administrator and organization. The empty-instance checklist shows the worker install command, and [Your first hour in Gremlet](../getting-started.md) walks the rest of it: people, a project and a repository, a worker and its harness logins, models, teams, and the first run.
 
 **Back up the master key now.** Copy `GREMLET_MASTER_KEY` from `~/gremlet/.env` to your password manager. Without it no backup of the database or the objects can be read, and it is not recoverable ([Master key](../../deploy/README.md#master-key)).
 
@@ -154,4 +154,4 @@ Leave `GREMLET_GITHUB_URL` and `GREMLET_GITHUB_API_URL` unset for github.com. Fo
 | Database, objects | the Docker volumes `gremlet_pgdata` and `gremlet_objects` |
 | Logs | `docker compose logs server` in the install directory |
 
-For another way to run the same image, see [Railway](railway.md); for the settings the server reads, [deploy/README.md](../../deploy/README.md).
+For another way to run the same image, see [Railway](railway.md); for every setting the server reads, [deploy/README.md](../../deploy/README.md#settings).

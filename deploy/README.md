@@ -5,7 +5,6 @@ Everything needed to install and run Gremlet.
 - `compose/`: the Docker Compose installation: `compose.yaml` and `.env.example` for building from source. It builds the server image from the root `Dockerfile`.
 - `install.sh`: the installer for a release (the platform, or the `gremlet` worker CLI with `cli`). See [docs/deploy/install.md](../docs/deploy/install.md).
 - `docker/`: the Dockerfiles for the worker and the workspace base image. The platform server's Dockerfile is the one in the repository root (INS-12).
-- `helm/`: the Kubernetes chart (P1).
 
 Railway uses the root `Dockerfile` and `railway.toml`; see [docs/deploy/railway.md](../docs/deploy/railway.md).
 
@@ -17,6 +16,31 @@ cp .env.example .env        # set POSTGRES_PASSWORD and GREMLET_MASTER_KEY
 docker compose up --build
 curl http://localhost:8080/healthz
 ```
+
+## Settings
+
+The server reads its settings from four places, each overriding the one before it: the defaults, then the container host's `PORT` and `DATABASE_URL`, then one TOML file given with `--config`, then `GREMLET_*` environment variables. Every setting has the same name in all of them: `host` and `database_url` in the file are `GREMLET_HOST` and `GREMLET_DATABASE_URL` in the environment, and `PORT` and `DATABASE_URL` are the two names the environment also carries without the prefix. An unknown key in the file, an unknown `GREMLET_*` variable, or a value of the wrong shape stops the server at startup with a message that names the setting and the form it expects, and never repeats a value (INS-3).
+
+| Setting                                                              | Default   | Meaning                                                                                                                   |
+| -------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GREMLET_HOST`                                                       | `0.0.0.0` | The address to listen on. HTTP, Server-Sent Events and the worker WebSocket share it.                                     |
+| `PORT` (`GREMLET_PORT`)                                              | `8080`    | The port. The container host may set `PORT` itself.                                                                       |
+| `GREMLET_ROLES`                                                      | all three | Any of `api`, `gateway`, `orchestrator`, comma-separated, or `all`. One process may run several; an empty set is refused. |
+| `DATABASE_URL` (`GREMLET_DATABASE_URL`)                              | none      | `postgres://user:password@host:port/database`. Required.                                                                  |
+| `GREMLET_DATABASE_MAX_CONNECTIONS`                                   | `10`      | The pool's connection limit.                                                                                              |
+| `GREMLET_DATABASE_MIGRATE`                                           | `true`    | Apply pending migrations at startup. Turn it off when a separate job migrates.                                            |
+| `GREMLET_LOG_FORMAT`                                                 | `json`    | `json` for a log collector, `text` for reading by eye.                                                                    |
+| `GREMLET_LOG_LEVEL`                                                  | `info`    | A `tracing` filter, such as `info` or `gremlet=debug,info`.                                                               |
+| `GREMLET_MASTER_KEY`, `GREMLET_MASTER_KEY_FILE`                      | none      | The master key, or a file holding it. One of the two is required ([Master key](#master-key)).                             |
+| `GREMLET_BLOB_BACKEND`                                               | `local`   | `local` keeps stored objects in a directory, `s3` in a bucket ([Object storage](#object-storage)).                        |
+| `GREMLET_BLOB_DIRECTORY`                                             | `objects` | Where the `local` backend keeps stored objects: a directory relative to where the server runs, or an absolute path.       |
+| `GREMLET_S3_*`                                                       | none      | The bucket and its credentials ([Object storage](#object-storage)).                                                       |
+| `GREMLET_TERMINAL_IDLE_MINUTES`                                      | `30`      | A workspace terminal nothing goes through for this many minutes is closed.                                                |
+| `GREMLET_TERMINAL_GRACE_SECONDS`                                     | `60`      | How long a terminal whose connection dropped waits for a reattach before it is closed.                                    |
+| `GREMLET_TERMINAL_LIMIT_PER_MEMBER`                                  | `3`       | Open workspace terminals per member.                                                                                      |
+| `GREMLET_TERMINAL_LIMIT_PER_WORKER`                                  | `10`      | Open workspace terminals per worker.                                                                                      |
+| `GREMLET_DRIVE_QUOTA_MIB`                                            | none      | What each organization's Drives may hold ([Drive quota](#drive-quota)).                                                   |
+| `GREMLET_PUBLIC_URL`, `GREMLET_GITHUB_URL`, `GREMLET_GITHUB_API_URL` | none      | Where the instance is reached and which GitHub its App lives on ([GitHub App](#github-app)).                              |
 
 ## Master key
 
