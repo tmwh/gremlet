@@ -137,6 +137,59 @@ fn every_cli_exposure_has_exactly_one_rest_command_including_person_only_operati
     );
 }
 
+/// CMD-2, US-27.1: every operation a person or a script can call has exactly one command, and
+/// no two operations share one. The requirement covers every operation with a person-facing
+/// surface: the API, and the tools a person's own session calls. Two kinds fall outside it by
+/// its own wording, and that is the reading of the requirement rather than a list of exceptions,
+/// which is why this case names no operation and asserts the rule over whatever the registry
+/// holds. The `mcp_injected` operations are the tools an agent gets inside its own run, not
+/// operations a person or a script calls. An operation with no surface at all is one the
+/// platform itself calls, such as the stored call an approval runs.
+#[test]
+fn cmd_2_every_operation_a_person_can_call_has_exactly_one_command() {
+    let registry = Registry::standard();
+    let catalog = schema::tools(&registry);
+    let cli = catalog["cli"].as_array().expect("CLI catalogue");
+    let mut commands: Vec<String> = Vec::new();
+    let mut expected = 0;
+    for def in registry.definitions() {
+        if !(def.exposure.api || def.exposure.mcp_remote) {
+            assert!(
+                !cli.iter().any(|entry| entry["operation"] == def.name),
+                "{} is called from inside a run or by the platform, so it needs no command",
+                def.name
+            );
+            continue;
+        }
+        expected += 1;
+        let entry = cli
+            .iter()
+            .find(|entry| entry["operation"] == def.name)
+            .unwrap_or_else(|| panic!("{} is callable by a person but has no command", def.name));
+        assert_eq!(entry["path"], def.http.path, "{}", def.name);
+        assert_eq!(entry["method"], def.http.method.as_str(), "{}", def.name);
+        commands.push(
+            entry["operationId"]
+                .as_str()
+                .expect("a command name")
+                .to_owned(),
+        );
+    }
+    assert_eq!(
+        cli.len(),
+        expected,
+        "the catalogue holds a command for something else"
+    );
+    let mut unique = commands.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(
+        unique.len(),
+        commands.len(),
+        "two operations share a command name"
+    );
+}
+
 #[test]
 fn every_tool_is_an_mcp_tool() {
     let registry = Registry::standard();
