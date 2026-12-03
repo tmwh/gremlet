@@ -301,6 +301,18 @@ export function StatusLine({
                   </Link>
                 </>
               )}
+              {shown?.until && (
+                <span className="text-muted-foreground" data-cause-until={shown.until}>
+                  {" "}
+                  {t`Back at ${i18n.date(new Date(shown.until), { timeStyle: "short" })}.`}
+                </span>
+              )}
+              {shown && !shown.may_act && shown.actors && (
+                <span className="text-muted-foreground" data-cause-actors={shown.actors}>
+                  {" "}
+                  {t`${shown.actors} can clear it.`}
+                </span>
+              )}
             </span>
           </>
         )}

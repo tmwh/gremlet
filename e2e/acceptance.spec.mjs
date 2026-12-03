@@ -4318,6 +4318,220 @@ acceptance(
       awayCause.text,
     );
     await expect(page.locator("[data-cause-action]")).toHaveCount(0);
+
+    // No worker in the pool the team runs in offers its harness: the statement names the pairing.
+    const unpooled = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Docs",
+        harness: "claude_code",
+        target_pool: "mac",
+        lead: { name: "Quill", role_description: "Docs lead" },
+      },
+    });
+    const orphan = await createIssue(api, {
+      title: "Awaits a worker in its pool",
+      project_id: project.id,
+      assignee_team_id: unpooled.id,
+    });
+    await expect
+      .poll(async () => (await cause(orphan))?.cause, { timeout: 30_000 })
+      .toBe("no_worker");
+    const orphanCause = await cause(orphan);
+    expect(orphanCause).toMatchObject({
+      action: "worker_pairing.confirm",
+      may_act: true,
+    });
+    // The assignment that names the team says the same thing at once.
+    const assigned = await api(`/v1/issues/${orphan.id}/assign`, {
+      method: "POST",
+      data: { team_id: unpooled.id },
+    });
+    expect(assigned.cannot_run).toMatchObject({
+      cause: "no_worker",
+      text: orphanCause.text,
+      action: "worker_pairing.confirm",
+    });
+    await page.goto(`${platform.origin}/issues?issue=${orphan.key}`);
+    await expect(page.getByRole("status").filter({ hasText: orphanCause.text })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.locator('[data-cause-action="worker_pairing.confirm"]')).toBeVisible();
+
+    // A worker offers the harness but holds no login for it, and the organization has no key.
+    await api(`/v1/teams/${unpooled.id}/update`, {
+      method: "POST",
+      data: { target_pool: null, target_worker_id: null },
+    });
+    const docsWorker = await stubWorker(platform, api, "docs-runner", "linux", stub, { script });
+    await api(`/v1/teams/${unpooled.id}/update`, {
+      method: "POST",
+      data: { target_worker_id: docsWorker },
+    });
+    const unlogged = await createIssue(api, {
+      title: "Awaits a login",
+      project_id: project.id,
+      assignee_team_id: unpooled.id,
+    });
+    await expect
+      .poll(async () => (await cause(unlogged))?.cause, { timeout: 30_000 })
+      .toBe("account_missing");
+    const unloggedCause = await cause(unlogged);
+    expect(unloggedCause).toMatchObject({
+      action: "organization_key.set",
+      actors: "owners and admins",
+    });
+    await page.goto(`${platform.origin}/issues?issue=${unlogged.key}`);
+    await expect(page.getByRole("status").filter({ hasText: unloggedCause.text })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.locator('[data-cause-action="organization_key.set"]')).toBeVisible();
+
+    // A team whose run the budget has used up says so, with the raise that clears it.
+    const ledger = await api("/v1/projects", {
+      method: "POST",
+      status: 201,
+      data: { name: "Ledger", key: "LDG", default_pool: "linux" },
+    });
+    const counting = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: ledger.id,
+        name: "Books",
+        harness: "codex",
+        lead: { name: "Tally", role_description: "Books lead" },
+      },
+    });
+    await api("/v1/budgets", {
+      method: "POST",
+      data: { project_id: ledger.id, metric: "runs", period: "day", limit: 1 },
+    });
+    const spent = await createIssue(api, {
+      title: "Spends the last run",
+      project_id: ledger.id,
+      assignee_team_id: counting.id,
+    });
+    await expect
+      .poll(async () => (await api(`/v1/runs?issue=${spent.id}`)).items[0]?.state, {
+        timeout: 120_000,
+      })
+      .toBe("ended");
+    const over = await createIssue(api, {
+      title: "Awaits a raise",
+      project_id: ledger.id,
+      assignee_team_id: counting.id,
+    });
+    await expect
+      .poll(async () => (await cause(over))?.cause, { timeout: 30_000 })
+      .toBe("budget_exhausted");
+    const overCause = await cause(over);
+    expect(overCause).toMatchObject({ action: "budget.set" });
+    await page.goto(`${platform.origin}/issues?issue=${over.key}`);
+    await expect(page.getByRole("status").filter({ hasText: overCause.text })).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(page.locator('[data-cause-action="budget.set"]')).toBeVisible();
+
+    // A credential at its limit names the time it resets, and no action but waiting.
+    const resetsAt = new Date(Date.now() + 30 * 60_000);
+    const limitedWorker = await limitWorker(platform, api, stub, scratch, "cause-limits", resetsAt);
+    await codexLogin(platform, api, limitedWorker);
+    const limitedTeam = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Limits",
+        harness: "codex",
+        target_worker_id: limitedWorker,
+        lead: { name: "Pinch", role_description: "Limits lead" },
+      },
+    });
+    const hitting = await createIssue(api, {
+      title: "hit the limit",
+      project_id: project.id,
+      assignee_team_id: limitedTeam.id,
+    });
+    await expect
+      .poll(async () => (await api(`/v1/runs?issue=${hitting.id}`)).items[0]?.state, {
+        timeout: 120_000,
+      })
+      .toBe("ended");
+    const held = await createIssue(api, {
+      title: "Awaits the reset",
+      project_id: project.id,
+      assignee_team_id: limitedTeam.id,
+    });
+    await expect
+      .poll(async () => (await cause(held))?.cause, { timeout: 30_000 })
+      .toBe("account_limited");
+    const heldCause = await cause(held);
+    expect(Math.abs(Date.parse(heldCause.until) - resetsAt.getTime())).toBeLessThan(2000);
+    expect(heldCause).toMatchObject({ action: null });
+    await page.goto(`${platform.origin}/issues?issue=${held.key}`);
+    const heldLine = page.getByRole("status").filter({ hasText: heldCause.text });
+    await expect(heldLine).toBeVisible({ timeout: 30_000 });
+    await expect(heldLine.locator("[data-cause-until]")).toContainText("Back at");
+    await expect(page.locator("[data-cause-action]")).toHaveCount(0);
+
+    // A team that delegated the work sees the same statement in the tool's own result.
+    const delegation = resolve(scratch, "delegate-script.json");
+    await writeFile(
+      delegation,
+      JSON.stringify({
+        lead: [
+          {
+            when: "Delegate to the blocked team",
+            steps: [
+              {
+                do: "tool",
+                server: "gremlet",
+                name: "issue_create",
+                input: {
+                  project_id: project.id,
+                  title: "Awaits a worker in its pool",
+                  assignee_team_id: unpooled.id,
+                },
+              },
+              { do: "say", text: "delegated-mark" },
+            ],
+          },
+        ],
+        subagents: [],
+      }),
+    );
+    const delegating = await stubWorker(platform, api, "delegator", "linux", stub, {
+      script: delegation,
+    });
+    const delegatingTeam = await api("/v1/teams", {
+      method: "POST",
+      status: 201,
+      data: {
+        project_id: project.id,
+        name: "Delegators",
+        harness: "codex",
+        target_worker_id: delegating,
+        grants: [{ capability: "staffing" }],
+        lead: { name: "Relay", role_description: "Relays work" },
+      },
+    });
+    const parent = await createIssue(api, {
+      title: "Delegate to the blocked team",
+      project_id: project.id,
+      assignee_team_id: delegatingTeam.id,
+    });
+    await expect
+      .poll(async () => (await api(`/v1/runs?issue=${parent.id}`)).items[0]?.state, {
+        timeout: 120_000,
+      })
+      .toBe("ended");
+    const results = (await api(`/v1/issues/${parent.id}/transcript`)).items
+      .filter((event) => event.kind === "tool.result")
+      .map((event) => JSON.stringify(event.payload));
+    expect(results.join("\n")).toContain(orphanCause.text);
   },
 );
 
