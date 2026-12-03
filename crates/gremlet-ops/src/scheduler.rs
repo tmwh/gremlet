@@ -140,31 +140,33 @@ pub fn credential(
     now: OffsetDateTime,
 ) -> std::result::Result<Credential, RunBlockedReason> {
     match credentials.logins.get(&worker) {
-        Some(_) if !login_serves => credentials
-            .key
-            .clone()
-            .map(Credential::OrganizationKey)
-            .ok_or(
-                credentials
-                    .key_missing
-                    .unwrap_or(RunBlockedReason::ContainerLoginUnsupported),
-            ),
-        Some(login) if credentials.mismatch(login).is_some() => credentials
-            .key
-            .clone()
-            .map(Credential::OrganizationKey)
-            .ok_or(RunBlockedReason::LoginProviderMismatch),
+        Some(_) if !login_serves => key_or(
+            credentials,
+            RunBlockedReason::ContainerLoginUnsupported,
+            now,
+        ),
+        Some(login) if credentials.mismatch(login).is_some() => match credentials.key.clone() {
+            Some(_key) if credentials.key_limited_at(now) => Err(RunBlockedReason::AccountLimited),
+            Some(key) => Ok(Credential::OrganizationKey(key)),
+            None => Err(RunBlockedReason::LoginProviderMismatch),
+        },
         Some(login) if login.limited_at(now) => Err(RunBlockedReason::AccountLimited),
         Some(login) => Ok(Credential::Login(login.clone())),
-        None => credentials
-            .key
-            .clone()
-            .map(Credential::OrganizationKey)
-            .ok_or(
-                credentials
-                    .key_missing
-                    .unwrap_or(RunBlockedReason::AccountMissing),
-            ),
+        None => key_or(credentials, RunBlockedReason::AccountMissing, now),
+    }
+}
+
+/// The organization's key, when it serves the run: a key inside its limit window is the cause
+/// instead, so a run waits for the reset rather than charging the same key (AGT-10).
+fn key_or(
+    credentials: &Credentials,
+    fallback: RunBlockedReason,
+    now: OffsetDateTime,
+) -> std::result::Result<Credential, RunBlockedReason> {
+    match credentials.key.clone() {
+        Some(_key) if credentials.key_limited_at(now) => Err(RunBlockedReason::AccountLimited),
+        Some(key) => Ok(Credential::OrganizationKey(key)),
+        None => Err(credentials.key_missing.unwrap_or(fallback)),
     }
 }
 

@@ -236,19 +236,33 @@ impl Operation for TeamCredentialGet {
                 });
             }
             Err(RunBlockedReason::AccountLimited) => {
-                // A limited login is still what the run would use: the key never takes over
-                // from it on the same worker, so the run waits for the reset.
-                let login = credentials
-                    .logins
-                    .get(&worker)
-                    .ok_or_else(|| internal("a limited worker has no login"))?;
-                answer.credential = Some(TeamCredentialUse {
-                    kind: CredentialKind::Login,
-                    provider: login.provider.clone(),
-                    account_id: Some(login.account_id),
-                    key_id: None,
-                });
-                answer.limited_until = login.limited_until.map(Into::into);
+                // A credential at its limit is still what the run would use: the key never
+                // takes over from a limited login on the same worker, and a limited key is
+                // not swapped for anything, so the run waits for the reset.
+                match credentials.logins.get(&worker) {
+                    Some(login) => {
+                        answer.credential = Some(TeamCredentialUse {
+                            kind: CredentialKind::Login,
+                            provider: login.provider.clone(),
+                            account_id: Some(login.account_id),
+                            key_id: None,
+                        });
+                        answer.limited_until = login.limited_until.map(Into::into);
+                    }
+                    None => {
+                        let key = credentials
+                            .key
+                            .clone()
+                            .ok_or_else(|| internal("a limited run has no credential"))?;
+                        answer.credential = Some(TeamCredentialUse {
+                            kind: CredentialKind::OrganizationKey,
+                            provider: key.provider,
+                            account_id: None,
+                            key_id: Some(key.key_id),
+                        });
+                        answer.limited_until = credentials.key_limited_until.map(Into::into);
+                    }
+                }
                 answer.blocked = Some(RunBlockedReason::AccountLimited);
             }
             Err(reason) => answer.blocked = Some(reason),

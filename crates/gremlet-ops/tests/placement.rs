@@ -461,6 +461,58 @@ impl World {
         until - observed
     }
 
+    /// The issue's latest attempt reports running, then ends at the organization's key limit
+    /// with no reset named, as a harness's limit error on a key does. Returns how long the key
+    /// is limited for.
+    async fn end_key_at_limit(&self, worker: &Worker, issue: &str) -> time::Duration {
+        let (run_id, attempt, worker_id) = self.attempt(issue).await.unwrap();
+        assert_eq!(worker_id, worker.id.uuid());
+        let credential = self
+            .test
+            .database()
+            .credential(worker.id)
+            .await
+            .unwrap()
+            .unwrap();
+        for end in [
+            None,
+            Some(EndReport {
+                reason: "limit".to_owned(),
+                harness_session_id: "session-1".to_owned(),
+                ..EndReport::default()
+            }),
+        ] {
+            self.test
+                .platform
+                .worker_status(
+                    &credential,
+                    &StatusReport {
+                        run_id: gremlet_core::id::RunId::from_uuid(run_id).to_string(),
+                        attempt: u32::try_from(attempt).unwrap(),
+                        phase: if end.is_some() {
+                            ReportedPhase::Ended
+                        } else {
+                            ReportedPhase::Running
+                        },
+                        end,
+                        reason: String::new(),
+                        blocked_reason: None,
+                        disk: Value::Null,
+                    },
+                )
+                .await
+                .unwrap();
+        }
+        let (until, observed): (OffsetDateTime, OffsetDateTime) = sqlx::query_as(
+            "SELECT limited_until, limit_observed_at FROM organization_harness_key \
+             WHERE harness = 'codex'",
+        )
+        .fetch_one(self.test.database().pool())
+        .await
+        .unwrap();
+        until - observed
+    }
+
     fn last_triggers(&self) -> Vec<TriggerKind> {
         self.channel
             .assignments()
@@ -1705,6 +1757,77 @@ async fn agt_17_a_shared_login_serves_every_members_runs_and_responsibility_move
         handed["responsible_member_id"],
         b.member_id().to_string(),
         "an explicit handover moves it"
+    );
+    w.test.drop().await;
+}
+
+/// AGT-10 (D31): a rate-limited organization key is recorded where the attempt ends, posts the
+/// notice a person reads, and the next run waits for the reset instead of charging the same key;
+/// when the limit lifts, the issue starts again by itself.
+#[tokio::test]
+async fn agt_10_a_rate_limited_organization_key_waits_notifies_and_recovers() {
+    let Some(w) = world(None, false).await else {
+        return;
+    };
+    w.api_key().await;
+    let team = w.team(json!({})).await;
+    let worker = w.worker("shared", None).await;
+    w.offer(&worker, &["0.9.0"], Some(4)).await;
+
+    let issue = w.issue(&w.admin(), &team).await;
+    w.dispatch().await;
+    assert_eq!(
+        w.attempt(&issue).await.map(|attempt| attempt.2),
+        Some(worker.id.uuid())
+    );
+    let span = w.end_key_at_limit(&worker, &issue).await;
+    assert!(
+        span > time::Duration::seconds(25) && span < time::Duration::seconds(35),
+        "the first backoff is 30 seconds: {span}"
+    );
+
+    let runs = w.runs(&issue).await;
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0]["state"], "ended", "the team is not held: {runs:?}");
+    assert_eq!(runs[0]["outcome"], "waiting");
+    let notices = w.notices(&issue, "account_limited").await;
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    let text = notices[0]["text"].as_str().expect("text");
+    assert!(
+        text.starts_with("The organization's codex key reached its limit"),
+        "{text}"
+    );
+    let lifts = at(&notices[0]["limited_until"]);
+    assert_eq!(
+        w.timers(&issue).await,
+        vec![lifts],
+        "the issue waits for the lift"
+    );
+
+    w.dispatch().await;
+    assert_eq!(
+        w.runs(&issue).await.len(),
+        1,
+        "no run charges a key inside its limit window"
+    );
+
+    w.sql(
+        "UPDATE organization_harness_key SET limited_until = now() - interval '1 second' \
+         WHERE harness = 'codex'",
+        Uuid::nil(),
+    )
+    .await;
+    w.fire_timers(&issue).await;
+    w.dispatch().await;
+    let runs = w.runs(&issue).await;
+    assert_eq!(
+        runs.len(),
+        2,
+        "the issue starts again once the key's limit lifts: {runs:?}"
+    );
+    assert_eq!(
+        w.attempt(&issue).await.map(|attempt| attempt.2),
+        Some(worker.id.uuid())
     );
     w.test.drop().await;
 }

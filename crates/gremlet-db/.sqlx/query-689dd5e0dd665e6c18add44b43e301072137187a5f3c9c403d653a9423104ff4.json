@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, harness, provider, secret_id, created_by_member_id, created_at\n            FROM organization_harness_key\n            WHERE id = $1\n            ",
+  "query": "\n            SELECT id, harness, provider, secret_id, created_by_member_id, created_at,\n                limited_until\n            FROM organization_harness_key\n            WHERE harness = $1\n            ORDER BY provider\n            ",
   "describe": {
     "columns": [
       {
@@ -68,11 +68,22 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "limited_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "organization_harness_key",
+            "name": "limited_until"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -81,8 +92,9 @@
       false,
       false,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "76a6080fafe9be2b565b297ab2827a772e634e65423dc1279e2e563cbac00c19"
+  "hash": "689dd5e0dd665e6c18add44b43e301072137187a5f3c9c403d653a9423104ff4"
 }

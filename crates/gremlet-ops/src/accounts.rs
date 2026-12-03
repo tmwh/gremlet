@@ -285,6 +285,16 @@ pub struct Credentials {
     /// Why no key serves the run, when the cause is the provider rather than a missing key:
     /// `provider_key_missing` or `provider_login_only`.
     pub key_missing: Option<RunBlockedReason>,
+    /// Until when the organization's key for the harness is at its limit (AGT-10): a run that
+    /// would pay with it waits for the reset instead of charging the same key again.
+    pub key_limited_until: Option<OffsetDateTime>,
+}
+
+impl Credentials {
+    /// Whether the organization's key is inside a limit window at `now`.
+    pub fn key_limited_at(&self, now: OffsetDateTime) -> bool {
+        self.key.is_some() && self.key_limited_until.is_some_and(|until| until > now)
+    }
 }
 
 /// The provider in a model written `provider/id`, as oh-my-pi takes it.
@@ -397,7 +407,12 @@ pub(crate) async fn credentials_for(
     let keys = tenant
         .harness_keys_for(harness.as_str())
         .await
-        .map_err(internal)?
+        .map_err(internal)?;
+    let limits: BTreeMap<OrganizationKeyId, Option<OffsetDateTime>> = keys
+        .iter()
+        .map(|key| (OrganizationKeyId::from_uuid(key.id), key.limited_until))
+        .collect();
+    let keys: Vec<KeyCandidate> = keys
         .into_iter()
         .map(|key| KeyCandidate {
             key_id: OrganizationKeyId::from_uuid(key.id),
@@ -405,6 +420,7 @@ pub(crate) async fn credentials_for(
         })
         .collect();
     (out.key, out.key_missing) = key_for(harness, lead_model, keys);
+    out.key_limited_until = out.key.as_ref().and_then(|key| limits[&key.key_id]);
     Ok(out)
 }
 
@@ -462,6 +478,40 @@ pub const TURN_WINDOW: &str = "turn";
 /// seconds, doubling while the errors follow one another, up to 30 minutes (RUN-16).
 const FIRST_BACKOFF: Duration = Duration::seconds(30);
 const MAX_BACKOFF: Duration = Duration::minutes(30);
+
+/// Marks the organization's key for `harness` limited after a limit error ended a turn that
+/// paid with it (AGT-10, section 10.4): until the reset the provider reported, or by the same
+/// backoff a login gets when it named none. Returns when the limit lifts.
+pub async fn record_key_limit_error(
+    tenant: &mut Tenant,
+    harness: Harness,
+    resets_at: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Result<OffsetDateTime> {
+    let limited_until = match resets_at.filter(|at| *at > now) {
+        Some(at) => at,
+        None => {
+            let previous = tenant
+                .harness_keys_for(harness.as_str())
+                .await
+                .map_err(internal)?
+                .into_iter()
+                .find_map(|key| key.limited_until);
+            let span = previous
+                .and_then(|until| (until + MAX_BACKOFF >= now).then(|| (until - now) * 2))
+                .map_or(FIRST_BACKOFF, |span: Duration| {
+                    span.clamp(FIRST_BACKOFF, MAX_BACKOFF)
+                });
+            now + span
+        }
+    };
+    tenant
+        .record_harness_key_limit(harness.as_str(), resets_at, limited_until, now)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| Error::not_found("the organization has no key for this harness"))?;
+    Ok(limited_until)
+}
 
 /// Marks a login limited after a limit error ended a turn on it (section 13.3): until the
 /// reset the provider reported, or by the backoff when it reported none or one already past.

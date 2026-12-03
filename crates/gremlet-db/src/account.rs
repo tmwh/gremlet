@@ -99,6 +99,8 @@ pub struct HarnessKeyRow {
     pub secret_id: Uuid,
     pub created_by_member_id: Option<Uuid>,
     pub created_at: OffsetDateTime,
+    /// Until when the key is at its limit, when a limit error named it.
+    pub limited_until: Option<OffsetDateTime>,
 }
 
 pub struct NewHarnessKey<'a> {
@@ -523,7 +525,8 @@ impl Tenant {
         sqlx::query_as!(
             HarnessKeyRow,
             r#"
-            SELECT id, harness, provider, secret_id, created_by_member_id, created_at
+            SELECT id, harness, provider, secret_id, created_by_member_id, created_at,
+                limited_until
             FROM organization_harness_key
             ORDER BY harness, provider
             "#,
@@ -537,7 +540,8 @@ impl Tenant {
         sqlx::query_as!(
             HarnessKeyRow,
             r#"
-            SELECT id, harness, provider, secret_id, created_by_member_id, created_at
+            SELECT id, harness, provider, secret_id, created_by_member_id, created_at,
+                limited_until
             FROM organization_harness_key
             WHERE harness = $1
             ORDER BY provider
@@ -546,6 +550,33 @@ impl Tenant {
         )
         .fetch_all(self.conn())
         .await
+    }
+
+    /// Records that the organization's key for `harness` is at its limit until `limited_until`,
+    /// as a limit error that ended a turn paid for by that key does. Returns the lift.
+    pub async fn record_harness_key_limit(
+        &mut self,
+        harness: &str,
+        resets_at: Option<OffsetDateTime>,
+        limited_until: OffsetDateTime,
+        now: OffsetDateTime,
+    ) -> Result<Option<OffsetDateTime>, Error> {
+        sqlx::query!(
+            r#"
+            UPDATE organization_harness_key
+            SET limited_until = $2, limit_resets_at = $3, limit_observed_at = $4,
+                limit_source = 'limit_error'
+            WHERE harness = $1
+            RETURNING limited_until
+            "#,
+            harness,
+            limited_until,
+            resets_at,
+            now,
+        )
+        .fetch_all(self.conn())
+        .await?;
+        Ok(Some(limited_until))
     }
 
     /// The models a team's agents name, the lead's included.
@@ -585,7 +616,8 @@ impl Tenant {
         sqlx::query_as!(
             HarnessKeyRow,
             r#"
-            SELECT id, harness, provider, secret_id, created_by_member_id, created_at
+            SELECT id, harness, provider, secret_id, created_by_member_id, created_at,
+                limited_until
             FROM organization_harness_key
             WHERE id = $1
             "#,
@@ -606,7 +638,8 @@ impl Tenant {
             INSERT INTO organization_harness_key
                 (id, org_id, harness, provider, secret_id, created_by_member_id)
             VALUES ($1, $2, $3, $4, $5, $6)
-            RETURNING id, harness, provider, secret_id, created_by_member_id, created_at
+            RETURNING id, harness, provider, secret_id, created_by_member_id, created_at,
+                limited_until
             "#,
             key.id,
             org,
@@ -630,7 +663,8 @@ impl Tenant {
             r#"
             DELETE FROM organization_harness_key
             WHERE harness = $1 AND provider = $2
-            RETURNING id, harness, provider, secret_id, created_by_member_id, created_at
+            RETURNING id, harness, provider, secret_id, created_by_member_id, created_at,
+                limited_until
             "#,
             harness,
             provider,

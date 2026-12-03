@@ -1977,7 +1977,10 @@ impl RunService {
                         )
                         .await?,
                     ),
-                    _ => end.resets_at.filter(|_| end.reason == "limit"),
+                    None if end.reason == "limit" => {
+                        Some(self.key_limited(&mut tenant, &run, end.resets_at).await?)
+                    }
+                    _ => None,
                 };
                 let started = matches!(attempt.phase.as_str(), "running" | "ending");
                 let report = match end_failure(&end, wait_until.is_some()) {
@@ -2387,6 +2390,56 @@ impl RunService {
             return Ok(None);
         };
         Ok((attempt.worker_id == worker.worker_id.uuid()).then_some((run, attempt)))
+    }
+
+    /// An attempt ended at the organization's key limit (AGT-10, sections 10.4 and 13.3): marks
+    /// the key limited for the harness and posts a note on the issue. The run ends and its issue
+    /// waits until the limit lifts, then starts a new run; the team takes other work meanwhile.
+    /// Returns when the limit lifts.
+    async fn key_limited(
+        &self,
+        tenant: &mut Tenant,
+        run: &RunRow,
+        resets_at: Option<OffsetDateTime>,
+    ) -> Result<OffsetDateTime> {
+        let now = OffsetDateTime::now_utc();
+        let harness: Harness = tenant
+            .get_team(run.team_id, &Sight::all())
+            .await
+            .map_err(internal)?
+            .ok_or_else(|| internal("a run's team is gone"))?
+            .harness
+            .parse()
+            .map_err(|error| {
+                Error::invalid_input(format!("the team's harness is unknown: {error}"))
+            })?;
+        let lifts_at = accounts::record_key_limit_error(tenant, harness, resets_at, now).await?;
+        let until = lifts_at
+            .format(&time::format_description::well_known::Rfc3339)
+            .map_err(internal)?;
+        let text = format!(
+            "The organization's {harness} key reached its limit, which lifts at {until}. The \
+             issue waits and starts again by itself then; the team takes other work meanwhile."
+        );
+        let event = NewEvent {
+            attempt: None,
+            session_agent_id: None,
+            kind: "notice".to_owned(),
+            item_id: String::new(),
+            payload: json!({
+                "level": "warning",
+                "code": "account_limited",
+                "text": text,
+                "limited_until": until,
+            }),
+            occurred_at: now,
+            backfilled: false,
+        };
+        tenant
+            .append_events(run.issue_id, run.id, &[event])
+            .await
+            .map_err(internal)?;
+        Ok(lifts_at)
     }
 
     /// An attempt ended at its worker login's limit (sections 10.4 and 13.3): marks the login
