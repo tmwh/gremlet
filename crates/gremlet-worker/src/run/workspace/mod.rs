@@ -1060,21 +1060,20 @@ pub(crate) fn level(
     }
 }
 
-/// Whether a run is a reader run: it reaches at least one repository and may commit to none of
-/// them, so everything it checks out is read (TEAM-20).
+/// Whether a run is a reader run: everything it checks out is read, and it may commit to none of
+/// them (TEAM-20). A run with no checkout that the platform gives a `read` level reads through the
+/// repository tools, and is a reader run as it was before there were levels per repository.
 pub(crate) fn readers_only(
     spec: &v1::WorkspaceSpec,
     team: &v1::TeamSnapshot,
     agent: &v1::AgentSpec,
 ) -> bool {
-    let mut any = false;
-    for checkout in &spec.repositories {
-        match level(team, agent, &checkout.url) {
-            Some("read") => any = true,
-            _ => return false,
-        }
+    if spec.repositories.is_empty() {
+        return team.repo_access == "read";
     }
-    any
+    spec.repositories
+        .iter()
+        .all(|checkout| level(team, agent, &checkout.url) == Some("read"))
 }
 
 /// What every agent of a run is told about its workspace: where it starts (`start`, relative to
@@ -2115,6 +2114,22 @@ mod tests {
             level(&team, &narrowed, "https://github.com/acme/app"),
             Some("read"),
             "the agent's row narrows its team's level for that repository"
+        );
+        let none = v1::WorkspaceSpec {
+            workspace_id: "ws-2".into(),
+            ..Default::default()
+        };
+        assert!(
+            readers_only(&none, &reading, &lead),
+            "a run with no checkout at a read level reads through the tools and is a reader run"
+        );
+        let writing = v1::TeamSnapshot {
+            repo_access: "write".into(),
+            ..Default::default()
+        };
+        assert!(
+            !readers_only(&none, &writing, &lead),
+            "a run with no checkout at a write level is not a reader run"
         );
     }
 
