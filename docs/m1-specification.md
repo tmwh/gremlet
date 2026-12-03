@@ -3,7 +3,7 @@
 | | |
 | - | - |
 | Status | v0.2 (2026-12-01). The owner accepted the six decisions of section 8 at their recommendations (PRD D65); M1 builds from section 6.1. |
-| Implements | [Product requirements](product-requirements.md) v1.6, section 9 (the M1 demo) and section 14 (this is the second of the next documents) |
+| Implements | [Product requirements](product-requirements.md) v1.6, section 9 (the M1 demo) and section 14 (this is the second of the next documents). The requirements document is now v1.9: D66 to D72 were decided after this cut, so where the two differ, section 13.1 of the requirements wins and the stories below are read as the demo's own words. |
 | Builds on | [Architecture](architecture.md) v0.6, sections 17.4 (W1 to W7) and 17.5 (G1 to G7); the code on master at 2e7292f |
 | Design | [docs/design](design/README.md): ux.md, the prototype, handoff.md, themes.md |
 
@@ -50,6 +50,8 @@ PRD section 9 calls M1 "a thin vertical slice through every layer", around a fix
 The slice is still thin where the PRD keeps it thin: one deployment shape (Docker Compose on one host, plus the Railway image that already exists), three harnesses, GitHub as the only git host integration, the web app, the PWA and the macOS desktop app as the only interfaces, and only the default theme, Soot (the other built-in themes are CLI-3, P1).
 
 ## 3. What exists on master
+
+A snapshot of the state M1 started from, taken at 2e7292f: the tables below describe what was built when this document was written, not what is on master now. The work packages of section 6.1 have since landed, and [docs/architecture.md](architecture.md) section 16 and the code itself are the current description of the layout.
 
 Sizes are lines of Rust or TypeScript on master at 2e7292f.
 
