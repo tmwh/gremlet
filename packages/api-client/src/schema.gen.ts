@@ -7095,6 +7095,7 @@ export interface components {
         };
         /** @description The issues with leftovers, oldest first. */
         LeftoverWaitingList: {
+            /** @description One entry per issue with a leftover, oldest first. */
             items: components["schemas"]["LeftoverWaiting"][];
         };
         /** @description How a rule reaches an agent (CTX-5). */

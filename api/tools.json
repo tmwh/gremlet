@@ -37304,6 +37304,7 @@
         "description": "The issues with leftovers, oldest first.",
         "properties": {
           "items": {
+            "description": "One entry per issue with a leftover, oldest first.",
             "items": {
               "description": "One issue with a leftover a person has not taken or discarded yet.",
               "properties": {

@@ -9272,6 +9272,7 @@
         "description": "The issues with leftovers, oldest first.",
         "properties": {
           "items": {
+            "description": "One entry per issue with a leftover, oldest first.",
             "items": {
               "$ref": "#/components/schemas/LeftoverWaiting"
             },

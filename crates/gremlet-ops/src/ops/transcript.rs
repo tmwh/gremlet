@@ -656,6 +656,7 @@ pub struct LeftoverWaiting {
 /// The issues with leftovers, oldest first.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct LeftoverWaitingList {
+    /// One entry per issue with a leftover, oldest first.
     pub items: Vec<LeftoverWaiting>,
 }
 
