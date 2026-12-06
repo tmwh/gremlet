@@ -330,6 +330,74 @@ async fn us_14_2_a_send_to_an_idle_team_repeated_with_its_client_key_returns_the
     w.test.drop().await;
 }
 
+/// API-4 when a send and its repeat overlap, as a retry does that was sent before the first
+/// answer came back: every one of them is answered with the first issue, one as its creation
+/// and the rest marked as duplicates, and none with a conflict. The sends are concurrent, each
+/// in its own transaction; the same holds for comments sent with one key.
+#[tokio::test]
+async fn us_14_2_sends_that_overlap_with_one_client_key_all_return_the_first_issue() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Core").await;
+    const AT_ONCE: usize = 6;
+    const ROUNDS: usize = 4;
+    for round in 0..ROUNDS {
+        let send = json!({ "title": "Fix the login", "assignee_team_id": team,
+            "project_id": w.project, "client_key": format!("chat-{round}") });
+        let answers = futures_util::future::join_all(
+            (0..AT_ONCE).map(|_| w.call_as(&w.org.principal, "issue.create", send.clone())),
+        )
+        .await;
+        let issues: Vec<Value> = answers
+            .into_iter()
+            .map(|answer| answer.expect("an overlapping send is answered with the issue"))
+            .collect();
+        assert_eq!(
+            issues
+                .iter()
+                .filter(|issue| issue["duplicate"].is_null())
+                .count(),
+            1,
+            "one send created the issue: {issues:?}"
+        );
+        assert!(
+            issues.iter().all(|issue| issue["id"] == issues[0]["id"]
+                && (issue["duplicate"].is_null() || issue["duplicate"] == true)),
+            "every other send got the same issue, marked as a duplicate: {issues:?}"
+        );
+    }
+    let listed = w.ok("issue.list", json!({})).await;
+    let issues = listed["items"].as_array().unwrap();
+    assert_eq!(issues.len(), ROUNDS, "one issue for each key: {listed}");
+
+    let issue = issues[0]["id"].clone();
+    let send = json!({ "issue": issue, "body": "Carry on.", "client_key": "note-1" });
+    let answers = futures_util::future::join_all(
+        (0..AT_ONCE).map(|_| w.call_as(&w.org.principal, "comment.add", send.clone())),
+    )
+    .await;
+    let comments: Vec<Value> = answers
+        .into_iter()
+        .map(|answer| answer.expect("an overlapping comment is answered with the comment"))
+        .collect();
+    assert_eq!(
+        comments
+            .iter()
+            .filter(|comment| comment["duplicate"] == false)
+            .count(),
+        1,
+        "one send added the comment: {comments:?}"
+    );
+    assert!(
+        comments
+            .iter()
+            .all(|comment| comment["comment"]["id"] == comments[0]["comment"]["id"]),
+        "every other send got the same comment: {comments:?}"
+    );
+    w.test.drop().await;
+}
+
 #[tokio::test]
 async fn us_12_3_an_issue_is_run_by_one_team_at_a_time() {
     let Some(mut w) = world().await else {

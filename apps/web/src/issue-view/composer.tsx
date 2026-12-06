@@ -549,6 +549,9 @@ export function Composer({
     uploaded: Set<number>;
     commentId?: string;
   }>(undefined);
+  // A message filed as a new issue carries one client key for as long as it is unchanged, so
+  // sending it again after a lost answer returns the first issue instead of a second one.
+  const filing = useRef<{ signature: string; key: string; uploaded: Set<number> }>(undefined);
   if (seed !== draftSeed.version) {
     setSeed(draftSeed.version);
     setText(draftSeed.text);
@@ -677,6 +680,11 @@ export function Composer({
     sendingRef.current = true;
     setSending(true);
     try {
+      const signature = JSON.stringify([body, files.map((file) => [file.name, file.size])]);
+      if (filing.current?.signature !== signature) {
+        filing.current = { signature, key: crypto.randomUUID(), uploaded: new Set() };
+      }
+      const filed = filing.current;
       const { client, header } = company.request();
       const response = await client.POST("/v1/issues", {
         params: { header },
@@ -685,12 +693,14 @@ export function Composer({
           description: body,
           assignee_team_id: issue.assignee_team_id,
           project_id: issue.project_id,
+          client_key: filed.key,
         },
       });
       if (!response.response.ok || !response.data)
         throw new Error(String(response.response.status));
-      attempt.current = { signature: "", key: "", uploaded: new Set() };
+      attempt.current = { signature: "", key: "", uploaded: filed.uploaded };
       await upload({ issueId: response.data.id });
+      filing.current = undefined;
       finish();
       void navigate({ to: "/issues", search: { issue: response.data.key } });
     } catch {

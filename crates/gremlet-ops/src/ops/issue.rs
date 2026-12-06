@@ -600,6 +600,14 @@ impl Operation for IssueCreate {
             .transpose()?;
         let member = viewer(cx);
         let agent = cx.principal().team().map(|caller| caller.agent_id.uuid());
+        // Sends that overlap with one key wait for each other here, so the later one reads the
+        // issue the first made and answers with it, as a repeat after the first does.
+        if let Some(key) = client_key {
+            cx.tenant()
+                .lock_client_key("issue", key)
+                .await
+                .map_err(internal)?;
+        }
         if let Some(key) = client_key
             && let Some(first) = cx
                 .tenant()
@@ -1754,6 +1762,12 @@ impl Operation for CommentAdd {
             .team()
             .map(|caller| (caller.agent_id.uuid(), caller.team_id.uuid()));
         let own_issue = agent.is_some_and(|(_, team)| row.assignee_team_id == Some(team));
+        if let Some(key) = client_key {
+            cx.tenant()
+                .lock_client_key("comment", key)
+                .await
+                .map_err(internal)?;
+        }
         if let Some(key) = client_key
             && let Some(first) = cx
                 .tenant()

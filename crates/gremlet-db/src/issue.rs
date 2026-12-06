@@ -144,6 +144,23 @@ pub struct NewComment<'a> {
 impl Tenant {
     /// Inserts an issue with the next number of its project and records its key.
     /// The issue created with a client key, if there is one.
+    /// Waits until no other transaction is creating `what` (an issue, a comment) with this
+    /// client key in the organization, and holds the key until this one ends. Two sends that
+    /// overlap with one key then run one after the other, so the second finds what the first
+    /// made instead of failing on the key's unique index.
+    pub async fn lock_client_key(&mut self, what: &str, client_key: &str) -> Result<(), Error> {
+        let org_id = self.org_id;
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('gremlet.client_key:' || $1 || ':' || $2::uuid::text || ':' || $3, 0))",
+            what,
+            org_id,
+            client_key,
+        )
+        .execute(self.conn())
+        .await?;
+        Ok(())
+    }
+
     pub async fn issue_by_client_key(
         &mut self,
         client_key: &str,
