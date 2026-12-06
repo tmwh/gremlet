@@ -1526,29 +1526,43 @@ async fn cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
 }
 
 /// Releases the moving hold, and gives each issue whose run the cut-over stopped a resume
-/// trigger, so it continues where it now lives.
+/// trigger, so it continues where it now lives. A run that was still queued counts: the hold
+/// ended it before it started, and without the trigger nothing would start it again.
 async fn release(
     tenant: &mut Tenant,
     row: &RelocationRow,
     issues: &[RelocationIssueRow],
 ) -> Result<()> {
+    let mut stopped: Vec<Uuid> = issues
+        .iter()
+        .filter(|ri| ri.run_id.is_some())
+        .map(|ri| ri.issue_id)
+        .collect();
     if let Some(hold) = row.hold_id {
         tenant
             .release_hold(hold, None, None)
             .await
             .map_err(internal)?;
+        stopped.extend(
+            tenant
+                .issues_stopped_by_hold(hold)
+                .await
+                .map_err(internal)?,
+        );
     }
-    for ri in issues.iter().filter(|ri| ri.run_id.is_some()) {
+    stopped.sort_unstable();
+    stopped.dedup();
+    for issue_id in stopped {
         add_trigger(
             tenant,
-            ri.issue_id,
+            issue_id,
             TriggerKind::Resume,
             json!({ "relocation_id": RelocationId::from_uuid(row.id) }),
             Source {
                 actor_member_id: Some(row.requested_by_member_id),
                 ..Source::default()
             },
-            &format!("relocation:{}:{}", row.id, ri.issue_id),
+            &format!("relocation:{}:{issue_id}", row.id),
         )
         .await?;
     }

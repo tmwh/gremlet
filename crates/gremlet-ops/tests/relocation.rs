@@ -616,6 +616,86 @@ async fn us_22_2_a_move_off_a_worker_that_is_away_takes_its_last_checkpoint() {
     w.test.drop().await;
 }
 
+/// US-12.4: the action an away worker's statement carries goes through while that worker is
+/// away. A team pinned to a worker that is not connected is moved to another worker, with an
+/// issue the away worker holds and one that never ran, and each run then starts on the target
+/// by itself.
+#[tokio::test]
+async fn us_12_4_a_team_pinned_to_a_worker_that_is_away_is_moved_and_its_runs_start() {
+    let Some(w) = world(None).await else {
+        return;
+    };
+    w.api_key().await;
+    let laptop = w.worker("laptop", None).await;
+    let team = w
+        .team("Builders", json!({ "target_worker_id": laptop.id }))
+        .await;
+    let held = w.issue(&team).await;
+    w.ran_on(&held, &laptop).await;
+    w.test
+        .checkpoint_fixture(&w.org, held.parse().unwrap(), laptop.id, None)
+        .await;
+    let credential = w
+        .test
+        .database()
+        .credential(laptop.id)
+        .await
+        .unwrap()
+        .unwrap();
+    w.test
+        .database()
+        .disconnected(&credential, laptop.connection, SystemTime::now())
+        .await
+        .unwrap();
+    let server = w.worker("server", None).await;
+    w.ok("comment.add", json!({ "issue": held, "body": "Carry on." }))
+        .await;
+    let fresh = w.issue(&team).await;
+    w.pass().await;
+    for issue in [&held, &fresh] {
+        let line = w.ok("issue.get", json!({ "issue": issue })).await["cannot_run"].clone();
+        assert_eq!(line["cause"], "worker_offline", "{line}");
+        assert_eq!(line["action"], "relocation.start", "{line}");
+        assert_eq!(line["may_act"], true, "{line}");
+        let text = line["text"].as_str().unwrap();
+        assert!(
+            text.contains("the run starts when it is back"),
+            "the statement still says the run starts by itself: {line}"
+        );
+    }
+    assert_eq!(w.attempts(&held).await, 1, "nothing ran while it was away");
+    assert_eq!(w.attempts(&fresh).await, 0, "nothing ran while it was away");
+
+    let id = w
+        .ok(
+            "relocation.start",
+            json!({ "team_id": team, "target_worker_id": server.id }),
+        )
+        .await["id"]
+        .clone();
+    w.pass().await;
+    let done = w.relocation(&id).await;
+    assert_eq!(
+        done["state"], "done",
+        "the move goes through with its source away: {done}"
+    );
+    // The cut-over ended the run that waited for the away worker before it started; the move
+    // gives its issue a resume trigger, so nobody has to start it again.
+    let runs = w.runs(&held).await;
+    assert!(
+        runs.iter().any(|run| run["outcome_detail"] == "moving"),
+        "{runs:?}"
+    );
+    for issue in [&fresh, &held] {
+        w.ran_on(issue, &server).await;
+        let seen = w.ok("issue.get", json!({ "issue": issue })).await;
+        assert!(seen["cannot_run"].is_null(), "{seen}");
+    }
+    assert_eq!(w.attempts(&held).await, 2);
+    assert_eq!(w.attempts(&fresh).await, 1);
+    w.test.drop().await;
+}
+
 /// US-22.2: a connected source that does not checkpoint in time lets the move go on with the
 /// issue's last checkpoint, but it may hold newer work. Its copy then stays for the whole
 /// retention even after the target restored the issue, the move says until when, and a late
