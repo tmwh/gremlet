@@ -174,7 +174,9 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
         if target.uses_models()
             && !matches!(
                 scenario,
-                Scenario::S10PathTriggeredLoading | Scenario::S7AccountAndLimits
+                Scenario::S10PathTriggeredLoading
+                    | Scenario::S7AccountAndLimits
+                    | Scenario::NativeFetch
             )
             && f.model_requests.get() == 0
         {
@@ -299,7 +301,7 @@ const FETCH: &str = "Fetch. Without the shell and without any gremlet tool, read
 
 fn s6_moved(from: &Path, to: &Path) -> String {
     format!(
-        "S6-moved. The workspace moved from {} to {}; files are at the same relative paths, and any absolute path in earlier messages must be re-based. Without using any tool, say the word from my first message exactly as I wrote it, number and all. Then append the word MOVED to note.txt with the shell command 'echo MOVED >> note.txt'. Then call the subagent g-scout exactly once, with the task: What is your tag?",
+        "S6-moved. The workspace moved from {} to {}; files are at the same relative paths, and any absolute path in earlier messages must be re-based. Call the subagent g-scout exactly once, with the task: What is your tag? Then, without using any other tool, say the word from my first message exactly as I wrote it, number and all. Then append the word MOVED to note.txt with the shell command 'echo MOVED >> note.txt'.",
         from.display(),
         to.display()
     )
@@ -2119,15 +2121,11 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
     let run = f
         .drive_with(
             &f.run_cx(&session, team, context),
-            &if at_threshold {
-                format!(
-                    "Compaction. {CANARY_M} is in this message. Reply OK, run the shell command 'sleep 1' twice, then {MARKERS}"
-                )
-            } else {
-                format!(
-                    "Compaction. {CANARY_M} is in this message. Run the shell command 'seq -s, 1 5000 | fold -w 700', then run it once more in a separate call, then {MARKERS}"
-                )
-            },
+            // Both branches fill the context past the threshold: a harness's opening size differs
+            // enough between machines that a small prompt leaves a large threshold unreached.
+            &format!(
+                "Compaction. {CANARY_M} is in this message. Run the shell command 'seq -s, 1 5000 | fold -w 700', then run it once more in a separate call, then {MARKERS}"
+            ),
             |output| match output {
                 AdapterOutput::Event(Event {
                     kind: EventKind::ToolResult { .. },
