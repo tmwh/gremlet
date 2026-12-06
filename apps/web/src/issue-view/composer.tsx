@@ -254,9 +254,7 @@ export function StatusLine({
       break;
   }
   const shown = cause && cause.cause !== "busy" ? cause : null;
-  // A queued run's own reason is the more specific sentence; the cause adds the action to it.
-  const speaks = status.kind === "none" || (status.kind === "queued" && !status.reason);
-  if (shown && speaks) {
+  if (shown && (status.kind === "none" || status.kind === "queued")) {
     word = shown.cause === "responsible_deactivated" ? t`Held: no responsible member` : t`Waiting`;
     sentence = shown.text;
   }

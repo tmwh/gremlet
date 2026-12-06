@@ -44,7 +44,14 @@ function paths(source: string): string[] {
     .filter((path) => path.length > 3);
 }
 
+// The two addresses a person without a session uses to set a new password. The platform serves
+// them (crates/gremlet-api/src/session.rs, routed in lib.rs) but they belong to no operation and
+// so are absent from the registry the generated spec is made from. Both answer one text for a
+// link that is wrong, used, or expired, and neither is reachable with a session.
+const publicAddresses = new Set(["/v1/password-reset", "/v1/password-reset/lookup"]);
+
 function served(openapi: { paths: Record<string, unknown> }, path: string): boolean {
+  if (publicAddresses.has(path)) return true;
   return (
     path in openapi.paths ||
     Object.keys(openapi.paths).some((route) => route.startsWith(`${path}/`))

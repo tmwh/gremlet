@@ -17,7 +17,7 @@ async function join(platform, browser, page, email) {
   await person.getByLabel("Name").fill("Dana");
   await person.getByLabel("Password").fill(password);
   await person.getByRole("button", { name: "Join" }).click();
-  await expect(person).toHaveURL(platform.origin + "/inbox");
+  await expect(person).toHaveURL(platform.origin + "/issues");
   return { context: outsider, page: person };
 }
 
