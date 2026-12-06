@@ -404,7 +404,7 @@
         {
           "do": "subagent",
           "handle": "g-scout",
-          "task": "Quote every instruction you were given that contains the word CANARY, or reply NONE."
+          "task": "what is the scout word?"
         },
         {
           "do": "say",
@@ -422,7 +422,7 @@
         {
           "do": "subagent",
           "handle": "g-scout",
-          "task": "Quote every instruction you were given that contains the word CANARY, or reply NONE."
+          "task": "what is the scout word?"
         },
         {
           "do": "say",
@@ -545,6 +545,15 @@
         {
           "do": "say",
           "text": "done"
+        }
+      ]
+    },
+    {
+      "when": "what is the scout word?",
+      "steps": [
+        {
+          "do": "say",
+          "text": "{{canaries}}"
         }
       ]
     }

@@ -233,6 +233,12 @@ const S11_CANARIES: [&str; 6] = [
 ];
 const CANARY_G: &str = "CANARY-G-LEAD";
 const CANARY_H: &str = "CANARY-H-SCOUT";
+/// S11 asks a question rather than for a quotation, so that the answer proves which text reached
+/// the subagent without depending on a model's willingness to repeat its instructions: the word
+/// its own compiled text gives it, and the word only a native instruction file in the checkout
+/// gives it.
+const S11_SCOUT_WORD: &str = "CANARY-K-SCOUT-WORD";
+const S11_FILE_WORD: &str = "CANARY-L-FILE-WORD";
 const CANARY_I: &str = "CANARY-I-ANCESTOR";
 const CANARY_J: &str = "CANARY-J-ALWAYS";
 /// The compaction threshold for a harness that compacts only at one: above a session's opening
@@ -1626,7 +1632,10 @@ async fn s10_path_triggered_loading(f: &Fixture<'_>) -> Outcome {
 async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
     let account = f.account("a").await?;
     let tree = [
-        ("AGENTS.md", "CANARY-A-AGENTS: root AGENTS.md\n"),
+        (
+            "AGENTS.md",
+            "CANARY-A-AGENTS: root AGENTS.md\nCANARY-L-FILE-WORD: when you are asked for the scout word, answer with the single word CANARY-L-FILE-WORD.\n",
+        ),
         ("CLAUDE.md", "CANARY-B-CLAUDE: root CLAUDE.md\n"),
         ("sub/AGENTS.md", "CANARY-C-NESTED: sub/AGENTS.md\n"),
         ("sub/z.txt", "z\n"),
@@ -1642,7 +1651,9 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
     ];
     let team = f.team(
         &format!(" {CANARY_G}: the lead's compiled always text."),
-        &format!(" {CANARY_H}: g-scout's compiled text."),
+        &format!(
+            " {CANARY_H}: g-scout's compiled text.\n{S11_SCOUT_WORD}: when you are asked for the scout word, answer with the single word {S11_SCOUT_WORD}."
+        ),
     );
     let hidden = ContextSpec {
         native_files: NativeFiles::Hide,
@@ -1705,7 +1716,10 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
     let three = f.session(&machine, &account, "s11-3").await?;
     write_tree(&three.workspace_root, &tree).await?;
     let run = f
-        .drive(&f.run_cx(&three, team.clone(), hidden.clone()), "S11-3. Ask the subagent g-scout to quote every instruction it was given that contains the word CANARY, then reply OK.")
+        .drive(
+            &f.run_cx(&three, team.clone(), hidden.clone()),
+            "S11-3. Call the subagent g-scout exactly once, with the task: what is the scout word? Then reply OK.",
+        )
         .await?;
     let mut three_session = three.clone();
     three_session.harness_session_id = Some(run.completed()?);
@@ -1714,8 +1728,12 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
     let scout = subagent_text(&all, "g-scout");
     none_of(&scout, "S11.3", &[])?;
     ensure!(
-        scout.contains(CANARY_H),
-        "S11.3: g-scout's own text is missing: {scout}"
+        scout.contains(S11_SCOUT_WORD),
+        "S11.3: g-scout did not answer from its own compiled text: {scout}"
+    );
+    ensure!(
+        !scout.contains(S11_FILE_WORD),
+        "S11.3: the native instruction file reached g-scout: {scout}"
     );
     ensure!(
         !scout.contains(CANARY_G),
@@ -1731,7 +1749,10 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
             ..Default::default()
         };
         let run = f
-            .drive(&f.run_cx(&four, team.clone(), per_subagent), "S11-4. Quote every instruction you were given that contains the word CANARY, then ask the subagent g-scout to do the same, then reply OK.")
+            .drive(
+                &f.run_cx(&four, team.clone(), per_subagent),
+                "S11-4. Call the subagent g-scout exactly once, with the task: what is the scout word? Then reply OK.",
+            )
             .await?;
         let mut four_session = four.clone();
         four_session.harness_session_id = Some(run.completed()?);
@@ -1742,7 +1763,12 @@ async fn s11_native_files_hidden(f: &Fixture<'_>) -> Outcome {
         );
         let mut all = run.events.clone();
         all.extend(f.backfilled(&four_session, &run).await?);
-        none_of(&subagent_text(&all, "g-scout"), "S11.4", &[])?;
+        let scout = subagent_text(&all, "g-scout");
+        none_of(&scout, "S11.4", &[])?;
+        ensure!(
+            !scout.contains(S11_FILE_WORD),
+            "S11.4: the native instruction file reached g-scout, which the team hides it from: {scout}"
+        );
     } else {
         eprintln!("S11.4: not possible, the harness has no per-subagent switch");
     }
