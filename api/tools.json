@@ -3728,7 +3728,7 @@
       "summary": "Get what a run changed in an issue's workspace"
     },
     {
-      "description": "Creates an issue and returns it with its key. The key is the project's prefix and the project's next number. The issue belongs to project_id, or to the assigned team's project, or to the organization's only project; with several projects and none named it is refused. The caller becomes the issue's responsible member. Assigning it to a team or a member is optional; a sub-issue names its parent.",
+      "description": "Creates an issue and returns it with its key. The key is the project's prefix and the project's next number. The issue belongs to project_id, or to the assigned team's project, or to the organization's only project; with several projects and none named it is refused. The caller becomes the issue's responsible member. Assigning it to a team or a member is optional; a sub-issue names its parent. Sending the same client_key again returns the first issue with duplicate set: nothing is created and no run starts, so a send whose answer was lost can be repeated.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new issue.",
@@ -3750,6 +3750,13 @@
               "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_key": {
+            "description": "A key the client makes up for this issue, up to 100 characters. Sending the same key again\nreturns the first issue, marked as a duplicate, instead of creating another.",
             "type": [
               "string",
               "null"
@@ -28325,7 +28332,7 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Creates an issue and returns it with its key. The key is the project's prefix and the project's next number. The issue belongs to project_id, or to the assigned team's project, or to the organization's only project; with several projects and none named it is refused. The caller becomes the issue's responsible member. Assigning it to a team or a member is optional; a sub-issue names its parent.",
+      "description": "Creates an issue and returns it with its key. The key is the project's prefix and the project's next number. The issue belongs to project_id, or to the assigned team's project, or to the organization's only project; with several projects and none named it is refused. The caller becomes the issue's responsible member. Assigning it to a team or a member is optional; a sub-issue names its parent. Sending the same client_key again returns the first issue with duplicate set: nothing is created and no run starts, so a send whose answer was lost can be repeated.",
       "inputSchema": {
         "additionalProperties": false,
         "description": "A new issue.",
@@ -28347,6 +28354,13 @@
               "team_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
             ],
             "pattern": "^team_[0-9a-f]{32}$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_key": {
+            "description": "A key the client makes up for this issue, up to 100 characters. Sending the same key again\nreturns the first issue, marked as a duplicate, instead of creating another.",
             "type": [
               "string",
               "null"
@@ -28497,7 +28511,7 @@
       },
       "name": "issue_create",
       "outputSchema": {
-        "description": "An issue: the unit of work and its record.",
+        "description": "An issue just created.",
         "properties": {
           "archived_at": {
             "description": "When the issue was archived. Null while it is not.",
@@ -29019,6 +29033,10 @@
               "string",
               "null"
             ]
+          },
+          "duplicate": {
+            "description": "True when the client key had been used before and nothing was created; left out\notherwise.",
+            "type": "boolean"
           },
           "effort": {
             "description": "The effort this issue's run uses instead of the team lead's (AGT-6). Null: the team's own.",
@@ -29691,7 +29709,8 @@
           "unread_mentions",
           "created_at",
           "updated_at",
-          "needs_recovery"
+          "needs_recovery",
+          "duplicate"
         ],
         "type": "object"
       },

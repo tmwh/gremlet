@@ -542,13 +542,28 @@ pub struct IssueCreateInput {
     pub due_date: Option<String>,
     /// Labels, by name. A name no issue has used is created.
     pub labels: Option<Vec<String>>,
+    /// A key the client makes up for this issue, up to 100 characters. Sending the same key again
+    /// returns the first issue, marked as a duplicate, instead of creating another.
+    pub client_key: Option<String>,
+}
+
+/// An issue just created.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct IssueCreated {
+    /// The issue: the first one, when the client key was used before.
+    #[serde(flatten)]
+    pub issue: Issue,
+    /// True when the client key had been used before and nothing was created; left out
+    /// otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub duplicate: bool,
 }
 
 pub struct IssueCreate;
 
 impl Operation for IssueCreate {
     type Input = IssueCreateInput;
-    type Output = Issue;
+    type Output = IssueCreated;
 
     const DEF: OperationDef = OperationDef {
         name: "issue.create",
@@ -557,7 +572,9 @@ impl Operation for IssueCreate {
             and the project's next number. The issue belongs to project_id, or to the assigned \
             team's project, or to the organization's only project; with several projects and none \
             named it is refused. The caller becomes the issue's responsible member. Assigning \
-            it to a team or a member is optional; a sub-issue names its parent.",
+            it to a team or a member is optional; a sub-issue names its parent. Sending the same \
+            client_key again returns the first issue with duplicate set: nothing is created and \
+            no run starts, so a send whose answer was lost can be repeated.",
         http: HttpBinding::post("/v1/issues").created(),
         capability: Capability::Issues,
         effect: Effect::Write,
@@ -576,6 +593,38 @@ impl Operation for IssueCreate {
             input.description.as_deref(),
             DESCRIPTION_MAX_CHARS,
         )?;
+        let client_key = input
+            .client_key
+            .as_deref()
+            .map(|key| required("client_key", key, 100))
+            .transpose()?;
+        let member = viewer(cx);
+        let agent = cx.principal().team().map(|caller| caller.agent_id.uuid());
+        if let Some(key) = client_key
+            && let Some(first) = cx
+                .tenant()
+                .issue_by_client_key(key)
+                .await
+                .map_err(internal)?
+        {
+            let same_creator = match agent {
+                Some(agent) => first.created_by_agent_id == Some(agent),
+                None => first.created_by_member_id == Some(member.uuid()),
+            };
+            if !same_creator {
+                return Err(Error::conflict(
+                    "this client_key was used for another issue",
+                ));
+            }
+            let issue = changed(cx, IssueId::from_uuid(first.id), ChangeKind::Updated)
+                .await?
+                .with_cause(cx)
+                .await?;
+            return Ok(IssueCreated {
+                issue,
+                duplicate: true,
+            });
+        }
         let labels = labels(input.labels.unwrap_or_default())?;
         let due_date = input.due_date.as_deref().map(parse_date).transpose()?;
         if input.assignee_team_id.is_some() && input.assignee_member_id.is_some() {
@@ -629,8 +678,6 @@ impl Operation for IssueCreate {
             None => None,
         };
         let status = input.status.unwrap_or(IssueStatus::Todo);
-        let member = viewer(cx);
-        let agent = cx.principal().team().map(|caller| caller.agent_id.uuid());
         let id = IssueId::new();
         cx.tenant()
             .insert_issue(&NewIssue {
@@ -648,9 +695,15 @@ impl Operation for IssueCreate {
                 responsible_member_id: member.uuid(),
                 created_by_member_id: agent.is_none().then(|| member.uuid()),
                 created_by_agent_id: agent,
+                client_key,
             })
             .await
-            .map_err(tree_error)?;
+            .map_err(|error| match unique_violation(&error) {
+                Some("issue_org_id_client_key_key") => {
+                    Error::conflict("this client_key was used for another issue")
+                }
+                _ => tree_error(error),
+            })?;
         cx.tenant()
             .set_issue_labels(id.uuid(), &labels)
             .await
@@ -704,10 +757,14 @@ impl Operation for IssueCreate {
                 Audience::issue(wait.issue_id),
             )?);
         }
-        changed(cx, id, ChangeKind::Created)
+        let issue = changed(cx, id, ChangeKind::Created)
             .await?
             .with_cause(cx)
-            .await
+            .await?;
+        Ok(IssueCreated {
+            issue,
+            duplicate: false,
+        })
     }
 }
 

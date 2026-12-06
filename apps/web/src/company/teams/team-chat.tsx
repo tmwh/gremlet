@@ -150,6 +150,9 @@ function NewIssueChat({
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const sendingRef = useRef(false);
+  // The key of the message being sent: the same for as long as its text is, so that sending it
+  // again after a lost answer names the first send and opens no second issue.
+  const attempt = useRef({ text: "", key: "" });
   const name = team.name;
   const lead = leadName ?? name;
 
@@ -159,6 +162,7 @@ function NewIssueChat({
     sendingRef.current = true;
     setSending(true);
     setFailed(false);
+    if (attempt.current.text !== body) attempt.current = { text: body, key: crypto.randomUUID() };
     try {
       const { client, header } = company.request();
       const issue = result(
@@ -169,9 +173,11 @@ function NewIssueChat({
             description: body,
             assignee_team_id: team.id,
             project_id: team.project_id,
+            client_key: attempt.current.key,
           },
         }),
       );
+      attempt.current = { text: "", key: "" };
       void navigate({ to: "/issues", search: { issue: issue.key } });
     } catch {
       setFailed(true);

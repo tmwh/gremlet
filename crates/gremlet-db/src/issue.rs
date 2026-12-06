@@ -63,6 +63,16 @@ pub struct NewIssue<'a> {
     pub responsible_member_id: Uuid,
     pub created_by_member_id: Option<Uuid>,
     pub created_by_agent_id: Option<Uuid>,
+    /// The key its creator made up for it, unique in the organization.
+    pub client_key: Option<&'a str>,
+}
+
+/// The issue a client key was used for, and who created it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyedIssueRow {
+    pub id: Uuid,
+    pub created_by_member_id: Option<Uuid>,
+    pub created_by_agent_id: Option<Uuid>,
 }
 
 /// Fields of an issue to change. A `None` leaves a field as it is; `Some(None)` clears one
@@ -133,6 +143,20 @@ pub struct NewComment<'a> {
 
 impl Tenant {
     /// Inserts an issue with the next number of its project and records its key.
+    /// The issue created with a client key, if there is one.
+    pub async fn issue_by_client_key(
+        &mut self,
+        client_key: &str,
+    ) -> Result<Option<KeyedIssueRow>, Error> {
+        sqlx::query_as!(
+            KeyedIssueRow,
+            "SELECT id, created_by_member_id, created_by_agent_id FROM issue WHERE client_key = $1",
+            client_key,
+        )
+        .fetch_optional(self.conn())
+        .await
+    }
+
     pub async fn insert_issue(&mut self, new: &NewIssue<'_>) -> Result<IssueRow, Error> {
         let org_id = self.org_id;
         let number = sqlx::query_scalar!(
@@ -150,10 +174,11 @@ impl Tenant {
             INSERT INTO issue (
                 id, org_id, project_id, number, title, description, status, priority,
                 assignee_team_id, assignee_member_id, parent_issue_id, due_date,
-                responsible_member_id, created_by_member_id, created_by_agent_id, closed_at
+                responsible_member_id, created_by_member_id, created_by_agent_id, closed_at,
+                client_key
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-                    CASE WHEN $16 THEN now() END)
+                    CASE WHEN $16 THEN now() END, $17)
             "#,
             new.id,
             org_id,
@@ -171,6 +196,7 @@ impl Tenant {
             new.created_by_member_id,
             new.created_by_agent_id,
             new.closed,
+            new.client_key,
         )
         .execute(self.conn())
         .await?;

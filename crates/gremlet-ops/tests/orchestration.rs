@@ -241,6 +241,95 @@ async fn us_12_1_an_issue_given_to_a_team_starts_a_run_of_its_lead() {
     w.test.drop().await;
 }
 
+/// API-4 for a message to an idle team, which US-14.2 sends as a new issue: the send carries a
+/// client key, so repeating it after a lost answer returns the first issue marked as a duplicate
+/// and creates nothing — one issue and one run, however often it is sent. The key belongs to
+/// whoever created the issue and to their organization; a send without a key is not deduplicated.
+#[tokio::test]
+async fn us_14_2_a_send_to_an_idle_team_repeated_with_its_client_key_returns_the_first_issue() {
+    let Some(mut w) = world().await else {
+        return;
+    };
+    let team = w.team("Core").await;
+    let send = json!({ "title": "Fix the login", "description": "Fix the login\n\nIt loops.",
+        "assignee_team_id": team, "project_id": w.project, "client_key": "chat-1" });
+    let first = w.ok("issue.create", send.clone()).await;
+    assert!(
+        first["duplicate"].is_null(),
+        "a first send is not marked: {first}"
+    );
+    let id = first["id"].as_str().unwrap().to_owned();
+    w.pass().await;
+    assert_eq!(w.runs(&id).await.len(), 1, "the send starts a run");
+
+    let again = w.ok("issue.create", send.clone()).await;
+    assert_eq!(again["duplicate"], true, "{again}");
+    assert_eq!(again["id"], first["id"]);
+    assert_eq!(again["key"], first["key"]);
+    let mut other = send.clone();
+    other["title"] = json!("Something else");
+    let replay = w.ok("issue.create", other).await;
+    assert_eq!(replay["duplicate"], true, "{replay}");
+    assert_eq!(replay["title"], "Fix the login", "the first result wins");
+    w.pass().await;
+    let listed = w.ok("issue.list", json!({})).await;
+    assert_eq!(
+        listed["items"].as_array().unwrap().len(),
+        1,
+        "the repeated send created no second issue: {listed}"
+    );
+    assert_eq!(
+        w.ok("run.list", json!({ "team_id": team })).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1,
+        "and no second run"
+    );
+
+    let colleague = member(&w).await;
+    let error = w
+        .call_as(&colleague, "issue.create", send.clone())
+        .await
+        .expect_err("another member's send with the same key");
+    assert_eq!(error.code, ErrorCode::Conflict, "{error}");
+    let empty = json!({ "title": "No key", "project_id": w.project, "client_key": "" });
+    let error = w
+        .call_as(&w.org.principal, "issue.create", empty)
+        .await
+        .expect_err("an empty key");
+    assert_eq!(error.code, ErrorCode::InvalidInput, "{error}");
+
+    let bravo = w.test.organization("bravo", "BRV").await;
+    let project = w
+        .call_as(
+            &bravo.principal,
+            "project.create",
+            json!({ "name": "Theirs", "key": "THR" }),
+        )
+        .await
+        .unwrap();
+    let theirs = w
+        .call_as(
+            &bravo.principal,
+            "issue.create",
+            json!({ "title": "Theirs", "project_id": project["id"], "client_key": "chat-1" }),
+        )
+        .await
+        .unwrap();
+    assert!(
+        theirs["duplicate"].is_null(),
+        "a key is one organization's: {theirs}"
+    );
+    assert_ne!(theirs["id"], first["id"]);
+
+    let plain = json!({ "title": "Twice", "project_id": w.project });
+    let one = w.ok("issue.create", plain.clone()).await;
+    let two = w.ok("issue.create", plain).await;
+    assert_ne!(one["id"], two["id"], "a send without a key is a new issue");
+    w.test.drop().await;
+}
+
 #[tokio::test]
 async fn us_12_3_an_issue_is_run_by_one_team_at_a_time() {
     let Some(mut w) = world().await else {

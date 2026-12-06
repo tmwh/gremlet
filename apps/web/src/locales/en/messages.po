@@ -677,11 +677,11 @@ msgstr "{kind} teams under {managing}"
 msgid "{label}, in hours"
 msgstr "{label}, in hours"
 
-#: src/company/teams/team-chat.tsx:192
+#: src/company/teams/team-chat.tsx:198
 msgid "{lead} has nothing on its desk"
 msgstr "{lead} has nothing on its desk"
 
-#: src/company/teams/team-chat.tsx:190
+#: src/company/teams/team-chat.tsx:196
 msgid "{lead} is working on another issue"
 msgstr "{lead} is working on another issue"
 
@@ -2552,7 +2552,7 @@ msgstr "Changing…"
 msgid "Chat"
 msgstr "Chat"
 
-#: src/company/teams/team-chat.tsx:185
+#: src/company/teams/team-chat.tsx:191
 msgid "Chat with {name}"
 msgstr "Chat with {name}"
 
@@ -3430,7 +3430,7 @@ msgstr "Could not open a new issue. Your message is still here."
 msgid "Could not open a terminal. Check that the worker is online and try again."
 msgstr "Could not open a terminal. Check that the worker is online and try again."
 
-#: src/company/teams/team-chat.tsx:214
+#: src/company/teams/team-chat.tsx:220
 msgid "Could not open the issue. Your message is still here."
 msgstr "Could not open the issue. Your message is still here."
 
@@ -4647,7 +4647,7 @@ msgstr "GitHub's address is not an http or https URL."
 msgid "GitHub's installation page is not an http or https URL."
 msgstr "GitHub's installation page is not an http or https URL."
 
-#: src/company/teams/team-chat.tsx:225
+#: src/company/teams/team-chat.tsx:231
 msgid "Give {name} something to do"
 msgstr "Give {name} something to do"
 
@@ -6134,7 +6134,7 @@ msgstr "Mentioned: {0}"
 msgid "Merged. The change is in the base branch."
 msgstr "Merged. The change is in the base branch."
 
-#: src/company/teams/team-chat.tsx:219
+#: src/company/teams/team-chat.tsx:225
 #: src/issue-view/composer.tsx:745
 #: src/issue-view/conversation.tsx:70
 msgid "Message"
@@ -6368,7 +6368,7 @@ msgid "New file"
 msgstr "New file"
 
 #: src/company/teams/team-chat.tsx:48
-#: src/company/teams/team-chat.tsx:242
+#: src/company/teams/team-chat.tsx:248
 #: src/issues/command-palette.tsx:96
 #: src/issues/new-issue-dialog.tsx:135
 #: src/welcome/welcome-page.tsx:61
@@ -7451,7 +7451,7 @@ msgstr "Opening message of the run"
 msgid "Opening the sign-in terminal…"
 msgstr "Opening the sign-in terminal…"
 
-#: src/company/teams/team-chat.tsx:247
+#: src/company/teams/team-chat.tsx:253
 msgid "Opens a new issue for {name}. The title is written from your first line."
 msgstr "Opens a new issue for {name}. The title is written from your first line."
 
@@ -8946,7 +8946,7 @@ msgstr "Saves the team's setup, its lead and roster, and the rules it owns, so t
 msgid "Saving…"
 msgstr "Saving…"
 
-#: src/company/teams/team-chat.tsx:199
+#: src/company/teams/team-chat.tsx:205
 msgid "Say what you need. Your first message becomes a new issue and {lead} starts on it."
 msgstr "Say what you need. Your first message becomes a new issue and {lead} starts on it."
 
@@ -11638,7 +11638,7 @@ msgstr "What to hire"
 msgid "What you allowed to act as you in {0}. Revoke one and it is refused at its next request."
 msgstr "What you allowed to act as you in {0}. Revoke one and it is refused at its next request."
 
-#: src/company/teams/team-chat.tsx:197
+#: src/company/teams/team-chat.tsx:203
 msgid "What you write here becomes a new issue and waits in the team’s queue."
 msgstr "What you write here becomes a new issue and waits in the team’s queue."
 

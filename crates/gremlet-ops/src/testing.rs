@@ -784,6 +784,7 @@ impl TestPlatform {
                     responsible_member_id: member_id.uuid(),
                     created_by_member_id: Some(member_id.uuid()),
                     created_by_agent_id: None,
+                    client_key: None,
                 })
                 .await
                 .expect("an issue is stored");

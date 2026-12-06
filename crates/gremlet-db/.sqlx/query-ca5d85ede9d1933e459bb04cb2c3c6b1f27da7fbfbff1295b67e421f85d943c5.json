@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO issue (\n                id, org_id, project_id, number, title, description, status, priority,\n                assignee_team_id, assignee_member_id, parent_issue_id, due_date,\n                responsible_member_id, created_by_member_id, created_by_agent_id, closed_at,\n                client_key\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,\n                    CASE WHEN $16 THEN now() END, $17)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca5d85ede9d1933e459bb04cb2c3c6b1f27da7fbfbff1295b67e421f85d943c5"
+}

@@ -1587,8 +1587,19 @@ acceptance(
     await main
       .getByPlaceholder("Give Core team something to do")
       .fill("Chat check: tidy the webhook retries\nKeep it small.");
+    const sending = page.waitForRequest(
+      (request) => request.method() === "POST" && new URL(request.url()).pathname === "/v1/issues",
+    );
     await main.getByRole("button", { name: "New issue", exact: true }).last().click();
     await expect(page).toHaveURL(`${platform.origin}/issues?issue=SHOP-1`);
+    // The same send again, as the page repeats it when the answer is lost on its way back: the
+    // first issue comes back marked as a duplicate, and nothing is created (API-4).
+    const send = (await sending).postDataJSON();
+    expect(send.client_key).toEqual(expect.any(String));
+    expect(await api("/v1/issues", { method: "POST", status: 201, data: send })).toMatchObject({
+      key: "SHOP-1",
+      duplicate: true,
+    });
     const log = page.getByRole("log", { name: "Conversation" });
     await expect(
       page.getByRole("heading", { name: "Chat check: tidy the webhook retries" }),
@@ -1596,11 +1607,14 @@ acceptance(
     await expect(log.getByText("chat-start-mark", { exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    const [issue] = (await api(`/v1/issues?assignee_team_id=${team.id}`)).items;
+    const sent = (await api(`/v1/issues?assignee_team_id=${team.id}`)).items;
+    expect(sent, "the repeated send opened no second issue").toHaveLength(1);
+    const [issue] = sent;
     expect(issue).toMatchObject({
       key: "SHOP-1",
       description: "Chat check: tidy the webhook retries\nKeep it small.",
     });
+    expect((await api(`/v1/runs?issue=${issue.id}`)).items, "and no second run").toHaveLength(1);
 
     await page.goto(`${platform.origin}/teams/${team.id}`);
     const chat = main.getByRole("log", { name: "Conversation" });

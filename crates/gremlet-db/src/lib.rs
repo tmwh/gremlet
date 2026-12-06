@@ -91,8 +91,8 @@ pub use guardrail::{
 pub use identity::{Credentials, MembershipRow, NewSession, SessionRow, UserRow};
 pub use intake::{AssignmentRow, IntakeRow, NewAssignment, RoutingRuleRow};
 pub use issue::{
-    CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, NewComment, NewIssue,
-    issue_tree_violation,
+    CommentRow, IssueChanges, IssueFilter, IssueRelationRow, IssueRow, KeyedIssueRow, NewComment,
+    NewIssue, issue_tree_violation,
 };
 pub use notification::{
     NewNotification, NewPushSubscription, NotificationCounts, NotificationFilter, NotificationRow,

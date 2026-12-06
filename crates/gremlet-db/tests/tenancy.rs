@@ -441,6 +441,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
         responsible_member_id: org.member_id,
         created_by_member_id: Some(org.member_id),
         created_by_agent_id: None,
+        client_key: None,
     };
     let issue = tenant
         .insert_issue(&new_issue(Uuid::now_v7(), "Seed"))
