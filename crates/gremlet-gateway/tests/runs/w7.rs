@@ -735,15 +735,19 @@ async fn move_across(test: TestPlatform, fixture: &Path) -> Value {
                 "the issue runs on the target now: {run}"
             );
         }
-        let checkout = wait("the workspace to come back on the target", || async {
-            let checkout = target.checkout(issue)?;
-            std::fs::read_to_string(checkout.join(format!("{CONE}/src/file-0000.txt")))
-                .ok()?
-                .trim_end()
-                .eq("edited")
-                .then_some(checkout)
+        // The restore is the product's, and its own signal is the attempt on the target reaching
+        // running: the workspace is prepared before the harness starts, so only then are the
+        // file's bytes guaranteed to be there. Reading the checkout as soon as it appears races
+        // `git restore`, which writes one path at a time.
+        wait("the target's run to reach running", || async {
+            source.pass().await;
+            let run = call(platform, &org, "run.get", json!({ "run_id": resumed })).await;
+            (run["state"] == "running").then_some(())
         })
         .await;
+        let checkout = target
+            .checkout(issue)
+            .expect("the restored workspace is on the target");
         verify_edits(|path| std::fs::read_to_string(checkout.join(path)).unwrap());
         assert!(
             !checkout.join("projects/0001").exists(),
