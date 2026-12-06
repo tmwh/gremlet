@@ -105,9 +105,14 @@ async function run() {
       GREMLET_CONTRACT_MODEL: model,
       GREMLET_CONTRACT_MODEL_SMALL: model,
       GREMLET_CONTRACT_MODEL_LARGE: model,
+      // Codex raises a subagent's permission prompt reliably only above the lowest effort: the
+      // scenario recorded the prompt in 1 of 2 runs at low and in 2 of 2 at medium, so the suite
+      // runs Codex at medium. The other harnesses keep the effort the runner gives them.
       ...(process.env.GREMLET_REAL_EFFORT
         ? { GREMLET_CONTRACT_EFFORT: process.env.GREMLET_REAL_EFFORT }
-        : {}),
+        : harness.name === "codex"
+          ? { GREMLET_CONTRACT_EFFORT: "medium" }
+          : {}),
       ...(account ? { GREMLET_CONTRACT_ACCOUNT_HOME: account } : {}),
       ...(process.env.GREMLET_REAL_PROVIDER
         ? { GREMLET_CONTRACT_PROVIDER: process.env.GREMLET_REAL_PROVIDER }
