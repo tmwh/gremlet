@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT g.scope, g.mode FROM gate_policy g, team t\n            WHERE t.id = $1 AND g.gate = $2\n              AND (\n                (g.scope = 'team' AND g.team_id = t.id)\n                OR (g.scope = 'project' AND g.project_id = t.project_id)\n                OR g.scope = 'organization'\n              )\n            ORDER BY CASE g.scope WHEN 'team' THEN 0 WHEN 'project' THEN 1 ELSE 2 END\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "scope",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gate_policy",
+            "name": "scope"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gate_policy",
+            "name": "mode"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "6c986b1290f88ac08c4d007445f43b3dc82941c7dbc79024f80fbe846b34c5ff"
+}

@@ -713,7 +713,7 @@ export interface paths {
         };
         /**
          * List the approval gates
-         * @description Lists the gate settings of the organization, its projects, and its teams. A team's own setting wins over its project's, which wins over the organization's; a gate nothing sets is on. Gates apply to teams only: a person is never gated.
+         * @description Lists the gate settings of the organization, its projects, and its teams. A team's own setting wins over its project's, which wins over the organization's; a gate nothing sets is on. The merge gate is off only where a project's setting turns it off and the team's own does not turn it back on. Gates apply to teams only: a person is never gated.
          */
         get: operations["gate_policy_list"];
         put?: never;
@@ -735,7 +735,7 @@ export interface paths {
         put?: never;
         /**
          * Turn an approval gate on or off
-         * @description Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. context_change cannot be set: a team's rule changes always wait for approval. Owners and admins only; never a team.
+         * @description Sets a gate on or off for the organization, a project, or a team, and returns the setting. The most specific setting wins. context_change cannot be set: a team's rule changes always wait for approval. The merge gate is turned off only for a project: only a project's rule lets a merge go without a person, so off for the organization or a team is refused. Owners and admins only; never a team.
          */
         post: operations["gate_policy_set"];
         delete?: never;

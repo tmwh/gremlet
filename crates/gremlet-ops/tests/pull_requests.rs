@@ -841,6 +841,115 @@ async fn us_15_6_a_merge_waits_for_a_persons_approval() {
     assert_eq!(token.repositories, vec!["app".to_owned()]);
 }
 
+/// GOV-5, with US-15.6: only a project's rule lets a merge go without a person. Turning the merge
+/// gate off for the organization or for a team is refused where it is set, naming the rule; such
+/// a setting that already exists is not honoured; a team's own on still stops its merges under
+/// its project's rule; and with the project's rule alone a team's merge goes through unattended.
+#[tokio::test]
+async fn us_15_6_only_a_project_rule_lets_a_merge_go_without_a_person() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let run = w.run("Builders", "write").await;
+    w.open(&run).await;
+    let team = w.ok("issue.get", json!({ "issue": run.issue })).await["assignee_team_id"].clone();
+    let team_id: gremlet_core::id::TeamId = team.as_str().unwrap().parse().unwrap();
+    let set = |scope: &'static str, scope_id: Value, gate: &'static str, mode: &'static str| {
+        w.test.platform.call(
+            w.org.principal.clone(),
+            Via::Api,
+            "gate_policy.set",
+            json!({ "scope": scope, "scope_id": scope_id, "gate": gate, "mode": mode }),
+        )
+    };
+    let merge = async |run: &Run, call: &str| {
+        w.tool_ok(
+            run,
+            call,
+            "pull_request_merge",
+            json!({ "method": "squash" }),
+        )
+        .await
+    };
+
+    for (scope, scope_id) in [("organization", Value::Null), ("team", team.clone())] {
+        let (code, message) = refused(set(scope, scope_id, "merge", "off").await);
+        assert_eq!(code, ErrorCode::InvalidInput, "{scope}: {message}");
+        assert!(
+            message.contains("only a project's rule lets a merge go without a person"),
+            "the refusal names the rule: {message}"
+        );
+    }
+    set("organization", Value::Null, "hire", "off")
+        .await
+        .expect("any other gate is still set for the organization");
+
+    // Settings from before the rule: off for the organization and for the team.
+    for (scope, team) in [("organization", None), ("team", Some(team_id.uuid()))] {
+        sqlx::query(
+            "INSERT INTO gate_policy (id, org_id, scope, team_id, gate, mode)
+             VALUES ($1, $2, $3, $4, 'merge', 'off')",
+        )
+        .bind(uuid::Uuid::now_v7())
+        .bind(w.org.id.uuid())
+        .bind(scope)
+        .bind(team)
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    }
+    let held = merge(&run, "merge-1").await;
+    assert_eq!(
+        held["status"], "approval_required",
+        "an off the organization and the team already held is not honoured: {held}"
+    );
+
+    set("team", team.clone(), "merge", "on")
+        .await
+        .expect("a team's gate is turned on");
+    let rule = set("project", json!(w.project), "merge", "off")
+        .await
+        .expect("a project's rule turns the merge gate off");
+    assert_eq!(rule["mode"], "off", "{rule}");
+    let held = merge(&run, "merge-2").await;
+    assert_eq!(
+        held["status"], "approval_required",
+        "a team's own on still stops its merges under the project's rule: {held}"
+    );
+    let fake = w.test.fake_github();
+    assert!(
+        fake.pulls().iter().all(|pull| pull.state == "open"),
+        "nothing merged while a person was still asked"
+    );
+
+    // Another team of the project, with no setting of its own: the project's rule decides.
+    let other = w.run("Shippers", "write").await;
+    w.tool_ok(
+        &other,
+        "open-2",
+        "pull_request_create",
+        json!({ "head": "fix-logout", "title": "Fix the logout redirect",
+            "body": "Fixes the redirect after sign-out." }),
+    )
+    .await;
+    let merged = merge(&other, "merge-3").await;
+    assert_ne!(merged["status"], "approval_required", "{merged}");
+    let pulls = fake.pulls();
+    let state = |head: &str| {
+        pulls
+            .iter()
+            .find(|pull| pull.head == head)
+            .map(|pull| pull.state.clone())
+    };
+    assert_eq!(
+        state("fix-logout").as_deref(),
+        Some("merged"),
+        "the project's rule lets the merge go without a person: {merged}"
+    );
+    assert_eq!(state("fix-login").as_deref(), Some("open"));
+    w.test.drop().await;
+}
+
 /// Section 14.3: a pull request opened some other way is adopted from its URL by the issue
 /// that submits it, and no second issue can take it.
 #[tokio::test]

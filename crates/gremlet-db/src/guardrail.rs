@@ -554,12 +554,17 @@ impl Tenant {
         .await
     }
 
-    /// The mode a gate has for a team: its own setting, else its project's, else the
-    /// organization's. None when no row sets it.
-    pub async fn gate_mode(&mut self, team_id: Uuid, gate: &str) -> Result<Option<String>, Error> {
-        sqlx::query_scalar!(
+    /// The settings of a gate that reach a team, most specific first: its own, then its
+    /// project's, then the organization's, each as its scope and its mode. Empty when no row
+    /// sets the gate.
+    pub async fn gate_modes(
+        &mut self,
+        team_id: Uuid,
+        gate: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        Ok(sqlx::query!(
             r#"
-            SELECT g.mode FROM gate_policy g, team t
+            SELECT g.scope, g.mode FROM gate_policy g, team t
             WHERE t.id = $1 AND g.gate = $2
               AND (
                 (g.scope = 'team' AND g.team_id = t.id)
@@ -567,13 +572,15 @@ impl Tenant {
                 OR g.scope = 'organization'
               )
             ORDER BY CASE g.scope WHEN 'team' THEN 0 WHEN 'project' THEN 1 ELSE 2 END
-            LIMIT 1
             "#,
             team_id,
             gate,
         )
-        .fetch_optional(self.conn())
-        .await
+        .fetch_all(self.conn())
+        .await?
+        .into_iter()
+        .map(|row| (row.scope, row.mode))
+        .collect())
     }
 
     /// Makes another member responsible for an issue.

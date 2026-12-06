@@ -378,7 +378,10 @@
     "id": "US-15.6",
     "tag": "stub",
     "waitsFor": [],
-    "rustTests": ["gremlet-ops::pull_requests us_15_6_a_merge_waits_for_a_persons_approval"]
+    "rustTests": [
+      "gremlet-ops::pull_requests us_15_6_a_merge_waits_for_a_persons_approval",
+      "gremlet-ops::pull_requests us_15_6_only_a_project_rule_lets_a_merge_go_without_a_person"
+    ]
   },
   { "id": "US-15.7", "tag": "real", "waitsFor": [] },
   { "id": "US-15.8", "tag": "real", "waitsFor": [] },

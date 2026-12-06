@@ -7,7 +7,7 @@ use std::sync::Weak;
 
 use async_trait::async_trait;
 use gremlet_core::id::{AgentId, ApprovalId, IssueId, MemberId, OrganizationId, TeamId};
-use gremlet_core::model::{ApprovalState, Gate, GateMode, RepoAccess, WaitKind};
+use gremlet_core::model::{ApprovalState, Gate, GateMode, GateScope, RepoAccess, WaitKind};
 use gremlet_core::principal::TeamCaller;
 use gremlet_core::{Error, Result};
 use gremlet_db::{ApprovalRow, NewApproval, Tenant};
@@ -133,16 +133,28 @@ pub(crate) fn grants_permissions(operation: &str, input: &Value) -> bool {
 }
 
 /// Whether a gate stops this team's calls: its own setting, else its project's, else the
-/// organization's; on without one.
+/// organization's; on without one. The merge gate is the exception (GOV-5): only a project's
+/// rule lets a merge go without a person, so an off that a team or the organization holds is
+/// passed over, while an on at any scope still stops the call.
 pub(crate) async fn gate_on(tenant: &mut Tenant, team: Uuid, gate: Gate) -> Result<bool> {
     if gate == Gate::ContextChange {
         return Ok(true);
     }
-    let mode = tenant
-        .gate_mode(team, gate.as_str())
+    let modes = tenant
+        .gate_modes(team, gate.as_str())
         .await
         .map_err(internal)?;
-    Ok(mode.as_deref() != Some(GateMode::Off.as_str()))
+    let off = GateMode::Off.as_str();
+    let effective = modes
+        .iter()
+        .find(|(scope, mode)| !off_only_a_project_sets(gate, scope) || mode != off);
+    Ok(effective.is_none_or(|(_, mode)| mode != off))
+}
+
+/// Whether turning `gate` off is not for `scope` to do: the merge gate, anywhere but on a
+/// project (GOV-5).
+pub(crate) fn off_only_a_project_sets(gate: Gate, scope: &str) -> bool {
+    gate == Gate::Merge && scope != GateScope::Project.as_str()
 }
 
 /// JSON with object keys sorted and no spaces: two equal values have one text.
