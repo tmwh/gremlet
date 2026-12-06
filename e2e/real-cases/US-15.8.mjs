@@ -3,7 +3,8 @@
 // `node e2e/real-cases/US-15.8.mjs --build` builds each adapter's contract test binary and the
 // logging MCP server, with no secret in the environment, and copies them to target/real/.
 // Without arguments, the nightly runner's environment selects one harness and the binary runs
-// every scenario of the suite on an API-key account. The count comes from the binary's own test
+// every scenario of the suite on an API-key account. With `GREMLET_REAL_ACCOUNT_HOME` it runs on
+// a signed-in account home instead and needs no key. The count comes from the binary's own test
 // list, and the case exits zero only when that many tests ran and passed and none was ignored or
 // filtered out. `GREMLET_REAL_HARNESS=stub` runs the stub target's binary the same way, with no
 // key or model, to prove the wrapper.
@@ -93,7 +94,10 @@ async function run() {
     const bin = process.env.GREMLET_REAL_HARNESS_PATH;
     const model = process.env.GREMLET_REAL_MODEL;
     const key = process.env[harness.key];
-    if (!bin || !model || !key?.trim()) return 1;
+    // A signed-in account home runs the suite on the machine's own login with no key; S7's
+    // second half then reports that it did not run, which the suite treats as a pass.
+    const account = process.env.GREMLET_REAL_ACCOUNT_HOME;
+    if (!bin || !model || (!key?.trim() && !account)) return 1;
     env = {
       ...env,
       GREMLET_CONTRACT_HARNESS: harness.name,
@@ -104,7 +108,11 @@ async function run() {
       ...(process.env.GREMLET_REAL_EFFORT
         ? { GREMLET_CONTRACT_EFFORT: process.env.GREMLET_REAL_EFFORT }
         : {}),
-      GREMLET_CONTRACT_API_KEY: key,
+      ...(account ? { GREMLET_CONTRACT_ACCOUNT_HOME: account } : {}),
+      ...(process.env.GREMLET_REAL_PROVIDER
+        ? { GREMLET_CONTRACT_PROVIDER: process.env.GREMLET_REAL_PROVIDER }
+        : {}),
+      ...(key?.trim() ? { GREMLET_CONTRACT_API_KEY: key } : {}),
     };
   }
 
@@ -122,7 +130,11 @@ async function run() {
   });
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
-  const timer = setTimeout(() => killGroup(child.pid), 110_000);
+  // The suite needs minutes on a real harness, so the case's own cap follows the runner's
+  // `GREMLET_REAL_CASE_TIMEOUT_MS` and stops ten seconds short of it, leaving the runner's kill
+  // as the backstop rather than the limit.
+  const cap = Math.max(10_000, Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 120_000) - 10_000);
+  const timer = setTimeout(() => killGroup(child.pid), cap);
   const status = await new Promise((resolve) => child.on("close", (code) => resolve(code)));
   clearTimeout(timer);
   killGroup(child.pid);

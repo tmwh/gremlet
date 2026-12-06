@@ -7,6 +7,21 @@ each drive a real platform, so the nightly job gives them a Postgres service,
 builds the server and the worker, and raises the per-entrypoint timeout with
 `GREMLET_REAL_CASE_TIMEOUT_MS`.
 
+## Running the cases on a person's own logins
+
+`node e2e/real.mjs --logins` runs the same ready cases on the harness accounts
+already signed in under the person's home instead of on API keys: Claude Code's
+`~/.claude`, Codex's `~/.codex`, and oh-my-pi's `~/.omp/agent`, with the
+provider and model each login uses. The binaries come from
+`GREMLET_REAL_BIN_DIR` when it is set and from `PATH` otherwise, so a Mac needs
+only the harnesses it already has installed; the Linux sandbox helpers the
+pinned install ships are not required. Each case still runs in a fresh `HOME`,
+so it reads the login where it lives and writes nothing to the person's own
+configuration. The scheduled job passes no flag and is unchanged.
+
+`GREMLET_REAL_CASE_TIMEOUT_MS` applies to this mode too: the contract suite on a
+real harness needs several minutes.
+
 ## Promoting a case
 
 1. Add `e2e/real-cases/<acceptance-id>.mjs` (for example, `US-15.8.mjs`) with the
