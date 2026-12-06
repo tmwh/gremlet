@@ -1955,7 +1955,7 @@ async fn assess(cx: &mut Cx, row: &HireRequestRow, approved: bool) -> Result<Ass
     {
         let row = find_row(cx, &IssueId::from_uuid(issue).to_string()).await?;
         let sight = sight(cx);
-        let mut shortest: Option<&gremlet_db::SubtreeTeamRow> = None;
+        let mut shortest: Option<&gremlet_db::EntryChildRow> = None;
         for child in &children {
             let Some(team) = cx
                 .tenant()
@@ -1966,7 +1966,7 @@ async fn assess(cx: &mut Cx, row: &HireRequestRow, approved: bool) -> Result<Ass
                 continue;
             };
             if team.project_id == row.project_id
-                && shortest.is_none_or(|best| child.open_issues < best.open_issues)
+                && shortest.is_none_or(|best| child.queued < best.queued)
             {
                 shortest = Some(child);
             }
@@ -1976,7 +1976,7 @@ async fn assess(cx: &mut Cx, row: &HireRequestRow, approved: bool) -> Result<Ass
                 issue_id: issue,
                 team_id: shortest.id,
                 name: shortest.name.clone(),
-                queue: shortest.open_issues,
+                queue: shortest.queued,
                 max_total: entry.max_total,
             });
         }
@@ -2349,8 +2349,8 @@ impl Operation for HireSubmit {
                     "code": "entry_at_maximum",
                     "message": format!(
                         "the entry {} has its maximum of {} teams under this team and every one \
-                         is busy: the issue went to {name} ({team}), whose queue is shortest \
-                         ({queue} open issues)",
+                         is busy: the issue went to {name} ({team}), whose dispatch queue is \
+                         shortest ({queue} queued)",
                         row.child_key, max_total,
                     ),
                     "team_id": team,

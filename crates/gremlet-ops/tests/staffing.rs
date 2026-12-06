@@ -2121,18 +2121,35 @@ async fn org_9_at_the_entry_maximum_the_issue_joins_the_child_with_the_shortest_
         .await
         .unwrap();
 
-    // Both children busy, the first with one issue and the second with two.
-    for (team, titles) in [
-        (children[0].as_str(), &["First"][..]),
-        (children[1].as_str(), &["Second", "Third"][..]),
-    ] {
-        for title in titles {
+    // Both children busy, and their open counts disagree with their dispatch queues: the first
+    // has two open issues, both paused and so in no queue; the second has one open issue whose
+    // trigger waits (ORG-9, TEAM-18).
+    let mut paused = Vec::new();
+    for title in ["First", "Second"] {
+        paused.push(
             w.call(
                 "issue.create",
-                json!({ "title": title, "assignee_team_id": team, "project_id": project }),
+                json!({ "title": title, "assignee_team_id": children[0].as_str(),
+                    "project_id": project }),
             )
-            .await;
-        }
+            .await["key"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
+    }
+    w.call(
+        "issue.create",
+        json!({ "title": "Third", "assignee_team_id": children[1].as_str(),
+            "project_id": project }),
+    )
+    .await;
+    for issue in &paused {
+        w.call(
+            "hold.place",
+            json!({ "issue": issue, "note": "Paused while the queue is measured." }),
+        )
+        .await;
     }
 
     let managing_issue = w
@@ -2188,17 +2205,15 @@ async fn org_9_at_the_entry_maximum_the_issue_joins_the_child_with_the_shortest_
         submitted["refusal"]["code"], "entry_at_maximum",
         "the issue is queued rather than hiring one team past the maximum: {submitted}"
     );
+    let message = submitted["refusal"]["message"].as_str().unwrap();
     assert!(
-        submitted["refusal"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("every one is busy"),
-        "{submitted}"
+        message.contains("every one is busy") && message.contains("0 queued"),
+        "the shorter dispatch queue wins even with more open issues: {message}"
     );
     assert_eq!(submitted["refusal"]["team_id"], children[0].as_str());
     let message = submitted["refusal"]["message"].as_str().unwrap();
     assert!(
-        message.contains("shortest") && message.contains("1 open issues"),
+        message.contains("dispatch queue is shortest") && message.contains("0 queued"),
         "{message}"
     );
     let issue = w.call("issue.get", json!({ "issue": piece })).await;

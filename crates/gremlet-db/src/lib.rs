@@ -130,8 +130,8 @@ pub use session::{
 pub use sqlx::Error;
 pub use sqlx::migrate::MigrateError;
 pub use staffing::{
-    HireOutcome, HireRequestRow, HiringPolicyRow, IdleTeamRow, NewHireRequest, NewHiringPolicy,
-    SubtreeTeamRow, TeamSlotRow,
+    EntryChildRow, HireOutcome, HireRequestRow, HiringPolicyRow, IdleTeamRow, NewHireRequest,
+    NewHiringPolicy, SubtreeTeamRow, TeamSlotRow,
 };
 pub use structure::{
     AgentChanges, AgentRow, NewAgent, NewProject, NewProjectRepository, NewTeam, ProjectChanges,

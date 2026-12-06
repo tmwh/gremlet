@@ -86,6 +86,22 @@ pub struct HireOutcome<'a> {
     pub revived: bool,
 }
 
+/// One live child of a managing team's template entry, as the hire checks weigh it (ORG-9): its
+/// open issues, its active runs, and how long its dispatch queue is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EntryChildRow {
+    pub id: Uuid,
+    pub name: String,
+    pub origin: String,
+    pub open_issues: i64,
+    pub active_runs: i64,
+    /// The entries the dispatcher would take from this team now (section 5.3): an unconsumed
+    /// trigger, no hold on the issue or its budget, no live run, no relocation, and a responsible
+    /// member who is still active. The same predicate as [`Tenant::team_queue`]
+    /// (crate::orchestration).
+    pub queued: i64,
+}
+
 /// A team that dismissal would touch: the team itself or one below it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SubtreeTeamRow {
@@ -484,16 +500,41 @@ impl Tenant {
         &mut self,
         managing_team_id: Uuid,
         template_child_id: Uuid,
-    ) -> Result<Vec<SubtreeTeamRow>, Error> {
+    ) -> Result<Vec<EntryChildRow>, Error> {
         sqlx::query_as!(
-            SubtreeTeamRow,
+            EntryChildRow,
             r#"
-            SELECT t.id, t.name, t.origin, 1 AS "depth!",
+            SELECT t.id, t.name, t.origin,
                 (SELECT count(*) FROM issue i
                  WHERE i.assignee_team_id = t.id AND i.closed_at IS NULL
                    AND i.archived_at IS NULL) AS "open_issues!",
                 (SELECT count(*) FROM run r WHERE r.team_id = t.id AND r.state <> 'ended')
-                    AS "active_runs!"
+                    AS "active_runs!",
+                (SELECT count(*) FROM issue i
+                 WHERE i.assignee_team_id = t.id
+                   AND i.archived_at IS NULL
+                   AND EXISTS (SELECT 1 FROM trigger t2
+                               WHERE t2.issue_id = i.id AND t2.consumed_by_run_id IS NULL)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM hold h
+                       WHERE h.released_at IS NULL AND h.scope_type = 'issue' AND h.scope_id = i.id
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM hold h JOIN budget b ON b.id = h.scope_id
+                       WHERE h.released_at IS NULL AND h.scope_type = 'budget'
+                         AND b.scope_type = 'issue' AND b.scope_id = i.id
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM run r WHERE r.issue_id = i.id AND r.state <> 'ended'
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM relocation_issue ri WHERE ri.issue_id = i.id AND ri.live
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM member m
+                       WHERE m.org_id = i.org_id AND m.id = i.responsible_member_id
+                         AND m.deactivated_at IS NOT NULL
+                   )) AS "queued!"
             FROM team t
             WHERE t.parent_team_id = $1 AND t.template_child_id = $2 AND t.archived_at IS NULL
             ORDER BY t.created_at, t.id
