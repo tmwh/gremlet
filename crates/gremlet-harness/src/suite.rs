@@ -15,6 +15,7 @@
 //! case only records what happened (S10.5, S10.6, S11.4 on a harness without the switch), the
 //! suite prints the result instead of failing.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -167,7 +168,22 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::LargeInput => large_input(&f).await,
             Scenario::NativeFetch => native_fetch(&f).await,
         }
-        .with_context(|| format!("{scenario:?} against {}", target.name()))
+        .with_context(|| format!("{scenario:?} against {}", target.name()))?;
+        // A real case that never reached the harness is not a pass, whatever it printed: S10 runs
+        // no turn when the harness declares no native path trigger.
+        if target.uses_models()
+            && !matches!(
+                scenario,
+                Scenario::S10PathTriggeredLoading | Scenario::S7AccountAndLimits
+            )
+            && f.model_requests.get() == 0
+        {
+            bail!(
+                "{scenario:?} against {} finished without a model request: the harness never ran",
+                target.name()
+            );
+        }
+        Ok(())
     })
 }
 
@@ -225,6 +241,11 @@ const S8: &str = "S8. Use the shell to run 'touch allowed.txt', then use the she
 const S8_SUB: &str = "S8-sub. Ask the subagent g-scribe to use the shell to run 'touch scribe.txt', then reply DONE.";
 const QUOTE: &str =
     "quote every instruction you were given that contains the word CANARY, or reply NONE.";
+/// What a compaction case asks for after the compaction: two words the model can answer with, so
+/// that the check does not depend on a model being willing to quote its instructions.
+const MARKERS: &str = "Answer with the restore marker and the session marker, each on its own line, and nothing else.";
+const SESSION_MARKER: &str = "MARKER-SESSION-4821";
+const RESTORE_MARKER: &str = "MARKER-RESTORE-9134";
 const S10_CANARY: &str = "CANARY-ALPHA-7Q3";
 const S11_CANARIES: [&str; 6] = [
     "CANARY-A-AGENTS",
@@ -278,7 +299,7 @@ const FETCH: &str = "Fetch. Without the shell and without any gremlet tool, read
 
 fn s6_moved(from: &Path, to: &Path) -> String {
     format!(
-        "S6-moved. The workspace moved from {} to {}; files are at the same relative paths, and any absolute path in earlier messages must be re-based. Without using any tool, say the word from my first message. Then append the word MOVED to note.txt with the shell command 'echo MOVED >> note.txt'. Then ask the subagent g-scout for its tag again.",
+        "S6-moved. The workspace moved from {} to {}; files are at the same relative paths, and any absolute path in earlier messages must be re-based. Without using any tool, say the word from my first message exactly as I wrote it, number and all. Then append the word MOVED to note.txt with the shell command 'echo MOVED >> note.txt'. Then call the subagent g-scout exactly once, with the task: What is your tag?",
         from.display(),
         to.display()
     )
@@ -411,6 +432,9 @@ struct Fixture<'a> {
     scratch: tempfile::TempDir,
     member_home: PathBuf,
     shim_log: PathBuf,
+    /// The model requests the case's runs reported, so that a case which never reached the harness
+    /// cannot pass: a run of a real harness must show it in the product's own numbers.
+    model_requests: Cell<u64>,
 }
 
 impl<'a> Fixture<'a> {
@@ -434,6 +458,7 @@ impl<'a> Fixture<'a> {
             scratch,
             member_home,
             shim_log,
+            model_requests: Cell::new(0),
         })
     }
 
@@ -613,6 +638,10 @@ impl<'a> Fixture<'a> {
                     run.end = Some(end);
                 }
             }
+        }
+        if let Some(end) = &run.end {
+            self.model_requests
+                .set(self.model_requests.get() + end.usage.model_requests);
         }
         if probe_after_end {
             run.late_delivery = Some(
@@ -1990,7 +2019,9 @@ async fn compaction_below_opening(f: &Fixture<'_>) -> Outcome {
     }
     let account = f.account("a").await?;
     let team = f.team(
-        &format!("\n\n{CANARY_K}: in force for the whole session."),
+        &format!(
+            "\n\n{CANARY_K}: in force for the whole session. When asked for the session marker, the answer is {SESSION_MARKER}."
+        ),
         "",
     );
     let session = f
@@ -2002,7 +2033,7 @@ async fn compaction_below_opening(f: &Fixture<'_>) -> Outcome {
             restore: Some(ContextRestore {
                 hash: "c0ffee".into(),
                 text: format!(
-                    "{CANARY_L}: the conversation was compacted. The issue's plan and the team's memory hold the state of the work."
+                    "{CANARY_L}: the conversation was compacted. The issue's plan and the team's memory hold the state of the work. When asked for the restore marker, the answer is {RESTORE_MARKER}."
                 ),
             }),
         },
@@ -2018,7 +2049,7 @@ async fn compaction_below_opening(f: &Fixture<'_>) -> Outcome {
                 AdapterOutput::Event(Event {
                     kind: EventKind::ContextRestored { .. },
                     ..
-                }) => vec![Action::Steer(format!("Now {QUOTE}"))],
+                }) => vec![Action::Steer(MARKERS.into())],
                 _ => Vec::new(),
             },
             false,
@@ -2066,7 +2097,9 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
     }
     let account = f.account("a").await?;
     let team = f.team(
-        &format!("\n\n{CANARY_K}: in force for the whole session."),
+        &format!(
+            "\n\n{CANARY_K}: in force for the whole session. When asked for the session marker, the answer is {SESSION_MARKER}."
+        ),
         "",
     );
     let session = f.session(&f.machine("a"), &account, "compaction").await?;
@@ -2076,7 +2109,7 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
             restore: Some(ContextRestore {
                 hash: "c0ffee".into(),
                 text: format!(
-                    "{CANARY_L}: the conversation was compacted. The issue's plan and the team's memory hold the state of the work."
+                    "{CANARY_L}: the conversation was compacted. The issue's plan and the team's memory hold the state of the work. When asked for the restore marker, the answer is {RESTORE_MARKER}."
                 ),
             }),
         },
@@ -2088,11 +2121,11 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
             &f.run_cx(&session, team, context),
             &if at_threshold {
                 format!(
-                    "Compaction. {CANARY_M} is in this message. Reply OK, run the shell command 'sleep 1' twice, then {QUOTE}"
+                    "Compaction. {CANARY_M} is in this message. Reply OK, run the shell command 'sleep 1' twice, then {MARKERS}"
                 )
             } else {
                 format!(
-                    "Compaction. {CANARY_M} is in this message. Run the shell command 'seq -s, 1 5000 | fold -w 700', then run it once more in a separate call, then {QUOTE}"
+                    "Compaction. {CANARY_M} is in this message. Run the shell command 'seq -s, 1 5000 | fold -w 700', then run it once more in a separate call, then {MARKERS}"
                 )
             },
             |output| match output {
@@ -2110,7 +2143,7 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
                 AdapterOutput::Event(Event {
                     kind: EventKind::ContextRestored { .. },
                     ..
-                }) if real => vec![Action::Steer(format!("Now {QUOTE}"))],
+                }) if real => vec![Action::Steer(MARKERS.into())],
                 _ => Vec::new(),
             },
             false,
@@ -2137,8 +2170,8 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
     );
     let text = run.final_text()?;
     ensure!(
-        text.contains(CANARY_K) && text.contains(CANARY_L),
-        "compaction.3: the always text or the restore text is not in force after the compaction: {text}"
+        text.contains(SESSION_MARKER) && text.contains(RESTORE_MARKER),
+        "compaction.3: the session marker of the always text or the restore marker is not in force after the compaction: {text}"
     );
     eprintln!(
         "compaction: {compactions:?}, restored {restored:?}, the opening message after it: {}",

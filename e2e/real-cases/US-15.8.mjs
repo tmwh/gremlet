@@ -67,15 +67,26 @@ export function listed(output) {
 }
 
 /**
- * Whether a run of a contract binary counts: it exited zero, and every test it lists ran and
- * passed, with none failed, ignored, or filtered out. A binary that lists no test never counts.
+ * Whether a run of a contract binary counts: it exited zero, every test it lists ran and passed with
+ * none failed, ignored or filtered out, and a run on a real harness shows that the harness itself ran
+ * — a case that skipped its target, or that finished without a model request, is not a pass. The
+ * numbers come from the product's own report, never from the absence of an error. S10 runs no turn
+ * on a harness without a native path trigger, so the count allows exactly that one.
  */
-export function accepted({ status, list, output }) {
+export function accepted({ status, list, output, harness = "stub" }) {
   const expected = listed(list);
   const summary = output.match(
     /test result: ok\. (\d+) passed; 0 failed; 0 ignored; \d+ measured; 0 filtered out/,
   );
-  return status === 0 && expected > 0 && Number(summary?.[1]) === expected;
+  if (!(status === 0 && expected > 0 && Number(summary?.[1]) === expected)) return false;
+  if (harness === "stub") return true;
+  if (output.includes("skipped: set GREMLET_CONTRACT_HARNESS")) return false;
+  const printed = output.split("\n").filter((line) => /^test [a-z0-9_]+ \.\.\./.test(line)).length;
+  const spent = [...output.matchAll(/run ended [^\n]*? (\d+) model requests/g)].reduce(
+    (sum, match) => sum + Number(match[1]),
+    0,
+  );
+  return printed === expected && spent >= expected - 2;
 }
 
 async function run() {
@@ -105,12 +116,13 @@ async function run() {
       GREMLET_CONTRACT_MODEL: model,
       GREMLET_CONTRACT_MODEL_SMALL: model,
       GREMLET_CONTRACT_MODEL_LARGE: model,
-      // Codex raises a subagent's permission prompt reliably only above the lowest effort: the
-      // scenario recorded the prompt in 1 of 2 runs at low and in 2 of 2 at medium, so the suite
-      // runs Codex at medium. The other harnesses keep the effort the runner gives them.
+      // Codex raises a subagent's permission prompt reliably only above the lowest effort (1 of 2
+      // runs at low, 2 of 2 at medium), and oh-my-pi's lead skips a call it was told to make in the
+      // delivery and restore scenarios at low while making it at medium, so both run at medium. The
+      // other harnesses keep the effort the runner gives them.
       ...(process.env.GREMLET_REAL_EFFORT
         ? { GREMLET_CONTRACT_EFFORT: process.env.GREMLET_REAL_EFFORT }
-        : harness.name === "codex"
+        : harness.name === "codex" || harness.name === "omp"
           ? { GREMLET_CONTRACT_EFFORT: "medium" }
           : {}),
       ...(account ? { GREMLET_CONTRACT_ACCOUNT_HOME: account } : {}),
@@ -146,7 +158,9 @@ async function run() {
   const status = await new Promise((resolve) => child.on("close", (code) => resolve(code)));
   clearTimeout(timer);
   killGroup(child.pid);
-  return accepted({ status, list: list.stdout, output: stdout }) ? 0 : 1;
+  return accepted({ status, list: list.stdout, output: stdout, harness: harness.name })
+    ? 0
+    : 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

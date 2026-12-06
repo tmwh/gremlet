@@ -525,7 +525,14 @@ async function context(state, platform, worker, scenario) {
   const runs = async (issueId) => (await platform.call("run.list", { issue: issueId })).items;
   const ended = (issueId, count) =>
     until("run " + count + " on " + issueId + " to end", async () => {
-      await follow(issueId).read();
+      const events = await follow(issueId).read();
+      // A run proves something only when it names the harness the case asked for.
+      const started = events.find((event) => event.kind === "run.started");
+      if (!started) fail("no run.started event on " + issueId);
+      if (started.payload?.harness && started.payload.harness !== harness.team)
+        fail(
+          "the run on " + issueId + " is a " + started.payload.harness + " run, not " + harness.team,
+        );
       const all = await runs(issueId);
       const newest = all[0];
       // A run the platform cannot start will not start by waiting: say what it is waiting for.

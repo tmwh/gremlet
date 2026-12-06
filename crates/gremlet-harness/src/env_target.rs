@@ -152,9 +152,21 @@ impl Target for EnvTarget {
     }
 
     fn logging_shim(&self, log: &Path) -> McpServer {
+        let command = Self::shim_program();
+        // Without it every toolset case reports the toolset as uncallable, which reads like a
+        // harness fault: say what is actually missing.
+        let on_path = std::env::var_os("PATH").is_some_and(|path| {
+            std::env::split_paths(&path).any(|dir| dir.join(&command).is_file())
+        });
+        assert!(
+            command.is_file() || on_path,
+            "the contract suite's logging MCP server is missing: build the gremlet-stub-harness \
+             binary and point GREMLET_CONTRACT_SHIM at it (looked for {})",
+            command.display()
+        );
         McpServer {
             key: "gremlet".into(),
-            command: Self::shim_program(),
+            command,
             args: vec!["mcp-shim".into(), "--log".into(), log.display().to_string()],
         }
     }
