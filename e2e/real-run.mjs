@@ -531,7 +531,12 @@ async function context(state, platform, worker, scenario) {
       if (!started) fail("no run.started event on " + issueId);
       if (started.payload?.harness && started.payload.harness !== harness.team)
         fail(
-          "the run on " + issueId + " is a " + started.payload.harness + " run, not " + harness.team,
+          "the run on " +
+            issueId +
+            " is a " +
+            started.payload.harness +
+            " run, not " +
+            harness.team,
         );
       const all = await runs(issueId);
       const newest = all[0];

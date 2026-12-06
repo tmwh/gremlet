@@ -158,9 +158,7 @@ async function run() {
   const status = await new Promise((resolve) => child.on("close", (code) => resolve(code)));
   clearTimeout(timer);
   killGroup(child.pid);
-  return accepted({ status, list: list.stdout, output: stdout, harness: harness.name })
-    ? 0
-    : 1;
+  return accepted({ status, list: list.stdout, output: stdout, harness: harness.name }) ? 0 : 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
