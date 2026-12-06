@@ -53,6 +53,11 @@ const HARNESSES = {
   omp: { team: "oh_my_pi", provider: "openai", key: "OPENAI_API_KEY", program: "omp" },
 };
 const WAIT_MS = Number(env.GREMLET_REAL_WAIT_MS || 600_000);
+/// A standing install keeps one worker, with the member's own logins in it, and every run
+/// attaches to it instead of pairing and starting a fresh one: the sign-in is what cannot be
+/// repeated per run, so the worker outlives the run. The state directory names the install, so
+/// the port and the worker's registration stay the same between runs.
+const ATTACH = env.GREMLET_REAL_ATTACH === "1";
 const routes = new Map(
   Object.entries(JSON.parse(readFileSync(join(root, "api/openapi.json"), "utf8")).paths).flatMap(
     ([path, methods]) =>
@@ -349,6 +354,9 @@ async function prepare(scenario) {
       save(state);
       step("created the team " + team.id + " for " + scenario);
     }
+    if (!state.worker && ATTACH) {
+      fail("attach needs a standing install: prepare it once without GREMLET_REAL_ATTACH");
+    }
     if (!state.worker) {
       const pairing = start(
         bin("gremlet"),
@@ -418,7 +426,9 @@ async function context(state, platform, worker, scenario) {
   await until(
     "the worker to be online with its " + harness.team + " credential usable",
     async () => {
-      if (worker.status !== undefined) fail("the worker exited: " + worker.out.slice(-2000));
+      if (worker && worker.status !== undefined) {
+        fail("the worker exited: " + worker.out.slice(-2000));
+      }
       const workers = await platform.call("worker.list", {});
       if (!workers.items.some((w) => w.status === "online")) return false;
       if (apiKey()) {
@@ -866,12 +876,9 @@ async function run(scenario) {
   const state = load();
   if (!state.worker) fail("run prepare first");
   const platform = await server(state);
-  const worker = start(
-    bin("gremlet"),
-    ["worker", "--state-dir", workerDir, "run"],
-    workerEnv(),
-    "worker.log",
-  );
+  const worker = ATTACH
+    ? null
+    : start(bin("gremlet"), ["worker", "--state-dir", workerDir, "run"], workerEnv(), "worker.log");
   const started = Date.now();
   try {
     const ctx = await context(state, platform, worker, scenario);
@@ -882,7 +889,7 @@ async function run(scenario) {
     );
     if (results.ok === false) process.exitCode = 1;
   } finally {
-    await worker.stop();
+    if (worker) await worker.stop();
     await platform.daemon.stop();
   }
 }
