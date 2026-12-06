@@ -2159,6 +2159,7 @@ async fn run(
         run_id: assign.run_id.clone(),
         attempt: assign.attempt,
     };
+    let mut reseeded = false;
     if let Some(remote) = &remote {
         attempt.set_phase(v1::RunPhase::RestoringSession, None);
         let prepared = sync::prepare_session(
@@ -2168,6 +2169,7 @@ async fn run(
             &target,
             session_ref.manifest_version,
             &meta_dir.join("scratch"),
+            !session_ref.seed.is_empty(),
         )
         .await;
         match prepared {
@@ -2177,6 +2179,11 @@ async fn run(
                 tracing::info!(run_id = %assign.run_id, version, diverged, "restored the session from the platform");
             }
             Ok(sync::Prepared::Local) => {}
+            Ok(sync::Prepared::Reseeded { reason }) => {
+                tracing::warn!(run_id = %assign.run_id, %reason, "the session could not be resumed here; the issue continues in a new session seeded from the platform's record");
+                attempt.notice("session_reseeded", &reason).await;
+                reseeded = true;
+            }
             Err(error) => {
                 return convert::worker_error(
                     "session_restore",
@@ -2288,8 +2295,9 @@ async fn run(
             }
         }
     }
+    let seed = reseeded.then_some(session_ref.seed.as_str());
     let started = tokio::select! {
-        started = adapter.start(&cx, Input::Prompt(convert::input(assign.input.as_ref(), attempt.context.as_deref()))) => started,
+        started = adapter.start(&cx, Input::Prompt(convert::input(seed, assign.input.as_ref(), attempt.context.as_deref()))) => started,
         () = attempt.cancelled.cancelled() => return cancelled(),
     };
     let mut harness: Box<dyn HarnessSession> = match started {

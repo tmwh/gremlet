@@ -21,6 +21,7 @@ const entries: Entry[] = [
     endedAt: at,
     tokens: 1200,
     compactions: 0,
+    newSession: false,
   },
   {
     type: "message",
@@ -134,6 +135,43 @@ const conversation = (filter: SessionFilter) =>
     </I18nProvider>,
   );
 const opened = (text: string) => screen.getByText(text).closest("details")?.open;
+
+test("a run that began a new session says so on its divider, with what the session starts from and why", () => {
+  const reason = "the adapter failed: this harness cannot resume a session begun elsewhere";
+  render(
+    <I18nProvider i18n={i18n}>
+      <Conversation
+        entries={[
+          {
+            type: "run",
+            id: "run_2",
+            number: 2,
+            sources: [],
+            startedAt: at,
+            tokens: 0,
+            compactions: 0,
+            newSession: true,
+          },
+          { type: "notice", id: "n1", level: "info", code: "session_reseeded", text: reason, at },
+        ]}
+        opening={null}
+        attachments={new Map()}
+        names={names}
+        live={false}
+        filter={{ ...wholeSession, agent: "sga_scout" }}
+      />
+    </I18nProvider>,
+  );
+  expect(document.querySelector("[data-run-new-session]")?.textContent).toBe("new session");
+  const line = document.querySelector("[data-new-session]");
+  expect(line?.textContent).toContain("The team starts a new session here");
+  expect(line?.textContent).toContain("not from the whole earlier conversation");
+  expect(document.querySelector("[data-new-session-reason]")?.textContent).toContain(reason);
+  cleanup();
+  conversation(wholeSession);
+  expect(document.querySelector("[data-run-new-session]")).toBeNull();
+  expect(document.querySelector("[data-new-session]")).toBeNull();
+});
 
 test("reasoning text and full tool output stay closed until the session filter shows them", () => {
   conversation(wholeSession);

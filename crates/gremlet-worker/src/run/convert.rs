@@ -198,14 +198,20 @@ pub(crate) fn team(team: &v1::TeamSnapshot, context: Option<&Bundle>) -> TeamSna
     }
 }
 
-/// The first input of a run: the lead's trigger rules that the issue's labels already match,
-/// then the items the platform assembled from its triggers, in order.
-pub(crate) fn input(input: Option<&v1::RunInput>, context: Option<&Bundle>) -> String {
+/// The first input of a run: what a new session that replaces one the worker could not resume
+/// starts from, when there is one; the lead's trigger rules that the issue's labels already
+/// match; then the items the platform assembled from its triggers, in order.
+pub(crate) fn input(
+    seed: Option<&str>,
+    input: Option<&v1::RunInput>,
+    context: Option<&Bundle>,
+) -> String {
     let opening = context
         .and_then(|bundle| bundle.agent(LEAD))
         .and_then(AgentBundle::opening_text);
-    opening
+    seed.map(str::to_owned)
         .into_iter()
+        .chain(opening)
         .chain(
             input
                 .into_iter()

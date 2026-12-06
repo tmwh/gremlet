@@ -32,7 +32,11 @@ export type RunEntry = {
   durationMs?: number;
   tokens: number;
   compactions: number;
+  /** The run began a new session, because the issue's earlier one could not be resumed. */
+  newSession: boolean;
 };
+
+export const SESSION_RESEEDED = "session_reseeded";
 
 export type Entry =
   | RunEntry
@@ -197,6 +201,7 @@ export function buildConversation({
           startedAt: event.occurred_at,
           tokens: 0,
           compactions: 0,
+          newSession: false,
         };
         runs.set(event.run_id, run);
         work = undefined;
@@ -347,8 +352,10 @@ export function buildConversation({
           Object.assign(earlier, line, { id: earlier.id });
         break;
       }
-      case "notice":
+      case "notice": {
         work = undefined;
+        const run = runs.get(event.run_id);
+        if (run && payload.code === SESSION_RESEEDED) run.newSession = true;
         entries.push({
           type: "notice",
           id: `event-${event.seq}`,
@@ -358,6 +365,7 @@ export function buildConversation({
           at: event.occurred_at,
         });
         break;
+      }
       case "compaction": {
         work = undefined;
         const run = runs.get(event.run_id);
@@ -440,7 +448,9 @@ export function filterSession(
       return steps.length ? [{ ...entry, steps }] : [];
     }
     if (!filter.agent || entry.type === "run") return [entry];
-    if (entry.type === "comment" || entry.type === "notice") return [];
+    if (entry.type === "comment") return [];
+    // A new session is every agent's: each of them works from the record, not from its memory.
+    if (entry.type === "notice") return entry.code === SESSION_RESEEDED ? [entry] : [];
     return isAgent(entry.agent) ? [entry] : [];
   });
 }

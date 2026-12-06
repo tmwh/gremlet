@@ -280,6 +280,10 @@ pub struct SessionReference {
     /// The session's current stored copy (section 6.2); 0 when none was stored.
     #[serde(default)]
     pub manifest_version: u64,
+    /// What a new session starts from when the worker cannot resume the stored copy (section
+    /// 6.7); empty unless another worker stored the copy.
+    #[serde(default)]
+    pub seed: String,
 }
 
 /// An account the run may use, in order of preference: decided by placement.
@@ -1287,10 +1291,11 @@ impl RunService {
             .map_err(internal)?;
         let compiled =
             context::context_for_attempt(&mut tenant, RunId::from_uuid(run.id), number).await?;
-        let (manifest_version, checkpoint) = tenant
+        let copies = tenant
             .assign_copies(session.id, run.issue_id, assignment.worker_id.uuid())
             .await
             .map_err(internal)?;
+        let (manifest_version, checkpoint) = (copies.manifest_version, copies.checkpoint_id);
         let (project, policy) = policy_for_run(
             &mut tenant,
             ProjectId::from_uuid(team.project_id),
@@ -1409,6 +1414,13 @@ impl RunService {
             .session_agent(session.id, "lead", Some(lead.id), run.id)
             .await
             .map_err(internal)?;
+        // A copy another worker stored has to be restored on this one, which can fail for good:
+        // the assignment then carries what a new session starts from instead.
+        let seed = if manifest_version > 0 && !copies.stored_here {
+            session_seed(&mut tenant, &run, &assignment.triggers, lead_agent).await?
+        } else {
+            String::new()
+        };
         let started = NewEvent {
             attempt: None,
             session_agent_id: Some(lead_agent),
@@ -1482,6 +1494,7 @@ impl RunService {
                 session_id: TeamSessionId::from_uuid(session.id).to_string(),
                 harness_session_id: session.harness_session_id.clone().unwrap_or_default(),
                 manifest_version: u64::try_from(manifest_version).unwrap_or_default(),
+                seed,
             },
             accounts: vec![AccountChoice {
                 account_id: choice_id,
@@ -2887,6 +2900,94 @@ async fn assignment_history(
         history.push_str(&section);
     }
     Ok(Some(history))
+}
+
+/// How many of the lead's messages a seed carries, newest kept.
+const SEED_MESSAGES: i64 = 5;
+/// How many characters of each of those messages a seed carries, at most.
+const SEED_MESSAGE_CHARS: usize = 4_000;
+/// How many of the issue's deliverables a seed lists, newest kept.
+const SEED_DELIVERABLES: usize = 50;
+
+/// What a new session of an issue starts from when the worker cannot resume the session's stored
+/// copy (section 6.7): the issue, its conversation within the history's caps, its deliverables,
+/// and the lead's last messages. It stands in for the harness's memory, so it opens by saying
+/// that it is the platform's record and not that memory. A run an assignment starts already
+/// reads the issue and its conversation as its input, and its seed leaves them out.
+async fn session_seed(
+    tenant: &mut Tenant,
+    run: &RunRow,
+    triggers: &[RunTrigger],
+    lead_agent: Uuid,
+) -> Result<String> {
+    let mut sections = vec![
+        "[This issue continues in a new session, because its earlier session could not be \
+         resumed on this worker. What follows is the platform's record of the issue: the issue, \
+         its comments, its deliverables, and your last messages. Your earlier memory of the \
+         work is not available; the workspace has the work itself.]"
+            .to_owned(),
+    ];
+    if !triggers
+        .iter()
+        .any(|trigger| trigger.kind == TriggerKind::Assignment)
+    {
+        if let Some(issue) = tenant
+            .get_issue(run.issue_id, run.responsible_member_id, &Sight::all())
+            .await
+            .map_err(internal)?
+        {
+            sections.push(
+                format!("[The issue.]\n{}\n\n{}", issue.title, issue.description)
+                    .trim_end()
+                    .to_owned(),
+            );
+        }
+        if let Some(history) = assignment_history(tenant, run, triggers).await? {
+            sections.push(history);
+        }
+    }
+    let deliverables = tenant
+        .deliverables_of_issue(run.issue_id)
+        .await
+        .map_err(internal)?;
+    if !deliverables.is_empty() {
+        let mut text = "[Deliverables submitted on this issue, newest first.]".to_owned();
+        for deliverable in deliverables.iter().take(SEED_DELIVERABLES) {
+            let place = [&deliverable.url, &deliverable.branch, &deliverable.path]
+                .into_iter()
+                .flatten()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(", ");
+            text.push_str(&format!(
+                "\n- {} ({}, {})",
+                deliverable.title, deliverable.kind, deliverable.state
+            ));
+            if !place.is_empty() {
+                text.push_str(&format!(": {place}"));
+            }
+        }
+        sections.push(text);
+    }
+    let messages = tenant
+        .last_messages(run.issue_id, lead_agent, SEED_MESSAGES)
+        .await
+        .map_err(internal)?;
+    let messages: Vec<String> = messages
+        .iter()
+        .rev()
+        .map(|text| text.trim().chars().take(SEED_MESSAGE_CHARS).collect())
+        .filter(|text: &String| !text.is_empty())
+        .collect();
+    if !messages.is_empty() {
+        let mut text = "[Your last messages on this issue, oldest first.]".to_owned();
+        for message in messages {
+            text.push_str("\n\n");
+            text.push_str(&message);
+        }
+        sections.push(text);
+    }
+    Ok(sections.join("\n\n"))
 }
 
 /// A comment's text as a run's input. Another team's comment is preceded by one line that names

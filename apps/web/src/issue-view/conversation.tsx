@@ -10,6 +10,7 @@ import {
   CornerDownRight,
   FilePen,
   FileText,
+  History,
   Info,
   LoaderCircle,
   ShieldCheck,
@@ -29,6 +30,7 @@ import {
   type Comment,
   type Entry,
   type RunEntry,
+  SESSION_RESEEDED,
   type SessionFilter,
   type Step,
   wholeSession,
@@ -243,6 +245,14 @@ function RunDivider({ run }: { run: RunEntry }) {
       <span className="font-semibold text-foreground">
         <Trans>Run {number}</Trans>
       </span>
+      {run.newSession && (
+        <>
+          <span aria-hidden>·</span>
+          <span className="text-foreground" data-run-new-session>
+            <Trans>new session</Trans>
+          </span>
+        </>
+      )}
       {source && (
         <span>
           <Trans>started by {source}</Trans>
@@ -608,7 +618,32 @@ export function PermissionLine({
   );
 }
 
+/** The run's session is new: what it starts from instead of its memory, and why. */
+function NewSessionLine({ entry }: { entry: Extract<Entry, { type: "notice" }> }) {
+  return (
+    <p data-new-session className="flex items-start gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
+      <History aria-hidden className="mt-0.5 size-4 shrink-0 text-status-needs-you" />
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        <Trans>
+          The team starts a new session here, because its earlier session could not be resumed on
+          this worker. It starts from the issue, its comments, its deliverables and the lead’s last
+          messages, not from the whole earlier conversation.
+        </Trans>
+        <span className="ms-2 text-xs text-muted-foreground">
+          <Time at={entry.at} />
+        </span>
+        {entry.text && (
+          <span className="block text-xs text-muted-foreground" data-new-session-reason>
+            <Trans>The worker’s reason: {entry.text}</Trans>
+          </span>
+        )}
+      </span>
+    </p>
+  );
+}
+
 function Notice({ entry }: { entry: Extract<Entry, { type: "notice" }> }) {
+  if (entry.code === SESSION_RESEEDED) return <NewSessionLine entry={entry} />;
   const Icon =
     entry.level === "error" ? CircleAlert : entry.level === "warning" ? TriangleAlert : Info;
   return (

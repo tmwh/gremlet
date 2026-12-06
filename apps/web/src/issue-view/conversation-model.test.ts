@@ -321,6 +321,42 @@ test("US-20.4 each run counts the compactions that happened in it", () => {
   expect(runs.map((run) => run.compactions)).toEqual([2, 1, 0]);
 });
 
+test("a run whose session could not be resumed is marked as a new session, and its notice stays in every agent's full session", () => {
+  seq = 0;
+  const entries = buildConversation({
+    events: [
+      event("run.started", 1, { inputs: ["comment"] }),
+      event("message", 2, { text: "before the move", final: true }, "m1"),
+      event("run.started", 3, { inputs: ["comment"] }, "", "run_2"),
+      event(
+        "notice",
+        4,
+        { level: "info", code: "session_reseeded", text: "the adapter failed: refused" },
+        "",
+        "run_2",
+      ),
+      event("notice", 5, { level: "info", code: "x", text: "another notice" }, "", "run_2"),
+    ],
+    comments: [],
+    live: [],
+    hasTeam: true,
+  });
+  expect(entries.flatMap((entry) => (entry.type === "run" ? [entry.newSession] : []))).toEqual([
+    false,
+    true,
+  ]);
+  const scout = filterSession(
+    entries,
+    { ...wholeSession, agent: "sga_scout" },
+    (agent) => agent === "sga_scout",
+  );
+  expect(scout.map((entry) => (entry.type === "notice" ? entry.code : entry.type))).toEqual([
+    "run",
+    "run",
+    "session_reseeded",
+  ]);
+});
+
 test("US-13.3 the full session of one agent keeps its runs, messages, steps and compactions across runs", () => {
   seq = 0;
   const entries = buildConversation({

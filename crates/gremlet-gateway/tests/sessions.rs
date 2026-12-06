@@ -24,8 +24,12 @@ use gremlet_core::model::{Via, WorkerAvailability};
 use gremlet_core::worker::{Connection, WorkerCredential};
 use gremlet_harness::host::HostRuntime;
 use gremlet_harness::stub::StubAdapter;
-use gremlet_harness::{AccountHome, Credential, SessionCx, WorkspaceHandle};
-use gremlet_ops::runs::{AssignCommand, Command};
+use gremlet_harness::{
+    AccountHome, AccountStatus, Bundle, Credential, EmittedIndex, Event, HarnessAdapter,
+    HarnessDescriptor, HarnessSession, ImportReport, Input, Installation, LoginMethod, ProcessSpec,
+    RunCx, SessionCx, SessionLayout, WorkspaceHandle, WorkspaceRuntime,
+};
+use gremlet_ops::runs::{AssignCommand, BatchOutcome, Command, IncomingEvent};
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{
     Placement, PlacementRequest, Platform, Registry, Retention, RunReport, SessionService,
@@ -76,6 +80,7 @@ const SCRIPT: &str = r#"{
       {"do": "tool", "name": "shell", "input": {"command": "for i in $(seq 600); do test -e go && break; sleep 0.1; done; printf 'The run.' > drive/team/plan.md"}},
       {"do": "say", "text": "wrote the plan"}
     ]},
+    {"when": "moved-", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]},
     {"when": "first", "steps": [{"do": "say", "text": "noted"}]},
     {"when": "second", "steps": [{"do": "say", "text": "session began with: {{first_prompt}}"}]}
   ],
@@ -279,6 +284,19 @@ impl TestWorker {
             .collect()
     }
 
+    fn notices(&self, run_id: &str) -> Vec<Value> {
+        self.frames
+            .iter()
+            .filter_map(|f| match f {
+                worker_frame::Frame::EventBatch(b) if b.run_id == run_id => Some(b.events.clone()),
+                _ => None,
+            })
+            .flatten()
+            .filter(|e| e.kind == "notice")
+            .filter_map(|e| serde_json::from_slice(&e.payload_json).ok())
+            .collect()
+    }
+
     fn phases(&self, run_id: &str) -> Vec<v1::RunPhase> {
         self.frames
             .iter()
@@ -401,6 +419,20 @@ impl World {
 
     /// Enroll a worker of `org` and give it a supervisor that syncs through the gateway.
     async fn worker(&self, org: &TestOrganization, n: u8) -> TestWorker {
+        self.worker_with(org, n, Arc::new(self.stub())).await
+    }
+
+    fn stub(&self) -> StubAdapter {
+        StubAdapter::new(stub_bin(), self.script.path().join("script.json"))
+    }
+
+    /// As [`World::worker`], with `adapter` as the worker's stub harness.
+    async fn worker_with(
+        &self,
+        org: &TestOrganization,
+        n: u8,
+        adapter: Arc<dyn HarnessAdapter>,
+    ) -> TestWorker {
         let api = Api::new(&self.origin).unwrap();
         let key = SigningKey::from_bytes(&[n; 32]);
         let issued = self.ok(org, "enrollment_token.create", json!({})).await;
@@ -479,13 +511,7 @@ impl World {
             gremlet_bin(),
             BTreeMap::from([("PATH".to_owned(), path)]),
         )
-        .with_adapter(
-            "stub",
-            Arc::new(StubAdapter::new(
-                stub_bin(),
-                self.script.path().join("script.json"),
-            )),
-        )
+        .with_adapter("stub", adapter)
         .with_sessions(remote);
         let supervisor = Supervisor::new(config).unwrap();
         let rx = supervisor.connected(&v1::Welcome {
@@ -590,6 +616,7 @@ impl World {
                 session_id: queued.session.session_id,
                 harness_session_id: queued.session.harness_session_id,
                 manifest_version: queued.session.manifest_version,
+                seed: queued.session.seed,
             }),
             accounts: vec![v1::AccountChoice {
                 account_id: "acct".into(),
@@ -805,6 +832,251 @@ async fn us_22_4_a_session_moves_to_another_worker_and_resumes_there() {
         w.status(Method::POST, &divergence, &c.token, report.encode_to_vec())
             .await,
         StatusCode::NOT_FOUND
+    );
+    w.finish().await;
+}
+
+/// The stub, refusing every session another worker began, as a harness does that cannot resume
+/// a moved session.
+struct CannotResume(StubAdapter);
+
+const REFUSAL: &str = "this harness cannot resume a session begun elsewhere";
+
+#[async_trait]
+impl HarnessAdapter for CannotResume {
+    fn descriptor(&self) -> HarnessDescriptor {
+        self.0.descriptor()
+    }
+
+    async fn probe(&self, rt: &dyn WorkspaceRuntime) -> gremlet_harness::Result<Installation> {
+        self.0.probe(rt).await
+    }
+
+    fn login_home(&self, worker_root: &Path) -> gremlet_harness::Result<PathBuf> {
+        self.0.login_home(worker_root)
+    }
+
+    async fn account_status(&self, home: &AccountHome) -> gremlet_harness::Result<AccountStatus> {
+        self.0.account_status(home).await
+    }
+
+    fn login_files(&self) -> &'static [&'static str] {
+        self.0.login_files()
+    }
+
+    fn login_command(&self, home: &AccountHome, method: LoginMethod) -> ProcessSpec {
+        self.0.login_command(home, method)
+    }
+
+    fn session_layout(&self, cx: &SessionCx) -> gremlet_harness::Result<SessionLayout> {
+        self.0.session_layout(cx)
+    }
+
+    async fn import_session(
+        &self,
+        _: &SessionCx,
+        _: &Bundle,
+    ) -> gremlet_harness::Result<ImportReport> {
+        Err(gremlet_harness::Error::Invalid(REFUSAL.to_owned()))
+    }
+
+    async fn start(
+        &self,
+        cx: &RunCx,
+        input: Input,
+    ) -> gremlet_harness::Result<Box<dyn HarnessSession>> {
+        self.0.start(cx, input).await
+    }
+
+    async fn backfill(
+        &self,
+        cx: &SessionCx,
+        emitted: &EmittedIndex,
+    ) -> gremlet_harness::Result<Vec<Event>> {
+        self.0.backfill(cx, emitted).await
+    }
+}
+
+/// The fallback of WRK-12 and AGT-8 (D32, architecture section 6.7), which US-22.3 proves on the
+/// real harnesses: a worker whose harness cannot resume the session another worker began does
+/// not end the attempt. The issue continues there in a new session that starts from the
+/// platform's record of it — the issue, its comments, and the lead's last messages — the run
+/// says so with a `session_reseeded` notice that carries the reason, and the new session
+/// becomes the session's stored copy, which the next run on that worker resumes.
+#[tokio::test]
+async fn a_session_the_target_cannot_resume_continues_in_a_new_session_seeded_from_the_record() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let mut b = w
+        .worker_with(&w.alpha, 2, Arc::new(CannotResume(w.stub())))
+        .await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Use the blue palette." }),
+    )
+    .await;
+    let first = w.place(&w.alpha, &a).await;
+    let assign = w.assign(first, &format!("first: the canary is {CANARY}"));
+    let session_id = assign.session.clone().unwrap().session_id;
+    assert_eq!(
+        assign.session.as_ref().unwrap().seed,
+        "",
+        "a session with no stored copy has nothing to fall back from"
+    );
+    a.send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = a.ended(&first.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run one ended cleanly: {end:?}");
+    let outcome = w
+        .platform
+        .runs()
+        .store_events(
+            &a.credential,
+            &first.0.to_string(),
+            first.1,
+            &[IncomingEvent {
+                seq: 1,
+                agent: "lead".to_owned(),
+                kind: "message".to_owned(),
+                item_id: "m1".to_owned(),
+                occurred_at: None,
+                payload: json!({ "text": "The palette is half done.", "final": true }),
+                backfilled: false,
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(
+        matches!(outcome, BatchOutcome::Stored { .. }),
+        "the platform records the lead's message: {outcome:?}"
+    );
+    let copy = a
+        .remote(&w.origin)
+        .get_manifest(&session_id, &first.0.to_string(), first.1)
+        .await
+        .unwrap()
+        .expect("the final sync stored a copy");
+    w.end(&w.alpha, first).await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    let second = w.place(&w.alpha, &b).await;
+    let assign = w.assign(second, "moved-2");
+    let reference = assign.session.clone().unwrap();
+    assert_eq!(reference.session_id, session_id);
+    assert_eq!(reference.manifest_version, copy.version);
+    let earlier = reference.harness_session_id.clone();
+    assert!(!earlier.is_empty());
+    for part in [
+        "continues in a new session",
+        "Keep the session",
+        "Use the blue palette.",
+        "The palette is half done.",
+    ] {
+        assert!(
+            reference.seed.contains(part),
+            "the assignment to another worker carries what a new session starts from, \
+             with {part:?}: {}",
+            reference.seed
+        );
+    }
+    assert!(
+        !reference.seed.contains("Carry on."),
+        "the comment that starts the run is its input, not its past: {}",
+        reference.seed
+    );
+    b.send("assign-2", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&second.0.to_string()).await;
+    assert_eq!(
+        end.reason, "completed",
+        "the run goes on in a new session instead of ending: {end:?}"
+    );
+    assert!(
+        b.phases(&second.0.to_string())
+            .contains(&v1::RunPhase::RestoringSession)
+    );
+    assert!(
+        !end.harness_session_id.is_empty() && end.harness_session_id != earlier,
+        "the harness began a session of its own: {end:?}"
+    );
+    let notices = b.notices(&second.0.to_string());
+    let [notice] = notices.as_slice() else {
+        panic!("the run says once that its session is new: {notices:?}");
+    };
+    assert_eq!(notice["code"], "session_reseeded");
+    assert!(
+        notice["text"].as_str().unwrap().contains(REFUSAL),
+        "the notice carries the reason: {notice}"
+    );
+    let began = b
+        .messages(&second.0.to_string())
+        .into_iter()
+        .find_map(|m| m.strip_prefix("session began with: ").map(str::to_owned))
+        .expect("the stub says what its session began with");
+    assert!(
+        began.starts_with(&reference.seed) && began.ends_with("moved-2"),
+        "the new session starts from the record, then the run's own input: {began}"
+    );
+    assert!(
+        !began.contains(CANARY),
+        "nothing of the earlier session's memory is in the new one: {began}"
+    );
+
+    let newer = b
+        .remote(&w.origin)
+        .get_manifest(&session_id, &second.0.to_string(), second.1)
+        .await
+        .unwrap()
+        .expect("the new holder reads its copy");
+    assert_eq!(
+        newer.version,
+        copy.version + 1,
+        "the new session is the stored copy after the one that could not be resumed"
+    );
+    assert_eq!(
+        newer.origin.as_ref().unwrap().harness_session_id,
+        end.harness_session_id
+    );
+    w.end(&w.alpha, second).await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "And again." }),
+    )
+    .await;
+    let third = w.place(&w.alpha, &b).await;
+    let assign = w.assign(third, "moved-3");
+    let reference = assign.session.clone().unwrap();
+    assert_eq!(reference.harness_session_id, end.harness_session_id);
+    assert_eq!(
+        reference.seed, "",
+        "the worker that stored the copy resumes it and needs nothing to fall back to"
+    );
+    b.send("assign-3", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&third.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run three ended cleanly: {end:?}");
+    assert!(
+        b.notices(&third.0.to_string()).is_empty(),
+        "a run that resumes its session says nothing about a new one"
+    );
+    assert!(
+        b.messages(&third.0.to_string())
+            .iter()
+            .any(|m| m.starts_with("session began with: ") && m.contains("moved-2")),
+        "run three resumes the session run two began: {:?}",
+        b.messages(&third.0.to_string())
     );
     w.finish().await;
 }

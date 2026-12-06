@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE(payload->>'text', '') AS \"text!\" FROM transcript_event\n            WHERE issue_id = $1 AND session_agent_id = $2 AND kind = 'message'\n            ORDER BY seq DESC\n            LIMIT $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "802960de915f025806ad7a9894512f8cf707c91f3531f5a844af457db64f5005"
+}

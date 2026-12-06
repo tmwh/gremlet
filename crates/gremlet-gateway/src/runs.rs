@@ -470,6 +470,7 @@ fn encode(
                     session_id: assign.session.session_id,
                     harness_session_id: assign.session.harness_session_id,
                     manifest_version: assign.session.manifest_version,
+                    seed: assign.session.seed,
                 }),
                 accounts: assign
                     .accounts

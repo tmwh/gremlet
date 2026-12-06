@@ -61,6 +61,15 @@ pub enum SyncError {
     Adapter(#[from] gremlet_harness::Error),
 }
 
+impl SyncError {
+    /// Whether the platform's copy of a session can never be resumed on this worker, however
+    /// often the restore is tried: the copy itself is wrong, or the harness refused it. Any
+    /// other failure may pass, and says nothing about the copy.
+    fn copy_cannot_resume(&self) -> bool {
+        matches!(self, Self::Corrupt(_) | Self::Refused(_) | Self::Adapter(_))
+    }
+}
+
 pub(crate) fn io(context: impl Into<String>) -> impl FnOnce(std::io::Error) -> SyncError {
     let context = context.into();
     move |source| SyncError::Io { context, source }
@@ -760,10 +769,19 @@ pub enum Prepared {
         /// Local files the platform never acknowledged were kept aside and reported.
         diverged: bool,
     },
+    /// The platform's copy could not be resumed here, so the harness starts a new session,
+    /// which the caller seeds from the platform's record of the issue (section 6.7).
+    Reseeded {
+        /// Why the copy could not be resumed.
+        reason: String,
+    },
 }
 
 /// Decides which copy is current and makes it the one on this worker (section 6.3):
-/// the platform's copy wins whenever it is newer than this worker's.
+/// the platform's copy wins whenever it is newer than this worker's. With `reseed`, a copy
+/// that can never be resumed here is given up for a new session, whose first sync is the
+/// version after that copy; without it, and for any failure that may pass, the error is
+/// returned.
 pub async fn prepare_session(
     remote: &dyn SessionRemote,
     adapter: &dyn HarnessAdapter,
@@ -771,6 +789,7 @@ pub async fn prepare_session(
     target: &Target,
     platform_version: u64,
     scratch: &Path,
+    reseed: bool,
 ) -> Result<Prepared, SyncError> {
     let local = load_state(&cx.meta_dir, &target.session_id);
     let mut local_cx = cx.clone();
@@ -810,14 +829,35 @@ pub async fn prepare_session(
                 }
             }
         }
-        let (version, report) = restore_session(remote, adapter, cx, target, scratch)
-            .await?
-            .ok_or(SyncError::Incomplete)?;
-        cx.harness_session_id = Some(report.harness_session_id.clone()).filter(|id| !id.is_empty());
-        Prepared::Restored {
-            version,
-            report,
-            diverged,
+        let restored = restore_session(remote, adapter, cx, target, scratch)
+            .await
+            .and_then(|restored| restored.ok_or(SyncError::Incomplete));
+        match restored {
+            Ok((version, report)) => {
+                cx.harness_session_id =
+                    Some(report.harness_session_id.clone()).filter(|id| !id.is_empty());
+                Prepared::Restored {
+                    version,
+                    report,
+                    diverged,
+                }
+            }
+            Err(error) if reseed && error.copy_cannot_resume() => {
+                cx.harness_session_id = None;
+                save_state(
+                    &cx.meta_dir,
+                    &target.session_id,
+                    &LocalState {
+                        version: platform_version,
+                        synced: false,
+                        harness_session_id: String::new(),
+                    },
+                )?;
+                Prepared::Reseeded {
+                    reason: error.to_string(),
+                }
+            }
+            Err(error) => return Err(error),
         }
     };
     let mut state = load_state(&cx.meta_dir, &target.session_id).unwrap_or_default();

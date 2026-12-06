@@ -212,6 +212,12 @@ message SessionRef {
   string harness_session_id = 2;
   // The manifest to restore when the session is not on this worker.
   uint64 manifest_version = 3;
+  // What a new session starts from when this worker cannot resume the stored
+  // copy (section 6.7): the issue, its conversation, its deliverables, and the
+  // lead's last messages, as the platform recorded them. Sent with a copy that
+  // another worker stored. Empty otherwise and from an older platform: the
+  // attempt then ends when the copy cannot be restored.
+  string seed = 4;
 }
 
 message AccountChoice {

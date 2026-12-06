@@ -43,6 +43,17 @@ pub struct HarnessSessionRow {
     pub bundle_deleted_at: Option<OffsetDateTime>,
 }
 
+/// The stored copies an assignment refers to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AssignedCopies {
+    /// The session's current manifest version; 0 when none was stored.
+    pub manifest_version: i64,
+    /// Whether the assigned worker stored that copy itself, and so has the session's files.
+    pub stored_here: bool,
+    /// The latest checkpoint of the issue's workspace.
+    pub checkpoint_id: Option<Uuid>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ManifestRow {
     pub version: i64,
@@ -365,22 +376,48 @@ impl Tenant {
     }
 
     /// What an assignment says about the stored copies (sections 6.2 and 6.5): the session's
-    /// current manifest version and the latest checkpoint of the issue's workspace, which is
-    /// now held by `worker_id`.
+    /// current manifest version, whether `worker_id` stored that copy itself, and the latest
+    /// checkpoint of the issue's workspace, which is now held by `worker_id`.
     pub async fn assign_copies(
         &mut self,
         session_id: Uuid,
         issue_id: Uuid,
         worker_id: Uuid,
-    ) -> Result<(i64, Option<Uuid>), Error> {
-        let version = sqlx::query_scalar!(
-            "SELECT manifest_version FROM session WHERE id = $1",
+    ) -> Result<AssignedCopies, Error> {
+        let session = sqlx::query!(
+            "SELECT manifest_version, home_worker_id FROM session WHERE id = $1",
             session_id,
         )
         .fetch_one(self.conn())
         .await?;
         let workspace = self.hold_workspace(issue_id, worker_id).await?;
-        Ok((version, workspace.last_checkpoint_id))
+        Ok(AssignedCopies {
+            manifest_version: session.manifest_version,
+            stored_here: session.home_worker_id == Some(worker_id),
+            checkpoint_id: workspace.last_checkpoint_id,
+        })
+    }
+
+    /// The newest messages an agent of a session wrote on an issue, newest first.
+    pub async fn last_messages(
+        &mut self,
+        issue_id: Uuid,
+        session_agent_id: Uuid,
+        limit: i64,
+    ) -> Result<Vec<String>, Error> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT COALESCE(payload->>'text', '') AS "text!" FROM transcript_event
+            WHERE issue_id = $1 AND session_agent_id = $2 AND kind = 'message'
+            ORDER BY seq DESC
+            LIMIT $3
+            "#,
+            issue_id,
+            session_agent_id,
+            limit,
+        )
+        .fetch_all(self.conn())
+        .await
     }
 
     /// The issue's workspace, created on first use with the issue's id, now held by
