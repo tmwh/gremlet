@@ -2086,12 +2086,10 @@ async fn compaction_below_opening(f: &Fixture<'_>) -> Outcome {
 /// D69, AGT-22 (US-20.4, US-20.5): a compaction is reported as an event with the sizes the harness
 /// gives, the adapter checks whether the always text survived, delivers the standing context
 /// again, and reports how; the lead's next step has the always text and the restore text, which
-/// points it to the issue's plan and the team's memory. On a real harness that compacts on request
-/// the lead runs a command with a long output twice and the suite asks for a compaction at the
-/// second result, when there is more than the harness keeps verbatim; where the harness compacts
-/// only at its threshold, the suite sets one just above the session's opening context. Once the
-/// context is restored it steers the lead to quote its instructions, since a summary may leave
-/// nothing of the opening's request.
+/// points it to the issue's plan and the team's memory. The real harness fills its context with
+/// separate tool results, which a compaction can discard, not with a large user message it may
+/// keep verbatim. The suite asks for compaction once the fill is complete on a harness that
+/// compacts on request. Once the context is restored it steers the lead to quote its instructions.
 async fn compaction(f: &Fixture<'_>) -> Outcome {
     let real = f.target.uses_models();
     let on_demand = real && f.caps.compaction.on_demand;
@@ -2120,14 +2118,24 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
         },
         ..ContextSpec::default()
     };
+    const FILL_CALLS: usize = 8;
+    const NUMBERS_PER_CALL: usize = 8_000;
+    let fill = (0..FILL_CALLS)
+        .map(|i| {
+            format!(
+                "seq {} {}",
+                i * NUMBERS_PER_CALL + 1,
+                (i + 1) * NUMBERS_PER_CALL
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut results = 0;
     let run = f
         .drive_with(
             &f.run_cx(&session, team, context),
-            // Both branches fill the context past the threshold: a harness's opening size differs
-            // enough between machines that a small prompt leaves a large threshold unreached.
             &format!(
-                "Compaction. {CANARY_M} is in this message. Run the shell command 'seq -s, 1 5000 | fold -w 700', then run it once more in a separate call, then {MARKERS}"
+                "Compaction. {CANARY_M} is in this message. Run the following shell commands in order, one at a time, each as a separate tool call. Do not set a smaller output limit: keep the full results without repeating them. If steered, follow the steer instead of the remaining commands.\n{fill}\nThen {MARKERS}"
             ),
             |output| match output {
                 AdapterOutput::Event(Event {
@@ -2135,7 +2143,7 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
                     ..
                 }) if on_demand => {
                     results += 1;
-                    if results == 2 {
+                    if results == FILL_CALLS {
                         vec![Action::Compact]
                     } else {
                         Vec::new()
@@ -2157,6 +2165,20 @@ async fn compaction(f: &Fixture<'_>) -> Outcome {
         .map(|e| &e.kind)
         .filter(|k| matches!(k, EventKind::Compaction { .. }))
         .collect();
+    if real {
+        let lead_contexts: Vec<_> = run
+            .events
+            .iter()
+            .filter(|event| event.agent.is_lead())
+            .filter_map(|event| match &event.kind {
+                EventKind::Usage(usage) => {
+                    Some(usage.input_tokens.saturating_add(usage.cached_input_tokens))
+                }
+                _ => None,
+            })
+            .collect();
+        eprintln!("compaction: lead request input tokens (including cache) {lead_contexts:?}");
+    }
     ensure!(
         compactions.len() == 1,
         "compaction.1: expected one compaction event, got {compactions:?}"
