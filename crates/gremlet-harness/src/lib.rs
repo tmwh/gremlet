@@ -42,7 +42,8 @@ pub use error::{Error, Result};
 pub use event::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
     Event, EventKind, FileChange, InputSource, NoticeLevel, PermissionDecision, PermissionId,
-    PermissionRequest, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
+    PermissionRequest, RESUME_REFUSED, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage,
+    UsageTotals,
 };
 pub use run::{
     CompactionSpec, ContextRestore, ContextSpec, DeliverMode, Delivery, Input, LeadAgent,

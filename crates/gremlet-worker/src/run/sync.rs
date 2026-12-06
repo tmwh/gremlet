@@ -371,6 +371,26 @@ pub struct LocalState {
     pub harness_session_id: String,
 }
 
+/// This worker gives up the copy of a session it holds for a new session, because the harness
+/// refused to resume it: the next sync stores the new session as the version after the one it
+/// could not resume.
+pub fn give_up_copy(
+    meta_dir: &Path,
+    session_id: &str,
+    platform_version: u64,
+) -> Result<(), SyncError> {
+    let held = load_state(meta_dir, session_id).map_or(0, |state| state.version);
+    save_state(
+        meta_dir,
+        session_id,
+        &LocalState {
+            version: held.max(platform_version),
+            synced: false,
+            harness_session_id: String::new(),
+        },
+    )
+}
+
 fn state_path(meta_dir: &Path, session_id: &str) -> PathBuf {
     meta_dir.join("sessions").join(format!("{session_id}.json"))
 }

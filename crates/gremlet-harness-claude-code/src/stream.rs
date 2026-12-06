@@ -11,7 +11,8 @@ use gremlet_harness::process::NativeLine;
 use gremlet_harness::{
     AdapterOutput, AgentRef, Brief, CompactionTrigger, Delta, DeltaKind, EndReason, EndReport,
     Event, EventKind, FileChange, InputSource, LimitWindow, NoticeLevel, PermissionId,
-    PermissionRequest, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage, UsageTotals,
+    PermissionRequest, RESUME_REFUSED, RestoreOutcome, RestoreVia, ToolOrigin, ToolStatus, Usage,
+    UsageTotals,
 };
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -197,6 +198,9 @@ fn file_changes(record: &Value) -> Vec<FileChange> {
 /// on a resumed session Claude Code restores the cumulative cost of the earlier processes.
 pub(crate) const USAGE_BASE_REQUEST: &str = "gremlet-usage-base";
 
+/// What Claude Code says when it is asked to resume a session it does not have.
+const NO_CONVERSATION: &str = "No conversation found with session ID";
+
 fn usage_of(message: &Value) -> Usage {
     usage_from(&message["usage"], string(&message["model"]))
 }
@@ -245,6 +249,8 @@ pub(crate) struct Mapper {
     /// The session's cumulative cost before this process's first turn: zero for a new session,
     /// the answer to [`USAGE_BASE_REQUEST`] for a resumed one, unknown until it arrives.
     cost_base: Option<f64>,
+    /// Whether the process was started to resume a session.
+    resumed: bool,
     /// The lead's latest text, held until it is known whether it ends the run.
     pending: Option<Event>,
     ended: bool,
@@ -319,6 +325,7 @@ impl Mapper {
             streaming: BTreeSet::new(),
             totals: UsageTotals::default(),
             cost: None,
+            resumed,
             cost_base: (!resumed).then_some(0.0),
             pending: None,
             ended: false,
@@ -744,9 +751,25 @@ impl Mapper {
         if is_error {
             let message = line["result"].as_str().unwrap_or_default().to_string();
             let status = line["api_error_status"].as_i64();
-            let reason = match status {
-                Some(429) => EndReason::Limit { resets_at: None },
-                Some(401 | 403) => EndReason::AuthRequired,
+            // A resume of a session Claude Code does not have is its startup error: a result
+            // with the refusal in `errors`, before any turn.
+            let refusal = line["errors"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .chain([message.as_str()])
+                .find(|text| text.contains(NO_CONVERSATION))
+                .filter(|_| self.resumed)
+                .map(str::to_owned);
+            let reason = match (status, refusal) {
+                (Some(429), _) => EndReason::Limit { resets_at: None },
+                (Some(401 | 403), _) => EndReason::AuthRequired,
+                (_, Some(message)) => EndReason::HarnessError {
+                    code: RESUME_REFUSED.into(),
+                    message,
+                    retryable: false,
+                },
                 _ if message.contains("Not logged in") => EndReason::AuthRequired,
                 _ if message.contains("prompt is too long") => EndReason::ContextOverflow,
                 _ => EndReason::HarnessError {
@@ -1380,6 +1403,30 @@ mod tests {
             let (out, _) = run(vec![line]);
             assert!(matches!(out.last(), Some(AdapterOutput::Ended(e)) if e.reason == reason));
         }
+    }
+
+    #[test]
+    fn a_resume_of_a_session_it_does_not_have_ends_as_a_refused_resume() {
+        let refusal = json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+            "errors": ["No conversation found with session ID: 01a2"]});
+        let out = mapped(true, vec![refusal.clone()]);
+        let [AdapterOutput::Ended(end)] = out.as_slice() else {
+            panic!("the refusal is the only output: {out:?}");
+        };
+        assert_eq!(
+            end.reason,
+            EndReason::HarnessError {
+                code: RESUME_REFUSED.into(),
+                message: "No conversation found with session ID: 01a2".into(),
+                retryable: false,
+            }
+        );
+        let out = mapped(false, vec![refusal]);
+        assert!(
+            matches!(out.last(), Some(AdapterOutput::Ended(end))
+                if matches!(&end.reason, EndReason::HarnessError { code, .. } if code != RESUME_REFUSED)),
+            "a new session was not resumed, so nothing was refused: {out:?}"
+        );
     }
 
     #[test]

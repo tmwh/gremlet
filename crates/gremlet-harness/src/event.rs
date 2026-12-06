@@ -372,6 +372,10 @@ pub struct PermissionRequest {
     pub input: Value,
 }
 
+/// The code of the `EndReason::HarnessError` a run ends with when its harness, once started,
+/// refused to resume the session it was given, before doing anything else.
+pub const RESUME_REFUSED: &str = "resume_refused";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
 pub enum EndReason {

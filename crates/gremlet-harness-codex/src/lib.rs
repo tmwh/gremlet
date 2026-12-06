@@ -240,7 +240,9 @@ impl HarnessAdapter for Codex {
             Some(id) => {
                 params["threadId"] = json!(id);
                 params["excludeTurns"] = json!(true);
-                rpc.call("thread/resume", params, THREAD_TIMEOUT).await?
+                rpc.ask("thread/resume", params, THREAD_TIMEOUT)
+                    .await?
+                    .map_err(|message| Error::ResumeRefused(format!("thread/resume: {message}")))?
             }
         };
         let lead = result["thread"]["id"]

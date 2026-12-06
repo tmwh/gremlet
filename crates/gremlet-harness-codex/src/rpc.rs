@@ -71,6 +71,19 @@ impl Rpc {
         params: Value,
         timeout: Duration,
     ) -> Result<Value> {
+        self.ask(method, params, timeout)
+            .await?
+            .map_err(|message| Error::Protocol(format!("{method}: {message}")))
+    }
+
+    /// As `call`, with the app-server's own refusal of the request, the inner error, kept apart
+    /// from a failure to get any answer.
+    pub(crate) async fn ask(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<std::result::Result<Value, String>> {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
         let (tx, rx) = oneshot::channel();
         lock(&self.pending).insert(id, tx);
@@ -78,8 +91,7 @@ impl Rpc {
             .send(&json!({"id": id, "method": method, "params": params}))
             .await?;
         match tokio::time::timeout(timeout, rx).await {
-            Ok(Ok(Ok(result))) => Ok(result),
-            Ok(Ok(Err(message))) => Err(Error::Protocol(format!("{method}: {message}"))),
+            Ok(Ok(answer)) => Ok(answer),
             Ok(Err(_)) => Err(Error::Protocol(format!("{method}: the app-server exited"))),
             Err(_) => {
                 lock(&self.pending).remove(&id);

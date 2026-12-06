@@ -12,6 +12,12 @@ pub enum Error {
     NotInstalled(String),
     #[error("harness protocol: {0}")]
     Protocol(String),
+    /// The harness answered that it will not resume the session it was started with. Its files
+    /// are in place and it is running or was run; the refusal is the harness's own, so trying
+    /// again changes nothing. A refusal that only shows once the process is up ends the run
+    /// with `EndReason::HarnessError` and the code `RESUME_REFUSED` instead.
+    #[error("the harness refused to resume the session: {0}")]
+    ResumeRefused(String),
     #[error("invalid input: {0}")]
     Invalid(String),
     #[error(transparent)]

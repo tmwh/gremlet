@@ -40,8 +40,8 @@ use gremlet_harness::confine::Confinement;
 use gremlet_harness::{
     AccountHome, AdapterOutput, AgentRef, Credential, DeliverMode, Delivery, Delta, EmittedIndex,
     EndReason, EndReport, EventKind, HarnessAdapter, HarnessSession, Input, InputSource,
-    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, ProcessSpec, RunCx,
-    Secret, SessionCx, WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
+    IsolationLevel, McpServer, Message, PermissionDecision, PermissionId, ProcessSpec,
+    RESUME_REFUSED, RunCx, Secret, SessionCx, WorkspaceHandle, WorkspaceRuntime, host::HostRuntime,
 };
 use gremlet_proto::v1::{self, platform_frame, worker_frame};
 use prost::Message as _;
@@ -1888,6 +1888,41 @@ async fn drive(
     }
 }
 
+/// Gives up the session the harness refused to resume and starts a new one from the seed the
+/// platform sent (section 6.7). Once the new session is up the run says so, with the harness's
+/// reason. None when the attempt was cancelled meanwhile.
+async fn start_seeded(
+    adapter: &dyn HarnessAdapter,
+    attempt: &Attempt,
+    assign: &v1::Assign,
+    session_ref: &v1::SessionRef,
+    cx: &mut RunCx,
+    reason: &str,
+) -> Option<gremlet_harness::Result<Box<dyn HarnessSession>>> {
+    cx.session.harness_session_id = None;
+    let input = Input::Prompt(convert::input(
+        Some(session_ref.seed.as_str()),
+        assign.input.as_ref(),
+        attempt.context.as_deref(),
+    ));
+    let started = tokio::select! {
+        started = adapter.start(cx, input) => started,
+        () = attempt.cancelled.cancelled() => return None,
+    };
+    if started.is_ok() {
+        tracing::warn!(run_id = %assign.run_id, %reason, "the harness refused to resume the session; the issue continues in a new session seeded from the platform's record");
+        if let Err(error) = sync::give_up_copy(
+            &cx.session.meta_dir,
+            &session_ref.session_id,
+            session_ref.manifest_version,
+        ) {
+            tracing::warn!(%error, "could not record that the session's copy was given up");
+        }
+        attempt.notice("session_reseeded", reason).await;
+    }
+    Some(started)
+}
+
 async fn run(
     inner: &Arc<Inner>,
     attempt: &Arc<Attempt>,
@@ -2194,7 +2229,7 @@ async fn run(
         }
         attempt.set_phase(v1::RunPhase::Launching, None);
     }
-    let live = remote.as_ref().map(|remote| {
+    let mut live = remote.as_ref().map(|remote| {
         LiveSync::start(
             remote.clone(),
             adapter.clone(),
@@ -2253,7 +2288,7 @@ async fn run(
             instructions.push_str(&text);
         }
     }
-    let cx = RunCx {
+    let mut cx = RunCx {
         session: session.clone(),
         run_dir,
         team: team_cx,
@@ -2300,6 +2335,38 @@ async fn run(
         started = adapter.start(&cx, Input::Prompt(convert::input(seed, assign.input.as_ref(), attempt.context.as_deref()))) => started,
         () = attempt.cancelled.cancelled() => return cancelled(),
     };
+    // A harness that refuses to resume a session another worker stored is the moved session
+    // that cannot be resumed (D32, section 6.7): the issue continues here in a new session
+    // seeded from the platform's record, as when the copy itself could not be restored. The
+    // seed is there only when another worker stored the copy.
+    let mut may_reseed =
+        !reseeded && !session_ref.seed.is_empty() && cx.session.harness_session_id.is_some();
+    let started = match started {
+        Err(gremlet_harness::Error::ResumeRefused(reason)) if may_reseed => {
+            may_reseed = false;
+            match start_seeded(
+                adapter.as_ref(),
+                attempt,
+                assign,
+                &session_ref,
+                &mut cx,
+                &reason,
+            )
+            .await
+            {
+                Some(Ok(harness)) => {
+                    session.harness_session_id = None;
+                    if let Some(live) = live.take() {
+                        live.stop().await;
+                    }
+                    Ok(harness)
+                }
+                Some(Err(error)) => Err(error),
+                None => return cancelled(),
+            }
+        }
+        started => started,
+    };
     let mut harness: Box<dyn HarnessSession> = match started {
         Ok(session) => session,
         Err(error) => return convert::worker_error("launch", &error.to_string(), true),
@@ -2326,6 +2393,32 @@ async fn run(
         tokio::select! {
             output = outputs.next() => {
                 let Some(output) = output else { break };
+                // The same refusal from a harness that only says so once its process is up:
+                // its first and only word is that it will not resume the session.
+                if may_reseed
+                    && let AdapterOutput::Ended(end) = &output
+                    && let EndReason::HarnessError { code, message, .. } = &end.reason
+                    && code == RESUME_REFUSED
+                {
+                    may_reseed = false;
+                    let _ = harness.shutdown(SHUTDOWN_GRACE).await;
+                    match start_seeded(adapter.as_ref(), attempt, assign, &session_ref, &mut cx, message).await {
+                        Some(Ok(next)) => {
+                            harness = next;
+                            outputs = harness.events();
+                            session.harness_session_id = None;
+                            if let Some(live) = live.take() {
+                                live.stop().await;
+                            }
+                            continue;
+                        }
+                        Some(Err(error)) => {
+                            tracing::warn!(run_id = %attempt.key.0, %error, "a new session could not be started after the harness refused to resume");
+                        }
+                        None => {}
+                    }
+                }
+                may_reseed = false;
                 if let AdapterOutput::Event(event) = &output
                     && let EventKind::Usage(usage) = &event.kind
                 {

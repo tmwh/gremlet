@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -836,11 +836,76 @@ async fn us_22_4_a_session_moves_to_another_worker_and_resumes_there() {
     w.finish().await;
 }
 
-/// The stub, refusing every session another worker began, as a harness does that cannot resume
-/// a moved session.
-struct CannotResume(StubAdapter);
+/// The stub, refusing the session another worker began, as a harness does that cannot resume a
+/// moved session, at the point a harness can refuse one. The flag is set once the one resume it
+/// is asked to start was refused: a session it began itself resumes.
+struct CannotResume(StubAdapter, Refuses, AtomicBool);
+
+/// Where a harness refuses a session it cannot resume.
+#[derive(Clone, Copy)]
+enum Refuses {
+    /// The copy itself, when it is restored.
+    TheCopy,
+    /// The resume, when it is asked to start: the copy was restored, and the start fails.
+    AtLaunch,
+    /// The resume, once its process is up: the start succeeds, and the run's only output is
+    /// its end with the refusal.
+    OnceStarted,
+}
 
 const REFUSAL: &str = "this harness cannot resume a session begun elsewhere";
+
+/// A harness process whose one word is that it will not resume the session.
+struct Refused;
+
+#[async_trait]
+impl HarnessSession for Refused {
+    fn events(
+        &mut self,
+    ) -> futures_util::stream::BoxStream<'static, gremlet_harness::AdapterOutput> {
+        use futures_util::StreamExt as _;
+        futures_util::stream::iter([gremlet_harness::AdapterOutput::Ended(
+            gremlet_harness::EndReport {
+                reason: gremlet_harness::EndReason::HarnessError {
+                    code: gremlet_harness::RESUME_REFUSED.to_owned(),
+                    message: REFUSAL.to_owned(),
+                    retryable: false,
+                },
+                harness_session_id: String::new(),
+                usage: gremlet_harness::UsageTotals::default(),
+            },
+        )])
+        .boxed()
+    }
+
+    async fn deliver(
+        &mut self,
+        _: gremlet_harness::Message,
+        _: gremlet_harness::DeliverMode,
+    ) -> gremlet_harness::Result<gremlet_harness::Delivery> {
+        Err(gremlet_harness::Error::Protocol(REFUSAL.to_owned()))
+    }
+
+    async fn interrupt(&mut self) -> gremlet_harness::Result<()> {
+        Ok(())
+    }
+
+    async fn compact(&mut self) -> gremlet_harness::Result<()> {
+        Ok(())
+    }
+
+    async fn answer_permission(
+        &mut self,
+        _: gremlet_harness::PermissionId,
+        _: gremlet_harness::PermissionDecision,
+    ) -> gremlet_harness::Result<()> {
+        Ok(())
+    }
+
+    async fn shutdown(&mut self, _: Duration) -> gremlet_harness::Result<()> {
+        Ok(())
+    }
+}
 
 #[async_trait]
 impl HarnessAdapter for CannotResume {
@@ -874,10 +939,13 @@ impl HarnessAdapter for CannotResume {
 
     async fn import_session(
         &self,
-        _: &SessionCx,
-        _: &Bundle,
+        cx: &SessionCx,
+        bundle: &Bundle,
     ) -> gremlet_harness::Result<ImportReport> {
-        Err(gremlet_harness::Error::Invalid(REFUSAL.to_owned()))
+        match self.1 {
+            Refuses::TheCopy => Err(gremlet_harness::Error::Invalid(REFUSAL.to_owned())),
+            Refuses::AtLaunch | Refuses::OnceStarted => self.0.import_session(cx, bundle).await,
+        }
     }
 
     async fn start(
@@ -885,7 +953,14 @@ impl HarnessAdapter for CannotResume {
         cx: &RunCx,
         input: Input,
     ) -> gremlet_harness::Result<Box<dyn HarnessSession>> {
-        self.0.start(cx, input).await
+        let moved = cx.session.harness_session_id.is_some() && !self.2.swap(true, Ordering::SeqCst);
+        match self.1 {
+            Refuses::AtLaunch if moved => {
+                Err(gremlet_harness::Error::ResumeRefused(REFUSAL.to_owned()))
+            }
+            Refuses::OnceStarted if moved => Ok(Box::new(Refused)),
+            _ => self.0.start(cx, input).await,
+        }
     }
 
     async fn backfill(
@@ -905,14 +980,35 @@ impl HarnessAdapter for CannotResume {
 /// becomes the session's stored copy, which the next run on that worker resumes.
 #[tokio::test]
 async fn a_session_the_target_cannot_resume_continues_in_a_new_session_seeded_from_the_record() {
+    continues_in_a_seeded_session(Refuses::TheCopy).await;
+}
+
+/// The same fallback when the copy is restored and the harness then refuses the resume itself
+/// as it is started, which is how Codex answers a thread it will not resume: the start fails
+/// with the refusal, and the attempt goes on in a new session instead of ending as a launch
+/// error.
+#[tokio::test]
+async fn a_resume_the_target_refuses_at_launch_continues_in_a_new_session_seeded_from_the_record() {
+    continues_in_a_seeded_session(Refuses::AtLaunch).await;
+}
+
+/// The same fallback when the harness starts and says only then that it will not resume the
+/// session, which is how Claude Code answers a session it does not have: its first and only
+/// output is its end with the refusal.
+#[tokio::test]
+async fn a_resume_the_target_refuses_once_started_continues_in_a_new_session_seeded_from_the_record()
+ {
+    continues_in_a_seeded_session(Refuses::OnceStarted).await;
+}
+
+async fn continues_in_a_seeded_session(refuses: Refuses) {
     let Some(w) = world().await else {
         return;
     };
     let issue = w.issue(&w.alpha).await;
     let mut a = w.worker(&w.alpha, 1).await;
-    let mut b = w
-        .worker_with(&w.alpha, 2, Arc::new(CannotResume(w.stub())))
-        .await;
+    let adapter = CannotResume(w.stub(), refuses, AtomicBool::new(false));
+    let mut b = w.worker_with(&w.alpha, 2, Arc::new(adapter)).await;
 
     w.ok(
         &w.alpha,
