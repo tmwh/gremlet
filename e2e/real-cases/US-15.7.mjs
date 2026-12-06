@@ -5,6 +5,10 @@
 // which leaves one proof of each capability in the workspace, and reads those files back from the
 // other side. The image is checked by its bytes: the harness must have written the 4x4 PNG the
 // workspace carried in base64 over the 8x8 one.
+//
+// The cheapest Codex model does this case's four file steps and then answers without calling the
+// subagent (four runs of five at gpt-6-luna), so the case runs at gpt-6.1-terra, the cheapest model
+// that called it twice in a row.
 
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";

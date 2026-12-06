@@ -53,6 +53,8 @@ const HARNESSES = {
   omp: { team: "oh_my_pi", provider: "openai", key: "OPENAI_API_KEY", program: "omp" },
 };
 const WAIT_MS = Number(env.GREMLET_REAL_WAIT_MS || 600_000);
+/// The provider a model written `provider/id` names, as oh-my-pi's logins are kept per provider.
+const providerOf = (model) => model.split("/")[0] || "";
 /// A standing install keeps one worker, with the member's own logins in it, and every run
 /// attaches to it instead of pairing and starting a fresh one: the sign-in is what cannot be
 /// repeated per run, so the worker outlives the run. The state directory names the install, so
@@ -332,13 +334,25 @@ async function prepare(scenario) {
       step("created the project on " + origin);
     }
     state.teams ??= {};
-    if (typeof state.teams[scenario] === "string") delete state.teams[scenario];
+    const model = need("GREMLET_REAL_MODEL");
+    const effort = env.GREMLET_REAL_EFFORT || null;
+    // A team is bound to one harness and one model: a cached team that asks for another is left
+    // behind and a new one is prepared under a name of its own, so two harnesses never share one.
+    const cached = typeof state.teams[scenario] === "object" ? state.teams[scenario] : undefined;
+    if (
+      cached &&
+      (cached.harness !== harnessName ||
+        cached.model !== model ||
+        (cached.effort ?? null) !== effort)
+    ) {
+      delete state.teams[scenario];
+    }
     if (!state.teams[scenario]) {
-      const lead = { name: "Lead", model: need("GREMLET_REAL_MODEL") };
-      if (env.GREMLET_REAL_EFFORT) lead.effort = env.GREMLET_REAL_EFFORT;
+      const lead = { name: "Lead", model };
+      if (effort) lead.effort = effort;
       const team = await platform.call("team.create", {
         project_id: state.project,
-        name: "Real " + harnessName + " " + scenario,
+        name: "Real " + harnessName + " " + scenario + " " + model.replace(/[^A-Za-z0-9.]+/g, "-"),
         harness: harness.team,
         repo_access: "write",
         lead,
@@ -350,7 +364,14 @@ async function prepare(scenario) {
         const agent = await platform.call("agent.add", { team_id: team.id, ...entry });
         agents[entry.handle] = agent.id;
       }
-      state.teams[scenario] = { id: team.id, agents, codeword: CODEWORD };
+      state.teams[scenario] = {
+        id: team.id,
+        agents,
+        codeword: CODEWORD,
+        harness: harnessName,
+        model,
+        effort,
+      };
       save(state);
       step("created the team " + team.id + " for " + scenario);
     }
@@ -395,25 +416,41 @@ async function prepare(scenario) {
       save(state);
       step("set the organization's " + harness.provider + " key for " + harness.team);
     }
-    if (!apiKey() && !state.login) {
+    // A worker's login is acknowledged and chosen per harness and provider: oh-my-pi holds one
+    // login per provider and Gremlet uses the chosen one, which is the provider the model names.
+    state.logins ??= {};
+    const loginProvider = harness.team === "oh_my_pi" ? providerOf(model) : harness.provider;
+    const loginKey = harness.team + "/" + loginProvider;
+    if (!apiKey() && !state.logins[loginKey]) {
       const workers = await platform.call("worker.list", {});
       const workerId = workers.items[0]?.id || fail("the paired worker is not listed");
-      const provider = harness.team === "oh_my_pi" ? { provider: harness.provider } : {};
       const notice = await platform.call("worker_login.notice", {
         worker_id: workerId,
         harness: harness.team,
-        ...provider,
+        provider: loginProvider,
       });
       await platform.call("worker_login.acknowledge", {
         worker_id: workerId,
         harness: harness.team,
-        ...provider,
+        provider: loginProvider,
         notice_version: notice.version,
         ...(notice.confirmation ? { confirmation: notice.confirmation } : {}),
       });
-      state.login = { worker: workerId };
+      await platform.call("worker_login.choose", {
+        worker_id: workerId,
+        harness: harness.team,
+        provider: loginProvider,
+      });
+      state.logins[loginKey] = { worker: workerId };
       save(state);
-      step("acknowledged the " + harness.team + " login notice on worker " + workerId);
+      step(
+        "acknowledged and chose the " +
+          harness.team +
+          " " +
+          loginProvider +
+          " login on " +
+          workerId,
+      );
     }
   } finally {
     await platform.daemon.stop();
@@ -479,7 +516,21 @@ async function context(state, platform, worker, scenario) {
     until("run " + count + " on " + issueId + " to end", async () => {
       await follow(issueId).read();
       const all = await runs(issueId);
-      return all.length >= count && all[0].state === "ended" && all[0];
+      const newest = all[0];
+      // A run the platform cannot start will not start by waiting: say what it is waiting for.
+      if (newest?.blocked_reason)
+        fail(
+          "run " +
+            count +
+            " on " +
+            issueId +
+            " is " +
+            newest.state +
+            ": " +
+            newest.blocked_reason +
+            (newest.blocked_provider ? " (" + newest.blocked_provider + ")" : ""),
+        );
+      return all.length >= count && newest.state === "ended" && newest;
     });
   const create = async (input) =>
     platform.call("issue.create", {
