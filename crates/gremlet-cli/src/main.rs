@@ -459,6 +459,10 @@ async fn worker(args: WorkerArgs) -> ExitCode {
                     "Check that the key fingerprint shown there is {}.",
                     code.key_fingerprint
                 );
+                println!(
+                    "Never confirm a code someone else sent you: confirming it lets their \
+                     computer run your organization's agents."
+                );
                 println!("Waiting for confirmation...");
                 let _ = std::io::stdout().flush();
             })

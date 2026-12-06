@@ -38,7 +38,7 @@ gremlet worker pair --server https://gremlet.example.com
 gremlet worker run
 ```
 
-`pair` prints a code to confirm in the web app's Workers page, then writes the registration. The private key goes to the macOS Keychain or, elsewhere, to a file only your user can read; `--key-store file|keychain` chooses. `--state-dir` (or `GREMLET_WORKER_STATE_DIR`) moves the state directory, and `gremlet worker forget` deletes this machine's key and registration.
+`pair` prints a code to confirm in the web app's Workers page, then writes the registration. It says plainly that a code someone else sent you must never be confirmed, because confirming one is what lets their computer run the organization's agents. The private key goes to the macOS Keychain or, elsewhere, to a file only your user can read; `--key-store file|keychain` chooses. `--state-dir` (or `GREMLET_WORKER_STATE_DIR`) moves the state directory, and `gremlet worker forget` deletes this machine's key and registration.
 
 `enroll` does the same without anyone confirming: it takes an enrollment token, created in the Workers page and passed as a file with `--token-file` or as `GREMLET_ENROLLMENT_TOKEN`. Use it for a server you provision in a script; use `pair` when a person is at the machine.
 

@@ -466,16 +466,30 @@ async fn the_gremlet_binary_pairs_and_survives_a_gateway_restart() {
         .spawn()
         .expect("spawn pair");
     let mut lines = BufReader::new(pairing.stdout.take().expect("stdout")).lines();
-    let code = tokio::time::timeout(WAIT, async {
+    // WRK-3: the command warns, before anyone is asked to confirm, that a code someone else sent
+    // must never be confirmed.
+    let (code, warned) = tokio::time::timeout(WAIT, async {
+        let mut code = None;
+        let mut warned = false;
         while let Some(line) = lines.next_line().await.expect("read") {
-            if let Some(code) = line.strip_prefix("Pairing code: ") {
-                return code.to_owned();
+            if let Some(found) = line.strip_prefix("Pairing code: ") {
+                code = Some(found.to_owned());
+            }
+            if line.starts_with("Never confirm a code someone else sent you") {
+                warned = true;
+            }
+            if line.starts_with("Waiting for confirmation") {
+                return (code.expect("gremlet worker pair printed no code"), warned);
             }
         }
         panic!("gremlet worker pair printed no code");
     })
     .await
     .expect("a code within the wait");
+    assert!(
+        warned,
+        "pairing warns never to confirm a code someone else sent"
+    );
     let registered = platform.confirm(&code).expect("confirm");
     let status = tokio::time::timeout(WAIT, pairing.wait())
         .await
