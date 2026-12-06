@@ -1417,14 +1417,22 @@ impl RunService {
         // A session that is somewhere else, with a copy another worker stored or with none, may
         // not resume on this worker: the copy's restore can fail for good, and a harness handed
         // a session it does not have refuses it. The assignment then carries what a new session
-        // starts from instead. A session's first run has neither a copy nor a harness session,
-        // and the worker that holds the session resumes it without one.
-        let began = manifest_version > 0
+        // starts from instead, and the worker that holds the session resumes it without one.
+        // A session the platform knows neither a copy nor a harness session of is told by its
+        // attempts. Its first run has none behind it. One that ran on a worker which went away
+        // before reporting a harness session leaves nothing to resume on another worker, which
+        // starts it from the seed at once.
+        let known = manifest_version > 0
             || session
                 .harness_session_id
                 .as_deref()
                 .is_some_and(|id| !id.is_empty());
-        let seed = if began && !copies.stored_here {
+        let elsewhere = if known {
+            !copies.stored_here
+        } else {
+            copies.ran_elsewhere
+        };
+        let seed = if elsewhere {
             session_seed(&mut tenant, &run, &assignment.triggers, lead_agent).await?
         } else {
             String::new()

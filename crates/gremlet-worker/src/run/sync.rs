@@ -391,6 +391,50 @@ pub fn give_up_copy(
     )
 }
 
+/// A resume this worker's harness did not start (section 6.7): the harness session it was
+/// asked to resume, and what the launch said. Kept beside the session's state until the worker
+/// is handed another harness session for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Unresumed {
+    harness_session_id: String,
+    reason: String,
+}
+
+fn unresumed_path(meta_dir: &Path, session_id: &str) -> PathBuf {
+    meta_dir
+        .join("sessions")
+        .join(format!("{session_id}.unresumed.json"))
+}
+
+/// Remembers that the harness did not start when this worker asked it to resume
+/// `harness_session_id`, a session this worker does not hold, so that the next attempt here
+/// does not ask again.
+pub fn note_unresumed(
+    meta_dir: &Path,
+    session_id: &str,
+    harness_session_id: &str,
+    reason: &str,
+) -> Result<(), SyncError> {
+    let path = unresumed_path(meta_dir, session_id);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(io("create the session state directory"))?;
+    }
+    let note = Unresumed {
+        harness_session_id: harness_session_id.to_owned(),
+        reason: reason.to_owned(),
+    };
+    let bytes = serde_json::to_vec(&note).map_err(|e| io("encode the failed resume")(e.into()))?;
+    std::fs::write(&path, bytes).map_err(io("write the failed resume"))
+}
+
+/// What the launch said when this worker last asked its harness to resume
+/// `harness_session_id` and it did not start; None when it has not failed that way.
+pub fn unresumed(meta_dir: &Path, session_id: &str, harness_session_id: &str) -> Option<String> {
+    let bytes = std::fs::read(unresumed_path(meta_dir, session_id)).ok()?;
+    let note: Unresumed = serde_json::from_slice(&bytes).ok()?;
+    (note.harness_session_id == harness_session_id).then_some(note.reason)
+}
+
 fn state_path(meta_dir: &Path, session_id: &str) -> PathBuf {
     meta_dir.join("sessions").join(format!("{session_id}.json"))
 }

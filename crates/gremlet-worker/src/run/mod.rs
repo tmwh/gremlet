@@ -1888,6 +1888,25 @@ async fn drive(
     }
 }
 
+/// What the run says when it starts from the seed because no harness session reached this
+/// worker: the worker that ran the session went away before it reported one.
+const NOTHING_TO_RESUME: &str = "the platform has no harness session to resume: the worker that \
+     ran this issue's session did not report one before it went away";
+
+/// Remembers that the harness did not start when asked to resume a session this worker does
+/// not hold, so that the next attempt here starts from the seed.
+fn note_unresumed(session: &SessionCx, session_ref: &v1::SessionRef, error: &str) {
+    let Some(id) = session.harness_session_id.as_deref() else {
+        return;
+    };
+    let reason = format!("the harness did not start when asked to resume the session: {error}");
+    if let Err(error) =
+        sync::note_unresumed(&session.meta_dir, &session_ref.session_id, id, &reason)
+    {
+        tracing::warn!(%error, "could not record that the harness did not resume the session");
+    }
+}
+
 /// Gives up the session the harness refused to resume and starts a new one from the seed the
 /// platform sent (section 6.7). Once the new session is up the run says so, with the harness's
 /// reason. None when the attempt was cancelled meanwhile.
@@ -2229,6 +2248,29 @@ async fn run(
         }
         attempt.set_phase(v1::RunPhase::Launching, None);
     }
+    // With a seed, this worker does not hold the session. It starts a new one from the seed
+    // without asking the harness when there is nothing to ask for: no harness session was
+    // handed to it and it has none of its own, or its harness already failed to start when
+    // asked to resume this one (section 6.7).
+    if !reseeded && !session_ref.seed.is_empty() {
+        let reason = match session.harness_session_id.as_deref() {
+            None => Some(NOTHING_TO_RESUME.to_owned()),
+            Some(id) => sync::unresumed(&meta_dir, &session_ref.session_id, id),
+        };
+        if let Some(reason) = reason {
+            tracing::warn!(run_id = %assign.run_id, %reason, "there is no session to resume here; the issue continues in a new session seeded from the platform's record");
+            session.harness_session_id = None;
+            if let Err(error) = sync::give_up_copy(
+                &meta_dir,
+                &session_ref.session_id,
+                session_ref.manifest_version,
+            ) {
+                tracing::warn!(%error, "could not record that the session's copy was given up");
+            }
+            attempt.notice("session_reseeded", &reason).await;
+            reseeded = true;
+        }
+    }
     let mut live = remote.as_ref().map(|remote| {
         LiveSync::start(
             remote.clone(),
@@ -2341,6 +2383,10 @@ async fn run(
     // seed is there only when this worker does not hold the session.
     let mut may_reseed =
         !reseeded && !session_ref.seed.is_empty() && cx.session.harness_session_id.is_some();
+    // Whether the harness failed, before any output, to resume a session this worker does not
+    // hold. The attempt then leaves the session as it found it: it stores no copy and reports
+    // no harness session, either of which would make this worker the one that holds it.
+    let mut unresumed = false;
     let started = match started {
         Err(gremlet_harness::Error::ResumeRefused(reason)) if may_reseed => {
             may_reseed = false;
@@ -2364,6 +2410,13 @@ async fn run(
                 Some(Err(error)) => Err(error),
                 None => return cancelled(),
             }
+        }
+        // A start that fails without naming a refusal may be one all the same: not every
+        // harness's refusal is known. The attempt ends as a launch failure that may pass, and
+        // the next one on this worker starts from the seed instead of asking again.
+        Err(error) if may_reseed => {
+            note_unresumed(&cx.session, &session_ref, &error.to_string());
+            Err(error)
         }
         started => started,
     };
@@ -2416,6 +2469,18 @@ async fn run(
                             tracing::warn!(run_id = %attempt.key.0, %error, "a new session could not be started after the harness refused to resume");
                         }
                         None => {}
+                    }
+                }
+                // The same failure from a harness that is up before it says so: its first and
+                // only word is an error that names no refusal.
+                if may_reseed
+                    && let AdapterOutput::Ended(end) = &output
+                    && let EndReason::HarnessError { message, .. } = &end.reason
+                {
+                    note_unresumed(&cx.session, &session_ref, message);
+                    unresumed = true;
+                    if let Some(live) = live.take() {
+                        live.stop().await;
                     }
                 }
                 may_reseed = false;
@@ -2498,7 +2563,7 @@ async fn run(
         }
     }
     attempt.set_phase(v1::RunPhase::Ending, None);
-    let report = report.unwrap_or_else(|| EndReport {
+    let mut report = report.unwrap_or_else(|| EndReport {
         reason: EndReason::HarnessError {
             code: "process_exited".into(),
             message: "the harness's stream ended without an end report".into(),
@@ -2507,6 +2572,13 @@ async fn run(
         harness_session_id: String::new(),
         usage: Default::default(),
     });
+    if may_reseed && let EndReason::HarnessError { message, .. } = &report.reason {
+        note_unresumed(&cx.session, &session_ref, message);
+        unresumed = true;
+    }
+    if unresumed {
+        report.harness_session_id.clear();
+    }
     let mut backfill_cx = session.clone();
     if !report.harness_session_id.is_empty() {
         backfill_cx.harness_session_id = Some(report.harness_session_id.clone());
@@ -2547,7 +2619,7 @@ async fn run(
             final_sync(
                 remote.as_ref(),
                 adapter.as_ref(),
-                &backfill_cx,
+                (!unresumed).then_some(&backfill_cx),
                 &target,
                 &checkpointer,
                 &spec.workspace_id,
@@ -2585,23 +2657,26 @@ async fn run(
 }
 
 /// The sync a run ends with, before the worker reports it ended (section 6.2), and the run-end
-/// checkpoint of its workspace (section 6.5).
+/// checkpoint of its workspace (section 6.5). Without `session` only the checkpoint is taken:
+/// the harness did not run the session, and this worker has nothing of it to store.
 async fn final_sync(
     remote: &dyn SessionRemote,
     adapter: &dyn HarnessAdapter,
-    cx: &SessionCx,
+    session: Option<&SessionCx>,
     target: &Target,
     checkpointer: &Checkpointer,
     workspace_id: &str,
 ) {
-    match sync::sync_session(remote, adapter, cx, target).await {
-        Ok(_) => {
-            if let Err(error) = sync::mark_synced(&cx.meta_dir, &target.session_id) {
-                tracing::warn!(%error, "could not record the final session sync");
+    if let Some(cx) = session {
+        match sync::sync_session(remote, adapter, cx, target).await {
+            Ok(_) => {
+                if let Err(error) = sync::mark_synced(&cx.meta_dir, &target.session_id) {
+                    tracing::warn!(%error, "could not record the final session sync");
+                }
             }
-        }
-        Err(error) => {
-            tracing::warn!(%error, run_id = %target.run_id, "the final session sync failed")
+            Err(error) => {
+                tracing::warn!(%error, run_id = %target.run_id, "the final session sync failed")
+            }
         }
     }
     let ready = v1::CheckpointReady {

@@ -51,6 +51,10 @@ pub struct AssignedCopies {
     /// Whether the assigned worker holds the session: it is the session's home, and it stored
     /// that copy itself when there is one.
     pub stored_here: bool,
+    /// Whether the session last ran on another worker: the newest of its attempts that stored
+    /// an event was not the assigned worker's. False for a session no attempt of which stored
+    /// one.
+    pub ran_elsewhere: bool,
     /// The latest checkpoint of the issue's workspace.
     pub checkpoint_id: Option<Uuid>,
 }
@@ -384,7 +388,8 @@ impl Tenant {
     /// to agree: the home is the worker that last stored the copy or ended an attempt of the
     /// session, so the worker that stored the copy is not where the session is once another
     /// worker has run it since. Where there is no manifest, because none was ever stored or
-    /// retention removed it, the home alone answers.
+    /// retention removed it, the home alone answers. A session with neither a copy nor a home
+    /// is told by its attempts: the newest that stored an event names the worker it ran on.
     pub async fn assign_copies(
         &mut self,
         session_id: Uuid,
@@ -396,7 +401,14 @@ impl Tenant {
             SELECT s.manifest_version,
                 COALESCE(
                     s.home_worker_id = $2 AND (m.session_id IS NULL OR m.worker_id = $2), false
-                ) AS "stored_here!"
+                ) AS "stored_here!",
+                COALESCE((
+                    SELECT a.worker_id <> $2 FROM run r
+                    JOIN run_attempt a ON a.run_id = r.id
+                    WHERE r.issue_id = $3 AND a.session_id = s.id AND a.acked_seq > 0
+                    ORDER BY a.created_at DESC, a.run_id DESC, a.attempt DESC
+                    LIMIT 1
+                ), false) AS "ran_elsewhere!"
             FROM session s
             LEFT JOIN session_manifest m
                 ON m.session_id = s.id AND m.version = s.manifest_version
@@ -404,6 +416,7 @@ impl Tenant {
             "#,
             session_id,
             worker_id,
+            issue_id,
         )
         .fetch_one(self.conn())
         .await?;
@@ -411,6 +424,7 @@ impl Tenant {
         Ok(AssignedCopies {
             manifest_version: session.manifest_version,
             stored_here: session.stored_here,
+            ran_elsewhere: session.ran_elsewhere,
             checkpoint_id: workspace.last_checkpoint_id,
         })
     }

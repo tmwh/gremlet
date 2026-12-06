@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT s.manifest_version,\n                COALESCE(\n                    s.home_worker_id = $2 AND (m.session_id IS NULL OR m.worker_id = $2), false\n                ) AS \"stored_here!\",\n                COALESCE((\n                    SELECT a.worker_id <> $2 FROM run r\n                    JOIN run_attempt a ON a.run_id = r.id\n                    WHERE r.issue_id = $3 AND a.session_id = s.id AND a.acked_seq > 0\n                    ORDER BY a.created_at DESC, a.run_id DESC, a.attempt DESC\n                    LIMIT 1\n                ), false) AS \"ran_elsewhere!\"\n            FROM session s\n            LEFT JOIN session_manifest m\n                ON m.session_id = s.id AND m.version = s.manifest_version\n            WHERE s.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manifest_version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "manifest_version"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stored_here!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "ran_elsewhere!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "dafbd3a3a677476f670ae4a6dcde83ef6e838ef3cc240a9a8ea9e9a65ac469e6"
+}

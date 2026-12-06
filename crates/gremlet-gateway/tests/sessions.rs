@@ -892,12 +892,24 @@ enum Refuses {
     /// The resume, once its process is up: the start succeeds, and the run's only output is
     /// its end with the refusal.
     OnceStarted,
+    /// Every resume, as it is asked to start, with an error that names no refusal, as a harness
+    /// does whose refusal is not known: the start fails, and fails again when asked again.
+    WithAnError,
+    /// Every resume, once its process is up, by exiting with an error that names no refusal,
+    /// which is how oh-my-pi's early exit reads: the run's only output is its end.
+    ExitingAtOnce,
 }
 
 const REFUSAL: &str = "this harness cannot resume a session begun elsewhere";
+const FAILURE: &str = "the harness exited before it was ready";
 
-/// A harness process whose one word is that it will not resume the session.
-struct Refused;
+/// A harness process whose one word is its end with an error: that it will not resume the
+/// session, or one that names no refusal.
+struct Refused {
+    code: &'static str,
+    message: &'static str,
+    retryable: bool,
+}
 
 #[async_trait]
 impl HarnessSession for Refused {
@@ -908,9 +920,9 @@ impl HarnessSession for Refused {
         futures_util::stream::iter([gremlet_harness::AdapterOutput::Ended(
             gremlet_harness::EndReport {
                 reason: gremlet_harness::EndReason::HarnessError {
-                    code: gremlet_harness::RESUME_REFUSED.to_owned(),
-                    message: REFUSAL.to_owned(),
-                    retryable: false,
+                    code: self.code.to_owned(),
+                    message: self.message.to_owned(),
+                    retryable: self.retryable,
                 },
                 harness_session_id: String::new(),
                 usage: gremlet_harness::UsageTotals::default(),
@@ -985,7 +997,10 @@ impl HarnessAdapter for CannotResume {
     ) -> gremlet_harness::Result<ImportReport> {
         match self.1 {
             Refuses::TheCopy => Err(gremlet_harness::Error::Invalid(REFUSAL.to_owned())),
-            Refuses::AtLaunch | Refuses::OnceStarted => self.0.import_session(cx, bundle).await,
+            Refuses::AtLaunch
+            | Refuses::OnceStarted
+            | Refuses::WithAnError
+            | Refuses::ExitingAtOnce => self.0.import_session(cx, bundle).await,
         }
     }
 
@@ -999,7 +1014,21 @@ impl HarnessAdapter for CannotResume {
             Refuses::AtLaunch if moved => {
                 Err(gremlet_harness::Error::ResumeRefused(REFUSAL.to_owned()))
             }
-            Refuses::OnceStarted if moved => Ok(Box::new(Refused)),
+            Refuses::OnceStarted if moved => Ok(Box::new(Refused {
+                code: gremlet_harness::RESUME_REFUSED,
+                message: REFUSAL,
+                retryable: false,
+            })),
+            Refuses::ExitingAtOnce if cx.session.harness_session_id.is_some() => {
+                Ok(Box::new(Refused {
+                    code: "process_exited",
+                    message: FAILURE,
+                    retryable: true,
+                }))
+            }
+            Refuses::WithAnError if cx.session.harness_session_id.is_some() => {
+                Err(gremlet_harness::Error::Protocol(FAILURE.to_owned()))
+            }
             _ => self.0.start(cx, input).await,
         }
     }
@@ -1060,7 +1089,14 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
     )
     .await;
     let second = w.place(&w.alpha, &b).await;
-    let end = continued_seeded_on(&w, &mut b, second, &session_id, copy.version).await;
+    let end = continued_seeded_on(
+        &w,
+        &mut b,
+        second,
+        &session_id,
+        Seeded::refused(copy.version),
+    )
+    .await;
 
     w.ok(
         &w.alpha,
@@ -1159,17 +1195,43 @@ async fn ran_on(
     (session_id, first, end)
 }
 
-/// The run `second`, placed on `b`, whose harness refuses the session, whose stored copy is
-/// version `stored`, or 0 when none was stored: its assignment carries what a new session
-/// starts from, the run goes on in that new session and says so once, and the new session
-/// becomes the stored copy. Returns the run's end.
+/// What a run that continues in a seeded session is expected to show.
+#[derive(Clone, Copy)]
+struct Seeded<'a> {
+    /// The version of the session's stored copy, or 0 when none was stored.
+    stored: u64,
+    /// Whether the run restores that copy before its harness is asked to resume it.
+    restores: bool,
+    /// What the run's notice carries as the reason.
+    why: &'a str,
+}
+
+impl Seeded<'static> {
+    /// After a refusal of the stored copy `stored`, which the run restores first.
+    fn refused(stored: u64) -> Self {
+        Seeded {
+            stored,
+            restores: stored > 0,
+            why: REFUSAL,
+        }
+    }
+}
+
+/// The run `second`, placed on `b`, which does not resume the session it is handed: its
+/// assignment carries what a new session starts from, the run goes on in that new session and
+/// says so once, and the new session becomes the stored copy. Returns the run's end.
 async fn continued_seeded_on(
     w: &World,
     b: &mut TestWorker,
     second: (RunId, u32),
     session_id: &str,
-    stored: u64,
+    expected: Seeded<'_>,
 ) -> v1::EndReport {
+    let Seeded {
+        stored,
+        restores,
+        why,
+    } = expected;
     let assign = w.assign(second, "moved-2");
     let reference = assign.session.clone().unwrap();
     assert_eq!(reference.session_id, session_id);
@@ -1202,7 +1264,7 @@ async fn continued_seeded_on(
         "the run goes on in a new session instead of ending: {end:?}"
     );
     assert!(
-        stored == 0
+        !restores
             || b.phases(&second.0.to_string())
                 .contains(&v1::RunPhase::RestoringSession),
         "a stored copy is restored before the harness is asked to resume it"
@@ -1217,7 +1279,7 @@ async fn continued_seeded_on(
     };
     assert_eq!(notice["code"], "session_reseeded");
     assert!(
-        notice["text"].as_str().unwrap().contains(REFUSAL),
+        notice["text"].as_str().unwrap().contains(why),
         "the notice carries the reason: {notice}"
     );
     let began = b
@@ -1324,7 +1386,14 @@ async fn a_moved_team_continues_in_a_seeded_session(refuses: Refuses) {
     .await;
     // Placement, not the test, sends the run to the target: the team runs there now.
     let second = w.placed(&w.alpha, &b, &Scheduler).await;
-    continued_seeded_on(&w, &mut b, second, &session_id, copy.version).await;
+    continued_seeded_on(
+        &w,
+        &mut b,
+        second,
+        &session_id,
+        Seeded::refused(copy.version),
+    )
+    .await;
     w.finish().await;
 }
 
@@ -1583,7 +1652,225 @@ async fn a_session_never_stored_continues_in_a_seeded_session(moved: Moved) {
         "the target is handed the session the source's harness began"
     );
     // No copy was stored: the assignment names version 0, and the new session is the first.
-    continued_seeded_on(&w, &mut b, second, &session_id, 0).await;
+    continued_seeded_on(&w, &mut b, second, &session_id, Seeded::refused(0)).await;
+    w.finish().await;
+}
+
+/// A resume the target's harness does not start, with an error that names no refusal: not every
+/// harness's refusal is known, so the worker cannot tell it from a failure that passes. The
+/// attempt ends as a launch failure that may be tried again, and the next one on that worker
+/// does not ask again: it starts from the seed, and its notice carries what the launch said.
+#[tokio::test]
+async fn a_resume_the_target_fails_to_start_is_seeded_on_the_next_attempt_there() {
+    a_failed_resume_is_seeded_on_the_next_attempt(Refuses::WithAnError, "launch").await;
+}
+
+/// The same when the harness is up before it fails: its first and only output is its end with
+/// an error that names no refusal, as when oh-my-pi exits before it is ready.
+#[tokio::test]
+async fn a_resume_the_target_exits_from_at_once_is_seeded_on_the_next_attempt_there() {
+    a_failed_resume_is_seeded_on_the_next_attempt(Refuses::ExitingAtOnce, "process_exited").await;
+}
+
+async fn a_failed_resume_is_seeded_on_the_next_attempt(refuses: Refuses, code: &str) {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let adapter = CannotResume(w.stub(), refuses, AtomicBool::new(false));
+    let mut b = w.worker_with(&w.alpha, 2, Arc::new(adapter)).await;
+    let (session_id, copy) = began_on(&w, issue, &mut a).await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Go on." }),
+    )
+    .await;
+    let failed = w.place(&w.alpha, &b).await;
+    let assign = w.assign(failed, "moved-1");
+    assert!(!assign.session.as_ref().unwrap().seed.is_empty());
+    b.send("assign-1", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&failed.0.to_string()).await;
+    assert_eq!(end.reason, "harness_error", "{end:?}");
+    assert_eq!(end.error_code, code, "{end:?}");
+    assert!(end.retryable, "the failure may pass: {end:?}");
+    assert!(end.error_message.contains(FAILURE), "{end:?}");
+    assert!(
+        b.notices(&failed.0.to_string()).is_empty(),
+        "the first failure is not yet taken for a session that cannot be resumed"
+    );
+    w.end(&w.alpha, failed).await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    let second = w.place(&w.alpha, &b).await;
+    let expected = Seeded {
+        stored: copy.version,
+        restores: false,
+        why: FAILURE,
+    };
+    continued_seeded_on(&w, &mut b, second, &session_id, expected).await;
+    w.finish().await;
+}
+
+/// The same failure on the worker that holds the session is not a moved session: its
+/// assignments carry no seed, and each attempt ends with the launch's own error.
+#[tokio::test]
+async fn a_resume_that_fails_to_start_on_the_worker_that_holds_the_session_is_not_seeded() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let adapter = CannotResume(w.stub(), Refuses::WithAnError, AtomicBool::new(false));
+    let mut a = w.worker_with(&w.alpha, 1, Arc::new(adapter)).await;
+    began_on(&w, issue, &mut a).await;
+    for command in ["assign-2", "assign-3"] {
+        w.ok(
+            &w.alpha,
+            "comment.add",
+            json!({ "issue": issue.to_string(), "body": "Carry on." }),
+        )
+        .await;
+        let run = w.place(&w.alpha, &a).await;
+        let assign = w.assign(run, command);
+        assert_eq!(
+            assign.session.as_ref().unwrap().seed,
+            "",
+            "the worker that stored the copy is sent nothing to fall back to"
+        );
+        a.send(command, platform_frame::Frame::Assign(assign)).await;
+        let end = a.ended(&run.0.to_string()).await;
+        assert_eq!(end.reason, "harness_error", "{end:?}");
+        assert_eq!(end.error_code, "launch", "{end:?}");
+        assert!(end.error_message.contains(FAILURE), "{end:?}");
+        assert!(
+            a.notices(&run.0.to_string()).is_empty(),
+            "no new session was started: {command}"
+        );
+        w.end(&w.alpha, run).await;
+    }
+    w.finish().await;
+}
+
+/// A session whose worker went away before it reported a harness session leaves nothing to
+/// resume anywhere else (AGT-8): the platform has the session's events and no session to hand
+/// over. Moved off that worker, the issue's next run starts from the seed at once, without
+/// asking the harness for anything, and says so.
+#[tokio::test]
+async fn a_session_whose_worker_went_away_unreported_starts_seeded_on_another_worker() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w
+        .worker_with(&w.alpha, 1, Arc::new(KeepsNoRollout(w.stub())))
+        .await;
+    let mut b = w.worker(&w.alpha, 2).await;
+    w.offers_codex(&a).await;
+    w.offers_codex(&b).await;
+    // The run's events reach the platform; its end and its harness session never do.
+    let (session_id, _, _) = ran_on(&w, issue, &mut a).await;
+    w.platform
+        .worker_store()
+        .disconnected(&a.credential, a.connection, SystemTime::now())
+        .await
+        .unwrap();
+
+    let input = json!({ "team_id": team_of(&w, issue).await, "target_worker_id": b.id });
+    let plan = w.ok(&w.alpha, "relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "{plan}");
+    assert_eq!(plan["issues"][0]["source_online"], false, "{plan}");
+    let moving = w.ok(&w.alpha, "relocation.start", input).await;
+    let relocation = json!({ "relocation_id": moving["id"] });
+    w.platform
+        .orchestrate(w.alpha.id, &Scheduler, w.platform.runs())
+        .await
+        .unwrap();
+    let done = w.ok(&w.alpha, "relocation.get", relocation).await;
+    assert_eq!(done["state"], "done", "{done}");
+
+    // The run the move stopped resumes by itself, on the target.
+    let second = w.placed(&w.alpha, &b, &Scheduler).await;
+    let assign = w.assign(second, "moved-2");
+    let reference = assign.session.clone().unwrap();
+    assert_eq!(reference.session_id, session_id);
+    assert_eq!(reference.manifest_version, 0, "no copy was stored");
+    assert_eq!(
+        reference.harness_session_id, "",
+        "the platform was never told the harness session"
+    );
+    for part in [
+        "continues in a new session",
+        "Use the blue palette.",
+        "The palette is half done.",
+    ] {
+        assert!(
+            reference.seed.contains(part),
+            "the assignment carries what a new session starts from, with {part:?}: {}",
+            reference.seed
+        );
+    }
+    b.send("assign-2", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&second.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "{end:?}");
+    let notices = b.notices(&second.0.to_string());
+    let [notice] = notices.as_slice() else {
+        panic!("the run says once that its session is new: {notices:?}");
+    };
+    assert_eq!(notice["code"], "session_reseeded");
+    assert!(
+        notice["text"]
+            .as_str()
+            .unwrap()
+            .contains("no harness session to resume"),
+        "the notice says why: {notice}"
+    );
+    let began = b
+        .messages(&second.0.to_string())
+        .into_iter()
+        .find_map(|m| m.strip_prefix("session began with: ").map(str::to_owned))
+        .expect("the stub says what its session began with");
+    assert!(
+        began.starts_with(&reference.seed) && began.ends_with("moved-2"),
+        "the new session starts from the record, then the run's own input: {began}"
+    );
+    w.finish().await;
+}
+
+/// The same session's next run on the worker that ran it is not one placed elsewhere: it is
+/// sent no seed, and that worker goes on with what it has.
+#[tokio::test]
+async fn a_session_with_no_harness_session_is_not_seeded_on_the_worker_that_ran_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w
+        .worker_with(&w.alpha, 1, Arc::new(KeepsNoRollout(w.stub())))
+        .await;
+    let (_, first, _) = ran_on(&w, issue, &mut a).await;
+    w.end(&w.alpha, first).await;
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    let second = w.place(&w.alpha, &a).await;
+    let reference = w.queued(second).session;
+    assert_eq!(reference.harness_session_id, "");
+    assert_eq!(
+        reference.seed, "",
+        "a session's next run where it ran is not a moved session"
+    );
     w.finish().await;
 }
 
