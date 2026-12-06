@@ -103,16 +103,30 @@ private.
 
 ## Known limits of the first release
 
-These are the things a release note must not claim, because no run has shown
-them.
+M1 is for organizations where every member is trusted. A run may use its
+responsible member's personal worker, personal secrets, and personal rules.
+
+### M1 scope decisions — December 6, 2026
+
+- Workers cannot advertise GPUs or installed toolchains; verify those on the host before assigning work that depends on them.
+- Team templates cannot declare sparse workspace paths; set them on the project or through a manual override.
+- Cold placement has no time estimate; allow time for the first fetch or choose a worker that already holds the repository.
+- The next team is not told which output a shared-checkout handover kept; inspect what is present before reusing it.
+- Publishing, external messaging, deployment, and spending are not bound to approval gates; keep those actions under human control rather than relying on the gates for merging, hiring, and guarded calls.
+- A Drive file cannot be submitted as a reviewed deliverable; use a supported deliverable such as a repository document or pull request when approval is needed.
+- Credentials publish no model list: selection checks the provider, not whether that credential supports the model, and a run that reports another model is stopped rather than preventing the choice up front.
+- A repository rules file cannot override an organization rule; change the organization rule through its authorized editor instead.
+- On a Linux personal worker only the running worker signs, but another process running as the same user can read the key file and stop the worker through its control socket; use only trusted work on that account, because M1 adds no confinement for this.
+
+### Verification limits
 
 - **Compaction on Codex has not been seen with a real model.** S14 (section
   19 of the architecture) records why: the cheapest model refuses to quote its
   instructions or write long output, Codex gives the model only about 130
   tokens of a long command output, and its on-demand compaction ends the
-  running turn as interrupted. The nightly case for US-20.7 records that
-  absence rather than proving it, so the release says compaction is proven on
-  Claude Code and oh-my-pi and unproven on Codex.
+  running turn as interrupted. The real case for US-20.7 must distinguish
+  observed compaction from a recorded absence; a recorded absence is not proof
+  that Codex compacted.
 
 ## Verify a release
 

@@ -25,7 +25,7 @@ Part one (sections 2 to 5) is the cut. Section 4 tells the fixed demo of PRD sec
 | Tag | Meaning |
 | - | - |
 | [E2E stub] | Automated in CI on Linux against a real server and a real worker, with the stub harness that speaks an adapter's protocol from a script (architecture 16.3). Runs on every pull request once its packages land. |
-| [E2E real] | Automated against the real, pinned harnesses with real accounts; runs nightly and before the exit (architecture 16.3). |
+| [E2E real] | Automated against the real, pinned harnesses. For the M1 exit a person starts the runs on the owner’s Mac using the owner’s harness logins and records the results. The optional CI nightly runs when capped provider keys are configured (architecture 16.3). |
 | [Mac] | Checked by a person on macOS, because CI has no macOS runner on pull requests: the desktop app, and write confinement without a container. |
 | [Manual] | Checked by a person, because it needs a provider's sign-in, a real domain, or a phone. |
 
@@ -86,7 +86,7 @@ Requirements: INS-1, INS-3, INS-4, INS-9, INS-12, WEB-1.
 1. [E2E stub] On a clean Linux host with Docker, the install command from the install guide asks only for the address and starts the platform, Postgres, and object storage on local disk; `/healthz` answers within two minutes and nothing else is installed on the host.
 2. [E2E stub] A missing or malformed setting stops the server at startup with a message that names the variable and the expected form; the config file and environment variables give the same result.
 3. [Manual] Behind the reverse proxy of the install guide, with TLS on a public domain, the web app, the SSE stream, and the worker connection work over https and wss; the guide's Tailscale and LAN-only setups are followed once each.
-4. [Manual] The same image starts on a container host that provides only `PORT` and `DATABASE_URL` (Railway), following docs/deploy/railway.md.
+4. [Manual] The same image starts on Railway with `PORT`, `DATABASE_URL`, and `GREMLET_MASTER_KEY` configured, following docs/deploy/railway.md.
 5. [E2E stub] The web app is served by the platform at the instance's address; no other service is deployed for it.
 
 ### US-02. First run: the administrator and the organization
@@ -260,7 +260,7 @@ Requirements: GIT-2, GIT-3, MCP-9, MCP-10, RUN-2, RUN-6, RUN-7, RUN-9, ISS-7, NC
 5. [E2E stub] The lead registers a timer wait and a background command; the run ends, the team takes other work, and each event wakes the issue.
 6. [E2E stub] No agent merges without an explicit instruction from an authorized person.
 7. [E2E real] On each harness: shell commands, file edits including an image, a web fetch, and calling a subagent work in the workspace.
-8. [E2E real] The adapter contract suite passes nightly on the pinned version of each of the three harnesses, and the stub suite passes in CI on every pull request.
+8. [E2E real] The adapter contract suite passes on the pinned version of each of the three harnesses in each person-started Mac release run; the stub suite passes in CI on every pull request.
 
 ### US-16. Deliver work that is not code
 
@@ -594,6 +594,26 @@ These ten requirements have stories, but part of each is not needed for the demo
 
 D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among later surfaces while TEAM-13 makes the read-only chart P0 (D62). WEB-3 now lists only acting from the chart.
 
+### 5.2 M1 scope decisions — December 6, 2026
+
+The following clauses are deferred from M1. Other applicable clauses of these
+requirements still need passing evidence.
+
+| Requirement | Deferred clause |
+| - | - |
+| WRK-5 | Advertising GPUs and installed toolchains. |
+| WRK-23 | Declaring sparse workspace paths in a team template; project settings and manual overrides remain in scope. |
+| WRK-25 | Estimating how long a cold placement will take. |
+| WRK-26 | Telling the next team what output was kept during a shared-checkout handover. |
+| GOV-3, NCW-3 | Binding publication, external messaging, deployment, and spending to approval gates; merge, hiring, and guarded calls remain in scope. |
+| NCW-2 | Submitting a Drive file as a reviewed deliverable. |
+| AGT-6 | Listing or validating a model against a specific credential before selection; provider checks and stopping a run that reports another model remain in scope. |
+
+The repository rules in US-11 cannot override or disable an organization rule;
+a conflicting file is rejected. On Linux personal workers only the running worker
+signs, but a same-user process can read the key file or stop the worker through
+the control socket. M1 does not add confinement for that case.
+
 ## 6. The build plan
 
 ### 6.1 Work packages
@@ -646,7 +666,7 @@ Sixty-four packages, each sized for one agent thread (one pull request, or a sho
 | WP-42 | Web on a phone: the phone shell, the More screen, PWA install, push that opens the issue | US-21 | WP-34, WP-29 | 1 | routine | TypeScript |
 | WP-43 | Desktop app: native notifications, deep links, tray state, the embedded worker running agents in local folders | US-05, US-21 | WP-08, WP-29 | 1 | routine | Rust |
 | WP-44 | Threat model review against the built system: isolation tests, provenance fields, secret redaction in transcripts, cross-tenant tests for every new operation | US-06, US-17 | WP-09, WP-18, WP-04 | 1 | hard | Rust |
-| WP-45 | End-to-end suite: a real server and a real worker with the stub harness in CI, story and test ids, the nightly job on real harnesses | all | nothing new (builds on master) | 1.5 | routine | Rust |
+| WP-45 | End-to-end suite: a real server and a real worker with the stub harness in CI, story and test ids, the optional nightly job on real harnesses when capped provider keys are configured | all | nothing new (builds on master) | 1.5 | routine | Rust |
 | WP-46 | M1 rehearsal: the whole demo on real harnesses, with the fixes it finds | all | every other package | 1 | hard | Rust |
 | WP-47 | Project intake and routing rules (D68): the project's intake team and ordered routing rules with their operations and cross-tenant tests; routing a ready issue without an assignee in the transaction that makes it so; how each assignment was made, on the issue and in its history line; sending an issue back to intake; the routing instruction in the intake lead's run input | US-12 | WP-01, WP-02, WP-05 (all on master) | 1 | routine | Rust |
 | WP-48 | Compaction (D69): the live check S14 on the three pinned harnesses; the compaction event in the transcript and the count per run; the adapter contract's check of the standing context by the bundle's hash after a compaction and its redelivery, with contract tests on the stub and live; the team's compaction threshold where the harness offers one | US-20 | WP-23 | 1.5 | hard | Rust |
@@ -885,7 +905,7 @@ Things that only a Mac can check, and so are never green in CI alone: the deskto
 
 - **TMW-34 (S12 and S13), landed.** The spike passed on all three harnesses. Readers in a container share a read-only bind; readers on macOS share a copy under an OS sandbox around the harness; copy-on-write stays P1. W5 no longer waits, and it shrinks from two weeks to one and a half, because one sandbox wrapper serves all three harnesses instead of settings per harness. The overlay under rootless Docker and Podman is still unverified, so W5 verifies it or leaves it off.
 - **TMW-35 (design for D60 to D62).** WP-39 (hiring, templates, import preview, org chart), the workspace-policy step of WP-37's add-project dialog, and the staffing block in WP-41's settings wait for the drawn screens. The data and operations (WP-24, WP-25, W1) do not wait.
-- **The owner.** The GitHub App registration, the server and domain for the demo, and the accounts for the nightly real-harness job (section 8).
+- **The owner.** The GitHub App registration, the server and domain for the demo, and authorized harness logins on the Mac for the real-harness release runs (section 8).
 
 ## 7. The exit
 
@@ -894,7 +914,7 @@ Things that only a Mac can check, and so are never green in CI alone: the deskto
 M1 is accepted when every line holds at one tagged release:
 
 1. Every [E2E stub] test of US-01 to US-28 passes in CI on the release commit.
-2. Every [E2E real] test passes on the three pinned harnesses on three consecutive nightly runs.
+2. Every [E2E real] test passes on the three pinned harnesses in three complete runs started by a person on the owner’s Mac using the owner’s harness logins. Each run has a dated record with its source commit, harness versions, and case results. The CI nightly runs if capped provider keys are configured; it is not the M1 exit gate (decision of December 6, 2026).
 3. Every [Mac] and [Manual] test is run by a person and recorded in a checklist file committed with the release, with the date and the versions.
 4. The coverage table of section 5 holds: every P0 requirement has at least one passing test.
 5. The rehearsal (WP-46): for one working day, Gremlet's own development runs on Gremlet, directed by at least two people. In that day at least one issue goes from one sentence to a pull request a person merges; the management team hires a team on demand and dismisses it; a team moves from the laptop to the server; a limit and a budget stop are each met and resolved; and a person ends a run whose worker was cut off.
@@ -908,7 +928,7 @@ M1 is accepted when every line holds at one tagged release:
 
 - **Scale.** The targets of 200 workers, 1,000 concurrent runs, and 100 members are not load-tested; M1 measures only the demo's load and the seeded issue list.
 - **Platforms.** Windows workers, the desktop app on Windows and Linux, signed builds, and auto-update are P1.
-- **Harness drift.** Only the pinned harness versions are tested. A harness update can change behaviour at any time; the nightly job finds it after the fact.
+- **Harness drift.** Only the pinned harness versions are tested. A harness update can change behaviour at any time; repeat the real-harness checks after changing the pins.
 - **Provider terms.** The risk to a subscription account used through oh-my-pi (D28, D41) is accepted, not tested.
 - **Prompt injection.** M1 checks provenance fields, gates, and isolation. It does not show that an agent resists a hostile repository or comment.
 - **Accessibility.** Automated checks and one keyboard pass of the core flows; no audit by assistive-technology users.
@@ -923,7 +943,7 @@ The owner accepted all six at their recommendations on 2026-12-01 ("Давай �
 
 1. **Three requirements to move from P0 to P1** (section 5.1): sign-in with GitHub (IAM-1), the goal field (ISS-1, with goals in ORG-5), and the board view and saved views (ISS-2). Recommendation: move all three; together they save about a week and the demo does not use them.
 2. **Parallelism.** Four Rust threads and two TypeScript threads on one Mac give about 17 weeks in the architecture's unit; a second machine for Rust builds (a Linux host that the threads build on) would allow five and three, which reaches the 14-week critical path. Recommendation: start with four and two, and decide on a second machine after the first two weeks show the real pace.
-3. **Accounts for the nightly real-harness job.** CI is Linux, and the contract suite needs real accounts. Recommendation: API keys for the three harnesses as CI secrets with a monthly spending cap, used only by the nightly job; subscription paths, including oh-my-pi's, are checked by hand on the owner's Mac before the exit.
+3. **Real-harness release evidence.** On December 6, 2026, the owner chose three complete, person-started runs on the owner’s Mac using the owner’s harness logins, each with a dated record. Capped CI provider keys remain optional for the nightly job; they are not required for the M1 exit.
 4. **The demo's infrastructure.** The demo needs a Linux server with Docker for the shared worker, a public domain with TLS for the platform (web push needs it), and a GitHub App registered for the instance. Recommendation: the owner provides the server and the domain; the App is registered through the guided setup during US-04.
 5. **The second person.** "Directed by several people" needs a second human member. Recommendation: a second account of the owner during development, and a real second person for the rehearsal.
 6. **Which repository the rehearsal works on.** tmwh/gremlet is public, so the agents' branches and pull requests would be public. Recommendation: rehearse on a private copy, and run the exit's rehearsal day on the real repository.

@@ -13,6 +13,9 @@ The repository's `railway.toml` tells Railway to build the root `Dockerfile`, to
 
 ## Steps
 
+The required settings are `PORT` (set by Railway), `DATABASE_URL` (from the
+Postgres service), and `GREMLET_MASTER_KEY` (set by the operator).
+
 1. **Create the project from the repository.** In Railway, choose New Project, then Deploy from GitHub repo, and pick your fork of `gremlet` (or the repository itself). Railway finds `railway.toml` and builds the `Dockerfile`. The first build takes several minutes, because it compiles the server in release mode; later builds reuse the cached dependency layer.
 
 2. **Add Postgres.** In the same project, choose New, then Database, then PostgreSQL. Railway creates the database and exposes its connection string as `DATABASE_URL` on that service.
