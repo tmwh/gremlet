@@ -4666,7 +4666,7 @@ export interface components {
         };
         /** @description Why a team cannot start an issue now (ISS-15), with the one action that clears it. */
         CannotRun: {
-            /** @description The operation that clears the cause. Null when time clears it. */
+            /** @description The operation that clears the cause. Null when only time clears it. */
             action?: string | null;
             /** @description Who may take it. */
             actors?: string | null;

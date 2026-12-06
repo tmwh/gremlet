@@ -27099,7 +27099,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -27721,7 +27721,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -28654,7 +28654,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -29276,7 +29276,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -29959,7 +29959,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -30581,7 +30581,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -31394,7 +31394,7 @@
                   "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
                   "properties": {
                     "action": {
-                      "description": "The operation that clears the cause. Null when time clears it.",
+                      "description": "The operation that clears the cause. Null when only time clears it.",
                       "type": [
                         "string",
                         "null"
@@ -32016,7 +32016,7 @@
                       "description": "Why that issue's team cannot run it, with the action that clears it.",
                       "properties": {
                         "action": {
-                          "description": "The operation that clears the cause. Null when time clears it.",
+                          "description": "The operation that clears the cause. Null when only time clears it.",
                           "type": [
                             "string",
                             "null"
@@ -32648,7 +32648,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -33270,7 +33270,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -34717,7 +34717,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -35339,7 +35339,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -35972,7 +35972,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -36594,7 +36594,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -37227,7 +37227,7 @@
             "description": "Why the assigned team cannot start the issue now, with the action that clears it\n(ISS-15): the issue's status line. issue.get, issue.create, and issue.assign fill it; it is\nnull in lists and change feeds, and null when the team can start the issue.",
             "properties": {
               "action": {
-                "description": "The operation that clears the cause. Null when time clears it.",
+                "description": "The operation that clears the cause. Null when only time clears it.",
                 "type": [
                   "string",
                   "null"
@@ -37849,7 +37849,7 @@
                 "description": "Why that issue's team cannot run it, with the action that clears it.",
                 "properties": {
                   "action": {
-                    "description": "The operation that clears the cause. Null when time clears it.",
+                    "description": "The operation that clears the cause. Null when only time clears it.",
                     "type": [
                       "string",
                       "null"
@@ -54101,7 +54101,7 @@
                       "description": "Why that issue's team cannot run it, with the action that clears it.",
                       "properties": {
                         "action": {
-                          "description": "The operation that clears the cause. Null when time clears it.",
+                          "description": "The operation that clears the cause. Null when only time clears it.",
                           "type": [
                             "string",
                             "null"

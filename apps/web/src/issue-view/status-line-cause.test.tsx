@@ -74,14 +74,24 @@ test("a paused team's cause is shown with the one action that resumes it", async
 });
 
 test("an offline worker's cause is shown with the place that brings it back", async () => {
-  const text = await show({
-    cause: "worker_offline",
-    text: "The worker the team is pinned to is away; the run starts when it is back.",
-    action: null,
-    may_act: false,
-  });
-  expect(text).toContain("The worker the team is pinned to is away");
+  const away = {
+    cause: "worker_offline" as const,
+    text: "The worker the team is pinned to, atlas, is away; the run starts when it is back, or once the team is moved to another worker.",
+    action: "relocation.start",
+    actors: "owners and admins, and the member responsible for the team",
+  };
+  const text = await show({ ...away, may_act: true });
+  expect(text).toContain("The worker the team is pinned to, atlas, is away");
+  const action = document.querySelector('[data-cause-action="relocation.start"]');
+  expect(action?.textContent).toBe("Move the team");
+  expect(action?.getAttribute("href")).toContain("tab=settings");
+  expect(document.querySelector("[data-cause-actors]")).toBeNull();
+  cleanup();
+  const other = await show({ ...away, may_act: false });
   expect(document.querySelector("[data-cause-action]")).toBeNull();
+  expect(other).toContain(
+    "owners and admins, and the member responsible for the team can clear it.",
+  );
 });
 
 test("an issue held by a deactivated responsible member says so and offers the take-over", async () => {

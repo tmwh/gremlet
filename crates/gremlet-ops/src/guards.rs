@@ -227,7 +227,7 @@ pub struct CannotRun {
     pub until: Option<Timestamp>,
     /// With busy: the issue's place in its team's queue, 1 for the next.
     pub queue_position: Option<u32>,
-    /// The operation that clears the cause. Null when time clears it.
+    /// The operation that clears the cause. Null when only time clears it.
     pub action: Option<String>,
     /// Whether the caller may take that action.
     pub may_act: bool,
@@ -553,6 +553,10 @@ async fn placement(
         return Ok(None);
     };
     let run_issue = run.issue_id;
+    // The worker a run of the issue waits for when it is away: the one the team is pinned to,
+    // else the one that holds the issue's workspace.
+    let pinned = run.target_worker_id.is_some();
+    let awaited = run.target_worker_id.or(run.last_worker_id);
     let harness: Harness = run.harness.parse().map_err(internal)?;
     let (Placement::Blocked(reason), earliest_reset) = place_candidate(tenant, run, now).await?
     else {
@@ -570,10 +574,46 @@ async fn placement(
             answer.until = earliest_reset.map(Into::into);
             answer
         }
-        RunBlockedReason::WorkerOffline => CannotRun::new(
-            CannotRunCause::WorkerOffline,
-            "The worker the team is pinned to is away; the run starts when it is back.".to_owned(),
-        ),
+        RunBlockedReason::WorkerOffline => {
+            let name = match awaited {
+                Some(worker) => tenant
+                    .worker(worker)
+                    .await
+                    .map_err(internal)?
+                    .map(|worker| worker.name.unwrap_or(worker.hostname)),
+                None => None,
+            };
+            let name = name.map_or_else(String::new, |name| format!(", {name},"));
+            let which = if pinned {
+                "The worker the team is pinned to"
+            } else {
+                "The worker that holds the issue's workspace"
+            };
+            // Whoever may move the team's work to another worker (relocation.start): owners and
+            // admins, and the member responsible for the team.
+            let responsible = tenant
+                .get_team(team_id, &Sight::all())
+                .await
+                .map_err(internal)?
+                .map(|team| team.responsible_member_id);
+            let may_move = managers(viewer)
+                || viewer.is_some_and(|viewer| {
+                    matches!(viewer, Principal::Member { .. })
+                        && responsible == Some(viewer.member_id().uuid())
+                });
+            CannotRun::new(
+                CannotRunCause::WorkerOffline,
+                format!(
+                    "{which}{name} is away; the run starts when it is back, or once the team \
+                     is moved to another worker."
+                ),
+            )
+            .acted(
+                "relocation.start",
+                "owners and admins, and the member responsible for the team",
+                may_move,
+            )
+        }
         RunBlockedReason::ModelDenied => {
             let model = crate::models::run_model(tenant, run_issue, team_id).await?;
             CannotRun::new(

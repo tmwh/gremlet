@@ -4309,7 +4309,32 @@ acceptance(
       .poll(async () => (await cause(away))?.cause, { timeout: 30_000 })
       .toBe("worker_offline");
     const awayCause = await cause(away);
+    expect(awayCause).toMatchObject({
+      action: "relocation.start",
+      may_act: true,
+      actors: "owners and admins, and the member responsible for the team",
+    });
     expect(awayCause.text).toContain("away");
+    expect(awayCause.text).toContain("moved to another worker");
+    const awayTool = await fetch(`${platform.origin}/mcp`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2025-06-18",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "issue_get", arguments: { issue: away.id } },
+      }),
+    });
+    expect(awayTool.status).toBe(200);
+    const awayAnswer = await awayTool.text();
+    expect(awayAnswer).toContain("worker_offline");
+    expect(awayAnswer).toContain("relocation.start");
     await page.goto(`${platform.origin}/issues?issue=${away.key}`);
     await expect(page.locator('[data-cannot-run="worker_offline"]')).toBeVisible({
       timeout: 30_000,
@@ -4317,7 +4342,11 @@ acceptance(
     await expect(page.getByRole("status").filter({ hasText: "away" })).toContainText(
       awayCause.text,
     );
-    await expect(page.locator("[data-cause-action]")).toHaveCount(0);
+    const move = page.locator('[data-cause-action="relocation.start"]');
+    await expect(move).toHaveText("Move the team");
+    await expect(move).toHaveAttribute("href", new RegExp(`/teams/${team.id}\\?tab=settings`));
+    await move.click();
+    await expect(page.locator("[data-move-open]")).toBeVisible({ timeout: 30_000 });
 
     // No worker in the pool the team runs in offers its harness: the statement names the pairing.
     const unpooled = await api("/v1/teams", {

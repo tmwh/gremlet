@@ -111,8 +111,16 @@ const toneColors = {
 };
 
 /** Where a member takes the one action the platform names for a cause it cannot clear by itself. */
-const causeActions: Record<string, { label: MessageDescriptor; to: string }> = {
+const causeActions: Record<
+  string,
+  { label: MessageDescriptor; to: string; search?: { tab: "settings" } }
+> = {
   "hold.release": { label: msg`Resume it`, to: "/teams/$teamId" },
+  "relocation.start": {
+    label: msg`Move the team`,
+    to: "/teams/$teamId",
+    search: { tab: "settings" },
+  },
   "worker_pairing.confirm": { label: msg`Open Workers`, to: "/workers" },
   "worker_login.sign_in": { label: msg`Open Workers`, to: "/workers" },
   "worker_login.choose": { label: msg`Choose the worker's login`, to: "/workers" },
@@ -313,6 +321,7 @@ export function StatusLine({
                   <Link
                     to={action.to}
                     params={{ teamId: issue.assignee_team_id ?? "" }}
+                    search={action.search}
                     className="font-medium text-link underline-offset-4 hover:underline"
                     data-cause-action={shown?.action}
                   >

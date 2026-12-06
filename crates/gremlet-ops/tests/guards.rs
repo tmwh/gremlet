@@ -818,8 +818,33 @@ async fn us_12_4_each_cause_of_a_run_that_cannot_start_is_one_statement() {
     let line = &created["cannot_run"];
     assert_eq!(line["cause"], "worker_offline", "{line}");
     assert_eq!(line["detail"], "worker_offline", "{line}");
-    assert!(line["action"].is_null(), "time clears it: {line}");
-    assert!(line["text"].as_str().unwrap().contains("pinned"), "{line}");
+    let who = "owners and admins, and the member responsible for the team";
+    assert_eq!(
+        line["action"], "relocation.start",
+        "moving the team clears it without waiting for the worker: {line}"
+    );
+    assert_eq!(line["actors"], who, "{line}");
+    assert_eq!(line["may_act"], true, "{line}");
+    let text = line["text"].as_str().unwrap();
+    assert!(
+        text.contains("pinned") && text.contains(", gone,") && text.contains("away"),
+        "the statement names the worker: {line}"
+    );
+    let get = json!({ "issue": id(&created) });
+    let seen = w.call_as(w.member(), "issue.get", get.clone()).await;
+    assert_eq!(
+        seen["cannot_run"]["may_act"], true,
+        "the member responsible for the team moves it without an owner's rights: {seen}"
+    );
+    let colleague = w.colleague("ines").await;
+    let seen = w.call_as(colleague, "issue.get", get).await;
+    let line = &seen["cannot_run"];
+    assert_eq!(line["action"], "relocation.start", "{line}");
+    assert_eq!(
+        line["may_act"], false,
+        "another member does not move the team: {line}"
+    );
+    assert_eq!(line["actors"], who, "and reads who can: {line}");
 }
 
 /// US-25.4: with the worker gone, the run is marked as needing recovery once, and "end the run
