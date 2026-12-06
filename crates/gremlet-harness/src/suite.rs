@@ -267,9 +267,11 @@ const S11_SCOUT_WORD: &str = "CANARY-K-SCOUT-WORD";
 const S11_FILE_WORD: &str = "CANARY-L-FILE-WORD";
 const CANARY_I: &str = "CANARY-I-ANCESTOR";
 const CANARY_J: &str = "CANARY-J-ALWAYS";
-/// The compaction threshold for a harness that compacts only at one: above a session's opening
-/// context (about 19,000 tokens on Codex), below it plus the numbers the lead writes.
-const COMPACT_AT_TOKENS: u32 = 22_000;
+/// The compaction threshold for a harness that compacts only at one: high enough that the harness
+/// acts on it. Codex measures the room it has left rather than the context it holds, so a limit at
+/// 22,000 sat under its own opening accounting and its run never compacted; at 30,000 it compacts
+/// at about 32,600 tokens of context, which is above the opening and below what the case writes.
+const COMPACT_AT_TOKENS: u32 = 30_000;
 const CANARY_K: &str = "CANARY-K-STANDING";
 const CANARY_L: &str = "CANARY-L-RESTORED";
 const CANARY_M: &str = "CANARY-M-SAID";
