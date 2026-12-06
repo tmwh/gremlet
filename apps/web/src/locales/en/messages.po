@@ -163,7 +163,7 @@ msgstr "{0} → {1} tokens"
 
 #. placeholder {0}: memberName(deliverable.submitted_by_member_id)
 #. placeholder {0}: memberName(item.submitted_by_member_id)
-#: src/issue-view/deliverables-view.tsx:228
+#: src/issue-view/deliverables-view.tsx:239
 #: src/issue-view/document-view.tsx:211
 msgid "{0} added it · <0/>"
 msgstr "{0} added it · <0/>"
@@ -482,7 +482,7 @@ msgstr "{0} still keeps its copy."
 
 #. placeholder {0}: agentName(deliverable.submitted_by_agent_id ?? "")
 #. placeholder {0}: agentName(item.submitted_by_agent_id ?? "")
-#: src/issue-view/deliverables-view.tsx:232
+#: src/issue-view/deliverables-view.tsx:243
 #: src/issue-view/document-view.tsx:216
 msgid "{0} submitted it · <0/>"
 msgstr "{0} submitted it · <0/>"
@@ -964,7 +964,7 @@ msgstr "{worker} refused the run: {reason}"
 #. placeholder {0}: item.pull_request.number
 #. placeholder {1}: item.pull_request.state
 #. placeholder {2}: item.pull_request.head_sha.slice(0, 7)
-#: src/issue-view/deliverables-view.tsx:204
+#: src/issue-view/deliverables-view.tsx:205
 msgid "#{0} · {1} · <0>{2}</0>"
 msgstr "#{0} · {1} · <0>{2}</0>"
 
@@ -1089,7 +1089,7 @@ msgstr "A grant is limited by its capability group alone, so it takes no scope. 
 msgid "A JSON object. Saving replaces all additional settings."
 msgstr "A JSON object. Saving replaces all additional settings."
 
-#: src/issue-view/deliverables-view.tsx:263
+#: src/issue-view/deliverables-view.tsx:274
 msgid "A later one was submitted at"
 msgstr "A later one was submitted at"
 
@@ -1943,8 +1943,8 @@ msgid "Approve or deny: {0}"
 msgstr "Approve or deny: {0}"
 
 #: src/issue-view/changes-view.tsx:407
-#: src/issue-view/deliverables-view.tsx:159
-#: src/issue-view/deliverables-view.tsx:163
+#: src/issue-view/deliverables-view.tsx:160
+#: src/issue-view/deliverables-view.tsx:164
 #: src/issue-view/document-view.tsx:184
 msgid "Approved"
 msgstr "Approved"
@@ -2043,7 +2043,7 @@ msgstr "As of the report at {0}"
 msgid "Ask an owner or admin to hire one."
 msgstr "Ask an owner or admin to hire one."
 
-#: src/issue-view/deliverables-view.tsx:163
+#: src/issue-view/deliverables-view.tsx:164
 msgid "Asked for changes"
 msgstr "Asked for changes"
 
@@ -2534,7 +2534,7 @@ msgid "Changes apply from the team’s next run."
 msgstr "Changes apply from the team’s next run."
 
 #: src/issue-view/changes-view.tsx:408
-#: src/issue-view/deliverables-view.tsx:160
+#: src/issue-view/deliverables-view.tsx:161
 #: src/issue-view/document-view.tsx:185
 msgid "Changes requested"
 msgstr "Changes requested"
@@ -4069,6 +4069,7 @@ msgstr "Document"
 msgid "does not hire"
 msgstr "does not hire"
 
+#: src/issue-view/deliverables-view.tsx:230
 #: src/issue-view/request-cards.tsx:434
 #: src/issues/list-status.ts:24
 #: src/members/member-dialogs.tsx:311
@@ -4448,6 +4449,10 @@ msgstr "Export"
 #: src/company/templates/templates-page.tsx:550
 msgid "Export {0}"
 msgstr "Export {0}"
+
+#: src/issue-view/deliverables-view.tsx:156
+msgid "External action"
+msgstr "External action"
 
 #: src/issue-view/conversation.tsx:433
 msgid "failed"
@@ -5613,7 +5618,7 @@ msgstr "labels: {0}"
 msgid "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace."
 msgstr "Larger than 1 MB, so it is not shown here. A team cannot read it with drive_read either: it reads it from its workspace."
 
-#: src/issue-view/deliverables-view.tsx:172
+#: src/issue-view/deliverables-view.tsx:173
 #: src/issue-view/document-view.tsx:191
 msgid "Larger than 256 KB, so it is not shown here. Its diff is in Changes."
 msgstr "Larger than 256 KB, so it is not shown here. Its diff is in Changes."
@@ -6870,7 +6875,7 @@ msgstr "None. A template never holds a secret or asks for one."
 msgid "Not {missedNames}."
 msgstr "Not {missedNames}."
 
-#: src/issue-view/deliverables-view.tsx:173
+#: src/issue-view/deliverables-view.tsx:174
 #: src/issue-view/document-view.tsx:192
 msgid "Not a text file, so it is not shown here."
 msgstr "Not a text file, so it is not shown here."
@@ -6928,7 +6933,7 @@ msgstr "Not paired"
 msgid "Not pushed"
 msgstr "Not pushed"
 
-#: src/issue-view/deliverables-view.tsx:170
+#: src/issue-view/deliverables-view.tsx:171
 #: src/issue-view/document-view.tsx:190
 msgid "Not pushed. The branch was not on the remote when the run ended, so there is nothing to fetch."
 msgstr "Not pushed. The branch was not on the remote when the run ended, so there is nothing to fetch."
@@ -7021,7 +7026,7 @@ msgstr "Nothing could run this team."
 msgid "Nothing has been decided yet."
 msgstr "Nothing has been decided yet."
 
-#: src/issue-view/deliverables-view.tsx:183
+#: src/issue-view/deliverables-view.tsx:184
 msgid "Nothing has been submitted for review on this issue yet."
 msgstr "Nothing has been submitted for review on this issue yet."
 
@@ -8060,7 +8065,7 @@ msgstr "Reactivate {0}"
 msgid "Reactivate {0}?"
 msgstr "Reactivate {0}?"
 
-#: src/issue-view/deliverables-view.tsx:286
+#: src/issue-view/deliverables-view.tsx:297
 msgid "Read"
 msgstr "Read"
 
@@ -9244,7 +9249,7 @@ msgstr "Show earlier"
 msgid "Show fewer lines"
 msgstr "Show fewer lines"
 
-#: src/issue-view/deliverables-view.tsx:274
+#: src/issue-view/deliverables-view.tsx:285
 msgid "Show it"
 msgstr "Show it"
 
@@ -9976,7 +9981,7 @@ msgstr "The code {0} belongs to <0>{1}</0> ({2} · {3})."
 msgid "The command line, the REST API and the change stream"
 msgstr "The command line, the REST API and the change stream"
 
-#: src/issue-view/deliverables-view.tsx:168
+#: src/issue-view/deliverables-view.tsx:169
 msgid "The commit is recorded when this run ends."
 msgstr "The commit is recorded when this run ends."
 
@@ -10548,7 +10553,7 @@ msgstr "The template states everything. Gremlet fills in nothing."
 msgid "The terminal ended."
 msgstr "The terminal ended."
 
-#: src/issue-view/deliverables-view.tsx:167
+#: src/issue-view/deliverables-view.tsx:168
 #: src/issue-view/document-view.tsx:189
 msgid "The text arrives when this run ends."
 msgstr "The text arrives when this run ends."
@@ -11452,7 +11457,7 @@ msgid "Waiting for confirmation"
 msgstr "Waiting for confirmation"
 
 #: src/issue-view/changes-view.tsx:406
-#: src/issue-view/deliverables-view.tsx:158
+#: src/issue-view/deliverables-view.tsx:159
 #: src/issue-view/document-view.tsx:183
 msgid "Waiting for review"
 msgstr "Waiting for review"
@@ -11761,7 +11766,7 @@ msgstr "Withdraw"
 
 #: src/company/staffing/hire-card.tsx:270
 #: src/issue-view/changes-view.tsx:409
-#: src/issue-view/deliverables-view.tsx:161
+#: src/issue-view/deliverables-view.tsx:162
 #: src/issue-view/document-view.tsx:186
 msgid "Withdrawn"
 msgstr "Withdrawn"
@@ -12008,7 +12013,7 @@ msgstr "You can also set all of this up by asking: connect any MCP client to thi
 msgid "You can close this. The move goes on, and the page shows it."
 msgstr "You can close this. The move goes on, and the page shows it."
 
-#: src/issue-view/deliverables-view.tsx:292
+#: src/issue-view/deliverables-view.tsx:303
 #: src/issue-view/document-view.tsx:229
 msgid "You can review it when the run ends and the text is here."
 msgstr "You can review it when the run ends and the text is here."

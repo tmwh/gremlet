@@ -153,6 +153,7 @@ export function DeliverablesView({
     branch: t`Branch`,
     document: t`Document`,
     link: t`Link`,
+    external_action: t`External action`,
   };
   const states = {
     submitted: t`Waiting for review`,
@@ -222,6 +223,16 @@ export function DeliverablesView({
               </div>
             )}
             {item.kind === "link" && <Address url={item.url} />}
+            {item.kind === "external_action" && (
+              <div data-action-at className="flex flex-wrap items-baseline gap-x-2">
+                {item.action_at && (
+                  <span>
+                    <Trans>Done</Trans> <Time at={item.action_at} />
+                  </span>
+                )}
+                {item.url && <Address url={item.url} />}
+              </div>
+            )}
           </dl>
           <p className="mt-1 text-xs text-muted-foreground" data-submitted-by>
             {item.submitted_by_member_id ? (

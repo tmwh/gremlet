@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,\n                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,\n                content, before_blob, after_blob, created_at, updated_at\n            FROM deliverable\n            WHERE issue_id = $1 AND state = 'submitted' AND content IN ('pending', 'not_pushed')\n            ORDER BY created_at, id\n            FOR UPDATE\n            ",
+  "query": "\n            UPDATE deliverable\n            SET head_sha = $2, content = $3, before_blob = $4, after_blob = $5,\n                updated_at = now()\n            WHERE id = $1\n            RETURNING id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,\n                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,\n                content, before_blob, after_blob, created_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "action_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliverable",
+            "name": "action_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "pull_request_id",
         "type_info": "Uuid",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "head_sha",
         "type_info": "Text",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "content",
         "type_info": "Text",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "before_blob",
         "type_info": "Bytea",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "after_blob",
         "type_info": "Bytea",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -213,7 +224,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -226,7 +237,11 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea"
       ]
     },
     "nullable": [
@@ -248,9 +263,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "913e6fdf0f221f088074471abb4bc2ebd5c578713569a047501745c6b335b2c4"
+  "hash": "1c25d7c39e4a2f32db2db89a02a2960a5ec555e05d6b15a7c76626229f407257"
 }

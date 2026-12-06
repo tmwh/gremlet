@@ -21,6 +21,8 @@ pub struct DeliverableRow {
     pub branch: Option<String>,
     pub path: Option<String>,
     pub url: Option<String>,
+    /// For a record of an external action: when the agent says the action happened.
+    pub action_at: Option<OffsetDateTime>,
     pub pull_request_id: Option<Uuid>,
     pub head_sha: Option<String>,
     pub content: Option<String>,
@@ -38,7 +40,7 @@ pub struct NewDeliverable<'a> {
     pub run_id: Option<Uuid>,
     pub submitted_by_agent_id: Option<Uuid>,
     pub submitted_by_member_id: Option<Uuid>,
-    /// `pull_request`, `branch`, `document`, or `link`.
+    /// `pull_request`, `branch`, `document`, `link`, or `external_action`.
     pub kind: &'a str,
     pub title: &'a str,
     pub note: Option<&'a str>,
@@ -46,6 +48,8 @@ pub struct NewDeliverable<'a> {
     pub branch: Option<&'a str>,
     pub path: Option<&'a str>,
     pub url: Option<&'a str>,
+    /// For a record of an external action: when the agent says the action happened.
+    pub action_at: Option<OffsetDateTime>,
     pub pull_request_id: Option<Uuid>,
 }
 
@@ -95,11 +99,11 @@ impl Tenant {
             r#"
             INSERT INTO deliverable (id, org_id, issue_id, run_id, submitted_by_agent_id,
                 submitted_by_member_id, kind, title, note, repository_id, branch, path, url,
-                pull_request_id, content)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+                action_at, pull_request_id, content)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                 CASE WHEN $7 IN ('branch', 'document') THEN 'pending' END)
             RETURNING id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
             "#,
             new.id,
@@ -115,6 +119,7 @@ impl Tenant {
             new.branch,
             new.path,
             new.url,
+            new.action_at,
             new.pull_request_id,
         )
         .fetch_one(self.conn())
@@ -130,7 +135,7 @@ impl Tenant {
             DeliverableRow,
             r#"
             SELECT id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
             FROM deliverable WHERE issue_id = $1
             ORDER BY created_at DESC, id DESC
@@ -151,7 +156,7 @@ impl Tenant {
             DeliverableRow,
             r#"
             SELECT id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
             FROM deliverable
             WHERE issue_id = $1 AND state = 'submitted' AND content IN ('pending', 'not_pushed')
@@ -175,7 +180,7 @@ impl Tenant {
                 DeliverableRow,
                 r#"
                 SELECT id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
                 FROM deliverable WHERE id = $1 FOR UPDATE
                 "#,
@@ -188,7 +193,7 @@ impl Tenant {
                 DeliverableRow,
                 r#"
                 SELECT id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
                 FROM deliverable WHERE id = $1
                 "#,
@@ -208,7 +213,7 @@ impl Tenant {
             DeliverableRow,
             r#"
             SELECT id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
             FROM deliverable WHERE pull_request_id = $1
             "#,
@@ -229,7 +234,7 @@ impl Tenant {
             r#"
             UPDATE deliverable SET state = $2, updated_at = now() WHERE id = $1
             RETURNING id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
             "#,
             id,
@@ -253,7 +258,7 @@ impl Tenant {
                 updated_at = now()
             WHERE id = $1
             RETURNING id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,
-                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,
+                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,
                 content, before_blob, after_blob, created_at, updated_at
             "#,
             id,

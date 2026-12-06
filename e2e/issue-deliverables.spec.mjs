@@ -38,3 +38,38 @@ test("smoke/issue deliverables are listed, asked for changes on, then approved",
   await expect(notes).toHaveAttribute("data-deliverable-state", "approved");
   await expect(tab).not.toContainText(/\d/);
 });
+
+test("smoke/a record of an external action states what was done, where, and when, and is reviewed", async ({
+  page,
+  platform,
+}) => {
+  const api = await platform.setup();
+  const issue = await createIssue(api, { title: "Publish the release" });
+  const at = "2026-12-06T13:02:00Z";
+  const record = await api(`/v1/issues/${issue.id}/deliverables`, {
+    method: "POST",
+    status: 201,
+    data: {
+      kind: "external_action",
+      title: "Posted the release announcement",
+      note: "In the community channel, once the deploy was green.",
+      url: "https://community.example.com/posts/7",
+      action_at: at,
+    },
+  });
+  expect(record.action_at).toBe(at);
+
+  await signIn(page, platform);
+  await page.goto(platform.origin + "/issues?issue=" + issue.key);
+  await page.getByRole("tab", { name: /^Deliverables/ }).click();
+  const card = page.locator(`[data-deliverable="${record.id}"]`);
+  await expect(card).toContainText("External action");
+  await expect(card).toContainText("Posted the release announcement");
+  await expect(card).toContainText("In the community channel");
+  await expect(card.locator("[data-action-at] time")).toHaveAttribute("datetime", at);
+  await expect(
+    card.getByRole("link", { name: "https://community.example.com/posts/7" }),
+  ).toHaveAttribute("href", "https://community.example.com/posts/7");
+  await card.getByRole("button", { name: "Approve" }).click();
+  await expect(card).toHaveAttribute("data-deliverable-state", "approved");
+});

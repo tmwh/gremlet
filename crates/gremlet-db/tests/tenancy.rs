@@ -905,6 +905,7 @@ async fn seed(db: &Db, slug: &str, prefix: &str) -> Org {
             branch: None,
             path: Some("README.md"),
             url: None,
+            action_at: None,
             pull_request_id: None,
         })
         .await

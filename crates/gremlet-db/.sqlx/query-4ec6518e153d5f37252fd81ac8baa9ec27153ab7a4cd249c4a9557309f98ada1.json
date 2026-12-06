@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE deliverable\n            SET head_sha = $2, content = $3, before_blob = $4, after_blob = $5,\n                updated_at = now()\n            WHERE id = $1\n            RETURNING id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,\n                title, note, state, repository_id, branch, path, url, pull_request_id, head_sha,\n                content, before_blob, after_blob, created_at, updated_at\n            ",
+  "query": "\n            INSERT INTO deliverable (id, org_id, issue_id, run_id, submitted_by_agent_id,\n                submitted_by_member_id, kind, title, note, repository_id, branch, path, url,\n                action_at, pull_request_id, content)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,\n                CASE WHEN $7 IN ('branch', 'document') THEN 'pending' END)\n            RETURNING id, issue_id, run_id, submitted_by_agent_id, submitted_by_member_id, kind,\n                title, note, state, repository_id, branch, path, url, action_at, pull_request_id, head_sha,\n                content, before_blob, after_blob, created_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "action_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "deliverable",
+            "name": "action_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "pull_request_id",
         "type_info": "Uuid",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "head_sha",
         "type_info": "Text",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "content",
         "type_info": "Text",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "before_blob",
         "type_info": "Bytea",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "after_blob",
         "type_info": "Bytea",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -213,7 +224,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 20,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -227,10 +238,20 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
         "Text",
         "Text",
-        "Bytea",
-        "Bytea"
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -252,9 +273,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "8e8f54c339a01c4b979516f12b018b5ac1c820cc1d582e203813f3a9b8961910"
+  "hash": "4ec6518e153d5f37252fd81ac8baa9ec27153ab7a4cd249c4a9557309f98ada1"
 }

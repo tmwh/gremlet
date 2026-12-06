@@ -96,6 +96,29 @@ test("each kind shows what identifies it, with its state and latest review", () 
   expect(document.querySelector('[data-deliverable="dlv_doc"] [data-review-form]')).toBeNull();
 });
 
+test("a record of an external action says what was done, where, and when, and is reviewed like any other", () => {
+  show([
+    item({
+      id: "dlv_act",
+      kind: "external_action",
+      title: "Posted the release announcement",
+      note: "In the community channel, once the deploy was green.",
+      url: "https://community.example.com/posts/7",
+      action_at: "2026-12-06T13:02:00Z",
+      created_at: "2026-12-06T13:10:00Z",
+    }),
+  ]);
+  const record = document.querySelector('[data-deliverable="dlv_act"]');
+  expect(record?.textContent).toContain("External action");
+  expect(record?.textContent).toContain("Posted the release announcement");
+  expect(record?.textContent).toContain("In the community channel");
+  expect(
+    record?.querySelector("[data-action-at] time[datetime='2026-12-06T13:02:00Z']"),
+  ).toBeTruthy();
+  expect(record?.querySelector('a[href="https://community.example.com/posts/7"]')).toBeTruthy();
+  expect(record?.querySelector("[data-review-form]")).toBeTruthy();
+});
+
 test("only a deliverable waiting for review has the review form, and asking for changes needs a comment", async () => {
   const review = vi.fn(async () => undefined);
   show([item({})], review);

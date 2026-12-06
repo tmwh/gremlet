@@ -1331,7 +1331,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a deliverable for review
-         * @description Submits what the issue's work produced for review: a pushed branch, a document in a repository, or a link. A branch's pushed head and a document's text before and after are filled from the change report at the end of the submitting run, so a team's submission reads content: pending until then; a person's is filled from the latest report. A team submits on its own run's issue, and its run then waits for the review, so the issue reads In review; the reviewer's decision wakes the team. A pull request the platform opens with pull_request.create is a deliverable already; one opened some other way is submitted by the team with kind pull_request and its url, and the issue adopts it, titled as on GitHub.
+         * @description Submits what the issue's work produced for review: a pushed branch, a document in a repository, a link, or a record of an action taken outside the platform: what was done in its title and note, where in url when the action has an address, and when in action_at. A record executes nothing and reaches nothing, and it goes through the same review as every other kind. A branch's pushed head and a document's text before and after are filled from the change report at the end of the submitting run, so a team's submission reads content: pending until then; a person's is filled from the latest report. A team submits on its own run's issue, and its run then waits for the review, so the issue reads In review; the reviewer's decision wakes the team. A pull request the platform opens with pull_request.create is a deliverable already; one opened some other way is submitted by the team with kind pull_request and its url, and the issue adopts it, titled as on GitHub.
          */
         post: operations["deliverable_submit"];
         delete?: never;
@@ -5021,6 +5021,11 @@ export interface components {
         CredentialKind: "login" | "organization_key";
         /** @description Something submitted on an issue for review. */
         Deliverable: {
+            /**
+             * Format: date-time
+             * @description For a record of an external action: when the agent says the action happened.
+             */
+            action_at?: string | null;
             /** @description For a branch: its name. */
             branch?: string | null;
             /** @description For a branch or a document: what the platform knows of its content. */
@@ -5066,7 +5071,10 @@ export interface components {
              * @description When it last changed.
              */
             updated_at: string;
-            /** @description For a link: where it points. */
+            /**
+             * @description For a link: where it points. For a record of an external action: where it happened, when
+             *     the agent gave an address for it.
+             */
             url?: string | null;
         };
         /** @description A deliverable with every review, newest first, and a document's texts. */
@@ -5089,7 +5097,7 @@ export interface components {
          */
         DeliverableId: string;
         /** @description What a deliverable is. */
-        DeliverableKind: "pull_request" | "branch" | "document" | "link";
+        DeliverableKind: "pull_request" | "branch" | "document" | "link" | "external_action";
         /** @description The issue whose deliverables to list. */
         DeliverableListInput: {
             /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
@@ -5157,6 +5165,13 @@ export interface components {
         DeliverableState: "submitted" | "approved" | "changes_requested" | "withdrawn";
         /** @description What to submit, and where it is. */
         DeliverableSubmitInput: {
+            /**
+             * Format: date-time
+             * @description For a record of an external action: when the agent says the action happened, as an RFC
+             *     3339 timestamp. Required for that kind and refused for every other; it may not be in the
+             *     future.
+             */
+            action_at?: string | null;
             /** @description For a branch: the branch's name, as the workspace's checkout has it. */
             branch?: string | null;
             /** @description The issue's identifier (iss_…) or a key it has had, such as GRM-12. */
@@ -5177,7 +5192,10 @@ export interface components {
             repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
             /** @description A short title, 1 to 200 characters. */
             title: string;
-            /** @description For a link: an http or https URL. For a pull request: its address on GitHub. */
+            /**
+             * @description For a link: an http or https URL. For a pull request: its address on GitHub. For a
+             *     record of an external action: where it happened, when the agent has an address for it.
+             */
             url?: string | null;
         };
         /** @description The deliverable to take back. */
@@ -14665,6 +14683,13 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
+                    /**
+                     * Format: date-time
+                     * @description For a record of an external action: when the agent says the action happened, as an RFC
+                     *     3339 timestamp. Required for that kind and refused for every other; it may not be in the
+                     *     future.
+                     */
+                    action_at?: string | null;
                     /** @description For a branch: the branch's name, as the workspace's checkout has it. */
                     branch?: string | null;
                     /**
@@ -14683,7 +14708,10 @@ export interface operations {
                     repository_id?: components["schemas"]["ProjectRepositoryId"] | null;
                     /** @description A short title, 1 to 200 characters. */
                     title: string;
-                    /** @description For a link: an http or https URL. For a pull request: its address on GitHub. */
+                    /**
+                     * @description For a link: an http or https URL. For a pull request: its address on GitHub. For a
+                     *     record of an external action: where it happened, when the agent has an address for it.
+                     */
                     url?: string | null;
                 };
             };

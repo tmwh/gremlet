@@ -19,6 +19,7 @@ use gremlet_db::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::change::{RepositoryChanges, is_document};
@@ -64,6 +65,9 @@ pub enum DeliverableKind {
     Document,
     /// A link to something outside the platform.
     Link,
+    /// A record of an action the agent took outside the platform, which the platform executes
+    /// nothing for: what was done, where if it has an address, and when.
+    ExternalAction,
 }
 
 impl DeliverableKind {
@@ -73,6 +77,7 @@ impl DeliverableKind {
             Self::Branch => "branch",
             Self::Document => "document",
             Self::Link => "link",
+            Self::ExternalAction => "external_action",
         }
     }
 
@@ -82,6 +87,7 @@ impl DeliverableKind {
             "branch" => Self::Branch,
             "document" => Self::Document,
             "link" => Self::Link,
+            "external_action" => Self::ExternalAction,
             _ => return Err(internal(format!("unknown deliverable kind {text}"))),
         })
     }
@@ -253,8 +259,11 @@ pub struct Deliverable {
     pub branch: Option<String>,
     /// For a document: its path in the repository.
     pub path: Option<String>,
-    /// For a link: where it points.
+    /// For a link: where it points. For a record of an external action: where it happened, when
+    /// the agent gave an address for it.
     pub url: Option<String>,
+    /// For a record of an external action: when the agent says the action happened.
+    pub action_at: Option<Timestamp>,
     /// For a branch: the pushed head. For a document: the checkout's head when its texts were
     /// read.
     pub head_sha: Option<String>,
@@ -297,6 +306,7 @@ impl Deliverable {
             branch: row.branch,
             path: row.path,
             url: row.url,
+            action_at: row.action_at.map(Into::into),
             head_sha: row.head_sha,
             content: row
                 .content
@@ -403,6 +413,7 @@ pub(crate) async fn record_pull_request(
             branch: None,
             path: None,
             url: None,
+            action_at: None,
             pull_request_id: Some(pull.id),
         })
         .await
@@ -585,8 +596,13 @@ pub struct DeliverableSubmitInput {
     /// For a document: its path in the repository, such as docs/plan.md. The extension is .md,
     /// .markdown, .mdx, .txt, .rst, or .adoc.
     pub path: Option<String>,
-    /// For a link: an http or https URL. For a pull request: its address on GitHub.
+    /// For a link: an http or https URL. For a pull request: its address on GitHub. For a
+    /// record of an external action: where it happened, when the agent has an address for it.
     pub url: Option<String>,
+    /// For a record of an external action: when the agent says the action happened, as an RFC
+    /// 3339 timestamp. Required for that kind and refused for every other; it may not be in the
+    /// future.
+    pub action_at: Option<Timestamp>,
 }
 
 fn refuse_extra(kind: DeliverableKind, fields: &[(&str, bool)]) -> Result<()> {
@@ -614,8 +630,12 @@ impl Operation for DeliverableSubmit {
         name: "deliverable.submit",
         summary: "Submit a deliverable for review",
         description: "Submits what the issue's work produced for review: a pushed branch, a \
-            document in a repository, or a link. A branch's pushed head and a document's text \
-            before and after are filled from the change report at the end of the submitting run, \
+            document in a repository, a link, or a record of an action taken outside the \
+            platform: what was done in its title and note, where in url when the action has an \
+            address, and when in action_at. A record executes nothing and reaches nothing, and \
+            it goes through the same review as every other kind. A branch's pushed head and a \
+            document's text before and after are filled from the change report at the end of the \
+            submitting run, \
             so a team's submission reads content: pending until then; a person's is filled from \
             the latest report. A team submits on its own run's issue, and its run then waits for \
             the review, so the issue reads In review; the reviewer's decision wakes the team. A \
@@ -658,6 +678,26 @@ impl Operation for DeliverableSubmit {
             )
         };
         let (mut repository_id, mut branch, mut path, mut url) = (None, None, None, None);
+        let action_at = match kind {
+            DeliverableKind::ExternalAction => {
+                let at = input.action_at.ok_or_else(|| {
+                    Error::invalid_input(
+                        "a record of an external action says when it happened, in action_at",
+                    )
+                })?;
+                if at.0 > OffsetDateTime::now_utc() {
+                    return Err(Error::invalid_input("action_at is not in the future"));
+                }
+                Some(at.0)
+            }
+            _ if input.action_at.is_some() => {
+                return Err(Error::invalid_input(format!(
+                    "a {} deliverable takes no action_at",
+                    kind.as_str()
+                )));
+            }
+            _ => None,
+        };
         match kind {
             DeliverableKind::PullRequest => {
                 extra(true, true, true, false)?;
@@ -697,6 +737,16 @@ impl Operation for DeliverableSubmit {
                     return Err(Error::invalid_input(PULL_REQUEST_LINK));
                 }
                 url = Some(link);
+            }
+            DeliverableKind::ExternalAction => {
+                extra(true, true, true, false)?;
+                if let Some(given) = input.url.as_deref() {
+                    let link = required("url", given, URL_MAX_CHARS)?;
+                    if !(link.starts_with("https://") || link.starts_with("http://")) {
+                        return Err(Error::invalid_input("url must be an http or https URL"));
+                    }
+                    url = Some(link);
+                }
             }
             DeliverableKind::Branch | DeliverableKind::Document => {
                 let id = input.repository_id.ok_or_else(|| {
@@ -765,6 +815,7 @@ impl Operation for DeliverableSubmit {
                 branch,
                 path,
                 url,
+                action_at,
                 pull_request_id: None,
             })
             .await

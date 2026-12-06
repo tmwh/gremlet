@@ -318,6 +318,125 @@ async fn us_16_1_a_document_deliverable_carries_its_text_and_the_text_it_replace
     assert_eq!(listed["items"][0]["id"], id.as_str());
 }
 
+/// NCW-2: an agent records an action it took outside the platform, saying what it did, where if
+/// the action has an address, and when; the record is a deliverable like any other, so a person
+/// approves one and asks for changes on another, and the request wakes the team with its comment.
+#[tokio::test]
+async fn ncw_2_an_external_action_is_recorded_and_reviewed_both_ways() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue("Publish the release").await;
+    let run = w.start(&issue).await;
+    let recorded = w
+        .tool(
+            &issue,
+            run,
+            "c-1",
+            "deliverable_submit",
+            json!({ "issue": issue, "kind": "external_action",
+                "title": "Posted the release announcement",
+                "note": "In the community channel, once the deploy was green.",
+                "url": "https://community.example.com/posts/7",
+                "action_at": "2026-12-06T13:02:00+00:00" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(recorded["kind"], "external_action");
+    assert_eq!(recorded["state"], "submitted");
+    assert_eq!(recorded["url"], "https://community.example.com/posts/7");
+    assert_eq!(recorded["action_at"], "2026-12-06T13:02:00Z");
+    assert_eq!(recorded["run_id"], run.to_string());
+    assert!(recorded["submitted_by_agent_id"].is_string());
+    assert!(recorded["submitted_by_member_id"].is_null());
+    let approved_id = recorded["id"].as_str().unwrap().to_owned();
+    w.end(run).await;
+    assert_eq!(w.status(&issue).await, "in_review");
+
+    let reviewed = w
+        .ok(
+            "deliverable.review",
+            json!({ "id": approved_id, "decision": "approve" }),
+        )
+        .await;
+    assert_eq!(reviewed["deliverable"]["state"], "approved");
+    assert_eq!(reviewed["deliverable"]["action_at"], "2026-12-06T13:02:00Z");
+
+    // The decision wakes the team, and its next run records another action: one with no address,
+    // and the shapes that are refused, since a record states when it happened and nothing else.
+    let run = w.start(&issue).await;
+    let bare = w
+        .tool(
+            &issue,
+            run,
+            "c-2",
+            "deliverable_submit",
+            json!({ "issue": issue, "kind": "external_action",
+                "title": "Emailed the customer",
+                "action_at": "2026-12-06T12:00:00+00:00" }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bare["url"], Value::Null);
+    assert_eq!(bare["action_at"], "2026-12-06T12:00:00Z");
+    let bare_id = bare["id"].as_str().unwrap().to_owned();
+    for (call, input, why) in [
+        (
+            "c-3",
+            json!({ "issue": issue, "kind": "external_action", "title": "Did something" }),
+            "a record states when it happened",
+        ),
+        (
+            "c-4",
+            json!({ "issue": issue, "kind": "external_action", "title": "Will do something",
+                "action_at": "2999-01-01T00:00:00+00:00" }),
+            "a record is not about the future",
+        ),
+        (
+            "c-5",
+            json!({ "issue": issue, "kind": "link", "title": "The notes",
+                "url": "https://example.com/notes", "action_at": "2026-12-06T12:00:00+00:00" }),
+            "only a record carries a time",
+        ),
+    ] {
+        let refused = w
+            .tool(&issue, run, call, "deliverable_submit", input)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, ErrorCode::InvalidInput, "{why}: {refused}");
+    }
+    w.end(run).await;
+    assert_eq!(w.status(&issue).await, "in_review");
+
+    let asked = w
+        .ok(
+            "deliverable.review",
+            json!({ "id": bare_id, "decision": "request_changes",
+                "body": "Name the customer in the record." }),
+        )
+        .await;
+    assert_eq!(asked["deliverable"]["state"], "changes_requested");
+    let comment = asked["reviews"][0]["comment_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let next = w.start(&issue).await;
+    let input = w.input(&next.to_string()).await;
+    let item = input
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| {
+            item["source"] == "review_decided" && item["text"].to_string().contains(&bare_id)
+        })
+        .unwrap_or_else(|| panic!("the run reads the review: {input}"));
+    let text = item["text"].as_str().unwrap();
+    assert!(text.contains("asked for changes"), "{text}");
+    assert!(text.contains("Name the customer in the record."), "{text}");
+    assert_eq!(item["comment_id"], comment);
+}
+
 /// US-16.3 (platform side): a reviewer's request for changes posts the comment, ends the wait,
 /// and the team's next run reads the deliverable and the comment.
 #[tokio::test]
