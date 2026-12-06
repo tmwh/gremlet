@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE session SET state = $3\n            WHERE team_id = $1 AND issue_id = ANY($2) AND state <> 'archived'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b883d2fcf20010baf8956813025544dcfa36ac7a161aa6a74c979e97fd414c5"
+}

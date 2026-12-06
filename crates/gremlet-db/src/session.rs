@@ -48,7 +48,8 @@ pub struct HarnessSessionRow {
 pub struct AssignedCopies {
     /// The session's current manifest version; 0 when none was stored.
     pub manifest_version: i64,
-    /// Whether the assigned worker stored that copy itself, and so has the session's files.
+    /// Whether the assigned worker holds the session: it is the session's home, and it stored
+    /// that copy itself when there is one.
     pub stored_here: bool,
     /// The latest checkpoint of the issue's workspace.
     pub checkpoint_id: Option<Uuid>,
@@ -379,11 +380,11 @@ impl Tenant {
     /// current manifest version, whether `worker_id` stored that copy itself, and the latest
     /// checkpoint of the issue's workspace, which is now held by `worker_id`.
     ///
-    /// Who stored the copy is read from the copy's own manifest row. The session's home is not
-    /// enough: a move makes its target the home at the cut-over, before that worker has stored
-    /// anything (section 6.6). The home still has to agree, as before: the worker that stored
-    /// the copy is not where the session is once another worker has run it since. Where
-    /// retention removed the manifest, the home alone answers.
+    /// Who stored the copy is read from the copy's own manifest row, and the session's home has
+    /// to agree: the home is the worker that last stored the copy or ended an attempt of the
+    /// session, so the worker that stored the copy is not where the session is once another
+    /// worker has run it since. Where there is no manifest, because none was ever stored or
+    /// retention removed it, the home alone answers.
     pub async fn assign_copies(
         &mut self,
         session_id: Uuid,

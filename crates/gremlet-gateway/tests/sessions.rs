@@ -29,7 +29,9 @@ use gremlet_harness::{
     HarnessDescriptor, HarnessSession, ImportReport, Input, Installation, LoginMethod, ProcessSpec,
     RunCx, SessionCx, SessionLayout, WorkspaceHandle, WorkspaceRuntime,
 };
-use gremlet_ops::runs::{AssignCommand, BatchOutcome, Command, IncomingEvent};
+use gremlet_ops::runs::{
+    AssignCommand, BatchOutcome, Command, EndReport, IncomingEvent, ReportedPhase, StatusReport,
+};
 use gremlet_ops::scheduler::Scheduler;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{
@@ -1058,7 +1060,7 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
     )
     .await;
     let second = w.place(&w.alpha, &b).await;
-    let end = continued_seeded_on(&w, &mut b, second, &session_id, &copy).await;
+    let end = continued_seeded_on(&w, &mut b, second, &session_id, copy.version).await;
 
     w.ok(
         &w.alpha,
@@ -1095,6 +1097,24 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
 /// The session's first run, on `a`, which ends cleanly and leaves the session's first stored
 /// copy and a message of the lead on the platform. Returns the session and that copy.
 async fn began_on(w: &World, issue: IssueId, a: &mut TestWorker) -> (String, SessionManifest) {
+    let (session_id, first, _) = ran_on(w, issue, a).await;
+    let copy = a
+        .remote(&w.origin)
+        .get_manifest(&session_id, &first.0.to_string(), first.1)
+        .await
+        .unwrap()
+        .expect("the final sync stored a copy");
+    w.end(&w.alpha, first).await;
+    (session_id, copy)
+}
+
+/// The session's first run, on `a`, up to the worker's end report, with a message of the lead
+/// stored on the platform. Returns the session, the run and that end.
+async fn ran_on(
+    w: &World,
+    issue: IssueId,
+    a: &mut TestWorker,
+) -> (String, (RunId, u32), v1::EndReport) {
     w.ok(
         &w.alpha,
         "comment.add",
@@ -1136,30 +1156,24 @@ async fn began_on(w: &World, issue: IssueId, a: &mut TestWorker) -> (String, Ses
         matches!(outcome, BatchOutcome::Stored { .. }),
         "the platform records the lead's message: {outcome:?}"
     );
-    let copy = a
-        .remote(&w.origin)
-        .get_manifest(&session_id, &first.0.to_string(), first.1)
-        .await
-        .unwrap()
-        .expect("the final sync stored a copy");
-    w.end(&w.alpha, first).await;
-    (session_id, copy)
+    (session_id, first, end)
 }
 
-/// The run `second`, placed on `b`, whose harness refuses the session `copy` holds: its
-/// assignment carries what a new session starts from, the run goes on in that new session and
-/// says so once, and the new session becomes the stored copy. Returns the run's end.
+/// The run `second`, placed on `b`, whose harness refuses the session, whose stored copy is
+/// version `stored`, or 0 when none was stored: its assignment carries what a new session
+/// starts from, the run goes on in that new session and says so once, and the new session
+/// becomes the stored copy. Returns the run's end.
 async fn continued_seeded_on(
     w: &World,
     b: &mut TestWorker,
     second: (RunId, u32),
     session_id: &str,
-    copy: &SessionManifest,
+    stored: u64,
 ) -> v1::EndReport {
     let assign = w.assign(second, "moved-2");
     let reference = assign.session.clone().unwrap();
     assert_eq!(reference.session_id, session_id);
-    assert_eq!(reference.manifest_version, copy.version);
+    assert_eq!(reference.manifest_version, stored);
     let earlier = reference.harness_session_id.clone();
     assert!(!earlier.is_empty());
     for part in [
@@ -1188,8 +1202,10 @@ async fn continued_seeded_on(
         "the run goes on in a new session instead of ending: {end:?}"
     );
     assert!(
-        b.phases(&second.0.to_string())
-            .contains(&v1::RunPhase::RestoringSession)
+        stored == 0
+            || b.phases(&second.0.to_string())
+                .contains(&v1::RunPhase::RestoringSession),
+        "a stored copy is restored before the harness is asked to resume it"
     );
     assert!(
         !end.harness_session_id.is_empty() && end.harness_session_id != earlier,
@@ -1226,7 +1242,7 @@ async fn continued_seeded_on(
         .expect("the new holder reads its copy");
     assert_eq!(
         newer.version,
-        copy.version + 1,
+        stored + 1,
         "the new session is the stored copy after the one that could not be resumed"
     );
     assert_eq!(
@@ -1271,11 +1287,10 @@ async fn a_copy_whose_worker_is_gone_counts_as_another_worker_s() {
 }
 
 /// The same fallback after a team's move (architecture section 6.6) instead of one run sent to
-/// another worker. The move makes its target the session's home at the cut-over, before that
-/// worker has stored anything, and the copy the target restores is still the one the source
-/// wrote: the run the move places on the target carries the seed all the same. Here the target's
-/// harness refuses the copy as it is restored, and the issue continues there in a seeded session
-/// that says so.
+/// another worker. The move's target has stored nothing and run nothing of the session, and the
+/// copy it restores is the one the source wrote: the run the move places on the target carries
+/// the seed. Here the target's harness refuses the copy as it is restored, and the issue
+/// continues there in a seeded session that says so.
 #[tokio::test]
 async fn a_moved_team_s_session_the_target_cannot_restore_continues_in_a_seeded_session() {
     a_moved_team_continues_in_a_seeded_session(Refuses::TheCopy).await;
@@ -1300,10 +1315,30 @@ async fn a_moved_team_continues_in_a_seeded_session(refuses: Refuses) {
     w.offers_codex(&b).await;
     let (session_id, copy) = began_on(&w, issue, &mut a).await;
 
-    let team = w
-        .ok(&w.alpha, "issue.get", json!({ "issue": issue.to_string() }))
+    moved_by_relocation(&w, issue, &mut a, &b).await;
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    // Placement, not the test, sends the run to the target: the team runs there now.
+    let second = w.placed(&w.alpha, &b, &Scheduler).await;
+    continued_seeded_on(&w, &mut b, second, &session_id, copy.version).await;
+    w.finish().await;
+}
+
+/// The team of an issue.
+async fn team_of(w: &World, issue: IssueId) -> Value {
+    w.ok(&w.alpha, "issue.get", json!({ "issue": issue.to_string() }))
         .await["assignee_team_id"]
-        .clone();
+        .clone()
+}
+
+/// Moves the issue's team from `a`, which ran it and is connected, to `b` with the move's own
+/// operations, to its end: `a` takes the checkpoint the cut-over asks for.
+async fn moved_by_relocation(w: &World, issue: IssueId, a: &mut TestWorker, b: &TestWorker) {
+    let team = team_of(w, issue).await;
     let input = json!({ "team_id": team, "target_worker_id": b.id });
     let plan = w.ok(&w.alpha, "relocation.preflight", input.clone()).await;
     assert_eq!(plan["ready"], true, "{plan}");
@@ -1358,16 +1393,197 @@ async fn a_moved_team_continues_in_a_seeded_session(refuses: Refuses) {
         .unwrap();
     let done = pass().await;
     assert_eq!(done["state"], "done", "{done}");
+}
 
+/// The stub as a harness that leaves no session file behind, as Codex did for a thread it kept
+/// no rollout of: the worker's session sync fails, and the platform never gets a copy.
+struct KeepsNoRollout(StubAdapter);
+
+#[async_trait]
+impl HarnessAdapter for KeepsNoRollout {
+    fn descriptor(&self) -> HarnessDescriptor {
+        self.0.descriptor()
+    }
+
+    async fn probe(&self, rt: &dyn WorkspaceRuntime) -> gremlet_harness::Result<Installation> {
+        self.0.probe(rt).await
+    }
+
+    fn login_home(&self, worker_root: &Path) -> gremlet_harness::Result<PathBuf> {
+        self.0.login_home(worker_root)
+    }
+
+    async fn account_status(&self, home: &AccountHome) -> gremlet_harness::Result<AccountStatus> {
+        self.0.account_status(home).await
+    }
+
+    fn login_files(&self) -> &'static [&'static str] {
+        self.0.login_files()
+    }
+
+    fn login_command(&self, home: &AccountHome, method: LoginMethod) -> ProcessSpec {
+        self.0.login_command(home, method)
+    }
+
+    fn session_layout(&self, _: &SessionCx) -> gremlet_harness::Result<SessionLayout> {
+        Err(gremlet_harness::Error::Invalid(
+            "no rollout file for the thread".to_owned(),
+        ))
+    }
+
+    async fn import_session(
+        &self,
+        cx: &SessionCx,
+        bundle: &Bundle,
+    ) -> gremlet_harness::Result<ImportReport> {
+        self.0.import_session(cx, bundle).await
+    }
+
+    async fn start(
+        &self,
+        cx: &RunCx,
+        input: Input,
+    ) -> gremlet_harness::Result<Box<dyn HarnessSession>> {
+        self.0.start(cx, input).await
+    }
+
+    async fn backfill(
+        &self,
+        cx: &SessionCx,
+        emitted: &EmittedIndex,
+    ) -> gremlet_harness::Result<Vec<Event>> {
+        self.0.backfill(cx, emitted).await
+    }
+}
+
+/// The worker's end of `run` reaches the platform as its status does, with the harness session
+/// it names: without a stored copy, that is how the platform knows the session.
+async fn ended_with_its_session(
+    w: &World,
+    worker: &TestWorker,
+    run: (RunId, u32),
+    end: &v1::EndReport,
+) {
+    assert!(!end.harness_session_id.is_empty(), "{end:?}");
+    w.platform
+        .worker_status(
+            &worker.credential,
+            &StatusReport {
+                run_id: run.0.to_string(),
+                attempt: run.1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: end.reason.clone(),
+                    harness_session_id: end.harness_session_id.clone(),
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+}
+
+/// The worker that ran a session no copy of which was stored still holds it: the session's
+/// next run there is its ordinary second run, resumes from the worker's own files, and is sent
+/// nothing to fall back to.
+#[tokio::test]
+async fn a_session_never_stored_is_not_seeded_on_the_worker_that_ran_it() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w
+        .worker_with(&w.alpha, 1, Arc::new(KeepsNoRollout(w.stub())))
+        .await;
+    let (_, first, end) = ran_on(&w, issue, &mut a).await;
+    ended_with_its_session(&w, &a, first, &end).await;
     w.ok(
         &w.alpha,
         "comment.add",
         json!({ "issue": issue.to_string(), "body": "Carry on." }),
     )
     .await;
-    // Placement, not the test, sends the run to the target: the team runs there now.
+    let second = w.place(&w.alpha, &a).await;
+    let reference = w.queued(second).session;
+    assert_eq!(reference.manifest_version, 0, "no copy was stored");
+    assert_eq!(reference.harness_session_id, end.harness_session_id);
+    assert_eq!(
+        reference.seed, "",
+        "the worker that ran the session resumes it and needs nothing to fall back to"
+    );
+    w.finish().await;
+}
+
+/// How a team's work comes to run on another worker.
+#[derive(Clone, Copy)]
+enum Moved {
+    /// A move of the team, with the relocation operations.
+    ByRelocation,
+    /// The team's target worker is changed, with `team.update`; nothing is moved.
+    ByTarget,
+}
+
+/// The fallback for a session no copy of which was ever stored: its one run ended on a worker
+/// whose session sync failed, so the platform knows the harness session and holds nothing to
+/// restore. Moved to another worker, the harness there is handed that session, refuses it as
+/// the resume starts, and the issue continues in a seeded session that says so.
+#[tokio::test]
+async fn a_moved_team_s_session_that_was_never_stored_continues_in_a_seeded_session() {
+    a_session_never_stored_continues_in_a_seeded_session(Moved::ByRelocation).await;
+}
+
+/// The same when the team's target worker is changed without a move: the session's next run is
+/// placed on a worker that never held it.
+#[tokio::test]
+async fn a_retargeted_team_s_session_that_was_never_stored_continues_in_a_seeded_session() {
+    a_session_never_stored_continues_in_a_seeded_session(Moved::ByTarget).await;
+}
+
+async fn a_session_never_stored_continues_in_a_seeded_session(moved: Moved) {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w
+        .worker_with(&w.alpha, 1, Arc::new(KeepsNoRollout(w.stub())))
+        .await;
+    let adapter = CannotResume(w.stub(), Refuses::AtLaunch, AtomicBool::new(false));
+    let mut b = w.worker_with(&w.alpha, 2, Arc::new(adapter)).await;
+    w.offers_codex(&a).await;
+    w.offers_codex(&b).await;
+
+    let (session_id, first, end) = ran_on(&w, issue, &mut a).await;
+    ended_with_its_session(&w, &a, first, &end).await;
+
+    match moved {
+        Moved::ByRelocation => moved_by_relocation(&w, issue, &mut a, &b).await,
+        Moved::ByTarget => {
+            let team = team_of(&w, issue).await;
+            w.ok(
+                &w.alpha,
+                "team.update",
+                json!({ "team_id": team, "target_worker_id": b.id }),
+            )
+            .await;
+        }
+    }
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
     let second = w.placed(&w.alpha, &b, &Scheduler).await;
-    continued_seeded_on(&w, &mut b, second, &session_id, &copy).await;
+    assert_eq!(
+        w.queued(second).session.harness_session_id,
+        end.harness_session_id,
+        "the target is handed the session the source's harness began"
+    );
+    // No copy was stored: the assignment names version 0, and the new session is the first.
+    continued_seeded_on(&w, &mut b, second, &session_id, 0).await;
     w.finish().await;
 }
 

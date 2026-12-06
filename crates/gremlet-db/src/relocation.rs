@@ -671,26 +671,23 @@ impl Tenant {
             .collect())
     }
 
-    /// The team's sessions of these issues move, or arrive: their state, and with `home` set
-    /// their home worker.
+    /// The team's sessions of these issues move, or have moved or stayed: their state. A
+    /// session's home is not touched: it stays the worker that holds the session until another
+    /// one has run it or stored its copy.
     pub async fn set_sessions_moving(
         &mut self,
         team_id: Uuid,
         issue_ids: &[Uuid],
         state: &str,
-        home: Option<Option<Uuid>>,
     ) -> Result<(), Error> {
         sqlx::query!(
             r#"
-            UPDATE session SET state = $3,
-                home_worker_id = CASE WHEN $4 THEN $5 ELSE home_worker_id END
+            UPDATE session SET state = $3
             WHERE team_id = $1 AND issue_id = ANY($2) AND state <> 'archived'
             "#,
             team_id,
             issue_ids,
             state,
-            home.is_some(),
-            home.flatten(),
         )
         .execute(self.conn())
         .await?;

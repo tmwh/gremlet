@@ -2338,7 +2338,7 @@ async fn run(
     // A harness that refuses to resume a session another worker stored is the moved session
     // that cannot be resumed (D32, section 6.7): the issue continues here in a new session
     // seeded from the platform's record, as when the copy itself could not be restored. The
-    // seed is there only when another worker stored the copy.
+    // seed is there only when this worker does not hold the session.
     let mut may_reseed =
         !reseeded && !session_ref.seed.is_empty() && cx.session.harness_session_id.is_some();
     let started = match started {

@@ -1414,9 +1414,17 @@ impl RunService {
             .session_agent(session.id, "lead", Some(lead.id), run.id)
             .await
             .map_err(internal)?;
-        // A copy another worker stored has to be restored on this one, which can fail for good:
-        // the assignment then carries what a new session starts from instead.
-        let seed = if manifest_version > 0 && !copies.stored_here {
+        // A session that is somewhere else, with a copy another worker stored or with none, may
+        // not resume on this worker: the copy's restore can fail for good, and a harness handed
+        // a session it does not have refuses it. The assignment then carries what a new session
+        // starts from instead. A session's first run has neither a copy nor a harness session,
+        // and the worker that holds the session resumes it without one.
+        let began = manifest_version > 0
+            || session
+                .harness_session_id
+                .as_deref()
+                .is_some_and(|id| !id.is_empty());
+        let seed = if began && !copies.stored_here {
             session_seed(&mut tenant, &run, &assignment.triggers, lead_agent).await?
         } else {
             String::new()

@@ -1283,7 +1283,7 @@ async fn begin_cut(work: &mut Work, row: &RelocationRow) -> Result<()> {
         .await?;
     }
     tenant
-        .set_sessions_moving(row.team_id, &issues, "moving", None)
+        .set_sessions_moving(row.team_id, &issues, "moving")
         .await
         .map_err(internal)?;
     tenant
@@ -1569,8 +1569,10 @@ async fn release(
     Ok(())
 }
 
-/// The move is done: the target is set, the sessions are at home there, the source no longer
-/// holds the workspaces, and the stopped runs resume, on the target.
+/// The move is done: the target is set, the sessions are active again, the source no longer
+/// holds the workspaces, and the stopped runs resume, on the target. A session's home stays
+/// where it is: the target becomes it by running the session or storing its copy, and until
+/// then its assignment carries what a new session starts from (section 6.7).
 async fn finish(work: &mut Work, row: &RelocationRow, issues: &[RelocationIssueRow]) -> Result<()> {
     let tenant = &mut work.tenant;
     let target = Target::of(row);
@@ -1606,7 +1608,7 @@ async fn finish(work: &mut Work, row: &RelocationRow, issues: &[RelocationIssueR
     }
     let ids: Vec<Uuid> = issues.iter().map(|ri| ri.issue_id).collect();
     tenant
-        .set_sessions_moving(row.team_id, &ids, "active", Some(target.worker_id))
+        .set_sessions_moving(row.team_id, &ids, "active")
         .await
         .map_err(internal)?;
     for ri in issues {
@@ -1682,7 +1684,7 @@ async fn fail(
 ) -> Result<()> {
     let ids: Vec<Uuid> = issues.iter().map(|ri| ri.issue_id).collect();
     tenant
-        .set_sessions_moving(row.team_id, &ids, "active", None)
+        .set_sessions_moving(row.team_id, &ids, "active")
         .await
         .map_err(internal)?;
     tenant
