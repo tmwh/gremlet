@@ -253,16 +253,17 @@ pub const SCOPES: &[Scope] = &[
     Scope {
         name: "issues",
         description: "Issues, comments, attachments, deliverables, rules, memory, Drives, holds, \
-            stopping runs, notifications, and your own tokens.",
+            stopping runs and ending a run without its worker, notifications, and your own \
+            tokens.",
         admins_only: false,
         elevated: false,
     },
     Scope {
         name: "workers",
-        description: "Changes where teams run: end a run without its worker, start and cancel a \
-            move of a team's or an issue's work to another worker (any team's as an owner or \
-            admin, otherwise a team you are responsible for), remove your own workers, and as \
-            an owner or admin set pools and fetch a project's repositories onto a worker.",
+        description: "Changes where teams run: start and cancel a move of a team's or an \
+            issue's work to another worker (any team's as an owner or admin, otherwise a team \
+            you are responsible for), remove your own workers, and as an owner or admin set \
+            pools and fetch a project's repositories onto a worker.",
         admins_only: false,
         elevated: true,
     },
@@ -311,6 +312,8 @@ pub const SCOPES: &[Scope] = &[
 
 /// The operations that change what teams may do or where they run, and the elevated scope each
 /// needs, whatever its capability group: a token calls them only with that scope ticked.
+/// `run.force_end` is not one of them: whoever may stop a run may end it without its worker
+/// (RUN-17), so it needs the scope `run.stop` needs.
 pub const ELEVATED_OPERATIONS: &[(&str, &str)] = &[
     ("agent.add", "teams.manage"),
     ("agent.update", "teams.manage"),
@@ -323,7 +326,6 @@ pub const ELEVATED_OPERATIONS: &[(&str, &str)] = &[
     ("hire.submit", "staffing"),
     ("relocation.cancel", "workers"),
     ("relocation.start", "workers"),
-    ("run.force_end", "workers"),
     ("worker_repository.prefetch", "workers"),
 ];
 

@@ -13,6 +13,7 @@ use gremlet_core::id::{CheckpointId, IssueId, MemberId, RunId, UserId, WorkerId}
 use gremlet_core::model::{Harness, Role, Via, WaitKind};
 use gremlet_core::principal::Principal;
 use gremlet_core::worker::{Capabilities, HarnessInstallation, WorkerCredential, WorkerStore};
+use gremlet_ops::credentials::{Audience, Caller, Grant, required_scope};
 use gremlet_ops::isolation::Step;
 use gremlet_ops::orchestration::WaitSpec;
 use gremlet_ops::runs::{EndReport, ReportedPhase, StatusReport};
@@ -954,6 +955,82 @@ async fn us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_t
             .as_bool()
             .unwrap()
     );
+}
+
+/// RUN-17 with RUN-11, for US-25.4 by token: whoever may stop a run may end it without its
+/// worker. The two operations need one scope, so a token that stops a run ends it too, on a run
+/// the platform has not marked as needing recovery as on one it has, and a token that may not
+/// stop it is refused both with the same scope named.
+#[tokio::test]
+async fn us_25_4_a_token_that_may_stop_a_run_may_end_it_without_its_worker() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let registry = gremlet_ops::Registry::standard();
+    let scope_of = |name: &str| required_scope(&registry.definition(name).expect(name));
+    assert_eq!(
+        scope_of("run.force_end"),
+        scope_of("run.stop"),
+        "ending a run without its worker needs the scope stopping it needs"
+    );
+
+    let team = w.team("Builders").await;
+    let worker = w.worker("builder").await;
+    let issue = id(&w.issue(&team).await);
+    w.pass().await;
+    let run_id: RunId = w.active(&issue).await.unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    w.status(worker, run_id, 1, None).await;
+    assert!(
+        w.run(run_id).await["needs_recovery_since"].is_null(),
+        "the run is healthy: nothing marked it as needing recovery"
+    );
+    let token = |scopes: &[&str]| Caller {
+        principal: w.org.principal.clone(),
+        grant: Grant::Token {
+            id: gremlet_core::id::ApiTokenId::new(),
+            audiences: vec![Audience::Api],
+            scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+            expires_at: (OffsetDateTime::now_utc() + time::Duration::days(1)).into(),
+        },
+    };
+    let input = json!({ "run_id": run_id });
+
+    let reads = token(&["read"]);
+    for name in ["run.stop", "run.force_end"] {
+        let error = w
+            .platform()
+            .call_as(&reads, Via::Api, name, input.clone())
+            .await
+            .expect_err(name);
+        assert_eq!(error.code, ErrorCode::Forbidden, "{name}: {error}");
+        assert!(
+            error.message.contains(scope_of("run.stop")),
+            "{name} names the scope a stop needs: {error}"
+        );
+    }
+
+    let stops = token(&[scope_of("run.stop")]);
+    w.platform()
+        .call_as(&stops, Via::Api, "run.stop", input.clone())
+        .await
+        .expect("the token stops the run");
+    assert_ne!(
+        w.run(run_id).await["state"],
+        "ended",
+        "a stop waits for the worker, which never answers"
+    );
+    let forced = w
+        .platform()
+        .call_as(&stops, Via::Api, "run.force_end", input)
+        .await
+        .expect("the token that stopped the run ends it without its worker");
+    assert_eq!(forced["run"]["state"], "ended", "{forced}");
+    assert_eq!(forced["run"]["outcome_detail"], "forced", "{forced}");
+    w.test.drop().await;
 }
 
 /// US-25.4, the offer: what the fenced attempt's worker still held when it came back is listed on
