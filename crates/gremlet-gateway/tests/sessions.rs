@@ -1237,6 +1237,39 @@ async fn continued_seeded_on(
     end
 }
 
+/// A stored copy whose worker's row is gone has no writer on record: the manifest's worker is
+/// set null with the row. It counts as another worker's, so the next assignment carries the
+/// seed even on the worker that is the session's home.
+#[tokio::test]
+async fn a_copy_whose_worker_is_gone_counts_as_another_worker_s() {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    began_on(&w, issue, &mut a).await;
+    let unset = sqlx::query("UPDATE session_manifest SET worker_id = NULL")
+        .execute(w.test.database().pool())
+        .await
+        .unwrap();
+    assert_eq!(unset.rows_affected(), 1, "the session has one stored copy");
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    let second = w.place(&w.alpha, &a).await;
+    assert!(
+        w.queued(second)
+            .session
+            .seed
+            .contains("continues in a new session"),
+        "a copy no worker on record wrote is not this worker's own"
+    );
+    w.finish().await;
+}
+
 /// The same fallback after a team's move (architecture section 6.6) instead of one run sent to
 /// another worker. The move makes its target the session's home at the cut-over, before that
 /// worker has stored anything, and the copy the target restores is still the one the source
