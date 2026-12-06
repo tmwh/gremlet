@@ -350,18 +350,29 @@ async function prepare(scenario) {
     if (!state.teams[scenario]) {
       const lead = { name: "Lead", model };
       if (effort) lead.effort = effort;
-      const team = await platform.call("team.create", {
-        project_id: state.project,
-        name: "Real " + harnessName + " " + scenario + " " + model.replace(/[^A-Za-z0-9.]+/g, "-"),
-        harness: harness.team,
-        repo_access: "write",
-        lead,
-        ...(settings(scenario) ? { settings: settings(scenario) } : {}),
-        ...(instructions(scenario) ? { instructions: instructions(scenario) } : {}),
-      });
+      const name =
+        "Real " + harnessName + " " + scenario + " " + model.replace(/[^A-Za-z0-9.]+/g, "-");
+      // A team the platform already holds under this name is adopted rather than added again:
+      // its name carries the harness and the model, so it is the one this preparation asks for.
+      const teams = await platform.call("team.list", { project_id: state.project });
+      const existing = teams.items.find((each) => each.name === name);
+      const team =
+        existing ||
+        (await platform.call("team.create", {
+          project_id: state.project,
+          name,
+          harness: harness.team,
+          repo_access: "write",
+          lead,
+          ...(settings(scenario) ? { settings: settings(scenario) } : {}),
+          ...(instructions(scenario) ? { instructions: instructions(scenario) } : {}),
+        }));
       const agents = {};
+      const held = existing ? (await platform.call("agent.list", { team_id: team.id })).items : [];
       for (const entry of roster(scenario)) {
-        const agent = await platform.call("agent.add", { team_id: team.id, ...entry });
+        const agent =
+          held.find((each) => each.handle === entry.handle) ||
+          (await platform.call("agent.add", { team_id: team.id, ...entry }));
         agents[entry.handle] = agent.id;
       }
       state.teams[scenario] = {
@@ -373,7 +384,7 @@ async function prepare(scenario) {
         effort,
       };
       save(state);
-      step("created the team " + team.id + " for " + scenario);
+      step((existing ? "adopted the team " : "created the team ") + team.id + " for " + scenario);
     }
     if (!state.worker && ATTACH) {
       fail("attach needs a standing install: prepare it once without GREMLET_REAL_ATTACH");
