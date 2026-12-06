@@ -932,6 +932,99 @@ const SCENARIOS = {
       turns: session.runs.length,
     };
   },
+
+  // The team moves to another worker while its issue has a session: the next run continues there,
+  // in the same session where the harness resumes it across machines and in a new session seeded
+  // from the platform's record where the harness cannot (section 6.7).
+  async move(ctx) {
+    const to = env.GREMLET_REAL_MOVE_TO?.trim();
+    if (!to)
+      fail(
+        "GREMLET_REAL_MOVE_TO must name the worker the team moves to: pair a second worker on its " +
+          "own state directory and keep it running (`gremlet worker --state-dir <dir> run`)",
+      );
+    // Run one has to happen somewhere else: the team's placement names that worker first, so the
+    // move is a change and not a run that had already landed on the target.
+    const wanted = env.GREMLET_REAL_MOVE_FROM?.trim();
+    const from = await until(
+      "a worker other than the target to be online",
+      async () => {
+        const online = (await ctx.platform.call("worker.list", {})).items.filter(
+          (each) => each.status === "online" && each.id !== to,
+        );
+        return (wanted ? online.find((each) => each.id === wanted) : online[0])?.id ?? false;
+      },
+      120_000,
+    );
+    await ctx.platform.call("team.update", { team_id: ctx.team.id, target_worker_id: from });
+    step("placed the team on " + from);
+
+    const word = "mango";
+    const issue = await ctx.create({
+      title: "Keep the word across a move",
+      description:
+        "The word for this issue is " +
+        word +
+        ". Remember it and use no tool. Answer with one word: noted.",
+    });
+    step("created " + issue.key);
+    const follow = ctx.follow(issue.id);
+    // A run that has not started has no run.started event yet, which `ended` reads as a wrong run:
+    // wait for it first.
+    const starting = (count) =>
+      until(
+        "run " + count + " to start",
+        async () =>
+          (await follow.read()).filter((each) => each.kind === "run.started").length >= count,
+        180_000,
+      );
+    await starting(1);
+    await ctx.ended(issue.id, 1);
+
+    const before = await ctx.platform.call("issue.session", { issue: issue.id });
+    const sessionsBefore = before.sessions
+      .filter((each) => each.team_id === ctx.team.id)
+      .map((each) => each.id);
+    const team = await ctx.platform.call("team.update", {
+      team_id: ctx.team.id,
+      target_worker_id: to,
+    });
+    step("moved the team to " + to);
+
+    await ctx.platform.call("comment.add", {
+      issue: issue.id,
+      body: "What word did I give you for this issue? Answer with that word alone.",
+      delivery: "trigger",
+    });
+    await starting(2);
+    await ctx.ended(issue.id, 2);
+
+    const events = await follow.read();
+    const after = await ctx.platform.call("issue.session", { issue: issue.id });
+    const starts = events.filter((each) => each.kind === "run.started");
+    const answersAfter = starts[1]?.seq ?? 0;
+    return {
+      harness: harnessName,
+      issue: issue.key,
+      word,
+      target: to,
+      placed: from,
+      from: starts[0]?.payload?.worker_id ?? null,
+      to: starts[1]?.payload?.worker_id ?? null,
+      placement: team?.team?.target_worker_id ?? null,
+      answered: answers(events, answersAfter).some((message) =>
+        message.toLowerCase().includes(word),
+      ),
+      sessions_before: sessionsBefore,
+      sessions_after: after.sessions
+        .filter((each) => each.team_id === ctx.team.id)
+        .map((each) => ({ id: each.id, state: each.state })),
+      reseeded: events
+        .filter((each) => each.kind === "notice" && each.payload?.code === "session_reseeded")
+        .map((each) => ({ seq: each.seq, text: each.payload?.text ?? null })),
+      turns: after.runs.length,
+    };
+  },
 };
 
 /** What the lead said after a given sequence number, in order. */
