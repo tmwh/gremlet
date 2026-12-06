@@ -32,6 +32,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -933,16 +934,12 @@ const SCENARIOS = {
     };
   },
 
-  // The team moves to another worker while its issue has a session: the next run continues there,
-  // in the same session where the harness resumes it across machines and in a new session seeded
-  // from the platform's record where the harness cannot (section 6.7).
+  // The team moves to another worker while its issue has a session, and the copy that travels is
+  // one its own harness refuses: the issue continues in a new session seeded from the platform's
+  // record, with the worker's notice saying why (section 6.7, US-22.3).
   async move(ctx) {
-    const to = env.GREMLET_REAL_MOVE_TO?.trim();
-    if (!to)
-      fail(
-        "GREMLET_REAL_MOVE_TO must name the worker the team moves to: pair a second worker on its " +
-          "own state directory and keep it running (`gremlet worker --state-dir <dir> run`)",
-      );
+    const to = need("GREMLET_REAL_MOVE_TO").trim();
+    const store = need("GREMLET_REAL_MOVE_FROM_STORE").trim();
     // Run one has to happen somewhere else: the team's placement names that worker first, so the
     // move is a change and not a run that had already landed on the target.
     const wanted = env.GREMLET_REAL_MOVE_FROM?.trim();
@@ -965,21 +962,34 @@ const SCENARIOS = {
       description:
         "The word for this issue is " +
         word +
-        ". Remember it and use no tool. Answer with one word: noted.",
+        ". Run the shell command `sleep 20` as its own tool call, then answer with one word: " +
+        "noted. Use no other tool.",
     });
     step("created " + issue.key);
     const follow = ctx.follow(issue.id);
-    // A run that has not started has no run.started event yet, which `ended` reads as a wrong run:
-    // wait for it first.
-    const starting = (count) =>
+    // The platform queues a run before it starts it and backs off after the one before it, so each
+    // run is read by its own state rather than by the number of run.started events.
+    const waiting = (count, state) =>
       until(
-        "run " + count + " to start",
-        async () =>
-          (await follow.read()).filter((each) => each.kind === "run.started").length >= count,
-        180_000,
+        "run " + count + " to be " + state,
+        async () => {
+          const all = await ctx.runs(issue.id);
+          return all.length >= count && all[0].state === state;
+        },
+        300_000,
       );
-    await starting(1);
-    await ctx.ended(issue.id, 1);
+    const began = Date.now();
+    // The session copy has to be one the harness cannot resume when it arrives on the target, so
+    // the harness's own record of this session is cut in the middle of a record. By default the
+    // cut is made once the first run has ended and the harness has exited, which is the copy a
+    // move carries at its checkpoint; GREMLET_REAL_MOVE_CUT=during cuts it while the run is still
+    // writing, for a harness whose copy is uploaded at the end of the run instead.
+    const when = env.GREMLET_REAL_MOVE_CUT === "during" ? "during" : "after";
+    if (when === "during") await waiting(1, "running");
+    else await waiting(1, "ended");
+    const damaged = await damageSession(store, began);
+    step("cut the harness's own session record at " + damaged.after + " of " + damaged.before);
+    if (when === "during") await waiting(1, "ended");
 
     const before = await ctx.platform.call("issue.session", { issue: issue.id });
     const sessionsBefore = before.sessions
@@ -996,22 +1006,29 @@ const SCENARIOS = {
       body: "What word did I give you for this issue? Answer with that word alone.",
       delivery: "trigger",
     });
-    await starting(2);
-    await ctx.ended(issue.id, 2);
+    await waiting(2, "ended");
 
     const events = await follow.read();
     const after = await ctx.platform.call("issue.session", { issue: issue.id });
     const starts = events.filter((each) => each.kind === "run.started");
-    const answersAfter = starts[1]?.seq ?? 0;
+    const runs = await ctx.runs(issue.id);
+    // Oldest first: the run before the move, then the one after it.
+    const first = runs.at(-1);
+    const second = runs[0];
+    const workerOf = (runId) =>
+      starts.find((each) => each.run_id === runId)?.payload?.worker_id ?? null;
+    const answersAfter = starts.find((each) => each.run_id === second?.id)?.seq ?? 0;
     return {
       harness: harnessName,
       issue: issue.key,
       word,
       target: to,
       placed: from,
-      from: starts[0]?.payload?.worker_id ?? null,
-      to: starts[1]?.payload?.worker_id ?? null,
+      from: workerOf(first?.id),
+      to: workerOf(second?.id),
       placement: team?.team?.target_worker_id ?? null,
+      damaged,
+      cut: when,
       answered: answers(events, answersAfter).some((message) =>
         message.toLowerCase().includes(word),
       ),
@@ -1026,6 +1043,54 @@ const SCENARIOS = {
     };
   },
 };
+
+/**
+ * Cuts the harness's own record of this issue's session in the middle of a record, so the copy the
+ * worker uploads at the end of the run is one the harness itself will refuse to resume. Nothing in
+ * the product changes: the file belongs to the harness, and only this run's own file is touched —
+ * the newest one written since the run started.
+ */
+async function damageSession(store, since) {
+  const file = await until(
+    "the harness's own session file",
+    () => {
+      const found = journals(store).filter(
+        (path) =>
+          statSync(path).mtimeMs >= since - 10_000 &&
+          // The harness's own session store, not the worker's record of the run beside it.
+          (/\/sessions\//.test(path) || /\/omp-sessions\//.test(path)),
+      );
+      return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? false;
+    },
+    120_000,
+  );
+  const before = statSync(file).size;
+  // Not at a line boundary: the record the cut lands in is left half-written.
+  const after = Math.max(1, Math.floor(before * 0.6));
+  truncateSync(file, after);
+  return { path: file, before, after };
+}
+
+/** Every session journal under a directory, at any depth. */
+function journals(root) {
+  const out = [];
+  const stack = [root];
+  while (stack.length) {
+    const current = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) stack.push(path);
+      else if (entry.name.endsWith(".jsonl")) out.push(path);
+    }
+  }
+  return out;
+}
 
 /** What the lead said after a given sequence number, in order. */
 function answers(events, after) {
