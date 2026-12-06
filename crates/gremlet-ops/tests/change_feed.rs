@@ -803,24 +803,34 @@ async fn a_payload_carries_only_what_its_reader_may_read() {
     )
     .await;
 
+    // A read comes back short while a transaction that started before it is still open, because
+    // the feed releases a change only past the oldest transaction in flight (architecture
+    // section 11.3). The change is never lost, so read again to a deadline and let the caller's
+    // assertions judge what arrived; a hang still fails with this test's own words.
     let last_issue = |reader: &Principal| {
         let reader = reader.clone();
         let test = &test;
         let open = id(&open);
         async move {
-            test.platform
-                .feed(&reader, start)
-                .await
-                .expect("the feed")
-                .changes
-                .into_iter()
-                .rev()
-                .find(|change| {
-                    change.change.entity_type == "issue" && change.change.entity_id == open
-                })
-                .expect("the issue's change")
-                .change
-                .data
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                let change = test
+                    .platform
+                    .feed(&reader, start)
+                    .await
+                    .expect("the feed")
+                    .changes
+                    .into_iter()
+                    .rev()
+                    .find(|change| {
+                        change.change.entity_type == "issue" && change.change.entity_id == open
+                    });
+                if let Some(change) = change {
+                    return change.change.data;
+                }
+                assert!(Instant::now() < deadline, "the issue's change");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
         }
     };
     let owners = last_issue(&owner).await;
