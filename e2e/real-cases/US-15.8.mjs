@@ -133,7 +133,10 @@ async function run() {
   // The suite needs minutes on a real harness, so the case's own cap follows the runner's
   // `GREMLET_REAL_CASE_TIMEOUT_MS` and stops ten seconds short of it, leaving the runner's kill
   // as the backstop rather than the limit.
-  const cap = Math.max(10_000, Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 120_000) - 10_000);
+  const cap = Math.max(
+    10_000,
+    Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 120_000) - 10_000,
+  );
   const timer = setTimeout(() => killGroup(child.pid), cap);
   const status = await new Promise((resolve) => child.on("close", (code) => resolve(code)));
   clearTimeout(timer);

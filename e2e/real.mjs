@@ -17,7 +17,13 @@ const harnesses = [
     loginHome: ".claude",
     settings: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
   },
-  { binary: "codex", key: "OPENAI_API_KEY", model: "gpt-6-luna", effort: "low", loginHome: ".codex" },
+  {
+    binary: "codex",
+    key: "OPENAI_API_KEY",
+    model: "gpt-6-luna",
+    effort: "low",
+    loginHome: ".codex",
+  },
   {
     binary: "omp",
     key: "OPENAI_API_KEY",
@@ -110,7 +116,9 @@ async function main(args) {
     for (const harness of harnesses) {
       harness.loginPath = join(home, harness.loginHome);
       if (!statSync(harness.loginPath, { throwIfNoEntry: false })?.isDirectory()) {
-        console.error(`Not signed in: ${harness.binary} has no configuration root at ${harness.loginPath}.`);
+        console.error(
+          `Not signed in: ${harness.binary} has no configuration root at ${harness.loginPath}.`,
+        );
         return 1;
       }
     }
