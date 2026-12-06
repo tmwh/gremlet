@@ -74,7 +74,7 @@ impl Omp {
 pub fn contract_target() -> EnvTarget {
     EnvTarget::new(
         NAME,
-        "openai",
+        "openai-codex",
         Models {
             lead: "openai-codex/gpt-6.1-terra".into(),
             small: "openai-codex/gpt-6-luna".into(),
@@ -228,6 +228,7 @@ impl HarnessAdapter for Omp {
             cx.session.harness_session_id.clone(),
         );
         mapper.restore = cx.context.compaction.restore.clone();
+        mapper.threshold_tokens = cx.context.compaction.threshold_tokens.map(u64::from);
         let (ready_tx, ready_rx) = oneshot::channel::<()>();
         let Input::Prompt(prompt) = input;
         let expected_gate = gate_status(launch::credential_provider(cx));

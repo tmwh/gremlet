@@ -387,6 +387,10 @@ pub(crate) struct Mapper {
     children: HashMap<String, Child>,
     /// Subagent ids by their session files, which gate requests name.
     session_files: HashMap<String, String>,
+    /// The team's compaction threshold, when it sets one.
+    pub(crate) threshold_tokens: Option<u64>,
+    /// Whether the session's first request has been seen; the opening context is judged once.
+    pub(crate) saw_usage: bool,
     pending: Option<EndReason>,
     settled: bool,
     prompts: u64,
@@ -421,12 +425,27 @@ impl Mapper {
             prompts: 0,
             ended: false,
             restore: None,
+            threshold_tokens: None,
+            saw_usage: false,
         }
+    }
+
+    /// Asks oh-my-pi to compact when the session's first request already reports a context past the
+    /// team's threshold. oh-my-pi compacts when its context *crosses* the threshold, so a session
+    /// that opens above it — which a run's roster, toolset and instructions make normal — would
+    /// never compact at all. It is asked once, at the opening: after that the harness compacts on
+    /// its own as the context grows.
+    async fn ask_compaction(&mut self, usage: &Usage) {
+        if !compaction_due(self.threshold_tokens, self.saw_usage, usage) {
+            return;
+        }
+        self.saw_usage = true;
+        self.writer.send(&json!({"type": "compact"})).await.ok();
     }
 
     /// A compaction oh-my-pi committed: the event, then for the lead the restore text as a steer
     /// (D69).
-    async fn compacted(&self, frame: &Value, agent: &AgentRef) {
+    async fn compacted(&mut self, frame: &Value, agent: &AgentRef) {
         let Some(kind) = compaction_of(frame) else {
             return;
         };
@@ -575,7 +594,7 @@ impl Mapper {
                     map_message(&frame["message"], agent, &self.servers, false, &mut steers);
                 lock(&self.shared).steers.extend(steers);
                 for event in events {
-                    if let EventKind::Usage(usage) = &event.kind {
+                    let usage = if let EventKind::Usage(usage) = &event.kind {
                         self.totals.add(usage);
                         if let AgentRef::Subagent { native_ref, .. } = agent {
                             self.children
@@ -584,8 +603,14 @@ impl Mapper {
                                 .usage
                                 .add(usage);
                         }
-                    }
+                        Some(usage.clone())
+                    } else {
+                        None
+                    };
                     self.send(AdapterOutput::Event(event));
+                    if let Some(usage) = usage {
+                        self.ask_compaction(&usage).await;
+                    }
                 }
             }
             "tool_execution_start" => {
@@ -879,6 +904,21 @@ pub(crate) fn prompt_result_reason(frame: &Value) -> EndReason {
     }
 }
 
+/// Whether the adapter must ask for a compaction: this is the session's first request and the
+/// context it reports is at or past the team's threshold.
+pub(crate) fn compaction_due(
+    threshold_tokens: Option<u64>,
+    saw_usage: bool,
+    usage: &Usage,
+) -> bool {
+    match threshold_tokens {
+        Some(threshold) if !saw_usage => {
+            usage.input_tokens + usage.cached_input_tokens >= threshold
+        }
+        _ => false,
+    }
+}
+
 /// What a `*_compaction_end` frame reports: the compaction it committed, a warning when it
 /// failed, or nothing when there was nothing to compact.
 fn compaction_of(frame: &Value) -> Option<EventKind> {
@@ -908,6 +948,23 @@ fn compaction_of(frame: &Value) -> Option<EventKind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A session whose context opens above the team's threshold never crosses it, so the adapter
+    /// asks for a compaction itself, once, when it sees the opening context.
+    #[test]
+    fn a_context_already_past_the_threshold_is_asked_to_compact() {
+        let usage = |input_tokens, cached_input_tokens| Usage {
+            model: None,
+            input_tokens,
+            output_tokens: 0,
+            cached_input_tokens,
+            cost_usd: None,
+        };
+        assert!(compaction_due(Some(30_000), false, &usage(24_000, 8_000)));
+        assert!(!compaction_due(Some(30_000), false, &usage(24_000, 5_000)));
+        assert!(!compaction_due(Some(30_000), true, &usage(24_000, 24_000)));
+        assert!(!compaction_due(None, false, &usage(24_000, 24_000)));
+    }
 
     /// The frames the pinned oh-my-pi sent in spike S14: a manual and an automatic compaction,
     /// one with nothing to compact, and one that failed.

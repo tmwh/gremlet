@@ -111,6 +111,7 @@ pub enum Scenario {
     S11NativeFilesHidden,
     ContextDelivery,
     Compaction,
+    CompactionBelowOpening,
     LargeInput,
     NativeFetch,
 }
@@ -162,6 +163,7 @@ pub fn run(target: &dyn Target, scenario: Scenario) -> Outcome {
             Scenario::S11NativeFilesHidden => s11_native_files_hidden(&f).await,
             Scenario::ContextDelivery => context_delivery(&f).await,
             Scenario::Compaction => compaction(&f).await,
+            Scenario::CompactionBelowOpening => compaction_below_opening(&f).await,
             Scenario::LargeInput => large_input(&f).await,
             Scenario::NativeFetch => native_fetch(&f).await,
         }
@@ -191,6 +193,7 @@ macro_rules! contract_suite {
         $crate::contract_suite!(@one $target, s11_native_files_hidden, S11NativeFilesHidden);
         $crate::contract_suite!(@one $target, context_delivery, ContextDelivery);
         $crate::contract_suite!(@one $target, compaction, Compaction);
+        $crate::contract_suite!(@one $target, compaction_below_opening, CompactionBelowOpening);
         $crate::contract_suite!(@one $target, large_input, LargeInput);
         $crate::contract_suite!(@one $target, native_fetch, NativeFetch);
     };
@@ -1971,6 +1974,76 @@ async fn context_delivery(f: &Fixture<'_>) -> Outcome {
         text.contains(crate::stub::protocol::RULE_CANARY),
         "delivery.3: the index rule's text did not reach the lead: {text}"
     );
+    Ok(())
+}
+
+/// D69, AGT-4: a session whose context opens above the team's threshold. oh-my-pi compacts when
+/// its context crosses a threshold and never when it is already past it, and a run's roster,
+/// toolset and instructions make an opening context of tens of thousands of tokens normal, so the
+/// adapter has to ask for the compaction itself. The threshold here is far below what the session
+/// opens with and the suite never asks for a compaction, so the only way to see one is the
+/// adapter's own request.
+async fn compaction_below_opening(f: &Fixture<'_>) -> Outcome {
+    if !f.target.uses_models() || f.caps.compaction.threshold != CompactionThreshold::Tokens {
+        eprintln!("compaction_below_opening: the harness takes no threshold");
+        return Ok(());
+    }
+    let account = f.account("a").await?;
+    let team = f.team(
+        &format!("\n\n{CANARY_K}: in force for the whole session."),
+        "",
+    );
+    let session = f
+        .session(&f.machine("a"), &account, "compaction_below_opening")
+        .await?;
+    let context = ContextSpec {
+        compaction: CompactionSpec {
+            threshold_tokens: Some(1_000),
+            restore: Some(ContextRestore {
+                hash: "c0ffee".into(),
+                text: format!(
+                    "{CANARY_L}: the conversation was compacted. The issue's plan and the team's memory hold the state of the work."
+                ),
+            }),
+        },
+        ..ContextSpec::default()
+    };
+    let run = f
+        .drive_with(
+            &f.run_cx(&session, team, context),
+            &format!(
+                "Compaction below opening. Reply OK, run the shell command 'sleep 1' twice, then {QUOTE}"
+            ),
+            |output| match output {
+                AdapterOutput::Event(Event {
+                    kind: EventKind::ContextRestored { .. },
+                    ..
+                }) => vec![Action::Steer(format!("Now {QUOTE}"))],
+                _ => Vec::new(),
+            },
+            false,
+        )
+        .await?;
+    run.completed()?;
+    let compactions: Vec<&EventKind> = run
+        .events
+        .iter()
+        .map(|e| &e.kind)
+        .filter(|k| matches!(k, EventKind::Compaction { .. }))
+        .collect();
+    ensure!(
+        !compactions.is_empty(),
+        "compaction_below_opening.1: a context already past the threshold was not compacted"
+    );
+    let restored = run.events.iter().find_map(|e| match &e.kind {
+        EventKind::ContextRestored { hash, outcome, .. } => Some((hash.clone(), *outcome)),
+        _ => None,
+    });
+    ensure!(
+        restored.as_ref().is_some_and(|(hash, _)| hash == "c0ffee"),
+        "compaction_below_opening.2: no context.restored naming the bundle's hash: {restored:?}"
+    );
+    eprintln!("compaction_below_opening: {compactions:?}, restored {restored:?}");
     Ok(())
 }
 
