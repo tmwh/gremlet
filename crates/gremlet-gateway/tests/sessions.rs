@@ -1658,8 +1658,9 @@ async fn a_session_never_stored_continues_in_a_seeded_session(moved: Moved) {
 
 /// A resume the target's harness does not start, with an error that names no refusal: not every
 /// harness's refusal is known, so the worker cannot tell it from a failure that passes. The
-/// attempt ends as a launch failure that may be tried again, and the next one on that worker
-/// does not ask again: it starts from the seed, and its notice carries what the launch said.
+/// attempt ends as a launch failure that may be tried again, and the run's next attempt, on
+/// that worker, does not ask again: it starts from the seed, and its notice carries what the
+/// launch said.
 #[tokio::test]
 async fn a_resume_the_target_fails_to_start_is_seeded_on_the_next_attempt_there() {
     a_failed_resume_is_seeded_on_the_next_attempt(Refuses::WithAnError, "launch").await;
@@ -1702,15 +1703,48 @@ async fn a_failed_resume_is_seeded_on_the_next_attempt(refuses: Refuses, code: &
         b.notices(&failed.0.to_string()).is_empty(),
         "the first failure is not yet taken for a session that cannot be resumed"
     );
-    w.end(&w.alpha, failed).await;
-
-    w.ok(
-        &w.alpha,
-        "comment.add",
-        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    // The worker's end reaches the platform as its status does, and the platform tries the
+    // same run again after its delay, which passes here by the run's own time, not a sleep.
+    w.platform
+        .worker_status(
+            &b.credential,
+            &StatusReport {
+                run_id: failed.0.to_string(),
+                attempt: failed.1,
+                phase: ReportedPhase::Ended,
+                end: Some(EndReport {
+                    reason: end.reason.clone(),
+                    error_code: end.error_code.clone(),
+                    error_message: end.error_message.clone(),
+                    retryable: end.retryable,
+                    ..EndReport::default()
+                }),
+                reason: String::new(),
+                blocked_reason: None,
+                disk: Value::Null,
+            },
+        )
+        .await
+        .unwrap();
+    let waiting = sqlx::query(
+        "UPDATE run SET not_before = now() \
+         WHERE id = $1 AND state = 'queued' AND blocked_reason = 'backoff'",
     )
-    .await;
+    .bind(failed.0.uuid())
+    .execute(w.test.database().pool())
+    .await
+    .unwrap();
+    assert_eq!(
+        waiting.rows_affected(),
+        1,
+        "the failed attempt is tried again after a delay"
+    );
     let second = w.place(&w.alpha, &b).await;
+    assert_eq!(
+        (second.0, second.1),
+        (failed.0, failed.1 + 1),
+        "the run's own next attempt, on the same worker"
+    );
     let expected = Seeded {
         stored: copy.version,
         restores: false,
