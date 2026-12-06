@@ -2042,3 +2042,176 @@ async fn org_12_no_hire_while_every_credential_it_could_use_is_limited() {
     );
     w.test.drop().await;
 }
+
+/// ORG-9, TEAM-18: in automatic mode at the entry's maximum with every child busy, the issue
+/// joins the queue of the fitting child with the shortest queue instead of a hire one team past
+/// the maximum; under propose the hire still asks a person (US-18.3).
+#[tokio::test]
+async fn org_9_at_the_entry_maximum_the_issue_joins_the_child_with_the_shortest_queue() {
+    let Some(w) = world().await else { return };
+    let project = w
+        .call(
+            "project.create",
+            json!({ "name": "Linux", "key": "LNX", "default_pool": "linux" }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let node = |name: &str| {
+        json!({ "name": name, "harness": "codex", "repo_access": "write",
+            "lead": { "name": "Lead" } })
+    };
+    w.call(
+        "template.create",
+        json!({ "slug": "dev-codex", "name": "Development", "version": { "node": node("Development") } }),
+    )
+    .await;
+    let mut management = node("Management");
+    management["grants"] = json!([{ "capability": "staffing" }]);
+    w.call(
+        "template.create",
+        json!({ "slug": "manager", "name": "Management", "version": { "node": management,
+            "children": [{ "key": "dev", "template": "dev-codex", "version": 1,
+                "min_standing": 2, "max_total": 2 }] } }),
+    )
+    .await;
+    let placement = json!({ "template": "manager", "project_id": project });
+    let preview = w
+        .call("template.instantiate_preview", placement.clone())
+        .await;
+    let mut instantiate = placement.clone();
+    instantiate["preview_hash"] = preview["hash"].clone();
+    let made = w.call("template.instantiate", instantiate).await;
+    let manager = made["teams"][0]["id"].as_str().unwrap().to_owned();
+    let children: Vec<String> = made["teams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .skip(1)
+        .map(|team| team["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(children.len(), 2, "the entry stands two teams: {made}");
+    w.call("hiring_policy.set", json!({ "mode": "automatic" }))
+        .await;
+    w.call(
+        "organization_key.set",
+        json!({ "harness": "codex", "api_key": "[redacted]" }),
+    )
+    .await;
+    let (worker, connection) = w
+        .test
+        .enrolled_worker(w.org.id, "builder", Some("linux"))
+        .await;
+    let credential = w.test.database().credential(worker).await.unwrap().unwrap();
+    w.test
+        .database()
+        .set_capabilities(
+            &credential,
+            connection,
+            Capabilities {
+                harnesses: vec![HarnessInstallation {
+                    harness: Harness::Codex,
+                    version: "0.9.0".to_owned(),
+                }],
+                max_attempts: Some(8),
+            },
+            SystemTime::now(),
+        )
+        .await
+        .unwrap();
+
+    // Both children busy, the first with one issue and the second with two.
+    for (team, titles) in [
+        (children[0].as_str(), &["First"][..]),
+        (children[1].as_str(), &["Second", "Third"][..]),
+    ] {
+        for title in titles {
+            w.call(
+                "issue.create",
+                json!({ "title": title, "assignee_team_id": team, "project_id": project }),
+            )
+            .await;
+        }
+    }
+
+    let managing_issue = w
+        .call(
+            "issue.create",
+            json!({ "title": "Place the work", "assignee_team_id": manager,
+                "project_id": project }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let managing_issue: IssueId = managing_issue.parse().unwrap();
+    w.test
+        .platform
+        .orchestrate(w.org.id, &OneWorker(worker), w.test.platform.runs())
+        .await
+        .unwrap();
+    let runs = w.call("run.list", json!({ "issue": managing_issue })).await;
+    let managing_run: RunId = runs["items"][0]["id"].as_str().unwrap().parse().unwrap();
+    let piece = w
+        .call(
+            "issue.create",
+            json!({ "title": "One more piece", "assignee_team_id": manager,
+                "project_id": project }),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let draft = w
+        .tool(
+            managing_issue,
+            managing_run,
+            "hire-1",
+            "hire_draft",
+            json!({ "team_id": manager, "child_key": "dev", "issue": piece,
+                "budgets": [{ "metric": "runs", "period": "day", "limit": 4 }] }),
+        )
+        .await;
+    assert_eq!(draft["state"], "draft", "{draft}");
+    let submitted = w
+        .tool(
+            managing_issue,
+            managing_run,
+            "hire-2",
+            "hire_submit",
+            json!({ "hire_request_id": draft["id"] }),
+        )
+        .await;
+    assert_eq!(submitted["state"], "denied", "{submitted}");
+    assert_eq!(
+        submitted["refusal"]["code"], "entry_at_maximum",
+        "the issue is queued rather than hiring one team past the maximum: {submitted}"
+    );
+    assert!(
+        submitted["refusal"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("every one is busy"),
+        "{submitted}"
+    );
+    assert_eq!(submitted["refusal"]["team_id"], children[0].as_str());
+    let message = submitted["refusal"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("shortest") && message.contains("1 open issues"),
+        "{message}"
+    );
+    let issue = w.call("issue.get", json!({ "issue": piece })).await;
+    assert_eq!(
+        issue["assignee_team_id"],
+        children[0].as_str(),
+        "the issue joined that team's queue"
+    );
+    let teams = w.call("team.list", json!({ "project_id": project })).await;
+    assert_eq!(
+        teams["items"].as_array().unwrap().len(),
+        3,
+        "no third team is hired"
+    );
+    w.test.drop().await;
+}

@@ -1684,6 +1684,15 @@ enum Assessment {
     Refused(Value),
     /// Nothing could run the new team; why.
     NoCapacity(String),
+    /// The entry is at its maximum and every child is busy, so the issue goes to the child with
+    /// the shortest queue instead of a new team (ORG-9, TEAM-18).
+    Queued {
+        issue_id: Uuid,
+        team_id: Uuid,
+        name: String,
+        queue: i64,
+        max_total: u32,
+    },
     /// It can go ahead, after a person's approval when that is needed.
     Ready {
         preview: Box<HirePreview>,
@@ -1932,6 +1941,45 @@ async fn assess(cx: &mut Cx, row: &HireRequestRow, approved: bool) -> Result<Ass
         );
         refused["team_id"] = serde_json::json!(id);
         return Ok(Assessment::Refused(refused));
+    }
+    // In automatic mode, at the entry's maximum with every child busy, the issue joins the queue
+    // of the child with the shortest queue rather than waiting for a person to approve one team
+    // too many (ORG-9, TEAM-18). Under propose a hire waits for a person wherever the limits
+    // stand (ORG-8, ORG-15), a person's own hire is their decision, and a hire that names no
+    // issue has no queue to join.
+    if !approved
+        && mode == HiringMode::Automatic
+        && cx.principal().team().is_some()
+        && children.len() >= entry.max_total as usize
+        && let Some(issue) = row.issue_id
+    {
+        let row = find_row(cx, &IssueId::from_uuid(issue).to_string()).await?;
+        let sight = sight(cx);
+        let mut shortest: Option<&gremlet_db::SubtreeTeamRow> = None;
+        for child in &children {
+            let Some(team) = cx
+                .tenant()
+                .get_team(child.id, &sight)
+                .await
+                .map_err(internal)?
+            else {
+                continue;
+            };
+            if team.project_id == row.project_id
+                && shortest.is_none_or(|best| child.open_issues < best.open_issues)
+            {
+                shortest = Some(child);
+            }
+        }
+        if let Some(shortest) = shortest {
+            return Ok(Assessment::Queued {
+                issue_id: issue,
+                team_id: shortest.id,
+                name: shortest.name.clone(),
+                queue: shortest.open_issues,
+                max_total: entry.max_total,
+            });
+        }
     }
     let payer = match row.issue_id {
         Some(issue) => {
@@ -2222,7 +2270,9 @@ impl Operation for HireSubmit {
         summary: "Submit a hire",
         description: "Submits a draft, or a request whose capacity ask was answered, and runs the \
             hiring checks in order. It is refused (state denied, with the code in refusal) with \
-            staffing_off, project_closed, free_team_exists naming the free team, account_limited, \
+            staffing_off, project_closed, free_team_exists naming the free team, \
+            entry_at_maximum, which assigns the issue to the child with the shortest queue when \
+            the entry is at its maximum and every child is busy, account_limited, \
             budget_exceeds_parent, or over_max_budget_per_hire. When no worker could run the new \
             team, it waits on an ask that names what is missing. Under the propose mode or past \
             any limit, a team's request waits for a person to approve the stored hire; otherwise \
@@ -2271,6 +2321,52 @@ impl Operation for HireSubmit {
                     None,
                 )
                 .await?;
+            }
+            Assessment::Queued {
+                issue_id,
+                team_id,
+                name,
+                queue,
+                max_total,
+            } => {
+                cx.tenant()
+                    .update_issue(
+                        issue_id,
+                        &gremlet_db::IssueChanges {
+                            title: None,
+                            description: None,
+                            status: None,
+                            priority: None,
+                            assignee: Some((Some(team_id), None)),
+                            parent_issue_id: None,
+                            due_date: None,
+                        },
+                    )
+                    .await
+                    .map_err(internal)?;
+                let team = TeamId::from_uuid(team_id);
+                let refused = serde_json::json!({
+                    "code": "entry_at_maximum",
+                    "message": format!(
+                        "the entry {} has its maximum of {} teams under this team and every one \
+                         is busy: the issue went to {name} ({team}), whose queue is shortest \
+                         ({queue} open issues)",
+                        row.child_key, max_total,
+                    ),
+                    "team_id": team,
+                });
+                settle_state(
+                    cx,
+                    row.id,
+                    HireState::Denied,
+                    None,
+                    Some(&refused),
+                    None,
+                    None,
+                )
+                .await?;
+                super::issue::changed(cx, IssueId::from_uuid(issue_id), ChangeKind::Updated)
+                    .await?;
             }
             Assessment::NoCapacity(message) => match &caller {
                 Some(_) => {
@@ -2463,6 +2559,11 @@ impl Operation for HireExecute {
                     None,
                 )
                 .await?;
+            }
+            Assessment::Queued { .. } => {
+                return Err(Error::internal(
+                    "an approved hire reaches the queue check it already passed",
+                ));
             }
             Assessment::Ready {
                 preview, child_id, ..
