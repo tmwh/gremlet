@@ -378,6 +378,12 @@ impl Tenant {
     /// What an assignment says about the stored copies (sections 6.2 and 6.5): the session's
     /// current manifest version, whether `worker_id` stored that copy itself, and the latest
     /// checkpoint of the issue's workspace, which is now held by `worker_id`.
+    ///
+    /// Who stored the copy is read from the copy's own manifest row. The session's home is not
+    /// enough: a move makes its target the home at the cut-over, before that worker has stored
+    /// anything (section 6.6). The home still has to agree, as before: the worker that stored
+    /// the copy is not where the session is once another worker has run it since. Where
+    /// retention removed the manifest, the home alone answers.
     pub async fn assign_copies(
         &mut self,
         session_id: Uuid,
@@ -385,15 +391,25 @@ impl Tenant {
         worker_id: Uuid,
     ) -> Result<AssignedCopies, Error> {
         let session = sqlx::query!(
-            "SELECT manifest_version, home_worker_id FROM session WHERE id = $1",
+            r#"
+            SELECT s.manifest_version,
+                COALESCE(
+                    s.home_worker_id = $2 AND (m.session_id IS NULL OR m.worker_id = $2), false
+                ) AS "stored_here!"
+            FROM session s
+            LEFT JOIN session_manifest m
+                ON m.session_id = s.id AND m.version = s.manifest_version
+            WHERE s.id = $1
+            "#,
             session_id,
+            worker_id,
         )
         .fetch_one(self.conn())
         .await?;
         let workspace = self.hold_workspace(issue_id, worker_id).await?;
         Ok(AssignedCopies {
             manifest_version: session.manifest_version,
-            stored_here: session.home_worker_id == Some(worker_id),
+            stored_here: session.stored_here,
             checkpoint_id: workspace.last_checkpoint_id,
         })
     }

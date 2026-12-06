@@ -20,8 +20,8 @@ use axum::http::{Method, Request, StatusCode, header};
 use ed25519_dalek::{Signer as _, SigningKey};
 use gremlet_core::blob::{BlobHash, MAX_WORKER_BLOB_BYTES};
 use gremlet_core::id::{CheckpointId, IssueId, RunId, TeamId, WorkerId};
-use gremlet_core::model::{Via, WorkerAvailability};
-use gremlet_core::worker::{Connection, WorkerCredential};
+use gremlet_core::model::{Harness, Via, WorkerAvailability};
+use gremlet_core::worker::{Capabilities, Connection, HarnessInstallation, WorkerCredential};
 use gremlet_harness::host::HostRuntime;
 use gremlet_harness::stub::StubAdapter;
 use gremlet_harness::{
@@ -30,6 +30,7 @@ use gremlet_harness::{
     RunCx, SessionCx, SessionLayout, WorkspaceHandle, WorkspaceRuntime,
 };
 use gremlet_ops::runs::{AssignCommand, BatchOutcome, Command, IncomingEvent};
+use gremlet_ops::scheduler::Scheduler;
 use gremlet_ops::testing::{TestOrganization, TestPlatform};
 use gremlet_ops::{
     Placement, PlacementRequest, Platform, Registry, Retention, RunReport, SessionService,
@@ -171,6 +172,8 @@ struct TestWorker {
     id: WorkerId,
     credential: WorkerCredential,
     token: String,
+    /// The connection the worker is recorded on.
+    connection: uuid::Uuid,
     _dir: tempfile::TempDir,
     root: PathBuf,
     supervisor: Supervisor,
@@ -467,17 +470,20 @@ impl World {
             shared: false,
             owner_deactivated: false,
         };
+        let connection = uuid::Uuid::now_v7();
         self.platform
             .worker_store()
             .connected(
                 &credential,
                 Connection {
-                    connection_id: uuid::Uuid::now_v7(),
+                    connection_id: connection,
                     gateway_replica: "test".into(),
                     at: SystemTime::now(),
                     worker_version: "0.0.0".into(),
                     availability: WorkerAvailability::Accepting,
-                    features: Vec::new(),
+                    // A shared worker is given a team's work only when it runs attempts in
+                    // containers, which is what placement and a move read here.
+                    features: vec![gremlet_proto::features::RUNTIME_CONTAINER.to_owned()],
                     protocol_minor: 1,
                 },
             )
@@ -522,6 +528,7 @@ impl World {
             id,
             credential,
             token,
+            connection,
             _dir: dir,
             root,
             supervisor,
@@ -535,8 +542,19 @@ impl World {
     /// assignment, which waits in the worker's outbox; returns the run.
     async fn place(&self, org: &TestOrganization, worker: &TestWorker) -> (RunId, u32) {
         *self.pick.0.lock().unwrap() = worker.id;
+        self.placed(org, worker, &self.pick).await
+    }
+
+    /// One orchestrator pass in which `chooser` places the issue's queued run, which must go to
+    /// `worker`; returns the run, its assignment waiting in the worker's outbox.
+    async fn placed(
+        &self,
+        org: &TestOrganization,
+        worker: &TestWorker,
+        chooser: &dyn WorkerChooser,
+    ) -> (RunId, u32) {
         self.platform
-            .orchestrate(org.id, &self.pick, self.platform.runs())
+            .orchestrate(org.id, chooser, self.platform.runs())
             .await
             .unwrap();
         let assign = self
@@ -560,6 +578,27 @@ impl World {
         let run = (assign.run_id.parse().unwrap(), assign.attempt);
         assigns.push(assign);
         run
+    }
+
+    /// The worker reports that it offers Codex, as a worker's inventory does: a move and the
+    /// scheduler's placement read it.
+    async fn offers_codex(&self, worker: &TestWorker) {
+        self.platform
+            .worker_store()
+            .set_capabilities(
+                &worker.credential,
+                worker.connection,
+                Capabilities {
+                    harnesses: vec![HarnessInstallation {
+                        harness: Harness::Codex,
+                        version: "0.9.0".to_owned(),
+                    }],
+                    max_attempts: Some(4),
+                },
+                SystemTime::now(),
+            )
+            .await
+            .unwrap();
     }
 
     /// The assignment the platform sent for `run`.
@@ -1010,13 +1049,59 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
     let adapter = CannotResume(w.stub(), refuses, AtomicBool::new(false));
     let mut b = w.worker_with(&w.alpha, 2, Arc::new(adapter)).await;
 
+    let (session_id, copy) = began_on(&w, issue, &mut a).await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
+    )
+    .await;
+    let second = w.place(&w.alpha, &b).await;
+    let end = continued_seeded_on(&w, &mut b, second, &session_id, &copy).await;
+
+    w.ok(
+        &w.alpha,
+        "comment.add",
+        json!({ "issue": issue.to_string(), "body": "And again." }),
+    )
+    .await;
+    let third = w.place(&w.alpha, &b).await;
+    let assign = w.assign(third, "moved-3");
+    let reference = assign.session.clone().unwrap();
+    assert_eq!(reference.harness_session_id, end.harness_session_id);
+    assert_eq!(
+        reference.seed, "",
+        "the worker that stored the copy resumes it and needs nothing to fall back to"
+    );
+    b.send("assign-3", platform_frame::Frame::Assign(assign))
+        .await;
+    let end = b.ended(&third.0.to_string()).await;
+    assert_eq!(end.reason, "completed", "run three ended cleanly: {end:?}");
+    assert!(
+        b.notices(&third.0.to_string()).is_empty(),
+        "a run that resumes its session says nothing about a new one"
+    );
+    assert!(
+        b.messages(&third.0.to_string())
+            .iter()
+            .any(|m| m.starts_with("session began with: ") && m.contains("moved-2")),
+        "run three resumes the session run two began: {:?}",
+        b.messages(&third.0.to_string())
+    );
+    w.finish().await;
+}
+
+/// The session's first run, on `a`, which ends cleanly and leaves the session's first stored
+/// copy and a message of the lead on the platform. Returns the session and that copy.
+async fn began_on(w: &World, issue: IssueId, a: &mut TestWorker) -> (String, SessionManifest) {
     w.ok(
         &w.alpha,
         "comment.add",
         json!({ "issue": issue.to_string(), "body": "Use the blue palette." }),
     )
     .await;
-    let first = w.place(&w.alpha, &a).await;
+    let first = w.place(&w.alpha, a).await;
     let assign = w.assign(first, &format!("first: the canary is {CANARY}"));
     let session_id = assign.session.clone().unwrap().session_id;
     assert_eq!(
@@ -1058,14 +1143,19 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
         .unwrap()
         .expect("the final sync stored a copy");
     w.end(&w.alpha, first).await;
+    (session_id, copy)
+}
 
-    w.ok(
-        &w.alpha,
-        "comment.add",
-        json!({ "issue": issue.to_string(), "body": "Carry on." }),
-    )
-    .await;
-    let second = w.place(&w.alpha, &b).await;
+/// The run `second`, placed on `b`, whose harness refuses the session `copy` holds: its
+/// assignment carries what a new session starts from, the run goes on in that new session and
+/// says so once, and the new session becomes the stored copy. Returns the run's end.
+async fn continued_seeded_on(
+    w: &World,
+    b: &mut TestWorker,
+    second: (RunId, u32),
+    session_id: &str,
+    copy: &SessionManifest,
+) -> v1::EndReport {
     let assign = w.assign(second, "moved-2");
     let reference = assign.session.clone().unwrap();
     assert_eq!(reference.session_id, session_id);
@@ -1130,7 +1220,7 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
 
     let newer = b
         .remote(&w.origin)
-        .get_manifest(&session_id, &second.0.to_string(), second.1)
+        .get_manifest(session_id, &second.0.to_string(), second.1)
         .await
         .unwrap()
         .expect("the new holder reads its copy");
@@ -1144,36 +1234,107 @@ async fn continues_in_a_seeded_session(refuses: Refuses) {
         end.harness_session_id
     );
     w.end(&w.alpha, second).await;
+    end
+}
+
+/// The same fallback after a team's move (architecture section 6.6) instead of one run sent to
+/// another worker. The move makes its target the session's home at the cut-over, before that
+/// worker has stored anything, and the copy the target restores is still the one the source
+/// wrote: the run the move places on the target carries the seed all the same. Here the target's
+/// harness refuses the copy as it is restored, and the issue continues there in a seeded session
+/// that says so.
+#[tokio::test]
+async fn a_moved_team_s_session_the_target_cannot_restore_continues_in_a_seeded_session() {
+    a_moved_team_continues_in_a_seeded_session(Refuses::TheCopy).await;
+}
+
+/// The same move onto a target whose harness restores the copy and then refuses the resume as
+/// it is started, which is how Codex answers a thread it has no rollout for.
+#[tokio::test]
+async fn a_moved_team_s_resume_the_target_refuses_at_launch_continues_in_a_seeded_session() {
+    a_moved_team_continues_in_a_seeded_session(Refuses::AtLaunch).await;
+}
+
+async fn a_moved_team_continues_in_a_seeded_session(refuses: Refuses) {
+    let Some(w) = world().await else {
+        return;
+    };
+    let issue = w.issue(&w.alpha).await;
+    let mut a = w.worker(&w.alpha, 1).await;
+    let adapter = CannotResume(w.stub(), refuses, AtomicBool::new(false));
+    let mut b = w.worker_with(&w.alpha, 2, Arc::new(adapter)).await;
+    w.offers_codex(&a).await;
+    w.offers_codex(&b).await;
+    let (session_id, copy) = began_on(&w, issue, &mut a).await;
+
+    let team = w
+        .ok(&w.alpha, "issue.get", json!({ "issue": issue.to_string() }))
+        .await["assignee_team_id"]
+        .clone();
+    let input = json!({ "team_id": team, "target_worker_id": b.id });
+    let plan = w.ok(&w.alpha, "relocation.preflight", input.clone()).await;
+    assert_eq!(plan["ready"], true, "{plan}");
+    assert_eq!(
+        plan["issues"][0]["source_worker_id"],
+        a.id.to_string().as_str(),
+        "the issue moves off the worker that ran it: {plan}"
+    );
+    assert_eq!(plan["issues"][0]["session"], "resume", "{plan}");
+    let moving = w.ok(&w.alpha, "relocation.start", input).await;
+    let relocation = json!({ "relocation_id": moving["id"] });
+    let pass = || async {
+        w.platform
+            .orchestrate(w.alpha.id, &Scheduler, w.platform.runs())
+            .await
+            .unwrap();
+        w.ok(&w.alpha, "relocation.get", relocation.clone()).await
+    };
+    let cutting = pass().await;
+    assert_eq!(cutting["state"], "cutting", "{cutting}");
+    // The source is connected and its issue idle: the cut-over asks it for a checkpoint of the
+    // workspace, which it takes and stores, and waits for its acknowledgement.
+    let (command, workspace) = w
+        .platform
+        .runs()
+        .outbox(&a.credential)
+        .await
+        .unwrap()
+        .into_iter()
+        .find_map(|outgoing| match outgoing.command {
+            Command::CheckpointWorkspace(checkpoint) => {
+                Some((outgoing.id.to_string(), checkpoint.workspace_id))
+            }
+            _ => None,
+        })
+        .expect("the cut-over asks the source for a checkpoint");
+    a.send(
+        &command,
+        platform_frame::Frame::WorkspaceCommand(v1::WorkspaceCommand {
+            workspace_id: workspace,
+            action: v1::WorkspaceAction::Checkpoint.into(),
+            spec: None,
+            checkpoint_id: String::new(),
+        }),
+    )
+    .await;
+    a.acked(&command).await;
+    w.platform
+        .runs()
+        .acknowledged(&a.credential, std::slice::from_ref(&command))
+        .await
+        .unwrap();
+    let done = pass().await;
+    assert_eq!(done["state"], "done", "{done}");
 
     w.ok(
         &w.alpha,
         "comment.add",
-        json!({ "issue": issue.to_string(), "body": "And again." }),
+        json!({ "issue": issue.to_string(), "body": "Carry on." }),
     )
     .await;
-    let third = w.place(&w.alpha, &b).await;
-    let assign = w.assign(third, "moved-3");
-    let reference = assign.session.clone().unwrap();
-    assert_eq!(reference.harness_session_id, end.harness_session_id);
-    assert_eq!(
-        reference.seed, "",
-        "the worker that stored the copy resumes it and needs nothing to fall back to"
-    );
-    b.send("assign-3", platform_frame::Frame::Assign(assign))
-        .await;
-    let end = b.ended(&third.0.to_string()).await;
-    assert_eq!(end.reason, "completed", "run three ended cleanly: {end:?}");
-    assert!(
-        b.notices(&third.0.to_string()).is_empty(),
-        "a run that resumes its session says nothing about a new one"
-    );
-    assert!(
-        b.messages(&third.0.to_string())
-            .iter()
-            .any(|m| m.starts_with("session began with: ") && m.contains("moved-2")),
-        "run three resumes the session run two began: {:?}",
-        b.messages(&third.0.to_string())
-    );
+    // Placement, not the test, sends the run to the target: the team runs there now.
+    let second = w.placed(&w.alpha, &b, &Scheduler).await;
+    continued_seeded_on(&w, &mut b, second, &session_id, &copy).await;
     w.finish().await;
 }
 
