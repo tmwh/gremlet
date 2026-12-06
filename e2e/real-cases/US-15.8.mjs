@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
-const out = join(root, "target", "real");
+const out = process.env.GREMLET_REAL_CONTRACT_DIR || join(root, "target", "real");
 const adapters = {
   stub: { name: "stub", crate: "gremlet-harness" },
   claude: { name: "claude-code", crate: "gremlet-harness-claude-code", key: "ANTHROPIC_API_KEY" },
@@ -70,8 +70,7 @@ export function listed(output) {
  * Whether a run of a contract binary counts: it exited zero, every test it lists ran and passed with
  * none failed, ignored or filtered out, and a run on a real harness shows that the harness itself ran
  * — a case that skipped its target, or that finished without a model request, is not a pass. The
- * numbers come from the product's own report, never from the absence of an error. S10 runs no turn
- * on a harness without a native path trigger, so the count allows exactly that one.
+ * numbers come from the product's own report, never from the absence of an error.
  */
 export function accepted({ status, list, output, harness = "stub" }) {
   const expected = listed(list);
@@ -133,10 +132,10 @@ async function run() {
     };
   }
 
-  const child = spawn(test, ["--test-threads=4"], {
+  const child = spawn(test, ["--test-threads=1", "--nocapture"], {
     cwd: root,
     detached: true,
-    stdio: ["ignore", "pipe", "ignore"],
+    stdio: ["ignore", "pipe", "pipe"],
     env: {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
@@ -146,7 +145,9 @@ async function run() {
     },
   });
   let stdout = "";
+  let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
+  child.stderr.setEncoding("utf8").on("data", (chunk) => (stderr += chunk));
   // The suite needs minutes on a real harness, so the case's own cap follows the runner's
   // `GREMLET_REAL_CASE_TIMEOUT_MS` and stops ten seconds short of it, leaving the runner's kill
   // as the backstop rather than the limit.
@@ -158,7 +159,20 @@ async function run() {
   const status = await new Promise((resolve) => child.on("close", (code) => resolve(code)));
   clearTimeout(timer);
   killGroup(child.pid);
-  return accepted({ status, list: list.stdout, output: stdout, harness: harness.name }) ? 0 : 1;
+  const passed = accepted({
+    status,
+    list: list.stdout,
+    output: `${stdout}\n${stderr}`,
+    harness: harness.name,
+  });
+  for (const evidence of stderr.matchAll(
+    /: (\d+ model requests, \d+ input, \d+ cached input and \d+ output tokens)/g,
+  ))
+    console.log(evidence[1]);
+  for (const line of stdout.split("\n").filter((line) => /^test result:/.test(line)))
+    console.log(line);
+  if (!passed) console.error("Cannot prove US-15.8: the suite did not pass with model requests.");
+  return passed ? 0 : 1;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

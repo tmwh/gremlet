@@ -25,19 +25,26 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
+  closeSync,
+  constants,
   existsSync,
+  fstatSync,
+  ftruncateSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
-  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { workerProcess } from "./real-install.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const bin = (name) => resolve(root, process.env.CARGO_TARGET_DIR || "target", "debug", name);
@@ -939,26 +946,47 @@ const SCENARIOS = {
   // record, with the worker's notice saying why (section 6.7, US-22.3).
   async move(ctx) {
     const to = need("GREMLET_REAL_MOVE_TO").trim();
-    const store = need("GREMLET_REAL_MOVE_FROM_STORE").trim();
-    // Run one has to happen somewhere else: the team's placement names that worker first, so the
-    // move is a change and not a run that had already landed on the target.
-    const wanted = env.GREMLET_REAL_MOVE_FROM?.trim();
+    const { id: wanted } = workerProcess(bin("gremlet"), workerDir);
+    if (env.GREMLET_REAL_MOVE_FROM && env.GREMLET_REAL_MOVE_FROM !== wanted)
+      fail("the requested source is not the standing install's first worker");
+    const sourceState = realpathSync(workerDir);
+    const store =
+      harnessName === "codex"
+        ? realpathSync(
+            env.GREMLET_REAL_MOVE_FROM_STORE || join(sourceState, "homes", "codex", "sessions"),
+          )
+        : null;
+    if (store && !store.startsWith(sourceState + sep))
+      fail("the Codex session store must be inside the source worker's state directory");
     const from = await until(
-      "a worker other than the target to be online",
+      "both move workers to be online",
       async () => {
-        const online = (await ctx.platform.call("worker.list", {})).items.filter(
-          (each) => each.status === "online" && each.id !== to,
+        const online = new Set(
+          (await ctx.platform.call("worker.list", {})).items.flatMap((each) =>
+            each.status === "online" ? [each.id] : [],
+          ),
         );
-        return (wanted ? online.find((each) => each.id === wanted) : online[0])?.id ?? false;
+        return wanted !== to && online.has(wanted) && online.has(to) && wanted;
       },
       120_000,
     );
-    await ctx.platform.call("team.update", { team_id: ctx.team.id, target_worker_id: from });
+    const lead = { name: "Lead", model: need("GREMLET_REAL_MODEL") };
+    if (env.GREMLET_REAL_EFFORT) lead.effort = env.GREMLET_REAL_EFFORT;
+    const team = await ctx.platform.call("team.create", {
+      project_id: ctx.state.project,
+      name: "Real move " + randomBytes(5).toString("hex"),
+      harness: harness.team,
+      repo_access: "write",
+      lead,
+      target_worker_id: from,
+    });
     step("placed the team on " + from);
 
     const word = "mango";
+    const began = Date.now();
     const issue = await ctx.create({
       title: "Keep the word across a move",
+      assignee_team_id: team.id,
       description:
         "The word for this issue is " +
         word +
@@ -967,108 +995,267 @@ const SCENARIOS = {
     });
     step("created " + issue.key);
     const follow = ctx.follow(issue.id);
-    // The platform queues a run before it starts it and backs off after the one before it, so each
-    // run is read by its own state rather than by the number of run.started events.
-    const waiting = (count, state) =>
-      until(
-        "run " + count + " to be " + state,
-        async () => {
-          const all = await ctx.runs(issue.id);
-          return all.length >= count && all[0].state === state;
-        },
-        300_000,
-      );
-    const began = Date.now();
-    // The session copy has to be one the harness cannot resume when it arrives on the target, so
-    // the harness's own record of this session is cut in the middle of a record. By default the
-    // cut is made once the first run has ended and the harness has exited, which is the copy a
-    // move carries at its checkpoint; GREMLET_REAL_MOVE_CUT=during cuts it while the run is still
-    // writing, for a harness whose copy is uploaded at the end of the run instead.
-    const when = env.GREMLET_REAL_MOVE_CUT === "during" ? "during" : "after";
-    if (when === "during") await waiting(1, "running");
-    else await waiting(1, "ended");
-    const damaged = await damageSession(store, began);
-    step("cut the harness's own session record at " + damaged.after + " of " + damaged.before);
-    if (when === "during") await waiting(1, "ended");
-
-    const before = await ctx.platform.call("issue.session", { issue: issue.id });
-    const sessionsBefore = before.sessions
-      .filter((each) => each.team_id === ctx.team.id)
-      .map((each) => each.id);
-    const team = await ctx.platform.call("team.update", {
-      team_id: ctx.team.id,
-      target_worker_id: to,
-    });
-    step("moved the team to " + to);
+    const holds = [];
+    const waiting = async (count, state) => {
+      const deadline = Date.now() + WAIT_MS;
+      for (;;) {
+        const all = await ctx.runs(issue.id);
+        const run = all.length >= count ? all[0] : null;
+        if (run?.state === state) return run;
+        if (run?.state === "ended") fail(`run ${count} ended before reaching ${state}`);
+        let next = Date.now() + 1000;
+        if (run?.blocked_reason) {
+          const { cannot_run: statement } = await ctx.platform.call("issue.get", {
+            issue: issue.id,
+          });
+          const observed = new Date().toISOString();
+          const hold = {
+            run: run.id,
+            reason: run.blocked_reason,
+            attempt: run.attempt,
+            not_before: run.not_before,
+            observed,
+            statement: statement ?? null,
+          };
+          if (
+            !holds.some(
+              (each) =>
+                each.run === hold.run &&
+                each.reason === hold.reason &&
+                each.not_before === hold.not_before,
+            )
+          ) {
+            holds.push(hold);
+            step("move hold " + JSON.stringify(hold));
+          }
+          if (run.blocked_reason !== "backoff")
+            fail(`run ${count} is blocked: ${statement?.text ?? run.blocked_reason}`);
+          const until = Date.parse(statement?.until ?? run.not_before);
+          if (!Number.isFinite(until)) fail(`run ${count} has backoff without a platform time`);
+          next = Math.max(next, until);
+        }
+        if (Date.now() >= deadline || next > deadline)
+          fail(`timed out waiting for run ${count} to be ${state}`);
+        await new Promise((done) => setTimeout(done, Math.max(0, next - Date.now())));
+      }
+    };
+    await waiting(1, "running");
+    const damaged =
+      harnessName === "omp"
+        ? await killOmpWhileWriting(issue.id, from, began)
+        : await damageSession(
+            store || claudeProjectStore(join(sourceState, "ws", issue.id)),
+            began,
+          );
+    step("interrupted the harness's own session record: " + JSON.stringify(damaged));
+    const first = await waiting(1, "ended");
+    step("source run ended " + JSON.stringify(first));
+    const sourceSession = storedMoveSession(ctx.state.org, first.id);
+    const input = { team_id: team.id, target_worker_id: to };
+    const plan = await ctx.platform.call("relocation.preflight", input);
+    if (!plan.ready) fail("the move is blocked: " + JSON.stringify(plan.blocking));
+    const move = await ctx.platform.call("relocation.start", input);
+    const relocation = await until(
+      "the team move to finish",
+      async () => {
+        const current = await ctx.platform.call("relocation.get", { relocation_id: move.id });
+        if (["failed", "cancelled", "waiting_credential"].includes(current.state))
+          fail("the move did not finish: " + JSON.stringify(current));
+        return current.state === "done" && current;
+      },
+      WAIT_MS,
+    );
+    const movedIssue = relocation.issues.find((each) => each.issue_id === issue.id);
+    if (movedIssue?.state !== "moved")
+      fail("the issue did not move: " + JSON.stringify(relocation));
+    step("moved the team to " + to + " at " + relocation.finished_at);
 
     await ctx.platform.call("comment.add", {
       issue: issue.id,
       body: "What word did I give you for this issue? Answer with that word alone.",
       delivery: "trigger",
     });
-    await waiting(2, "ended");
+    const second = await waiting(2, "ended");
 
     const events = await follow.read();
-    const after = await ctx.platform.call("issue.session", { issue: issue.id });
     const starts = events.filter((each) => each.kind === "run.started");
-    const runs = await ctx.runs(issue.id);
-    // Oldest first: the run before the move, then the one after it.
-    const first = runs.at(-1);
-    const second = runs[0];
-    const workerOf = (runId) =>
-      starts.find((each) => each.run_id === runId)?.payload?.worker_id ?? null;
-    const answersAfter = starts.find((each) => each.run_id === second?.id)?.seq ?? 0;
+    const startOf = (runId) =>
+      starts.find((each) => each.run_id === runId && each.payload?.harness === harness.team);
+    const targetStart = startOf(second.id);
+    const targetSession = storedMoveSession(ctx.state.org, second.id);
     return {
       harness: harnessName,
       issue: issue.key,
       word,
       target: to,
       placed: from,
-      from: workerOf(first?.id),
-      to: workerOf(second?.id),
-      placement: team?.team?.target_worker_id ?? null,
+      from: startOf(first.id)?.payload?.worker_id ?? null,
+      to: targetStart?.payload?.worker_id ?? null,
+      target_start_seq: targetStart?.seq ?? null,
+      placement: relocation.target_worker_id,
+      relocation,
+      holds,
+      runs: [first, second],
+      run_events: events
+        .filter(
+          (each) =>
+            ["run.started", "run.ended"].includes(each.kind) ||
+            (each.kind === "notice" && each.payload?.code === "attempt_failed"),
+        )
+        .map(({ seq, run_id, kind, occurred_at, payload }) => ({
+          seq,
+          run_id,
+          kind,
+          occurred_at,
+          payload,
+        })),
       damaged,
-      cut: when,
-      answered: answers(events, answersAfter).some((message) =>
-        message.toLowerCase().includes(word),
-      ),
-      sessions_before: sessionsBefore,
-      sessions_after: after.sessions
-        .filter((each) => each.team_id === ctx.team.id)
-        .map((each) => ({ id: each.id, state: each.state })),
+      answered:
+        Boolean(targetStart) &&
+        answers(
+          events.filter((event) => event.run_id === second.id),
+          targetStart.seq,
+        ).some((message) => message.trim().toLowerCase() === word),
+      source_session: sourceSession,
+      target_session: targetSession,
       reseeded: events
-        .filter((each) => each.kind === "notice" && each.payload?.code === "session_reseeded")
+        .filter(
+          (each) =>
+            each.run_id === second.id &&
+            each.kind === "notice" &&
+            each.payload?.code === "session_reseeded",
+        )
         .map((each) => ({ seq: each.seq, text: each.payload?.text ?? null })),
-      turns: after.runs.length,
     };
   },
 };
 
+function storedMoveSession(org, run) {
+  try {
+    const db = new URL(need("DATABASE_URL"));
+    const variables = { org: org.slice(4), run: run.slice(4) };
+    return JSON.parse(
+      execFileSync(
+        "psql",
+        [
+          "-XAtw",
+          "-v",
+          "ON_ERROR_STOP=1",
+          ...Object.entries(variables).flatMap(([key, id]) => ["-v", `${key}=${id}`]),
+        ],
+        {
+          encoding: "utf8",
+          timeout: 10_000,
+          stdio: ["pipe", "pipe", "ignore"],
+          env: {
+            PATH: env.PATH,
+            PGHOST: db.hostname,
+            PGPORT: db.port,
+            PGUSER: decodeURIComponent(db.username),
+            PGPASSWORD: decodeURIComponent(db.password),
+            PGDATABASE: decodeURIComponent(db.pathname.slice(1)),
+          },
+          input: `
+            SELECT json_build_object(
+              'platform_id', 'tsn_' || replace(s.id::text, '-', ''),
+              'native_id', a.harness_session_id,
+              'manifest_version', s.manifest_version,
+              'manifest_writer', 'wkr_' || replace(m.worker_id::text, '-', ''),
+              'manifest_run', 'run_' || replace(m.run_id::text, '-', '')
+            )
+            FROM run_attempt a
+            JOIN session s ON s.id = a.session_id AND s.org_id = a.org_id
+            LEFT JOIN session_manifest m ON m.session_id = s.id AND m.version = s.manifest_version
+            WHERE a.org_id = :'org'::uuid AND a.run_id = :'run'::uuid
+            ORDER BY a.attempt DESC LIMIT 1
+          `,
+        },
+      ),
+    );
+  } catch {
+    fail("could not read the standing test database's session and manifest metadata");
+  }
+}
+
 /**
  * Cuts the harness's own record of this issue's session in the middle of a record, so the copy the
- * worker uploads at the end of the run is one the harness itself will refuse to resume. Nothing in
- * the product changes: the file belongs to the harness, and only this run's own file is touched —
- * the newest one written since the run started.
+ * worker cannot export a rollout with a valid first record. Cutting after the header instead
+ * allows sync to take the last complete line and the harness can resume that copy.
  */
+function claudeProjectStore(issueWorkspace) {
+  const prefix = issueWorkspace.replace(/[^a-zA-Z0-9]/g, "-");
+  const projects = join(need("HOME"), ".claude", "projects");
+  return () =>
+    readdirSync(projects, { withFileTypes: true })
+      .filter(
+        (entry) =>
+          entry.isDirectory() && (entry.name === prefix || entry.name.startsWith(`${prefix}-`)),
+      )
+      .flatMap((entry) => journals(join(projects, entry.name)));
+}
+
 async function damageSession(store, since) {
-  const file = await until(
-    "the harness's own session file",
+  return await until(
+    "a new session journal with data to cut",
     () => {
-      const found = journals(store).filter(
-        (path) =>
-          statSync(path).mtimeMs >= since - 10_000 &&
-          // The harness's own session store, not the worker's record of the run beside it.
-          (/\/sessions\//.test(path) || /\/omp-sessions\//.test(path)),
-      );
-      return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? false;
+      const found = (typeof store === "function" ? store() : journals(store)).filter((path) => {
+        const file = statSync(path, { throwIfNoEntry: false });
+        return file?.isFile() && (file.birthtimeMs || file.mtimeMs) >= since;
+      });
+      if (found.length > 1) fail("more than one new session journal in the isolated store");
+      if (!found.length) return false;
+      const path = found[0];
+      const fd = openSync(path, constants.O_RDWR | constants.O_NOFOLLOW);
+      try {
+        const bytes = Buffer.alloc(64 * 1024);
+        const size = readSync(fd, bytes, 0, bytes.length, 0);
+        const header = bytes.subarray(0, size).indexOf(10);
+        const after = Math.floor((header >= 0 ? header : size) * 0.6);
+        if (after <= 1) return false;
+        const before = fstatSync(fd).size;
+        ftruncateSync(fd, after);
+        return { kind: "cut", path, before, after };
+      } finally {
+        closeSync(fd);
+      }
     },
     120_000,
   );
-  const before = statSync(file).size;
-  // Not at a line boundary: the record the cut lands in is left half-written.
-  const after = Math.max(1, Math.floor(before * 0.6));
-  truncateSync(file, after);
-  return { path: file, before, after };
+}
+
+async function killOmpWhileWriting(issue, workerId, since) {
+  const { id, pid } = workerProcess(bin("gremlet"), workerDir);
+  if (id !== workerId) fail("the source state does not belong to the issue's worker");
+  const folder = join(workerDir, "meta", issue, "omp-sessions");
+  const kill = await until(
+    "one oh-my-pi descendant of the source worker to write the issue's journal",
+    () => {
+      const journal = journals(folder).find((path) => {
+        const stat = statSync(path, { throwIfNoEntry: false });
+        return stat?.size > 0 && stat.mtimeMs >= since;
+      });
+      if (!journal) return false;
+      const rows = execFileSync("ps", ["-ax", "-o", "pid=,ppid=,comm="], { encoding: "utf8" })
+        .split("\n")
+        .flatMap((line) => {
+          const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+          return match ? [[Number(match[1]), Number(match[2]), basename(match[3])]] : [];
+        });
+      const parents = new Map(rows.map(([child, parent]) => [child, parent]));
+      const omp = rows.filter(([child, parent, program]) => {
+        if (program !== "omp" || child === pid) return false;
+        while (parent > 1 && parent !== pid) parent = parents.get(parent);
+        return parent === pid;
+      });
+      if (omp.length > 1) fail("more than one oh-my-pi descendant; refusing to kill any process");
+      if (!omp.length) return false;
+      const [[child]] = omp;
+      process.kill(child, "SIGKILL");
+      return { kind: "sigkill", pid: child, path: journal };
+    },
+    45_000,
+  );
+  return kill;
 }
 
 /** Every session journal under a directory, at any depth. */
@@ -1086,7 +1273,7 @@ function journals(root) {
     for (const entry of entries) {
       const path = join(current, entry.name);
       if (entry.isDirectory()) stack.push(path);
-      else if (entry.name.endsWith(".jsonl")) out.push(path);
+      else if (entry.isFile() && entry.name.endsWith(".jsonl")) out.push(path);
     }
   }
   return out;
