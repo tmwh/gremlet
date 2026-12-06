@@ -665,8 +665,19 @@ impl Supervisor {
             else {
                 continue;
             };
-            let spool = Spool::open(&dir)
-                .map_err(io_context(format!("open the spool in {}", dir.display())))?;
+            // A restart asks what the last process left while that process, or another one on
+            // the same root, may still be cleaning up: an attempt whose directory is gone by the
+            // time it is opened has nothing left to recover, and must not stop the worker from
+            // starting.
+            let spool = match Spool::open(&dir) {
+                Ok(spool) => spool,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => {
+                    return Err(io_context(format!("open the spool in {}", dir.display()))(
+                        error,
+                    ));
+                }
+            };
             let attempt = Arc::new(Attempt {
                 key: Attempt::key_of(&record.run_id, record.attempt),
                 dir,

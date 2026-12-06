@@ -414,10 +414,21 @@ impl Platform {
         let deadline = Instant::now() + WAIT;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
-            let frame = self
-                .next(left)
-                .await
-                .expect("the expected frame within the deadline");
+            let Some(frame) = self.next(left).await else {
+                panic!(
+                    "the expected frame within {WAIT:?}; what arrived instead: {:?}",
+                    self.frames
+                        .iter()
+                        .map(|frame| match frame {
+                            worker_frame::Frame::EventBatch(batch) =>
+                                format!("events {} of {}", batch.events.len(), batch.run_id),
+                            worker_frame::Frame::RunStatus(status) =>
+                                format!("status {:?} of {}", status.phase(), status.run_id),
+                            other => format!("{other:?}"),
+                        })
+                        .collect::<Vec<_>>()
+                );
+            };
             if let Some(found) = pick(&frame) {
                 return found;
             }
@@ -2167,6 +2178,48 @@ fn a_shared_worker_refuses_host_runs_until_a_welcome_says_personal() {
             "and the cleared value is remembered"
         );
     });
+}
+
+/// Section 4.5: a supervisor starting on a root whose spool is being cleaned up by the process
+/// that ran before it does not refuse to start. A restart asks what the last process left while
+/// that process's own cleanup is still running, so an attempt directory can be gone by the time
+/// it is opened; that attempt has nothing left to recover, and the others do.
+#[test]
+fn a_restart_tolerates_an_attempt_whose_spool_is_cleaned_up_under_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("worker");
+    let spool = root.join("spool");
+    std::fs::create_dir_all(&spool).unwrap();
+    let record = serde_json::to_vec(&serde_json::json!({ "run_id": "run-9", "attempt": 1,
+        "issue_id": "issue-9", "workspace_id": "ws-9", "phase": "running", "end": null }))
+    .unwrap();
+    let stopping = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cleaner = {
+        let spool = spool.clone();
+        let record = record.clone();
+        let stopping = stopping.clone();
+        std::thread::spawn(move || {
+            while !stopping.load(std::sync::atomic::Ordering::Relaxed) {
+                let dir = spool.join("run-9.1");
+                if std::fs::create_dir_all(&dir).is_ok()
+                    && std::fs::write(dir.join("attempt.json"), &record).is_ok()
+                {
+                    std::fs::remove_dir_all(&dir).ok();
+                }
+                let other = spool.join("run-8.1");
+                if std::fs::create_dir_all(&other).is_ok() {
+                    std::fs::write(other.join("attempt.json"), &record).ok();
+                }
+            }
+        })
+    };
+    for _ in 0..200 {
+        let config = SupervisorConfig::host(&root, gremlet_bin(), BTreeMap::new());
+        let supervisor = Supervisor::new(config).expect("a supervisor that starts");
+        drop(supervisor);
+    }
+    stopping.store(true, std::sync::atomic::Ordering::Relaxed);
+    cleaner.join().unwrap();
 }
 
 /// WP-19, sections 9.8 and 20.8: a team without a checkout reads its project's repository
