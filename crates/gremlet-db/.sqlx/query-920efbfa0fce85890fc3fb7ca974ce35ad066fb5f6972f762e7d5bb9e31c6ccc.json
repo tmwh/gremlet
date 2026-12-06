@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT r.id AS run_id, r.issue_id, r.state, p.key || '-' || i.number AS \"key!\",\n                i.title,\n                (SELECT e.payload ->> 'text' FROM transcript_event e\n                 WHERE e.run_id = r.id AND e.kind = 'notice'\n                   AND e.payload ->> 'code' = 'needs_recovery'\n                 ORDER BY e.seq DESC LIMIT 1) AS \"said?\"\n            FROM run r\n            JOIN issue i ON i.id = r.issue_id\n            JOIN project p ON p.id = i.project_id\n            WHERE r.needs_recovery_since IS NOT NULL AND r.state <> 'ended'\n              AND ($1 OR p.visibility = 'organization' OR p.id = ANY($2))\n            ORDER BY r.needs_recovery_since, r.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "run_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "run",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "key!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "said?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "920efbfa0fce85890fc3fb7ca974ce35ad066fb5f6972f762e7d5bb9e31c6ccc"
+}

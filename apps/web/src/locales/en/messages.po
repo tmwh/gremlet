@@ -621,7 +621,7 @@ msgstr "{agent} asks for approval"
 msgid "{agent} tried to use {0}"
 msgstr "{agent} tried to use {0}"
 
-#: src/inbox/inbox-page.tsx:113
+#: src/inbox/inbox-page.tsx:115
 msgid "{announce} new in Needs you"
 msgstr "{announce} new in Needs you"
 
@@ -896,7 +896,7 @@ msgstr "{teamName} asks you to do a step"
 msgid "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 msgstr "{unpriced} usage reports have no price, so their cost is not counted. Set the price of their model below."
 
-#: src/inbox/inbox-page.tsx:154
+#: src/inbox/inbox-page.tsx:156
 msgid "{updated} marked as read."
 msgstr "{updated} marked as read."
 
@@ -974,7 +974,7 @@ msgstr "#{0} · {1} · <0>{2}</0>"
 msgid "<0>{0}</0> from <1>{1}</1>"
 msgstr "<0>{0}</0> from <1>{1}</1>"
 
-#: src/issue-list-page.tsx:256
+#: src/issue-list-page.tsx:258
 msgid "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 msgstr "<0>J</0> / <1>K</1> to move · <2>E</2> to mark read"
 
@@ -1117,7 +1117,7 @@ msgstr "A managing team with teams under it, from a template: it hires the teams
 #: src/company/access/access-block.tsx:121
 #: src/company/teams/context-editors.tsx:494
 #: src/company/templates/template-hire.tsx:160
-#: src/inbox/inbox-page.tsx:506
+#: src/inbox/inbox-page.tsx:508
 #: src/members/member-settings.tsx:151
 #: src/routes/invite.$token.tsx:20
 #: src/workers/organization-keys.tsx:65
@@ -1133,7 +1133,7 @@ msgstr "a member"
 #: src/company/teams/team-context.tsx:491
 #: src/company/teams/team-settings.tsx:623
 #: src/drive/drive-people.tsx:19
-#: src/inbox/inbox-page.tsx:568
+#: src/inbox/inbox-page.tsx:570
 #: src/issue-view/issue-view.tsx:180
 #: src/workspace.tsx:488
 msgid "A member"
@@ -1254,6 +1254,10 @@ msgstr "A run failed"
 #: src/inbox/notification-title.ts:72
 msgid "A run failed: {0}"
 msgstr "A run failed: {0}"
+
+#: src/company/orchestration/recovery.tsx:105
+msgid "A run needs recovery"
+msgstr "A run needs recovery"
 
 #. placeholder {0}: parts.reason
 #: src/inbox/notification-title.ts:74
@@ -1861,7 +1865,7 @@ msgstr "Anyone"
 msgid "anyone with the link"
 msgstr "anyone with the link"
 
-#: src/inbox/inbox-page.tsx:126
+#: src/inbox/inbox-page.tsx:128
 msgid "Anything that needs a decision shows up here and on your phone."
 msgstr "Anything that needs a decision shows up here and on your phone."
 
@@ -2201,7 +2205,7 @@ msgstr "Back"
 msgid "Back at {0}."
 msgstr "Back at {0}."
 
-#: src/issue-list-page.tsx:215
+#: src/issue-list-page.tsx:216
 msgid "Back to all issues"
 msgstr "Back to all issues"
 
@@ -2885,7 +2889,7 @@ msgstr "Connect a machine that can run agents for your organization."
 msgid "Connect an app to Gremlet?"
 msgstr "Connect an app to Gremlet?"
 
-#: src/issue-list-page.tsx:68
+#: src/issue-list-page.tsx:69
 msgid "Connect to a Gremlet instance to view issues."
 msgstr "Connect to a Gremlet instance to view issues."
 
@@ -3072,7 +3076,7 @@ msgstr "Could not change the hold. Check the current state and try again."
 msgid "Could not change the message. Try again."
 msgstr "Could not change the message. Try again."
 
-#: src/inbox/inbox-page.tsx:534
+#: src/inbox/inbox-page.tsx:536
 msgid "Could not change the read mark. Try again."
 msgstr "Could not change the read mark. Try again."
 
@@ -3200,7 +3204,7 @@ msgid "Could not load holds."
 msgstr "Could not load holds."
 
 #: src/company/projects/project-issues.tsx:26
-#: src/issue-list-page.tsx:276
+#: src/issue-list-page.tsx:278
 msgid "Could not load issues."
 msgstr "Could not load issues."
 
@@ -3208,7 +3212,7 @@ msgstr "Could not load issues."
 msgid "Could not load more approvals."
 msgstr "Could not load more approvals."
 
-#: src/issue-list-page.tsx:306
+#: src/issue-list-page.tsx:308
 msgid "Could not load more issues."
 msgstr "Could not load more issues."
 
@@ -3225,7 +3229,7 @@ msgstr "Could not load projects."
 msgid "Could not load secret names."
 msgstr "Could not load secret names."
 
-#: src/issue-list-page.tsx:238
+#: src/issue-list-page.tsx:239
 msgid "Could not load some project or team names."
 msgstr "Could not load some project or team names."
 
@@ -3261,7 +3265,7 @@ msgstr "Could not load the hire requests."
 msgid "Could not load the hiring policy."
 msgstr "Could not load the hiring policy."
 
-#: src/inbox/inbox-page.tsx:304
+#: src/inbox/inbox-page.tsx:306
 msgid "Could not load the inbox. What needs you is still waiting on each issue."
 msgstr "Could not load the inbox. What needs you is still waiting on each issue."
 
@@ -3314,7 +3318,7 @@ msgstr "Could not load this diff."
 msgid "Could not load this document."
 msgstr "Could not load this document."
 
-#: src/issue-list-page.tsx:276
+#: src/issue-list-page.tsx:278
 msgid "Could not load this issue."
 msgstr "Could not load this issue."
 
@@ -3410,11 +3414,11 @@ msgid "Could not make the link. Try again."
 msgstr "Could not make the link. Try again."
 
 #. placeholder {0}: feedback.key
-#: src/issue-list-page.tsx:267
+#: src/issue-list-page.tsx:269
 msgid "Could not mark {0} as read."
 msgstr "Could not mark {0} as read."
 
-#: src/inbox/inbox-page.tsx:156
+#: src/inbox/inbox-page.tsx:158
 msgid "Could not mark them as read. Try again."
 msgstr "Could not mark them as read. Try again."
 
@@ -4231,6 +4235,10 @@ msgstr "Email"
 #: src/members/member-settings.tsx:317
 msgid "Email (optional)"
 msgstr "Email (optional)"
+
+#: src/company/orchestration/recovery.tsx:75
+msgid "End the run now"
+msgstr "End the run now"
 
 #: src/company/teams/team-queue.tsx:395
 msgid "ended"
@@ -5130,7 +5138,7 @@ msgstr "In use"
 msgid "Inbox"
 msgstr "Inbox"
 
-#: src/inbox/inbox-page.tsx:50
+#: src/inbox/inbox-page.tsx:51
 msgid "Inbox lists"
 msgstr "Inbox lists"
 
@@ -5285,11 +5293,11 @@ msgstr "Issue filters"
 msgid "Issue key prefix"
 msgstr "Issue key prefix"
 
-#: src/issue-list-page.tsx:322
+#: src/issue-list-page.tsx:324
 msgid "Issue not found"
 msgstr "Issue not found"
 
-#: src/issue-list-page.tsx:344
+#: src/issue-list-page.tsx:346
 #: src/secrets/secret-settings.tsx:109
 msgid "Issue secrets"
 msgstr "Issue secrets"
@@ -5392,7 +5400,7 @@ msgstr "It hires without asking inside every limit, and asks beyond one."
 msgid "It holds their rules and agents. It never holds secrets, accounts, members or memory."
 msgstr "It holds their rules and agents. It never holds secrets, accounts, members or memory."
 
-#: src/inbox/inbox-page.tsx:368
+#: src/inbox/inbox-page.tsx:370
 msgid "It no longer needs you."
 msgstr "It no longer needs you."
 
@@ -5495,13 +5503,17 @@ msgstr "Its runs here wait until the organization has a key for it."
 msgid "Its selector cannot be evaluated: {0}"
 msgstr "Its selector cannot be evaluated: {0}"
 
-#: src/inbox/inbox-page.tsx:514
+#: src/inbox/inbox-page.tsx:516
 msgid "its team"
 msgstr "its team"
 
 #: src/company/staffing/team-staffing.tsx:108
 msgid "Its template lists no kinds of team under it, so it has nothing to hire."
 msgstr "Its template lists no kinds of team under it, so it has nothing to hire."
+
+#: src/company/orchestration/recovery.tsx:108
+msgid "Its worker never came back, so nothing moves on the issue until someone ends the run."
+msgstr "Its worker never came back, so nothing moves on the issue until someone ends the run."
 
 #: src/routes/invite.$token.tsx:100
 msgid "Join"
@@ -5752,7 +5764,7 @@ msgstr "Load"
 
 #: src/company/approvals/approvals-page.tsx:217
 #: src/company/projects/project-issues.tsx:58
-#: src/issue-list-page.tsx:314
+#: src/issue-list-page.tsx:316
 msgid "Load more"
 msgstr "Load more"
 
@@ -5777,11 +5789,11 @@ msgstr "Loading effective policy…"
 msgid "Loading hire requests…"
 msgstr "Loading hire requests…"
 
-#: src/issue-list-page.tsx:359
+#: src/issue-list-page.tsx:361
 msgid "Loading issue"
 msgstr "Loading issue"
 
-#: src/issue-list-page.tsx:359
+#: src/issue-list-page.tsx:361
 msgid "Loading issues"
 msgstr "Loading issues"
 
@@ -5794,7 +5806,7 @@ msgid "Loading logins…"
 msgstr "Loading logins…"
 
 #: src/company/projects/project-issues.tsx:58
-#: src/issue-list-page.tsx:314
+#: src/issue-list-page.tsx:316
 msgid "Loading more issues"
 msgstr "Loading more issues"
 
@@ -5863,7 +5875,7 @@ msgstr "Loading the document…"
 msgid "Loading the hiring policy…"
 msgstr "Loading the hiring policy…"
 
-#: src/inbox/inbox-page.tsx:291
+#: src/inbox/inbox-page.tsx:293
 msgid "Loading the inbox"
 msgstr "Loading the inbox"
 
@@ -6024,15 +6036,15 @@ msgstr "Managing teams may hire into this project"
 msgid "Mark {key} as read"
 msgstr "Mark {key} as read"
 
-#: src/inbox/inbox-page.tsx:189
+#: src/inbox/inbox-page.tsx:191
 msgid "Mark all as read"
 msgstr "Mark all as read"
 
-#: src/inbox/inbox-page.tsx:523
+#: src/inbox/inbox-page.tsx:525
 msgid "Mark as read"
 msgstr "Mark as read"
 
-#: src/inbox/inbox-page.tsx:523
+#: src/inbox/inbox-page.tsx:525
 msgid "Mark as unread"
 msgstr "Mark as unread"
 
@@ -6041,7 +6053,7 @@ msgid "Mark read (E)"
 msgstr "Mark read (E)"
 
 #. placeholder {0}: feedback.key
-#: src/issue-list-page.tsx:268
+#: src/issue-list-page.tsx:270
 msgid "Marked {0} as read."
 msgstr "Marked {0} as read."
 
@@ -6239,7 +6251,7 @@ msgid "Move to"
 msgstr "Move to"
 
 #. placeholder {0}: member(notification.moved_to_member_id)
-#: src/inbox/inbox-page.tsx:508
+#: src/inbox/inbox-page.tsx:510
 msgid "Moved to {0} at {at}, who answers it now."
 msgstr "Moved to {0} at {at}, who answers it now."
 
@@ -6315,9 +6327,9 @@ msgstr "Navigation"
 
 #: src/company/projects/team-tree.tsx:378
 #: src/company/teams/team-queue.tsx:44
-#: src/inbox/inbox-page.tsx:60
-#: src/inbox/inbox-page.tsx:110
-#: src/inbox/inbox-page.tsx:131
+#: src/inbox/inbox-page.tsx:61
+#: src/inbox/inbox-page.tsx:112
+#: src/inbox/inbox-page.tsx:133
 #: src/inbox/notifications-api.ts:22
 #: src/issue-view/composer.tsx:246
 #: src/issue-view/conversation.tsx:62
@@ -6528,7 +6540,7 @@ msgstr "No intake team"
 msgid "No issue"
 msgstr "No issue"
 
-#: src/issue-list-page.tsx:322
+#: src/issue-list-page.tsx:324
 msgid "No issues match these filters"
 msgstr "No issues match these filters"
 
@@ -7013,7 +7025,7 @@ msgstr "Nothing has been used in this period."
 msgid "Nothing has changed here yet."
 msgstr "Nothing has changed here yet."
 
-#: src/inbox/inbox-page.tsx:215
+#: src/inbox/inbox-page.tsx:217
 msgid "Nothing has happened that you have not seen."
 msgstr "Nothing has happened that you have not seen."
 
@@ -7041,7 +7053,7 @@ msgstr "Nothing is running on this issue."
 msgid "Nothing more here"
 msgstr "Nothing more here"
 
-#: src/inbox/inbox-page.tsx:123
+#: src/inbox/inbox-page.tsx:125
 msgid "Nothing needs you. The gremlins have it."
 msgstr "Nothing needs you. The gremlins have it."
 
@@ -7049,7 +7061,7 @@ msgstr "Nothing needs you. The gremlins have it."
 msgid "Nothing runs until someone resumes it."
 msgstr "Nothing runs until someone resumes it."
 
-#: src/inbox/inbox-page.tsx:203
+#: src/inbox/inbox-page.tsx:205
 msgid "Nothing unread."
 msgstr "Nothing unread."
 
@@ -7341,7 +7353,7 @@ msgstr "Open"
 #: src/company/staffing/hire-card.tsx:131
 #: src/company/staffing/hire-card.tsx:348
 #: src/company/templates/import-dialog.tsx:279
-#: src/inbox/inbox-page.tsx:404
+#: src/inbox/inbox-page.tsx:406
 msgid "Open {0}"
 msgstr "Open {0}"
 
@@ -7377,7 +7389,7 @@ msgstr "Open Teams"
 msgid "Open the invitation link in a browser to accept it."
 msgstr "Open the invitation link in a browser to accept it."
 
-#: src/inbox/inbox-page.tsx:420
+#: src/inbox/inbox-page.tsx:422
 #: src/relocation/move-dialog.tsx:98
 msgid "Open the issue"
 msgstr "Open the issue"
@@ -8013,7 +8025,7 @@ msgstr "Raise the budget"
 msgid "Raise the budget of {0}: {1} is used up"
 msgstr "Raise the budget of {0}: {1} is used up"
 
-#: src/inbox/inbox-page.tsx:410
+#: src/inbox/inbox-page.tsx:412
 msgid "Raise the limit"
 msgstr "Raise the limit"
 
@@ -8474,7 +8486,7 @@ msgstr "Resume team"
 msgid "Retry"
 msgstr "Retry"
 
-#: src/issue-list-page.tsx:247
+#: src/issue-list-page.tsx:248
 msgid "Retry loading names"
 msgstr "Retry loading names"
 
@@ -8790,6 +8802,10 @@ msgstr "Runs report their tokens and run time here once teams start working."
 msgid "Runs that need it wait until a key is set or the worker is signed in."
 msgstr "Runs that need it wait until a key is set or the worker is signed in."
 
+#: src/company/orchestration/recovery.tsx:112
+msgid "Runs that need recovery"
+msgstr "Runs that need recovery"
+
 #: src/workers/worker-logins.tsx:182
 msgid "Runs that need this login wait and start again by themselves at {at}. The organization's key is never used in its place."
 msgstr "Runs that need this login wait and start again by themselves at {at}. The organization's key is never used in its place."
@@ -9003,7 +9019,7 @@ msgstr "See where your teams work and who they report to."
 msgid "Select a worker"
 msgstr "Select a worker"
 
-#: src/issue-list-page.tsx:218
+#: src/issue-list-page.tsx:219
 msgid "Selected issue:"
 msgstr "Selected issue:"
 
@@ -9143,14 +9159,14 @@ msgstr "Settings saved."
 msgid "Settings sections"
 msgstr "Settings sections"
 
-#: src/inbox/inbox-page.tsx:516
+#: src/inbox/inbox-page.tsx:518
 msgid "Settled at {at}."
 msgstr "Settled at {at}."
 
 #. placeholder {0}: member(notification.resolved_by_member_id)
 #. placeholder {0}: team?.name ?? t`its team`
-#: src/inbox/inbox-page.tsx:511
-#: src/inbox/inbox-page.tsx:514
+#: src/inbox/inbox-page.tsx:513
+#: src/inbox/inbox-page.tsx:516
 msgid "Settled by {0} at {at}."
 msgstr "Settled by {0} at {at}."
 
@@ -9199,7 +9215,7 @@ msgstr "Show"
 msgid "Show {0} earlier entries"
 msgstr "Show {0} earlier entries"
 
-#: src/inbox/inbox-page.tsx:210
+#: src/inbox/inbox-page.tsx:212
 msgid "Show all"
 msgstr "Show all"
 
@@ -9212,7 +9228,7 @@ msgid "Show deleted files"
 msgstr "Show deleted files"
 
 #: src/company/teams/team-queue.tsx:310
-#: src/inbox/inbox-page.tsx:282
+#: src/inbox/inbox-page.tsx:284
 msgid "Show earlier"
 msgstr "Show earlier"
 
@@ -9279,7 +9295,7 @@ msgstr "Sidebar and separator"
 msgid "Sign a worker in"
 msgstr "Sign a worker in"
 
-#: src/issue-list-page.tsx:63
+#: src/issue-list-page.tsx:64
 #: src/password-reset/reset-page.tsx:170
 #: src/routes/desktop.sign-in.tsx:49
 #: src/routes/desktop.sign-in.tsx:104
@@ -9329,7 +9345,7 @@ msgstr "Sign in to {origin}."
 msgid "Sign in to another provider"
 msgstr "Sign in to another provider"
 
-#: src/issue-list-page.tsx:60
+#: src/issue-list-page.tsx:61
 msgid "Sign in to view issues for your organization."
 msgstr "Sign in to view issues for your organization."
 
@@ -9725,7 +9741,7 @@ msgstr "Team instructions"
 #: src/company/teams/team-context.tsx:81
 #: src/company/templates/template-preview.tsx:128
 #: src/company/templates/templates-page.tsx:436
-#: src/inbox/inbox-page.tsx:561
+#: src/inbox/inbox-page.tsx:563
 #: src/issue-view/issue-view.tsx:166
 msgid "Team lead"
 msgstr "Team lead"
@@ -10389,6 +10405,10 @@ msgstr "The request was rejected. For first-run setup, check the current setup c
 msgid "The rule applies to issues that are ready and have no assignee. Only this project's teams can be picked."
 msgstr "The rule applies to issues that are ready and have no assignee. Only this project's teams can be picked."
 
+#: src/company/orchestration/recovery.tsx:45
+msgid "The run could not be ended."
+msgstr "The run could not be ended."
+
 #: src/issue-view/composer.tsx:575
 msgid "The run has not started yet. {leadName} reads this when it does."
 msgstr "The run has not started yet. {leadName} reads this when it does."
@@ -10454,7 +10474,7 @@ msgstr "the team"
 
 #: src/company/staffing/hire-card.tsx:336
 #: src/company/staffing/hire-card.tsx:340
-#: src/inbox/inbox-page.tsx:558
+#: src/inbox/inbox-page.tsx:560
 #: src/issue-view/issue-view.tsx:183
 #: src/issue-view/issue-view.tsx:536
 msgid "The team"
@@ -10467,6 +10487,10 @@ msgstr "The team gives work to the teams it has. It cannot hire."
 #: src/company/teams/team-queue.tsx:351
 msgid "The team has no issues yet."
 msgstr "The team has no issues yet."
+
+#: src/company/orchestration/recovery.tsx:78
+msgid "The team is free to take its next issue, and what the worker still holds comes back as a leftover."
+msgstr "The team is free to take its next issue, and what the worker still holds comes back as a leftover."
 
 #: src/issue-view/composer.tsx:81
 msgid "The team is held."
@@ -10633,7 +10657,7 @@ msgstr "Thinking"
 msgid "This"
 msgstr "This"
 
-#: src/issue-list-page.tsx:55
+#: src/issue-list-page.tsx:56
 msgid "This account does not belong to an organization yet."
 msgstr "This account does not belong to an organization yet."
 
@@ -11052,10 +11076,10 @@ msgstr "Trigger"
 #: src/device/device-page.tsx:270
 #: src/drive/drive-file.tsx:332
 #: src/drive/drive-folder.tsx:113
-#: src/inbox/inbox-page.tsx:307
+#: src/inbox/inbox-page.tsx:309
 #: src/inbox/push-settings.tsx:99
 #: src/inbox/push-settings.tsx:163
-#: src/issue-list-page.tsx:279
+#: src/issue-list-page.tsx:281
 #: src/issue-view/terminal-panel.tsx:402
 #: src/secrets/secret-settings.tsx:212
 #: src/tokens/sign-ins.tsx:66
@@ -11133,12 +11157,12 @@ msgstr "Undo"
 msgid "Unofficial clients"
 msgstr "Unofficial clients"
 
-#: src/inbox/inbox-page.tsx:80
-#: src/inbox/inbox-page.tsx:440
+#: src/inbox/inbox-page.tsx:81
+#: src/inbox/inbox-page.tsx:442
 msgid "Unread"
 msgstr "Unread"
 
-#: src/inbox/inbox-page.tsx:179
+#: src/inbox/inbox-page.tsx:181
 #: src/issues/list-filters.tsx:301
 msgid "Unread only"
 msgstr "Unread only"
@@ -11178,9 +11202,9 @@ msgstr "Updated {0}"
 msgid "Updated:"
 msgstr "Updated:"
 
-#: src/inbox/inbox-page.tsx:76
-#: src/inbox/inbox-page.tsx:162
-#: src/inbox/inbox-page.tsx:221
+#: src/inbox/inbox-page.tsx:77
+#: src/inbox/inbox-page.tsx:164
+#: src/inbox/inbox-page.tsx:223
 msgid "Updates"
 msgstr "Updates"
 
@@ -11199,7 +11223,7 @@ msgstr "US dollars"
 msgid "Usage"
 msgstr "Usage"
 
-#: src/inbox/inbox-page.tsx:390
+#: src/inbox/inbox-page.tsx:392
 #: src/usage/usage-page.tsx:180
 msgid "Usage and budgets"
 msgstr "Usage and budgets"
@@ -11922,7 +11946,7 @@ msgstr "Written by a person"
 msgid "Written by another team"
 msgstr "Written by another team"
 
-#: src/inbox/inbox-page.tsx:505
+#: src/inbox/inbox-page.tsx:507
 #: src/workers/organization-keys.tsx:64
 msgid "you"
 msgstr "you"
@@ -11931,7 +11955,7 @@ msgstr "you"
 #: src/company/rules/organization-rules.tsx:40
 #: src/company/teams/team-context.tsx:490
 #: src/drive/drive-people.tsx:18
-#: src/inbox/inbox-page.tsx:567
+#: src/inbox/inbox-page.tsx:569
 #: src/issue-view/issue-view.tsx:179
 #: src/members/member-settings.tsx:200
 #: src/workspace.tsx:487

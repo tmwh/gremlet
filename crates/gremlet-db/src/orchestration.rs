@@ -6,7 +6,19 @@ use sqlx::postgres::PgListener;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::{Db, Error, System, Tenant};
+use crate::{Db, Error, Sight, System, Tenant};
+
+/// One run the platform marked as needing recovery, with the issue it holds and the sentence
+/// the platform wrote about it.
+#[derive(Debug)]
+pub struct RecoveryRow {
+    pub run_id: Uuid,
+    pub issue_id: Uuid,
+    pub state: String,
+    pub key: String,
+    pub title: String,
+    pub said: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunRow {
@@ -466,6 +478,35 @@ impl Tenant {
             team_id,
             before,
             limit,
+        )
+        .fetch_all(self.conn())
+        .await
+    }
+
+    /// The runs the platform has marked as needing recovery, oldest mark first, with the issue
+    /// each holds and what the platform said about it: only those of the issues the reader sees.
+    pub async fn runs_needing_recovery(
+        &mut self,
+        sight: &Sight,
+    ) -> Result<Vec<RecoveryRow>, Error> {
+        sqlx::query_as!(
+            RecoveryRow,
+            r#"
+            SELECT r.id AS run_id, r.issue_id, r.state, p.key || '-' || i.number AS "key!",
+                i.title,
+                (SELECT e.payload ->> 'text' FROM transcript_event e
+                 WHERE e.run_id = r.id AND e.kind = 'notice'
+                   AND e.payload ->> 'code' = 'needs_recovery'
+                 ORDER BY e.seq DESC LIMIT 1) AS "said?"
+            FROM run r
+            JOIN issue i ON i.id = r.issue_id
+            JOIN project p ON p.id = i.project_id
+            WHERE r.needs_recovery_since IS NOT NULL AND r.state <> 'ended'
+              AND ($1 OR p.visibility = 'organization' OR p.id = ANY($2))
+            ORDER BY r.needs_recovery_since, r.id
+            "#,
+            sight.all,
+            &sight.projects,
         )
         .fetch_all(self.conn())
         .await

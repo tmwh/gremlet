@@ -95,8 +95,8 @@ pub use oauth::{
     OAuthAuthorizationRevoke, OAuthRequestApprove, OAuthRequestDeny, OAuthRequestGet,
 };
 pub use orchestration::{
-    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, Run, RunForceEnd, RunGet,
-    RunList, RunStop, RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
+    Hold, HoldList, HoldPlace, HoldRelease, QueueEntry, QueueState, RecoveryList, Run, RunForceEnd,
+    RunGet, RunList, RunStop, RunStopped, TeamQueue, TeamQueueGet, TeamWaitsList, Wait, WaitList,
 };
 pub use organization::{
     MemberList, MemberUpdate, Organization, OrganizationGet, OrganizationSettingsUpdate,

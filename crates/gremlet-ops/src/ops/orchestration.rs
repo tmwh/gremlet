@@ -910,6 +910,83 @@ impl Operation for RunForceEnd {
     }
 }
 
+/// A run the platform marked as needing recovery, with the issue it holds.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RecoveryWaiting {
+    /// The run.
+    pub run_id: RunId,
+    /// The issue it holds.
+    pub issue_id: IssueId,
+    /// The issue's key, such as WEB-12.
+    pub key: String,
+    /// The issue's title.
+    pub title: String,
+    /// Where the run is: starting, running, or ending.
+    pub state: String,
+    /// What the platform said when it marked the run, in its own words.
+    pub said: Option<String>,
+}
+
+/// The runs that need recovery, oldest mark first.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct RecoveryWaitingList {
+    /// One entry per run that needs recovery, oldest mark first.
+    pub items: Vec<RecoveryWaiting>,
+}
+
+/// The read takes no input: every run in sight that needs recovery is listed.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecoveryListInput {}
+
+pub struct RecoveryList;
+
+impl Operation for RecoveryList {
+    type Input = RecoveryListInput;
+    type Output = RecoveryWaitingList;
+
+    const DEF: OperationDef = OperationDef {
+        name: "recovery.list",
+        summary: "The runs that need recovery",
+        description: "Lists the runs the platform gave up waiting for, oldest mark first, each \
+            with the issue it holds, the state it is stuck in, and the sentence the platform \
+            wrote about it: a worker away past its pool's grace period, or a run stuck starting \
+            or ending. Running one ends with run.force_end. Only the issues the caller may see \
+            are listed.",
+        http: HttpBinding::get("/v1/recoveries"),
+        capability: Capability::Issues,
+        effect: Effect::Read,
+        exposure: PEOPLE,
+        example: r#"{}"#,
+    };
+
+    async fn authorize(_: &mut Cx, _: &Self::Input) -> Result<Decision> {
+        Ok(Decision::Allow)
+    }
+
+    async fn execute(cx: &mut Cx, _: Self::Input) -> Result<Self::Output> {
+        let sight = &sight(cx);
+        let rows = cx
+            .tenant()
+            .runs_needing_recovery(sight)
+            .await
+            .map_err(internal)?;
+        Ok(RecoveryWaitingList {
+            items: rows
+                .into_iter()
+                .map(|row| RecoveryWaiting {
+                    run_id: RunId::from_uuid(row.run_id),
+                    issue_id: IssueId::from_uuid(row.issue_id),
+                    key: row.key,
+                    title: row.title,
+                    state: row.state,
+                    said: row.said,
+                })
+                .collect(),
+        })
+    }
+}
+
 /// The outcome detail of a run a person ended without its worker.
 const FORCED: &str = "forced";
 

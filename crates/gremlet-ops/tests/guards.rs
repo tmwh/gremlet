@@ -863,6 +863,27 @@ async fn us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_t
     assert_eq!(row["needs_recovery"], true, "issue lists show it");
     assert_eq!(w.notices(&issue, "needs_recovery").await, 1, "one card");
 
+    // One read gives a card every surface shows: the run, its issue, and the platform's words.
+    let shown = w.call("issue.get", json!({ "issue": issue })).await;
+    let key = shown["key"].as_str().unwrap().to_owned();
+    let title = shown["title"].as_str().unwrap().to_owned();
+    let waiting = w.call("recovery.list", json!({})).await["items"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let entry = waiting
+        .iter()
+        .find(|item| item["run_id"] == run_id.to_string())
+        .unwrap_or_else(|| panic!("the run is listed: {waiting:?}"));
+    assert_eq!(entry["issue_id"], issue.as_str());
+    assert_eq!(entry["key"], key.as_str());
+    assert_eq!(entry["state"], "running");
+    assert_eq!(entry["title"], title.as_str());
+    assert!(
+        entry["said"].as_str().unwrap().contains("grace period"),
+        "{entry}"
+    );
+
     let forced = w
         .call_as(
             w.member(),
@@ -876,6 +897,14 @@ async fn us_25_4_with_the_worker_gone_ending_the_run_frees_the_team_and_fences_t
     assert_eq!(forced["run"]["attempt"], 2);
     assert!(forced["run"]["needs_recovery_since"].is_null());
     assert_eq!(forced["hold"]["reason"], "stopped");
+    assert!(
+        !w.call("recovery.list", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["run_id"] == run_id.to_string()),
+        "an ended run is no longer listed"
+    );
     let phase: String =
         sqlx::query_scalar("SELECT phase FROM run_attempt WHERE run_id = $1 AND attempt = 1")
             .bind(run_id.uuid())

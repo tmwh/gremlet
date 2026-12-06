@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { type ApiSession, ApiSessionContext } from "./api-session";
+import { RecoveryCard } from "./company/orchestration/recovery";
 import { useProjects, useTeams } from "./company/queries";
 import { getInstanceUrl } from "./instance-config";
 import { type IssuePane, IssueView } from "./issue-view/issue-view";
@@ -248,6 +249,7 @@ function IssueResults({
               </Button>
             </p>
           ) : null}
+          <RecoveryCard onEnded={() => void (reference ? selected.refetch() : list.refetch())} />
           <LeftoversCard />
         </div>
       )}

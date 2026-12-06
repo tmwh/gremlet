@@ -6558,6 +6558,19 @@
       "summary": "List your web push subscriptions"
     },
     {
+      "description": "Lists the runs the platform gave up waiting for, oldest mark first, each with the issue it holds, the state it is stuck in, and the sentence the platform wrote about it: a worker away past its pool's grace period, or a run stuck starting or ending. Running one ends with run.force_end. Only the issues the caller may see are listed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The read takes no input: every run in sight that needs recovery is listed.",
+        "type": "object"
+      },
+      "method": "get",
+      "operation": "recovery.list",
+      "operationId": "recovery_list",
+      "path": "/v1/recoveries",
+      "summary": "The runs that need recovery"
+    },
+    {
       "description": "Cancels a move that has not begun its cut-over: one waiting for a credential on the target, or fetching there. Its ask is withdrawn and nothing has moved. A cut-over that has begun finishes, or fails as a whole; an owner or admin ends one by hand with force, for a cut-over that does not get anywhere: the move fails, the moving hold goes, nothing changes place, and each stopped run goes on where it was.",
       "inputSchema": {
         "additionalProperties": false,
@@ -43642,6 +43655,92 @@
         "type": "object"
       },
       "title": "Edit a pull request of this issue"
+    },
+    {
+      "_meta": {
+        "gremlet/capability": "issues",
+        "gremlet/exposure": [
+          "api",
+          "mcp_remote",
+          "cli"
+        ],
+        "gremlet/operation": "recovery.list"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Lists the runs the platform gave up waiting for, oldest mark first, each with the issue it holds, the state it is stuck in, and the sentence the platform wrote about it: a worker away past its pool's grace period, or a run stuck starting or ending. Running one ends with run.force_end. Only the issues the caller may see are listed.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "description": "The read takes no input: every run in sight that needs recovery is listed.",
+        "type": "object"
+      },
+      "name": "recovery_list",
+      "outputSchema": {
+        "description": "The runs that need recovery, oldest mark first.",
+        "properties": {
+          "items": {
+            "description": "One entry per run that needs recovery, oldest mark first.",
+            "items": {
+              "description": "A run the platform marked as needing recovery, with the issue it holds.",
+              "properties": {
+                "issue_id": {
+                  "description": "The issue it holds.",
+                  "examples": [
+                    "iss_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^iss_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The issue's key, such as WEB-12.",
+                  "type": "string"
+                },
+                "run_id": {
+                  "description": "The run.",
+                  "examples": [
+                    "run_019ad6a0c3e47b2a9f1d5e8c4b7a6d30"
+                  ],
+                  "pattern": "^run_[0-9a-f]{32}$",
+                  "type": "string"
+                },
+                "said": {
+                  "description": "What the platform said when it marked the run, in its own words.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "state": {
+                  "description": "Where the run is: starting, running, or ending.",
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The issue's title.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "run_id",
+                "issue_id",
+                "key",
+                "title",
+                "state"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "title": "The runs that need recovery"
     },
     {
       "_meta": {

@@ -13469,6 +13469,67 @@
           }
         ]
       },
+      "RecoveryListInput": {
+        "additionalProperties": false,
+        "description": "The read takes no input: every run in sight that needs recovery is listed.",
+        "type": "object"
+      },
+      "RecoveryWaiting": {
+        "description": "A run the platform marked as needing recovery, with the issue it holds.",
+        "properties": {
+          "issue_id": {
+            "$ref": "#/components/schemas/IssueId",
+            "description": "The issue it holds."
+          },
+          "key": {
+            "description": "The issue's key, such as WEB-12.",
+            "type": "string"
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId",
+            "description": "The run."
+          },
+          "said": {
+            "description": "What the platform said when it marked the run, in its own words.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Where the run is: starting, running, or ending.",
+            "type": "string"
+          },
+          "title": {
+            "description": "The issue's title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "issue_id",
+          "key",
+          "title",
+          "state"
+        ],
+        "type": "object"
+      },
+      "RecoveryWaitingList": {
+        "description": "The runs that need recovery, oldest mark first.",
+        "properties": {
+          "items": {
+            "description": "One entry per run that needs recovery, oldest mark first.",
+            "items": {
+              "$ref": "#/components/schemas/RecoveryWaiting"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "ReferenceKind": {
         "description": "What a card's cause is.",
         "oneOf": [
@@ -31340,6 +31401,46 @@
         "summary": "Get the instance's web push key",
         "tags": [
           "push"
+        ],
+        "x-gremlet-capability": "issues",
+        "x-gremlet-effect": "read"
+      }
+    },
+    "/v1/recoveries": {
+      "get": {
+        "description": "Lists the runs the platform gave up waiting for, oldest mark first, each with the issue it holds, the state it is stuck in, and the sentence the platform wrote about it: a worker away past its pool's grace period, or a run stuck starting or ending. Running one ends with run.force_end. Only the issues the caller may see are listed.",
+        "operationId": "recovery_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Organization"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryWaitingList"
+                }
+              }
+            },
+            "description": "The runs that need recovery"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The runs that need recovery",
+        "tags": [
+          "recovery"
         ],
         "x-gremlet-capability": "issues",
         "x-gremlet-effect": "read"

@@ -2496,6 +2496,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/recoveries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The runs that need recovery
+         * @description Lists the runs the platform gave up waiting for, oldest mark first, each with the issue it holds, the state it is stuck in, and the sentence the platform wrote about it: a worker away past its pool's grace period, or a run stuck starting or ending. Running one ends with run.force_end. Only the issues the caller may see are listed.
+         */
+        get: operations["recovery_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/relocations": {
         parameters: {
             query?: never;
@@ -8817,6 +8837,28 @@ export interface components {
         QueueState: "running" | "held" | "ready" | "idle";
         /** @description Why a rule does not reach the agent. */
         Reason: "discipline" | "team" | "role" | "label" | "replaced" | "switched_off" | "disabled" | "invalid_selector" | "too_large" | "organization_rule";
+        /** @description The read takes no input: every run in sight that needs recovery is listed. */
+        RecoveryListInput: Record<string, never>;
+        /** @description A run the platform marked as needing recovery, with the issue it holds. */
+        RecoveryWaiting: {
+            /** @description The issue it holds. */
+            issue_id: components["schemas"]["IssueId"];
+            /** @description The issue's key, such as WEB-12. */
+            key: string;
+            /** @description The run. */
+            run_id: components["schemas"]["RunId"];
+            /** @description What the platform said when it marked the run, in its own words. */
+            said?: string | null;
+            /** @description Where the run is: starting, running, or ending. */
+            state: string;
+            /** @description The issue's title. */
+            title: string;
+        };
+        /** @description The runs that need recovery, oldest mark first. */
+        RecoveryWaitingList: {
+            /** @description One entry per run that needs recovery, oldest mark first. */
+            items: components["schemas"]["RecoveryWaiting"][];
+        };
         /** @description What a card's cause is. */
         ReferenceKind: "ask" | "approval" | "deliverable" | "deliverable_review" | "comment" | "run" | "hold" | "budget" | "issue";
         /** @description A rule file that failed validation. */
@@ -16879,6 +16921,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushPublicKey"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    recovery_list: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The organization the request is made in, as its identifier. */
+                "Gremlet-Organization": components["parameters"]["Organization"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs that need recovery */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryWaitingList"];
                 };
             };
             default: components["responses"]["Problem"];

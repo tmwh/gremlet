@@ -8,6 +8,7 @@ import { Diamond, Gauge, Mail, MailOpen } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiSessionContext } from "../api-session";
+import { InboxRecoveryCard } from "../company/orchestration/recovery";
 import { useTeam } from "../company/queries";
 import { useMembers } from "../issue-view/queries";
 import { RequestCard, requestElementId } from "../issue-view/request-cards";
@@ -106,6 +107,7 @@ export function NeedsYouList() {
   const announce = useNewCards(items, query.isSuccess);
   return (
     <section aria-labelledby="needs-you-title" className="space-y-3">
+      <InboxRecoveryCard />
       <h2 id="needs-you-title" className="sr-only">
         <Trans>Needs you</Trans>
       </h2>
