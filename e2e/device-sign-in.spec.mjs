@@ -25,7 +25,7 @@ async function poll(origin, deviceCode) {
   return { status: response.status, body: await response.json() };
 }
 
-test("smoke/device sign-in: a member approves only the ticked scopes, never from the link alone", async ({
+test("smoke/device-scopes a member approves only the ticked scopes, never from the link alone", async ({
   page,
   platform,
 }) => {
@@ -63,7 +63,7 @@ test("smoke/device sign-in: a member approves only the ticked scopes, never from
     .toBe(200);
 });
 
-test("smoke/device sign-in: a member denies a typed code, and wrong codes are refused, then limited", async ({
+test("smoke/device-refusal a member denies a typed code, and wrong codes are refused, then limited", async ({
   page,
   platform,
 }) => {
@@ -94,7 +94,7 @@ test("smoke/device sign-in: a member denies a typed code, and wrong codes are re
   await expect(page.locator('[data-device-state="limited"]')).toContainText("Too many wrong codes");
 });
 
-test("smoke/device sign-in: the page fits a phone in every state", async ({ page, platform }) => {
+test("smoke/device-phone the page fits a phone in every state", async ({ page, platform }) => {
   await platform.setup();
   const started = await startDevice(platform.origin, "read issues workers teams.manage staffing");
   await signIn(page, platform);
@@ -129,7 +129,7 @@ test("smoke/device sign-in: the page fits a phone in every state", async ({ page
   expect(problems).toEqual([]);
 });
 
-test("smoke/device sign-in: choosing the second organization reads the code again there and the token belongs to it", async ({
+test("smoke/device-organization choosing the second organization reads the code again there and the token belongs to it", async ({
   page,
   platform,
 }) => {

@@ -10,7 +10,7 @@ import { freePort, host, installScript, release, targets } from "./install.mjs";
 
 const env = (text, name) => text.match(new RegExp("^" + name + "=(.*)$", "m"))?.[1];
 
-test("smoke/install refuses a machine that is not ready before it changes anything", async ({
+test("smoke/install-preflight refuses a machine that is not ready before it changes anything", async ({
   scratch,
 }) => {
   const { directory } = await release(resolve(scratch, "assets"));
@@ -27,7 +27,7 @@ test("smoke/install refuses a machine that is not ready before it changes anythi
   expect(await machine.calls()).toEqual([]);
 });
 
-test("smoke/install rejects an asset that does not match SHA256SUMS before it changes anything", async ({
+test("smoke/install-assets rejects an asset that does not match SHA256SUMS before it changes anything", async ({
   scratch,
 }) => {
   const { directory } = await release(resolve(scratch, "assets"));
@@ -52,7 +52,7 @@ test("smoke/install rejects an asset that does not match SHA256SUMS before it ch
   expect(await readdir(machine.home)).toEqual([]);
 });
 
-test("smoke/install checks the manifest's signature when cosign is installed and stops on a bad one", async ({
+test("smoke/install-signature checks the manifest's signature when cosign is installed and stops on a bad one", async ({
   scratch,
 }) => {
   const { directory } = await release(resolve(scratch, "assets"));
@@ -90,7 +90,7 @@ test("smoke/install checks the manifest's signature when cosign is installed and
   );
 });
 
-test("smoke/install the cli installs the binary for this machine from a verified archive", async ({
+test("smoke/install-archive the cli installs the binary for this machine from a verified archive", async ({
   scratch,
 }) => {
   const { directory } = await release(resolve(scratch, "assets"));
@@ -117,7 +117,7 @@ test("smoke/install the cli installs the binary for this machine from a verified
   expect(refused.stderr).toContain("does not match its checksum");
 });
 
-test("smoke/install installing a newer version in the same directory keeps the secrets and restarts", async ({
+test("smoke/install-upgrade installing a newer version in the same directory keeps the secrets and restarts", async ({
   postgres,
   scratch,
 }) => {
@@ -176,7 +176,7 @@ const githubSettings = ["GREMLET_PUBLIC_URL", "GREMLET_GITHUB_URL", "GREMLET_GIT
 const serverEnvironment = (compose) =>
   compose.match(/^ {2}server:\n(?:.*\n)*? {4}environment:\n((?: {6}.*\n)+)/m)?.[1] ?? "";
 
-test("smoke/install both compose files pass the GitHub settings to the server, empty when unset", async () => {
+test("smoke/install-compose both compose files pass the GitHub settings to the server, empty when unset", async () => {
   const written = await readFile(installScript, "utf8");
   const source = await readFile(resolve(installScript, "../compose/compose.yaml"), "utf8");
   const example = await readFile(resolve(installScript, "../compose/.env.example"), "utf8");
@@ -192,14 +192,14 @@ test("smoke/install both compose files pass the GitHub settings to the server, e
     }
 });
 
-test("smoke/install the default version is the workspace version", async () => {
+test("smoke/install-version the default version is the workspace version", async () => {
   const script = await readFile(installScript, "utf8");
   const cargo = await readFile(resolve(installScript, "../../Cargo.toml"), "utf8");
   const version = cargo.match(/^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms)?.[1];
   expect(script.match(/^version_default=(.*)$/m)?.[1]).toBe("v" + version);
 });
 
-test("smoke/install the address picks how the instance is reached over https", async ({
+test("smoke/install-address the address picks how the instance is reached over https", async ({
   postgres,
   scratch,
 }) => {

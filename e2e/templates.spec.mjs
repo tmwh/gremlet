@@ -10,7 +10,7 @@ async function signIn(page, platform) {
   await expect(page).toHaveURL(`${platform.origin}/issues`);
 }
 
-test("smoke/saves a team as a template, publishes a team under it, and archives the template and brings it back", async ({
+test("smoke/template-versions saves a team as a template, publishes a team under it, and archives the template and brings it back", async ({
   page,
   platform,
 }) => {

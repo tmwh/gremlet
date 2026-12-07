@@ -94,7 +94,7 @@ test("smoke/US-06.1 enrolls a CLI worker from the browser's token and selected p
   ).toBeVisible();
 });
 
-test("smoke/pairs this computer from the browser's Add worker dialog and from the link the CLI prints, as named personal workers", async ({
+test("smoke/personal-workers pairs this computer from the browser's Add worker dialog and from the link the CLI prints, as named personal workers", async ({
   page,
   platform,
 }) => {

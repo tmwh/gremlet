@@ -32,7 +32,7 @@ async function deviceToken(page, platform) {
   return token;
 }
 
-test("smoke/connected sign-ins: a member revokes a CLI sign-in and its token stops working", async ({
+test("smoke/sign-in-revocation a member revokes a CLI sign-in and its token stops working", async ({
   page,
   platform,
 }) => {
@@ -63,7 +63,7 @@ test("smoke/connected sign-ins: a member revokes a CLI sign-in and its token sto
   expect((await call()).status).toBe(401);
 });
 
-test("smoke/connected sign-ins: the list fits a phone", async ({ page, platform }) => {
+test("smoke/sign-in-phone the list fits a phone", async ({ page, platform }) => {
   await platform.setup();
   await signIn(page, platform);
   await deviceToken(page, platform);

@@ -21,7 +21,7 @@ async function join(platform, browser, page, email) {
   return { context: outsider, page: person };
 }
 
-test("smoke/people: an owner deactivates a member whose sign-in stops working, then reactivates her", async ({
+test("smoke/member-deactivation an owner deactivates a member whose sign-in stops working, then reactivates her", async ({
   page,
   browser,
   platform,
@@ -110,7 +110,7 @@ test("smoke/people: an owner deactivates a member whose sign-in stops working, t
   }
 });
 
-test("smoke/people: an owner makes a reset-password link, the person sets a new password with it, and the link is used up", async ({
+test("smoke/password-reset an owner makes a reset-password link, the person sets a new password with it, and the link is used up", async ({
   page,
   browser,
   platform,

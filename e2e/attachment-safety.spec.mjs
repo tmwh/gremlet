@@ -7,7 +7,7 @@ const svg = [
   "</svg>",
 ].join("");
 
-test("smoke/attachment safety keeps an SVG with a script from running and sends the safety headers", async ({
+test("smoke/attachment-safety keeps an SVG with a script from running and sends the safety headers", async ({
   page,
   platform,
 }) => {

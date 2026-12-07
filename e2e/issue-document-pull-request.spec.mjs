@@ -38,7 +38,7 @@ const pushed = base.extend({
   platformEnv: github,
 });
 
-test("smoke/Changes shows the pull request line over a changed document, and the document reads rendered beside it", async ({
+test("smoke/pull-request-document shows the pull request line over a changed document, and the document reads rendered beside it", async ({
   page,
   platform,
   stub,

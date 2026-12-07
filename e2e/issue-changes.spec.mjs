@@ -34,7 +34,7 @@ const script = [
   },
 ];
 
-test("smoke/issue changes shows a run's commit and its uncommitted file after the worker is gone", async ({
+test("smoke/issue-changes shows a run's commit and its uncommitted file after the worker is gone", async ({
   page,
   platform,
   stub,

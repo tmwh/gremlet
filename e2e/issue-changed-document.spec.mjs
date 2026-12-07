@@ -36,7 +36,7 @@ const script = [
   },
 ];
 
-test("smoke/Changes reads a document a run changed without submitting it, rendered, from the platform's two texts", async ({
+test("smoke/changed-document reads a document a run changed without submitting it, rendered, from the platform's two texts", async ({
   page,
   platform,
   stub,

@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures.mjs";
 import { createIssue, signIn } from "./runs.mjs";
 
-test("smoke/issue deliverables are listed, asked for changes on, then approved", async ({
+test("smoke/issue-deliverables are listed, asked for changes on, then approved", async ({
   page,
   platform,
 }) => {
@@ -39,7 +39,7 @@ test("smoke/issue deliverables are listed, asked for changes on, then approved",
   await expect(tab).not.toContainText(/\d/);
 });
 
-test("smoke/a record of an external action states what was done, where, and when, and is reviewed", async ({
+test("smoke/external-action a record of an external action states what was done, where, and when, and is reviewed", async ({
   page,
   platform,
 }) => {

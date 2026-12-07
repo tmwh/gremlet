@@ -811,7 +811,7 @@ acceptance(
   },
 );
 
-test("smoke/attachment stores a multi-megabyte file on a comment and serves it back", async ({
+test("smoke/attachment-size stores a multi-megabyte file on a comment and serves it back", async ({
   platform,
 }) => {
   const api = await platform.setup();
@@ -2473,7 +2473,7 @@ acceptance(
   },
 );
 
-test("smoke/lists every oh-my-pi provider login of a worker, chooses one, and starts the run that waited for it", async ({
+test("smoke/provider-logins lists every oh-my-pi provider login of a worker, chooses one, and starts the run that waited for it", async ({
   page,
   platform,
   scratch,

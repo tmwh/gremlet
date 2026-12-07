@@ -48,7 +48,7 @@ async function holdApp(page) {
   return seen;
 }
 
-test("smoke/oauth consent: a member allows only the ticked scopes and is sent back to the app", async ({
+test("smoke/oauth-scopes a member allows only the ticked scopes and is sent back to the app", async ({
   page,
   platform,
 }) => {
@@ -71,7 +71,7 @@ test("smoke/oauth consent: a member allows only the ticked scopes and is sent ba
   expect(returned.searchParams.get("state")).toBe("xyz");
 });
 
-test("smoke/oauth consent: denying sends the member to the app with a refusal", async ({
+test("smoke/oauth-refusal denying sends the member to the app with a refusal", async ({
   page,
   platform,
 }) => {
@@ -85,7 +85,7 @@ test("smoke/oauth consent: denying sends the member to the app with a refusal", 
   expect(new URL(seen[0]).searchParams.get("error")).toBe("access_denied");
 });
 
-test("smoke/oauth consent: a request already answered is no longer valid", async ({
+test("smoke/oauth-replay a request already answered is no longer valid", async ({
   page,
   platform,
 }) => {
@@ -102,7 +102,7 @@ test("smoke/oauth consent: a request already answered is no longer valid", async
   );
 });
 
-test("smoke/oauth consent: an app that cannot be trusted gets a page with no way to it", async ({
+test("smoke/oauth-trust an app that cannot be trusted gets a page with no way to it", async ({
   page,
   platform,
 }) => {
@@ -132,7 +132,7 @@ test("smoke/oauth consent: an app that cannot be trusted gets a page with no way
   await expect(page.locator("main")).not.toContainText("Quill");
 });
 
-test("smoke/oauth consent: the page fits a phone in every state", async ({ page, platform }) => {
+test("smoke/oauth-phone the page fits a phone in every state", async ({ page, platform }) => {
   await platform.setup();
   const request = await start(platform.origin, "read issues workers teams.manage staffing");
   await signIn(page, platform);

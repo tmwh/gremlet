@@ -8,6 +8,40 @@ function unescapeXml(text) {
   );
 }
 
+/// The key a browser test reports under: the first word after `smoke/`, so a rewording of the
+/// sentence after it leaves the key alone. A requirement id (`US-08.5`, `WP-38`, `ORG-1`) is
+/// shared by every test that proves that story, and the report shows the story once; any other
+/// key belongs to one test, and a second test claiming it is an error rather than a silent
+/// overwrite of the first one's result.
+export function smokeKey(title) {
+  return title.split(" ", 1)[0];
+}
+
+const storyKey = /^smoke\/(?:US|WP|ORG)-/;
+
+/**
+ * Records one browser test's result under its key. A story's key keeps the worst result of the
+ * tests that prove it; two tests with one key that is not a story's throw, because the report
+ * would otherwise carry one of them and lose the other.
+ */
+export function recordResult(results, titles, title, status) {
+  const key = smokeKey(title);
+  const first = titles.get(key);
+  if (first === undefined) {
+    titles.set(key, title);
+    results.set(key, status);
+    return key;
+  }
+  if (!storyKey.test(key)) {
+    throw new Error(
+      `two browser tests report under the key ${key}: "${first}" and "${title}"; ` +
+        "give each a key of its own in the words the report should say",
+    );
+  }
+  if (results.get(key) === "passed" && status !== "passed") results.set(key, status);
+  return key;
+}
+
 /** Every test case in a nextest JUnit report, as `<binary id> <test name>` mapped to passed or failed. */
 export function rustResults(junit) {
   const results = new Map();

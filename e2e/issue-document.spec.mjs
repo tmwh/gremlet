@@ -48,7 +48,7 @@ const script = [
   },
 ];
 
-test("smoke/issue document opens rendered, with what changed and as a file diff, from a run's deliverable", async ({
+test("smoke/issue-document opens rendered, with what changed and as a file diff, from a run's deliverable", async ({
   page,
   platform,
   stub,

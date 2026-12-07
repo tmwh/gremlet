@@ -479,7 +479,7 @@ test("smoke/WP-37 applies all built-in themes in both modes and restores the sel
   await check("tide", "dark");
 });
 
-test("smoke/a new organization pairs a computer, adds a project and a team in the browser, and the team's first issue runs to the end", async ({
+test("smoke/team-first-run a new organization pairs a computer, adds a project and a team in the browser, and the team's first issue runs to the end", async ({
   page,
   platform,
   stub,
@@ -583,7 +583,7 @@ test("smoke/a new organization pairs a computer, adds a project and a team in th
   expect((await api(`/v1/runs?issue=${issue.id}`)).items[0].team_id).toBe(team.id);
 });
 
-test("smoke/shows a project's teams as a tree under the member they report to, and changes a reporting line and archives a team from it", async ({
+test("smoke/reporting-tree shows a project's teams as a tree under the member they report to, and changes a reporting line and archives a team from it", async ({
   page,
   platform,
 }) => {
@@ -713,7 +713,7 @@ test("smoke/shows a project's teams as a tree under the member they report to, a
   expect(docs.parent_team_id).toBe(management.id);
 });
 
-test("smoke/keeps Settings in view at 1280x720 while a long list of projects and teams scrolls", async ({
+test("smoke/settings-fit keeps Settings in view at 1280x720 while a long list of projects and teams scrolls", async ({
   page,
   platform,
 }) => {

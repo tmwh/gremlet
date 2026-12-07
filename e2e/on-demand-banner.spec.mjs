@@ -41,7 +41,7 @@ async function signInToOhMyPi(platform, api, workerId) {
   });
 }
 
-test("smoke/a team hired on demand by the managing team's lead shows who hired it and for which issue", async ({
+test("smoke/on-demand-hiring a team hired on demand by the managing team's lead shows who hired it and for which issue", async ({
   page,
   platform,
   stub,
