@@ -91,6 +91,12 @@ Sign-in and invitation links are the two places where guessing is worth trying, 
 
 A worker bounds its own work as well, because it is the machine that pays for it: the most attempts it runs at once, the reconnect backoff, and, in container mode, the CPUs, memory and process count of each attempt's container. `gremlet worker run --max-attempts` sets the first; `--runtime container --cpus --memory-mb --pids` sets the rest. A shared worker must use containers, which is what keeps one team's work out of another's files.
 
+## M1 scope decisions
+
+See the [other first-release limits](release.md#known-limits-of-the-first-release).
+
+- **Mixed repository access (December 7, 2026).** Give a team write access only where it should change code. In a run with both write and read repositories, the read checkout can be changed locally, including by creating commits and branches. The run gets no push credential for that repository and cannot open or change a pull request on it, so those changes cannot leave the worker through Gremlet's GitHub integration. Per-checkout enforcement comes after M1; a run with only read repositories still uses the reader path.
+
 ## What is not limited
 
 There is no organization-wide cap on how many issues, teams, runs or members an instance holds, and no limit on how many workers connect. Those are bounded by the machine they run on and by the budgets you set. If you need one, the budget on cost or run seconds is the tool: it stops work at the scope you name rather than at a count nobody chose.

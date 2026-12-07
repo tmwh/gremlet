@@ -594,10 +594,11 @@ These ten requirements have stories, but part of each is not needed for the demo
 
 D65 also fixed one inconsistency: WEB-3 (P1 or P2) listed the org chart among later surfaces while TEAM-13 makes the read-only chart P0 (D62). WEB-3 now lists only acting from the chart.
 
-### 5.2 M1 scope decisions — December 6, 2026
+### 5.2 M1 scope decisions
 
-The following clauses are deferred from M1. Other applicable clauses of these
-requirements still need passing evidence.
+The following clauses are deferred from M1 by the December 6, 2026 decision,
+except where another date is stated. Other applicable clauses still need
+passing evidence.
 
 | Requirement | Deferred clause |
 | - | - |
@@ -608,6 +609,7 @@ requirements still need passing evidence.
 | GOV-3, NCW-3 | Binding publication, external messaging, deployment, and spending to approval gates; merge, hiring, and guarded calls remain in scope. |
 | NCW-2 | Submitting a Drive file as a reviewed deliverable. |
 | AGT-6 | Listing or validating a model against a specific credential before selection; provider checks and stopping a run that reports another model remain in scope. |
+| TEAM-20 (December 7, 2026) | Preventing local commits and branches in a read checkout when the same run has a write checkout is deferred until after M1. The per-repository credential broker, pull-request gate, per-origin credential handling, and reader path for all-read runs remain in scope. |
 
 The repository rules in US-11 cannot override or disable an organization rule;
 a conflicting file is rejected. On Linux personal workers only the running worker
