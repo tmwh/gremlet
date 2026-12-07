@@ -88,7 +88,7 @@ async fn lookup(
     .await
 }
 
-/// TMW-104: a member looks at a pairing code before confirming it and sees only the machine's
+/// A member looks at a pairing code before confirming it and sees only the machine's
 /// host name, platform, key fingerprint, and the code's expiry. The lookup changes nothing, so the
 /// code still confirms, and the fingerprint is the one the confirmed worker has.
 #[tokio::test]
@@ -140,7 +140,7 @@ async fn a_member_looks_at_a_pairing_code_before_confirming_it() {
     assert_eq!(error.code, ErrorCode::NotFound, "{error}");
 }
 
-/// TMW-163 (WRK-3): the member names the worker when confirming its pairing. The name is stored
+/// The member names the worker when confirming its pairing. The name is stored
 /// trimmed and listed; a worker confirmed without one goes by its host name; a blank name, one
 /// over 100 characters, or one with a control character is refused and leaves the code open.
 #[tokio::test]
@@ -196,7 +196,7 @@ async fn a_member_names_the_worker_when_confirming_its_pairing() {
     );
 }
 
-/// TMW-104, cross-tenant: a pairing another organization confirmed, an expired code, and an
+/// Cross-tenant: a pairing another organization confirmed, an expired code, and an
 /// unknown code all read as not found and say nothing of the machine.
 #[tokio::test]
 async fn a_confirmed_expired_or_unknown_pairing_code_shows_nothing() {
@@ -227,7 +227,7 @@ async fn a_confirmed_expired_or_unknown_pairing_code_shows_nothing() {
     }
 }
 
-/// TMW-104: lookups of codes that match no open pairing are limited per member; another member
+/// Lookups of codes that match no open pairing are limited per member; another member
 /// is not affected, and a code of the wrong length is refused before it counts.
 #[tokio::test]
 async fn failed_pairing_lookups_are_limited_per_member() {

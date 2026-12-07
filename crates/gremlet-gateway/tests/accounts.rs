@@ -405,7 +405,7 @@ async fn closing_the_client_ends_the_sign_in_command_and_a_ticket_opens_nothing_
     assert!(!home.join("login.json").exists());
 }
 
-/// TMW-119 (section 4.3): a worker's Hello is its first frame as soon as the socket opens, even
+/// Section 4.3: a worker's Hello is its first frame as soon as the socket opens, even
 /// when reading its harnesses and logins takes longer than the gateway waits for Hello. A
 /// freshly paired worker reads them cold, which once got its first connection closed with "the
 /// first frame must be Hello" before it reconnected.

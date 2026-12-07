@@ -229,12 +229,12 @@ async fn keys_are_per_project_and_survive_a_move_and_a_new_prefix() {
         &test,
         &org,
         "project.update",
-        json!({ "project_id": grm["id"], "key": "GREM" }),
+        json!({ "project_id": grm["id"], "key": "NOVA" }),
     )
     .await;
     let renamed = ok(&test, &org, "issue.get", json!({ "issue": "GRM-1" })).await;
     assert_eq!(
-        renamed["key"], "GREM-1",
+        renamed["key"], "NOVA-1",
         "a former prefix still finds the issue"
     );
 

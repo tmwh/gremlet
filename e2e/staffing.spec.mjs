@@ -10,7 +10,7 @@ async function signIn(page, platform) {
   await expect(page).toHaveURL(`${platform.origin}/issues`);
 }
 
-test("smoke/TMW-135 sets the hiring policy, narrows it on a managing team, and hires from its range while its team of that kind is busy, which no worker can run", async ({
+test("smoke/sets the hiring policy, narrows it on a managing team, and hires from its range while its team of that kind is busy, which no worker can run", async ({
   page,
   platform,
 }) => {

@@ -538,7 +538,7 @@ fn document(issue: &str, repository: &str, scope: &str, path: &str) -> Value {
     json!({ "issue": issue, "repository_id": repository, "scope": scope, "path": path })
 }
 
-/// TMW-144: a member who may read the issue reads both texts of each document its report
+/// A member who may read the issue reads both texts of each document its report
 /// lists, by file, for a rendered view of what changed: before and after for a changed one,
 /// only before for a deleted one, only after for a new one. A file the report keeps no texts of
 /// is not found.
@@ -598,7 +598,7 @@ async fn a_member_reads_both_texts_of_a_changed_document() {
     w.test.drop().await;
 }
 
-/// TMW-144: the texts follow the issue's visibility. A member who cannot see the issue's
+/// The texts follow the issue's visibility. A member who cannot see the issue's
 /// project is told the issue is not found, as is anyone in another organization, by the
 /// issue's id or by its key.
 #[tokio::test]

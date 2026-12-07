@@ -1811,7 +1811,7 @@ async fn a_team_above_the_top_of_its_range_is_not_kept() {
     assert_eq!(kept["origin"], "standing");
 }
 
-/// TMW-172: a team that fails to be dismissed is skipped; the other idle teams are dismissed,
+/// A team that fails to be dismissed is skipped; the other idle teams are dismissed,
 /// the teams with work are dispatched, and the team is dismissed once it can be.
 #[tokio::test]
 async fn an_idle_team_that_fails_to_be_dismissed_does_not_keep_the_others() {

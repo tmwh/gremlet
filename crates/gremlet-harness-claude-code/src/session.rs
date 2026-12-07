@@ -78,7 +78,7 @@ pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
 }
 
 /// Places the bundle's files in this worker's own project directory for this session, whatever
-/// project directory the origin kept them in. A bundle is one project directory (TMW-141): its
+/// project directory the origin kept them in. A bundle is one project directory: its
 /// files never land in another project's directory of this account home, where Claude Code would
 /// load a planted memory file into that project's sessions. Claude Code resumes a session by id
 /// from any working directory, and the adapter launches with `--system-prompt-snapshot off`, so
@@ -307,7 +307,7 @@ mod tests {
         assert!(placed.join("memory/MEMORY.md").exists());
     }
 
-    /// TMW-141: a bundle names files only of Claude Code's session store; anything else (the
+    /// A bundle names files only of Claude Code's session store; anything else (the
     /// settings, the instruction file, the login) refuses the whole bundle before a file is
     /// placed, and a store directory that is a symbolic link is never written through.
     #[test]

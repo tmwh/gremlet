@@ -1553,7 +1553,7 @@ async fn us_25_3_a_stuck_card_names_the_issue_only_to_a_member_who_may_read_it()
     );
 }
 
-/// TMW-172: an issue whose stuck cause fails to be kept is skipped; the other waiting issues show
+/// An issue whose stuck cause fails to be kept is skipped; the other waiting issues show
 /// theirs, the teams are dispatched, and the issue shows its cause once it can.
 #[tokio::test]
 async fn an_issue_that_fails_to_be_marked_stuck_does_not_keep_the_others_from_it() {

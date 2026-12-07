@@ -444,7 +444,7 @@ async fn a_background_command_outlives_the_harness_in_its_own_container_without_
     );
 }
 
-/// TMW-100 (D70, section 7.3): a harness run in a container on the organization's key sees its
+/// Section 7.3 (D70): a harness run in a container on the organization's key sees its
 /// login home but cannot read the worker's login in it: the login file is covered.
 #[tokio::test]
 async fn a_run_on_the_organizations_key_cannot_read_the_workers_login() {
@@ -513,7 +513,7 @@ async fn a_run_on_the_organizations_key_cannot_read_the_workers_login() {
     assert!(std::fs::metadata(home.join("login.json")).unwrap().len() > 0);
 }
 
-/// TMW-103: a login home that the container user's home holds several levels deep (a worker root
+/// A login home that the container user's home holds several levels deep (a worker root
 /// under the worker user's home) leaves no root-owned mount point behind: a later process without
 /// the login can write where it was mounted, and the workspace can be destroyed.
 #[tokio::test]
@@ -749,7 +749,7 @@ async fn the_codex_sandbox_setting_and_the_hardening_reach_the_docker_command() 
 /// D70 and ADR-0039: the harness launch of an attempt mounts the login home the worker resolved,
 /// and when the run uses the worker's login the target of each of its links at the target's own
 /// path, so that the link resolves in the container. On the organization's key the links resolve
-/// to nothing and the login files are covered (TMW-100). A process started without it, as a
+/// to nothing and the login files are covered. A process started without it, as a
 /// background command is, mounts none of it.
 #[tokio::test]
 async fn only_the_harness_launch_mounts_the_login_and_its_links_resolve_in_the_container() {

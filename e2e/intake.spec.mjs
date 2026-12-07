@@ -8,7 +8,7 @@ async function signIn(page, platform) {
   await expect(page).toHaveURL(`${platform.origin}/issues`);
 }
 
-test("smoke/TMW-81 sets a project's intake team and ordered routing rules, and an issue says how it was assigned", async ({
+test("smoke/sets a project's intake team and ordered routing rules, and an issue says how it was assigned", async ({
   page,
   platform,
 }) => {

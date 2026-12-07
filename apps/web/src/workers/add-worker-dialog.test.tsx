@@ -205,7 +205,7 @@ test("offers a browser member only this computer, by pairing, and never a token"
   expect(create).not.toHaveBeenCalled();
 });
 
-test("TMW-163 pairs this computer from the browser with the printed code, a name and the setting-up tick, shows its fingerprint, and can remove it", async () => {
+test("pairs this computer from the browser with the printed code, a name and the setting-up tick, shows its fingerprint, and can remove it", async () => {
   const { lookups, pairings, removals } = setup("admin");
   fireEvent.click(screen.getByRole("button", { name: "Add worker" }));
   expect(screen.getByRole("radio", { name: /This computer/ })).toHaveProperty("checked", true);

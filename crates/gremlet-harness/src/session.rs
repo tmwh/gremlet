@@ -81,7 +81,7 @@ pub struct Bundle {
 
 impl Bundle {
     /// Refuses the whole bundle unless every file belongs to the session store of `harness`
-    /// (an adapter's name), so that a worker never writes where another worker chose (TMW-141).
+    /// (an adapter's name), so that a worker never writes where another worker chose.
     pub fn check_shape(&self, harness: &str) -> crate::Result<()> {
         let mut files = Vec::with_capacity(self.files.len());
         for file in &self.files {
@@ -116,7 +116,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 /// Copies each `(root, rel, from)` to `root`/`rel`, creating the directories between. Refuses
 /// all of them, before copying any, when a target or a directory between its root and it is a
 /// symbolic link, so that a restored file never lands outside the store it was checked against
-/// and a refused bundle leaves nothing behind (TMW-141). A root itself may be a link.
+/// and a refused bundle leaves nothing behind. A root itself may be a link.
 pub fn place(items: &[(PathBuf, PathBuf, PathBuf)]) -> crate::Result<()> {
     let io = |context: String| move |source| crate::Error::Io { context, source };
     for (root, rel, _) in items {

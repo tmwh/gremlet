@@ -2136,7 +2136,7 @@ async fn us_22_4_uploads_resume_and_incomplete_or_corrupt_copies_are_refused() {
     w.finish().await;
 }
 
-/// TMW-141: a worker that holds a session must not choose where the next worker to resume it
+/// A worker that holds a session must not choose where the next worker to resume it
 /// writes. A manifest that lists a harness's settings, instruction files, or login instead of
 /// its session store is refused when it is uploaded and never stored; a platform that serves
 /// one anyway gets it refused by the worker before anything of it is downloaded or written.

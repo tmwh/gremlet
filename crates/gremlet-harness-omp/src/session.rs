@@ -440,7 +440,7 @@ mod tests {
         assert!(!layout.files[2].line_delimited);
     }
 
-    /// TMW-141: a bundle names only the journal, its artifacts, and the blobs; oh-my-pi's login
+    /// A bundle names only the journal, its artifacts, and the blobs; oh-my-pi's login
     /// database and anything outside the session directory refuse the whole bundle before
     /// anything is placed or oh-my-pi runs, and a blob directory that is a symbolic link is
     /// never written through.

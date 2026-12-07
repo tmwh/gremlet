@@ -714,7 +714,7 @@ pub(crate) async fn download(
 }
 
 /// Refuses a manifest unless every file it lists belongs to the session store of `harness`,
-/// before anything of it is downloaded or written (TMW-141).
+/// before anything of it is downloaded or written.
 fn check_shape(
     harness: &str,
     manifest: &v1::SessionManifest,

@@ -1349,7 +1349,7 @@ async fn us_06_3_a_shared_worker_takes_runs_only_when_it_runs_attempts_in_contai
     w.test.drop().await;
 }
 
-/// TMW-99 (D67, AGT-4; section 10.4): an oh-my-pi run on a worker without a login takes the
+/// Section 10.4 (D67, AGT-4): an oh-my-pi run on a worker without a login takes the
 /// organization's key for the provider of its lead's model. Without that key it waits and names
 /// the provider; a subscription's provider, such as openai-codex, takes no key, so it waits as
 /// login-only even though an openai key is there.
@@ -1405,7 +1405,7 @@ async fn an_oh_my_pi_run_takes_the_key_of_its_leads_provider_or_names_the_provid
     w.test.drop().await;
 }
 
-/// TMW-97 (D28 with D67; section 10.4): a worker's oh-my-pi holds a login per provider and
+/// Section 10.4 (D28 with D67): a worker's oh-my-pi holds a login per provider and
 /// Gremlet uses the chosen one. A team whose models are all of that provider runs on it; a team
 /// that names a model of another provider waits with login_provider_mismatch and a notice that
 /// names both providers, unless the organization's key for its lead's model serves it instead.

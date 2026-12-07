@@ -638,7 +638,7 @@ async fn us_26_several_scheduler_replicas_never_run_one_run_twice_or_lose_one() 
     w.test.drop().await;
 }
 
-/// TMW-172: an attempt that fails to be ended as lost is skipped and its run waits; the other
+/// An attempt that fails to be ended as lost is skipped and its run waits; the other
 /// lost attempts move, the teams are dispatched, and the attempt is ended once it can be.
 #[tokio::test]
 async fn a_lost_attempt_that_fails_does_not_keep_the_others_from_moving() {

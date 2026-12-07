@@ -1432,7 +1432,7 @@ async fn us_24_3_a_stopped_issue_resumes_while_its_usage_report_is_withheld() {
     assert_eq!(w.budgets().await[0]["used"], 210.0, "once");
 }
 
-/// TMW-172: a budget hold that fails to be released is skipped; the other holds whose period
+/// A budget hold that fails to be released is skipped; the other holds whose period
 /// rolled over are released, the teams are dispatched, and the hold is released once it can be.
 #[tokio::test]
 async fn a_budget_hold_that_fails_to_release_does_not_keep_the_others() {

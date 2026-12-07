@@ -2553,7 +2553,7 @@ async fn us_17_4_work_inside_the_issue_runs_without_asking_and_gates_follow_poli
     w.test.drop().await;
 }
 
-/// TMW-172: an approval that fails to expire is skipped and stays pending; the other approvals
+/// An approval that fails to expire is skipped and stays pending; the other approvals
 /// expire, the teams are dispatched, and the approval expires once it can.
 #[tokio::test]
 async fn an_approval_that_fails_to_expire_does_not_keep_the_others_pending() {

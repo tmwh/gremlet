@@ -5,7 +5,7 @@ default:
     @just --list
 
 # Everything CI runs, in the order CI runs it (nextest needs DATABASE_URL, see README).
-check: fmt-check clippy test deny crate-deps proto-lint proto-breaking generated-check lint typecheck web-test web-build
+check: fmt-check clippy test deny crate-deps source-text proto-lint proto-breaking generated-check lint typecheck web-test web-build
 
 # Rust
 fmt-check:
@@ -34,6 +34,10 @@ deny:
 
 crate-deps:
     node scripts/check-crate-deps.mjs
+
+# The source rules the compiler cannot express: no tracker issue code in a tracked text file.
+source-text:
+    node scripts/check-source-text.mjs
 
 # The desktop app (apps/desktop). Its crate needs the platform webview, so the default
 # Rust recipes exclude it and it has its own: run it, build the unsigned app, check it.

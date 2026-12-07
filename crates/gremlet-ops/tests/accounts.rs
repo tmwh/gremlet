@@ -1120,7 +1120,7 @@ async fn another_members_feed_never_carries_a_members_secrets_terminals_or_any_k
     test.drop().await;
 }
 
-/// TMW-99 (D67, AGT-4; section 10.4): oh-my-pi holds one key per provider it can give a key to,
+/// Section 10.4 (D67, AGT-4): oh-my-pi holds one key per provider it can give a key to,
 /// and Claude Code and Codex one each. Setting a key replaces only that provider's; a
 /// subscription's provider is refused with the providers that take a key; deleting names the
 /// provider unless the harness has one key.
@@ -1249,7 +1249,7 @@ async fn oh_my_pi_holds_a_key_per_provider_and_claude_code_and_codex_one_each() 
     test.drop().await;
 }
 
-/// TMW-97 (D28 with D67; section 10.4): the oh-my-pi worker reports every provider it is signed
+/// Section 10.4 (D28 with D67): the oh-my-pi worker reports every provider it is signed
 /// in to; each one is listed with its own notice and acknowledgement, and exactly one is the
 /// login Gremlet uses: the first acknowledged, until someone who manages the worker chooses
 /// another. A provider the worker stops reporting expires, an unreadable report leaves the
@@ -1404,7 +1404,7 @@ async fn an_oh_my_pi_worker_lists_each_provider_and_uses_the_chosen_one() {
     test.drop().await;
 }
 
-/// TMW-113: choosing a worker's oh-my-pi login answers a client error that says what to do, or
+/// Choosing a worker's oh-my-pi login answers a client error that says what to do, or
 /// succeeds, and never fails on the server: before the login is acknowledged, before the worker
 /// has connected and reported it, when it is already the chosen one, after it was removed, and
 /// when two people choose different logins at once.

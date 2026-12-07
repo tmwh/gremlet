@@ -155,7 +155,7 @@ pub(crate) fn layout(cx: &SessionCx) -> Result<SessionLayout> {
     Ok(SessionLayout { files, left_out })
 }
 
-/// Ties every rollout of a bundle to its session (TMW-141): each one's name ends with the thread id
+/// Ties every rollout of a bundle to its session: each one's name ends with the thread id
 /// its first line declares, the lead's thread is the session's, and every other thread descends
 /// from it within the bundle. A rollout already in this account home is replaced only by the same
 /// bytes: the worker set this session's own files aside before the restore, so a different file
@@ -592,7 +592,7 @@ mod tests {
         std::fs::write(path, text).unwrap();
     }
 
-    /// TMW-141: a bundle names only rollout files; Codex's configuration and its login refuse
+    /// A bundle names only rollout files; Codex's configuration and its login refuse
     /// the whole bundle, and a rollout directory that is a symbolic link is never written
     /// through.
     #[test]

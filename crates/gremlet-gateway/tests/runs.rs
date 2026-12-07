@@ -2755,7 +2755,7 @@ async fn a_target_worker_fetches_the_projects_repository_before_a_move() {
     test.drop().await;
 }
 
-/// US-08.5 and TMW-147 (threat model H3, H4, M3): a project secret reaches the workspace as an
+/// US-08.5 (threat model H3, H4, M3): a project secret reaches the workspace as an
 /// environment variable and an issue secret of the same name overrides it. Neither value, nor the
 /// organization's key, comes back to a client: the run's shell prints all three, and the
 /// transcript carries `[secret NAME]` in their place. A name the worker or a harness relies on is

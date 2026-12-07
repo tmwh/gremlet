@@ -2133,7 +2133,7 @@ mod tests {
         );
     }
 
-    /// TMW-116: a workspace with one checkout starts its sessions in that checkout and says so;
+    /// A workspace with one checkout starts its sessions in that checkout and says so;
     /// with several or none they start in the root.
     #[test]
     fn a_workspace_with_one_checkout_starts_in_it() {

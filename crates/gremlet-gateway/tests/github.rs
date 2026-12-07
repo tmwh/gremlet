@@ -324,7 +324,7 @@ async fn us_04_2_a_run_clones_and_pushes_through_the_brokered_token() {
     clones_and_pushes(test, None, "write", false).await;
 }
 
-/// TMW-147 (threat model H3): a run that prints the credential the worker brokered for it, as
+/// Threat model H3: a run that prints the credential the worker brokered for it, as
 /// `git credential fill` does, puts `[secret git-credential]` in the transcript and never the
 /// token. Only the harness's own session file holds it, as section 7.6 says.
 #[tokio::test(flavor = "multi_thread")]

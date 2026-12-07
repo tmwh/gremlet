@@ -186,7 +186,7 @@ async fn us_19_3_writing_teams_take_turns_on_one_shared_checkout() {
     assert_eq!(
         fixture.preparer.directory(&fixture.runtime, "ws-a").await,
         Some(app.clone()),
-        "TMW-116: the terminal opens in the one checkout"
+        "the terminal opens in the one checkout"
     );
 
     std::fs::write(app.join("README.md"), "changed by a\n").unwrap();
@@ -437,7 +437,7 @@ fn recovery_refs(dir: &Path, workspace_id: &str) -> Vec<String> {
     refs.lines().map(str::to_owned).collect()
 }
 
-/// TMW-65, existing mode: a file the member creates in their own checkout while an issue holds
+/// Existing mode: a file the member creates in their own checkout while an issue holds
 /// it is never lost. Giving the checkout back and closing the issue each save it under a
 /// recovery ref first, take out only what was saved, and the member restores it from that ref.
 /// Recovery refs older than 30 days go when the next one is made.
@@ -527,7 +527,7 @@ async fn a_file_the_member_creates_while_an_issue_holds_the_checkout_is_kept_und
     assert_eq!(git(&member, &["for-each-ref", "refs/gremlet/parked"]), "");
 }
 
-/// TMW-65, shared mode: a closed issue's uncommitted work leaves Gremlet's own checkout only
+/// Shared mode: a closed issue's uncommitted work leaves Gremlet's own checkout only
 /// after a copy is saved under a recovery ref in the repository's mirror.
 #[tokio::test]
 async fn a_closed_issues_uncommitted_work_in_the_shared_checkout_is_kept_under_a_recovery_ref() {

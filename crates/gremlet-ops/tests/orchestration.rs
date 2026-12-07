@@ -1347,7 +1347,7 @@ async fn listings_show_a_member_only_what_they_may_see() {
     w.test.drop().await;
 }
 
-/// TMW-126: a team is not archived while it has a run that has not ended. Once the run ends,
+/// A team is not archived while it has a run that has not ended. Once the run ends,
 /// archiving unassigns the team's open issues, so they can be assigned or routed again, and
 /// leaves its closed ones as they were; archiving it again keeps the time it was archived.
 #[tokio::test]
@@ -1411,7 +1411,7 @@ async fn resolution(w: &World, issue: &str) -> Value {
         .clone()
 }
 
-/// TMW-172: a wait that fails to resolve is skipped and stays open; the other waits resolve,
+/// A wait that fails to resolve is skipped and stays open; the other waits resolve,
 /// the teams are dispatched in the same pass, and the wait resolves once it can.
 #[tokio::test]
 async fn a_failing_wait_is_skipped_and_the_pass_goes_on() {
@@ -1456,7 +1456,7 @@ async fn a_failing_wait_is_skipped_and_the_pass_goes_on() {
     w.test.drop().await;
 }
 
-/// TMW-172: waits that are waiting out their backoff do not fill the step's batch, so a full
+/// Waits that are waiting out their backoff do not fill the step's batch, so a full
 /// batch of failing waits does not keep a later wait from resolving.
 #[tokio::test]
 async fn failing_waits_waiting_out_their_backoff_leave_room_for_the_others() {
@@ -1510,7 +1510,7 @@ async fn failing_waits_waiting_out_their_backoff_leave_room_for_the_others() {
     w.test.drop().await;
 }
 
-/// TMW-172: a team whose dispatch fails is skipped; the other teams start their runs.
+/// A team whose dispatch fails is skipped; the other teams start their runs.
 #[tokio::test]
 async fn a_team_whose_dispatch_fails_does_not_keep_the_others_from_starting() {
     let Some(mut w) = world().await else {
@@ -1532,7 +1532,7 @@ async fn a_team_whose_dispatch_fails_does_not_keep_the_others_from_starting() {
     w.test.drop().await;
 }
 
-/// TMW-172: a run whose placement fails stays queued; the other runs are sent to their workers.
+/// A run whose placement fails stays queued; the other runs are sent to their workers.
 #[tokio::test]
 async fn a_run_whose_placement_fails_does_not_keep_the_others_queued() {
     let Some(mut w) = world().await else {
@@ -1568,7 +1568,7 @@ async fn a_run_whose_placement_fails_does_not_keep_the_others_queued() {
     w.test.drop().await;
 }
 
-/// TMW-172: a cancel that fails to be claimed is tried again later; the other cancels are sent
+/// A cancel that fails to be claimed is tried again later; the other cancels are sent
 /// and the pass still dispatches.
 #[tokio::test]
 async fn a_cancel_that_fails_does_not_keep_the_others_from_being_sent() {
@@ -1607,7 +1607,7 @@ async fn a_cancel_that_fails_does_not_keep_the_others_from_being_sent() {
     w.test.drop().await;
 }
 
-/// TMW-172: a run that fails to be marked as needing recovery is skipped; the others are marked.
+/// A run that fails to be marked as needing recovery is skipped; the others are marked.
 #[tokio::test]
 async fn a_run_that_fails_to_be_marked_for_recovery_does_not_stop_the_others() {
     let Some(mut w) = world().await else {

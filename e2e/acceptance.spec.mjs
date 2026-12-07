@@ -2473,7 +2473,7 @@ acceptance(
   },
 );
 
-test("smoke/TMW-111 lists every oh-my-pi provider login of a worker, chooses one, and starts the run that waited for it", async ({
+test("smoke/lists every oh-my-pi provider login of a worker, chooses one, and starts the run that waited for it", async ({
   page,
   platform,
   scratch,

@@ -1232,7 +1232,7 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
     assert_eq!(
         std::fs::read_to_string(checkout.join("notes.txt")).unwrap(),
         "from run one",
-        "TMW-116: a new session in a workspace with one checkout starts in that checkout"
+        "a new session in a workspace with one checkout starts in that checkout"
     );
     let wrote = platform
         .event("run-1", |e, _| e.kind == "tool.result")
@@ -1323,7 +1323,7 @@ async fn us_15_4_every_run_resumes_the_same_session_and_workspace() {
     );
 }
 
-/// TMW-116: a session that began in the workspace root before a session's start was kept resumes
+/// A session that began in the workspace root before a session's start was kept resumes
 /// there, even once the workspace has one checkout, so that no existing session moves.
 #[tokio::test]
 async fn a_session_that_began_in_the_workspace_root_stays_there() {

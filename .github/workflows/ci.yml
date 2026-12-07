@@ -211,6 +211,7 @@ jobs:
           node-version-file: .node-version
       - run: just deny
       - run: just crate-deps
+      - run: just source-text
 
   proto:
     name: Protocol (buf)

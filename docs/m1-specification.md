@@ -673,7 +673,7 @@ Sixty-four packages, each sized for one agent thread (one pull request, or a sho
 | WP-47 | Project intake and routing rules (D68): the project's intake team and ordered routing rules with their operations and cross-tenant tests; routing a ready issue without an assignee in the transaction that makes it so; how each assignment was made, on the issue and in its history line; sending an issue back to intake; the routing instruction in the intake lead's run input | US-12 | WP-01, WP-02, WP-05 (all on master) | 1 | routine | Rust |
 | WP-48 | Compaction (D69): the live check S14 on the three pinned harnesses; the compaction event in the transcript and the count per run; the adapter contract's check of the standing context by the bundle's hash after a compaction and its redelivery, with contract tests on the stub and live; the team's compaction threshold where the harness offers one | US-20 | WP-23 | 1.5 | hard | Rust |
 | WP-49 | Workspace terminal (D71): the operation that opens a terminal into an issue's workspace with a single-use ticket; the worker's PTY in the workspace, a shell as the worker's user on a host workspace and in a container over the workspace without any harness login on a container workspace; the relay generalized from the sign-in terminal; who may open one; idle time, grace, and limits per person and per worker; the audit rows; tests through the real gateway and worker | US-13 | WP-15, WP-08; WP-09 for container workspaces | 1.5 | hard | Rust |
-| WP-50 | Worker permission rules (architecture section 3.8; built as TMW-91, TMW-93, and with WP-20): the worker's rules that allow reads and writes inside the workspace and deny them outside after the operating system's resolution of `..` and symbolic links, also through a container's mount; shells by the runtime's isolation level; the run's own toolset server and its reserved key; oh-my-pi's coordination tools and help pages; oh-my-pi's gate extension for the lead and every subagent (D72); every decision recorded on the run as `permission.decided` with what was asked; the prompts the rules leave sent to the platform as `harness_permission` approvals | US-17 | WP-10, WP-11, WP-12, WP-20 | 1.5 | hard | Rust |
+| WP-50 | Worker permission rules (architecture section 3.8; built with WP-20): the worker's rules that allow reads and writes inside the workspace and deny them outside after the operating system's resolution of `..` and symbolic links, also through a container's mount; shells by the runtime's isolation level; the run's own toolset server and its reserved key; oh-my-pi's coordination tools and help pages; oh-my-pi's gate extension for the lead and every subagent (D72); every decision recorded on the run as `permission.decided` with what was asked; the prompts the rules leave sent to the platform as `harness_permission` approvals | US-17 | WP-10, WP-11, WP-12, WP-20 | 1.5 | hard | Rust |
 | W1 | Workspace policy and the worktree mode with parking (architecture 17.4) | US-08, US-19 | WP-01 | 2 | hard | Rust |
 | W2 | Checkpoints on a large tree | US-19, US-22 | W1 | 0.5 | hard | Rust |
 | W3 | Clone in a container | US-06, US-19 | W1, WP-09 | 0.5 | routine | Rust |
@@ -695,11 +695,11 @@ Totals: 64 packages and about 84 weeks (83.7): 37 hard packages (50.4 weeks) and
 
 ### 6.2 Dependencies
 
-The thick boxes are the critical path. Dashed arrows wait on the design unit TMW-35 (the hiring policy, hire requests, the import preview, and the workspace policy screens). The spike TMW-34 (S12 and S13) has landed, so nothing waits on it.
+The thick boxes are the critical path. Dashed arrows wait on the design for D60 to D62 (the hiring policy, hire requests, the import preview, and the workspace policy screens). The spike for S12 and S13 has landed, so nothing waits on it.
 
 ```mermaid
 flowchart LR
-  TMW35{{TMW-35 design}}
+  POLICY{{design for D60 to D62}}
   WP01[WP-01 structure]
   WP02[WP-02 issues]
   WP03[WP-03 blobs]
@@ -864,9 +864,9 @@ flowchart LR
   WP10 --> G7
   WP11 --> G7
   WP12 --> G7
-  TMW35 -.-> WP37
-  TMW35 -.-> WP39
-  TMW35 -.-> WP41
+  POLICY -.-> WP37
+  POLICY -.-> WP39
+  POLICY -.-> WP41
   WP01 --> WP47
   WP02 --> WP47
   WP05 --> WP47
@@ -880,7 +880,7 @@ flowchart LR
 WP-01 structure (1.5) → WP-02 issues (2) → WP-07 run frames (2) → WP-18 toolset I (1.5) → WP-20 asks and approvals (1.5) → WP-25 staffing (2.5) → WP-39 web hiring (2) → WP-46 rehearsal (1): **14 weeks**. Two ways to shorten it, both plan choices rather than product ones:
 
 - WP-25 needs WP-20 only for the hire request's card. It can start on WP-24 and WP-17 and take the card last, which brings the path to about 12.5 weeks.
-- WP-39 can be drawn against the operation schemas while WP-25 is built, if TMW-35 lands first.
+- WP-39 can be drawn against the operation schemas while WP-25 is built, if that design lands first.
 
 ### 6.4 Parallelism on one Mac
 
@@ -905,8 +905,8 @@ Things that only a Mac can check, and so are never green in CI alone: the deskto
 
 ### 6.5 What waits on others
 
-- **TMW-34 (S12 and S13), landed.** The spike passed on all three harnesses. Readers in a container share a read-only bind; readers on macOS share a copy under an OS sandbox around the harness; copy-on-write stays P1. W5 no longer waits, and it shrinks from two weeks to one and a half, because one sandbox wrapper serves all three harnesses instead of settings per harness. The overlay under rootless Docker and Podman is still unverified, so W5 verifies it or leaves it off.
-- **TMW-35 (design for D60 to D62).** WP-39 (hiring, templates, import preview, org chart), the workspace-policy step of WP-37's add-project dialog, and the staffing block in WP-41's settings wait for the drawn screens. The data and operations (WP-24, WP-25, W1) do not wait.
+- **The S12 and S13 spike, landed.** The spike passed on all three harnesses. Readers in a container share a read-only bind; readers on macOS share a copy under an OS sandbox around the harness; copy-on-write stays P1. W5 no longer waits, and it shrinks from two weeks to one and a half, because one sandbox wrapper serves all three harnesses instead of settings per harness. The overlay under rootless Docker and Podman is still unverified, so W5 verifies it or leaves it off.
+- **The design for D60 to D62.** WP-39 (hiring, templates, import preview, org chart), the workspace-policy step of WP-37's add-project dialog, and the staffing block in WP-41's settings wait for the drawn screens. The data and operations (WP-24, WP-25, W1) do not wait.
 - **The owner.** The GitHub App registration, the server and domain for the demo, and authorized harness logins on the Mac for the real-harness release runs (section 8).
 
 ## 7. The exit

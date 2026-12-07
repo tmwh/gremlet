@@ -1078,7 +1078,7 @@ async fn a_repository_with_owned_pull_requests_stays_attached() {
     );
 }
 
-/// TMW-172: a pull request that fails to be looked at is skipped and looked at again later; the
+/// A pull request that fails to be looked at is skipped and looked at again later; the
 /// other pull requests are polled and the teams are dispatched in the same pass.
 #[tokio::test]
 async fn a_pull_request_that_fails_to_poll_does_not_keep_the_others_from_being_looked_at() {

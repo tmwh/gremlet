@@ -201,7 +201,7 @@ async fn us_08_3_one_mirror_serves_every_workspace_of_a_repository() {
         assert_eq!(
             fixture.preparer.directory(&fixture.runtime, id).await,
             Some(fixture.checkout(id)),
-            "TMW-116: the terminal opens in the workspace's one checkout"
+            "the terminal opens in the workspace's one checkout"
         );
     }
     let mirrors = fixture.mirrors();
