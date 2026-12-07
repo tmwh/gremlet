@@ -71,8 +71,10 @@ test("no two smokes in the suite claim one key unless the key is a story's", () 
   const directory = new URL(".", import.meta.url);
   const claimed = new Map();
   for (const file of readdirSync(directory).filter((name) => name.endsWith(".spec.mjs"))) {
+    // Every title literal that starts a smoke key, however it is passed: `test(` and the
+    // wrapper the pushed specs use put the title on the line after the call.
     for (const [, title] of readFileSync(new URL(file, directory), "utf8").matchAll(
-      /\btest\("(smoke\/[^"]*)"/g,
+      /"(smoke\/[^"]*)"/g,
     )) {
       const key = smokeKey(title);
       const first = claimed.get(key);
