@@ -7,11 +7,14 @@
 // the source can save a resumable session, then moves the team through the relocation operations.
 // The issue keeps one platform session; the new session is the harness's.
 //
-// A harness that resumes the moved session anyway has not exercised this story: that is reported
-// as its own observation and is not a pass.
+// A native resume is not a pass. It leads to a separate lost-worker leg, whose result can be
+// counted explicitly without calling it a native refusal.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { workerProcess } from "../real-install.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -20,7 +23,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
  * worker said why in a notice the issue shows, and the next turn answered with the word that only
  * the conversation held.
  */
-export function moved(facts) {
+function moveFindings(facts) {
   const findings = [];
   if (!facts.from)
     findings.push("the first run recorded no source worker on the requested harness");
@@ -33,13 +36,17 @@ export function moved(facts) {
     findings.push(`both runs ran on ${facts.from}, so nothing moved`);
   if (facts.placed && facts.from && facts.placed !== facts.from)
     findings.push(`the first run was expected on ${facts.placed} and ran on ${facts.from}`);
-  if (!facts.damaged?.after && facts.damaged?.kind !== "sigkill")
-    findings.push("the harness's own session record was not interrupted, so no refusal was set up");
   if (!facts.answered)
     findings.push(
       "the turn after the move did not answer with the word that only the conversation held",
     );
+  return findings;
+}
 
+export function moved(facts) {
+  const findings = moveFindings(facts);
+  if (!facts.damaged?.after && facts.damaged?.kind !== "sigkill")
+    findings.push("the harness's own session record was not interrupted, so no refusal was set up");
   const source = facts.source_session;
   const target = facts.target_session;
   if (!source?.platform_id || source.platform_id !== target?.platform_id)
@@ -60,6 +67,13 @@ export function moved(facts) {
   }
   if (source?.native_id === target?.native_id)
     findings.push("the target did not start a new harness session");
+  checkReseed(facts, findings);
+  return { verdict: findings.length ? "missing" : "seeded", ok: findings.length === 0, findings };
+}
+
+function checkReseed(facts, findings) {
+  const source = facts.source_session;
+  const target = facts.target_session;
   if (!marked(facts))
     findings.push(
       "the target run's transcript does not mark a new session with the worker's reason",
@@ -70,8 +84,28 @@ export function moved(facts) {
     target?.manifest_run !== facts.runs?.[1]?.id
   )
     findings.push("the target run did not write a new manifest for the platform session");
+}
 
-  return { verdict: findings.length ? "missing" : "seeded", ok: findings.length === 0, findings };
+export function lostWorker(facts) {
+  const findings = moveFindings(facts);
+  const source = facts.source_session;
+  const target = facts.target_session;
+  if (!source?.platform_id || source.platform_id !== target?.platform_id)
+    findings.push("the issue did not keep the same platform session across the move");
+  if (!facts.lost_native_id || !target?.native_id || facts.lost_native_id === target.native_id)
+    findings.push(
+      "the target did not start a new harness session distinct from the source journal",
+    );
+  if (source?.native_id !== null || source?.manifest_version !== 0)
+    findings.push("the lost worker had already reported a native session or manifest");
+  if (facts.recovery?.outcome !== "forced")
+    findings.push("the platform did not end the source run without its worker");
+  if (!marked(facts)?.text?.startsWith("the platform has no harness session to resume:"))
+    findings.push("the worker did not report a seeded start with nothing to resume");
+  if (!facts.runs?.every((run) => facts.usage?.some((usage) => usage.run === run.id)))
+    findings.push("both runs must record model usage from the requested harness");
+  checkReseed(facts, findings);
+  return { ok: findings.length === 0, findings };
 }
 
 function marked(facts) {
@@ -98,16 +132,19 @@ export function announce(facts, verdict) {
   );
 }
 
-function prove(scenario) {
+function prove(scenario, timeout) {
   const result = spawnSync(process.execPath, ["e2e/real-run.mjs", "prove", scenario], {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 900_000) - 10_000,
+    timeout,
     killSignal: "SIGKILL",
   });
   const lines = (result.stdout || "").split("\n");
-  for (const line of lines.filter((each) => each.includes(" move hold "))) console.log(line);
+  for (const line of lines.filter((each) =>
+    / (?:move hold|lost worker signal|lost worker recovery)/.test(each),
+  ))
+    console.log(line);
   const line = lines.find((each) => each.startsWith("RESULT "));
   if (result.status !== 0 || !line) {
     const reason =
@@ -117,17 +154,15 @@ function prove(scenario) {
         .at(-1)
         ?.replace("FAIL ", "") ||
       (result.error ? result.error.message : "the run produced no result");
-    console.error(`Cannot prove US-22.3: ${reason}`);
-    process.exit(1);
+    throw new Error(reason);
   }
   return JSON.parse(line.slice("RESULT ".length));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const facts = prove("move");
+function recordMove(facts) {
   console.log(`Relocation ${facts.relocation.id} finished at ${facts.relocation.finished_at}.`);
   console.log(
-    `Harness sessions: ${facts.source_session?.native_id} → ${facts.target_session?.native_id}; ` +
+    `Harness sessions: ${facts.source_session?.native_id ?? facts.lost_native_id} → ${facts.target_session?.native_id}; ` +
       `manifest versions: ${facts.source_session?.manifest_version} → ${facts.target_session?.manifest_version}, ` +
       `last written by ${facts.target_session?.manifest_writer}.`,
   );
@@ -136,13 +171,93 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       `Run ${run.id}: ${run.outcome} (${run.failed_attempts} retries), ${run.started_at} to ${run.ended_at}` +
         (run.outcome_detail ? ` — ${run.outcome_detail}` : ""),
     );
-  for (const event of facts.run_events.filter((each) => each.payload?.code === "attempt_failed"))
+  for (const event of (facts.run_events ?? []).filter(
+    (each) => each.payload?.code === "attempt_failed",
+  ))
     console.log(`${event.occurred_at}: ${event.payload.text}`);
-  const verdict = moved(facts);
-  if (!verdict.ok) {
-    console.error(`US-22.3 [${facts.harness}] not proved: ${verdict.findings.join("; ")}`);
-    if (verdict.verdict === "not_exercised") console.log(announce(facts, verdict));
-    process.exit(1);
+}
+
+async function restoreWorker(cli, state, id) {
+  try {
+    if (workerProcess(cli, state).id === id) return;
+  } catch {}
+  const log = openSync(join(state, "counted-worker-restart.log"), "a", 0o600);
+  try {
+    const child = spawn(cli, ["worker", "--state-dir", state, "run"], {
+      detached: true,
+      stdio: ["ignore", log, log],
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        USER: process.env.USER,
+        LOGNAME: process.env.LOGNAME || process.env.USER,
+        LANG: "en_US.UTF-8",
+      },
+    });
+    await new Promise((done, reject) => {
+      child.once("spawn", done);
+      child.once("error", reject);
+    });
+    child.unref();
+  } finally {
+    closeSync(log);
   }
-  console.log(announce(facts, verdict));
+  for (let attempt = 0; attempt < 20; attempt++) {
+    try {
+      if (workerProcess(cli, state).id === id) return;
+    } catch {}
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  throw new Error("the standing source worker did not restart");
+}
+
+async function main() {
+  const budget = Number(process.env.GREMLET_REAL_CASE_TIMEOUT_MS || 1_800_000);
+  const deadline = Date.now() + budget - 25_000;
+  const facts = prove("move", Math.min(840_000, deadline - Date.now()));
+  recordMove(facts);
+  const verdict = moved(facts);
+  if (verdict.ok) {
+    console.log(announce(facts, verdict));
+    return;
+  }
+  if (verdict.verdict !== "not_exercised") throw new Error(verdict.findings.join("; "));
+  console.log(`US-22.3 [${facts.harness}] leg 1: resumed natively after the move.`);
+  const cli = resolve(root, process.env.CARGO_TARGET_DIR || "target", "debug", "gremlet");
+  const state = join(process.env.GREMLET_REAL_DIR, "worker");
+  const source = workerProcess(cli, state);
+  let lost;
+  try {
+    const remaining = deadline - Date.now();
+    if (remaining < 780_000) throw new Error("not enough time remains for the lost-worker leg");
+    lost = prove("move-lost-worker", remaining);
+  } finally {
+    await restoreWorker(cli, state, source.id);
+  }
+  recordMove(lost);
+  for (const usage of lost.usage)
+    console.log(
+      `${usage.run} model usage #${usage.seq} (${usage.model}): ${usage.input} input, ${usage.cached} cached, ${usage.output} output tokens.`,
+    );
+  const proof = lostWorker(lost);
+  if (!proof.ok) throw new Error(`lost-worker leg: ${proof.findings.join("; ")}`);
+  console.log(
+    `US-22.3 [${lost.harness}] leg 2: seeded start after a lost worker, not a native refusal. Worker’s reason: ${marked(lost).text}`,
+  );
+  if (process.env.GREMLET_REAL_COUNT_LOST_WORKER !== "1")
+    throw new Error(
+      "the lost-worker leg was proved separately and is not enabled for this counted run",
+    );
+  console.log(
+    `Proved US-22.3 [${lost.harness}] by the lost-worker leg: new harness session, conversation notice, and the word from the transcript.`,
+  );
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(`Cannot prove US-22.3: ${error.message}`);
+    process.exitCode = 1;
+  }
 }

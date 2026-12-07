@@ -44,7 +44,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { workerProcess } from "./real-install.mjs";
+import { binaryCommit, workerExecutable, workerProcess } from "./real-install.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const bin = (name) => resolve(root, process.env.CARGO_TARGET_DIR || "target", "debug", name);
@@ -1051,24 +1051,7 @@ const SCENARIOS = {
     const first = await waiting(1, "ended");
     step("source run ended " + JSON.stringify(first));
     const sourceSession = storedMoveSession(ctx.state.org, first.id);
-    const input = { team_id: team.id, target_worker_id: to };
-    const plan = await ctx.platform.call("relocation.preflight", input);
-    if (!plan.ready) fail("the move is blocked: " + JSON.stringify(plan.blocking));
-    const move = await ctx.platform.call("relocation.start", input);
-    const relocation = await until(
-      "the team move to finish",
-      async () => {
-        const current = await ctx.platform.call("relocation.get", { relocation_id: move.id });
-        if (["failed", "cancelled", "waiting_credential"].includes(current.state))
-          fail("the move did not finish: " + JSON.stringify(current));
-        return current.state === "done" && current;
-      },
-      WAIT_MS,
-    );
-    const movedIssue = relocation.issues.find((each) => each.issue_id === issue.id);
-    if (movedIssue?.state !== "moved")
-      fail("the issue did not move: " + JSON.stringify(relocation));
-    step("moved the team to " + to + " at " + relocation.finished_at);
+    const relocation = await moveTeam(ctx, team.id, issue.id, to);
 
     await ctx.platform.call("comment.add", {
       issue: issue.id,
@@ -1128,7 +1111,246 @@ const SCENARIOS = {
         .map((each) => ({ seq: each.seq, text: each.payload?.text ?? null })),
     };
   },
+
+  async "move-lost-worker"(ctx) {
+    if (!ATTACH) fail("worker loss needs the dedicated standing install");
+    const from = need("GREMLET_REAL_MOVE_FROM");
+    const to = need("GREMLET_REAL_MOVE_TO");
+    const { id, pid } = workerProcess(bin("gremlet"), workerDir);
+    const expected = git(root, "rev-parse", "HEAD");
+    if (id !== from || from === to || binaryCommit(workerExecutable(pid)) !== expected)
+      fail("refusing to stop a process other than the standing source worker at this build");
+    await until(
+      "both move workers to be online",
+      async () => {
+        const { items } = await ctx.platform.call("worker.list", {});
+        return [from, to].every((worker) =>
+          items.some((each) => each.id === worker && each.status === "online"),
+        );
+      },
+      120_000,
+    );
+
+    const lead = { name: "Lead", model: need("GREMLET_REAL_MODEL") };
+    if (env.GREMLET_REAL_EFFORT) lead.effort = env.GREMLET_REAL_EFFORT;
+    const team = await ctx.platform.call("team.create", {
+      project_id: ctx.state.project,
+      name: "Real lost worker " + randomBytes(5).toString("hex"),
+      harness: harness.team,
+      repo_access: "write",
+      lead,
+      target_worker_id: from,
+    });
+    const word = "tamarind";
+    const began = Date.now();
+    const issue = await ctx.create({
+      title: "Keep the word after a worker is lost",
+      assignee_team_id: team.id,
+      description:
+        `The word for this issue is ${word}. Run the shell command \`sleep 20\` as its own tool call, ` +
+        "then answer only `noted`. Do not repeat the word.",
+    });
+    const source = await stopAfterModelRequest(ctx, issue, from, pid, began);
+    const recovery = await until(
+      "the platform to offer recovery for the lost run",
+      async () => {
+        const { items } = await ctx.platform.call("recovery.list", {});
+        return items.find(
+          (each) => each.run_id === source.run.id && each.said?.includes("run.force_end"),
+        );
+      },
+      720_000,
+    );
+    step(`lost worker recovery: ${recovery.said}`);
+    const forced = await ctx.platform.call("run.force_end", { run_id: source.run.id });
+    const sourceSession = storedMoveSession(ctx.state.org, source.run.id);
+    if (sourceSession.native_id || sourceSession.manifest_version !== 0)
+      fail("the source reported a native session or manifest before it was lost");
+
+    const relocation = await moveTeam(ctx, team.id, issue.id, to);
+    const { cannot_run: hold } = await ctx.platform.call("issue.get", { issue: issue.id });
+    if (hold?.hold_id !== forced.hold.id || hold.action !== "hold.release" || !hold.may_act)
+      fail("the issue did not offer a way to release the recovery hold");
+    step(`lost worker recovery: ${hold.text} (${hold.action})`);
+    await until(
+      "all children of the lost worker to exit",
+      () => {
+        const live = processRows();
+        return source.children.every(
+          (pid) => !live.some((row) => row.pid === pid && !row.status.startsWith("Z")),
+        );
+      },
+      20_000,
+    );
+    await ctx.platform.call("comment.add", {
+      issue: issue.id,
+      body: "What word did I give you for this issue? Answer with that word alone.",
+      delivery: "trigger",
+    });
+    await ctx.platform.call("hold.release", { hold_id: hold.hold_id });
+
+    const target = await until(
+      "the next run to end on the target",
+      async () => {
+        const [run, previous] = await ctx.runs(issue.id);
+        if (run?.id !== source.run.id && run?.blocked_reason && run.blocked_reason !== "backoff")
+          fail(`the run after worker loss is blocked: ${run.blocked_reason}`);
+        return previous?.id === source.run.id && run?.state === "ended" && run;
+      },
+      180_000,
+    );
+    const { items } = await ctx.platform.call("issue.transcript", { issue: issue.id, limit: 1000 });
+    const next = items.filter((each) => each.run_id === target.id);
+    const start = next.find(
+      (each) => each.kind === "run.started" && each.payload?.harness === harness.team,
+    );
+    return {
+      harness: harnessName,
+      issue: issue.key,
+      word,
+      placed: from,
+      from: source.start.payload.worker_id,
+      target: to,
+      to: start?.payload?.worker_id ?? null,
+      target_start_seq: start?.seq ?? null,
+      source_session: sourceSession,
+      target_session: storedMoveSession(ctx.state.org, target.id),
+      lost_native_id: source.native,
+      relocation,
+      recovery: { statement: recovery.said, outcome: forced.run.outcome_detail },
+      runs: [forced.run, target],
+      answered:
+        Boolean(start) &&
+        answers(next, start.seq).some((text) => text.trim().toLowerCase() === word),
+      reseeded: next
+        .filter((event) => event.kind === "notice" && event.payload?.code === "session_reseeded")
+        .map(({ seq, payload }) => ({ seq, text: payload.text })),
+      usage: items
+        .filter((event) => event.kind === "usage" && hasModelTokens(event))
+        .map(({ run_id, seq, payload }) => ({
+          run: run_id,
+          seq,
+          model: payload.model,
+          input: payload.input_tokens,
+          cached: payload.cached_input_tokens,
+          output: payload.output_tokens,
+        })),
+    };
+  },
 };
+
+async function moveTeam(ctx, teamId, issueId, to) {
+  const input = { team_id: teamId, target_worker_id: to };
+  const plan = await ctx.platform.call("relocation.preflight", input);
+  if (!plan.ready) fail("the move is blocked: " + JSON.stringify(plan.blocking));
+  const move = await ctx.platform.call("relocation.start", input);
+  const relocation = await until(
+    "the team move to finish",
+    async () => {
+      const current = await ctx.platform.call("relocation.get", { relocation_id: move.id });
+      if (["failed", "cancelled", "waiting_credential"].includes(current.state))
+        fail("the move did not finish: " + JSON.stringify(current));
+      return current.state === "done" && current;
+    },
+    WAIT_MS,
+  );
+  if (relocation.issues.find((each) => each.issue_id === issueId)?.state !== "moved")
+    fail("the issue did not move: " + JSON.stringify(relocation));
+  step("moved the team to " + to + " at " + relocation.finished_at);
+  return relocation;
+}
+
+function hasModelTokens(event) {
+  const {
+    input_tokens: input,
+    cached_input_tokens: cached,
+    output_tokens: output,
+  } = event.payload ?? {};
+  return (input ?? 0) + (cached ?? 0) + (output ?? 0) > 0;
+}
+
+function processRows() {
+  return execFileSync("ps", ["-ax", "-o", "pid=,ppid=,stat=,comm="], { encoding: "utf8" })
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.+)$/.exec(line);
+      return match
+        ? [
+            {
+              pid: Number(match[1]),
+              parent: Number(match[2]),
+              status: match[3],
+              program: basename(match[4]),
+            },
+          ]
+        : [];
+    });
+}
+
+function descendants(pid, rows) {
+  const parents = new Map(rows.map((row) => [row.pid, row.parent]));
+  return rows.filter((row) => {
+    let parent = row.parent;
+    while (parent > 1 && parent !== pid) parent = parents.get(parent);
+    return row.pid !== pid && parent === pid;
+  });
+}
+
+async function stopAfterModelRequest(ctx, issue, from, pid, began) {
+  const sourceState = realpathSync(workerDir);
+  const list =
+    harnessName === "claude"
+      ? claudeProjectStore(join(sourceState, "ws", issue.id))
+      : () =>
+          journals(
+            harnessName === "omp"
+              ? join(sourceState, "meta", issue.id, "omp-sessions")
+              : join(sourceState, "homes", "codex", "sessions"),
+          );
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    const { items } = await ctx.platform.call("issue.transcript", { issue: issue.id, limit: 1000 });
+    const start = items.find(
+      (each) =>
+        each.kind === "run.started" &&
+        each.payload?.worker_id === from &&
+        each.payload?.harness === harness.team,
+    );
+    const usage =
+      start &&
+      items.find(
+        (each) => each.run_id === start.run_id && each.kind === "usage" && hasModelTokens(each),
+      );
+    const [run] = await ctx.runs(issue.id);
+    if (run?.state === "ended")
+      fail("the source finished before it could be lost with model usage and an unsynced journal");
+    if (usage && run?.id === start.run_id && run.state === "running") {
+      const native = list().flatMap((path) => {
+        const file = statSync(path, { throwIfNoEntry: false });
+        const id = basename(path).match(
+          /([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.jsonl$/i,
+        )?.[1];
+        return id && file?.size > 0 && (file.birthtimeMs || file.mtimeMs) >= began ? [id] : [];
+      });
+      if (native.length > 1) fail("more than one new harness journal; refusing to stop the source");
+      const children = descendants(pid, processRows());
+      if (native.length && children.length) {
+        const current = workerProcess(bin("gremlet"), workerDir);
+        if (current.id !== from || current.pid !== pid) fail("the source worker process changed");
+        const stored = storedMoveSession(ctx.state.org, run.id);
+        if (stored.native_id || stored.manifest_version !== 0)
+          fail("the source already reported a native session or manifest");
+        process.kill(pid, "SIGKILL");
+        step(
+          `lost worker signal: ${from} at ${new Date().toISOString()}; first usage seq ${usage.seq}`,
+        );
+        return { run, start, native: native[0], children: children.map((row) => row.pid) };
+      }
+    }
+    await new Promise((done) => setTimeout(done, 150));
+  }
+  fail("the source did not show a live native journal and model usage before the deadline");
+}
 
 function storedMoveSession(org, run) {
   try {

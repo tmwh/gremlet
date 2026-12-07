@@ -254,6 +254,7 @@ const caseEnv = {
 const rows = [];
 for (const each of cases) {
   const id = basename(each, ".mjs");
+  const timeout = id === "US-22.3" ? caseTimeout + 900_000 : caseTimeout;
   const model =
     harness === "codex" && ["US-15.7", "US-22.3"].includes(id)
       ? "gpt-6.1-terra"
@@ -265,10 +266,11 @@ for (const each of cases) {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: caseTimeout,
+    timeout,
     killSignal: "SIGKILL",
     env: {
       ...caseEnv,
+      GREMLET_REAL_CASE_TIMEOUT_MS: String(timeout),
       GREMLET_REAL_MODEL: model,
       ...(effort ? { GREMLET_REAL_EFFORT: effort } : {}),
     },

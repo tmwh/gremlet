@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { moved } from "./US-22.3.mjs";
+import { lostWorker, moved } from "./US-22.3.mjs";
 
 const facts = {
   harness: "codex",
@@ -90,4 +90,35 @@ test("an undamaged record and a turn that cannot answer are not proved", () => {
   assert.equal(moved({ ...facts, damaged: null }).ok, false);
   assert.equal(moved({ ...facts, damaged: { after: 0 } }).ok, false);
   assert.equal(moved({ ...facts, answered: false }).ok, false);
+});
+
+const lost = {
+  ...facts,
+  lost_native_id: "native_1",
+  source_session: { ...facts.source_session, native_id: null },
+  recovery: { outcome: "forced" },
+  usage: [{ run: "run_1" }, { run: "run_2" }],
+  reseeded: [
+    { seq: 88, text: "the platform has no harness session to resume: the worker went away" },
+  ],
+};
+
+test("a lost worker can prove a seeded start without pretending the harness refused", () => {
+  const verdict = lostWorker(lost);
+  assert.equal(verdict.ok, true, verdict.findings.join("; "));
+  assert.equal(lostWorker({ ...lost, reseeded: facts.reseeded }).ok, false);
+  assert.equal(lostWorker({ ...lost, target_start_seq: 90 }).ok, false);
+});
+
+test("worker-loss proof requires unsynced source, real usage, a new native id, and the answer", () => {
+  for (const changes of [
+    { source_session: { ...lost.source_session, manifest_version: 1 } },
+    { source_session: facts.source_session },
+    { lost_native_id: null },
+    { lost_native_id: lost.target_session.native_id },
+    { recovery: { outcome: "finished" } },
+    { usage: [{ run: "run_2" }] },
+    { answered: false },
+  ])
+    assert.equal(lostWorker({ ...lost, ...changes }).ok, false);
 });
